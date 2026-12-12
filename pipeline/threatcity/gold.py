@@ -253,7 +253,7 @@ def build_events(net: pl.DataFrame, feed: dict, vulns: pl.DataFrame, now: dateti
         .to_dicts()
     )
     top_wave = max([w["sources"] for w in waves] or [1])
-    for i, w in enumerate(waves):
+    for w in waves:
         c = countries.get(w["src_country"])
         if not c:
             continue
@@ -287,9 +287,14 @@ def build_events(net: pl.DataFrame, feed: dict, vulns: pl.DataFrame, now: dateti
     za = net.filter(pl.col("src_country") == "ZA")
     if za.height:
         top_cat = (
-            za.group_by("finding_category").agg(pl.len().alias("n")).sort("n", descending=True).row(0, named=True)
+            za.group_by("finding_category")
+            .agg(pl.len().alias("n"))
+            .sort("n", descending=True)
+            .row(0, named=True)
         )
-        name, url = CATEGORY_SOURCE.get(top_cat["finding_category"], ("blocklist.de", "https://www.blocklist.de"))
+        name, url = CATEGORY_SOURCE.get(
+            top_cat["finding_category"], ("blocklist.de", "https://www.blocklist.de")
+        )
         events.append(
             {
                 "id": "home-za",
@@ -353,7 +358,11 @@ def build_events(net: pl.DataFrame, feed: dict, vulns: pl.DataFrame, now: dateti
     for v in recent.head(6).to_dicts():
         age = max(0, (now.date() - v["date_added"]).days)
         score = (95 if v["ransomware"] else 90) - 2 * age
-        product = v["product"] if v["product"].lower().startswith(v["vendor"].lower()) else f"{v['vendor']} {v['product']}"
+        product = (
+            v["product"]
+            if v["product"].lower().startswith(v["vendor"].lower())
+            else f"{v['vendor']} {v['product']}"
+        )
         events.append(
             {
                 "id": f"kev-{v['cve']}".lower(),
