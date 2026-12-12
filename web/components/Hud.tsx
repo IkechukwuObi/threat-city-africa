@@ -413,7 +413,7 @@ export default function Hud({
   }, [onSelect]);
 
   return (
-    <div className={`hud ${(socOpen && soc) || (opsOpen && ops) ? 'has-panel' : ''}`}>
+    <div className={`hud ${(socOpen && soc) || (opsOpen && ops) ? 'has-panel' : ''} ${zoomed ? 'is-zoomed' : ''}`}>
       <header className="topbar">
         <div className="brand">
           <div className="logo" aria-hidden>
@@ -446,24 +446,26 @@ export default function Hud({
         {soc && (
           <button
             className={`tool ${socOpen ? 'on' : ''}`}
+            aria-label={socOpen ? 'Close SOC agents' : undefined}
             onClick={() => {
               setSocOpen((o) => !o);
               setOpsOpen(false);
             }}
           >
-            {socOpen ? 'Close SOC agents' : `SOC agents, ${soc.counts.open ?? 0} open cases`}
+            {socOpen ? 'Close' : `SOC agents, ${soc.counts.open ?? 0} open cases`}
           </button>
         )}
         {ops && (
           <button
             className={`tool ${opsOpen ? 'on' : ''}`}
+            aria-label={opsOpen ? 'Close ops' : undefined}
             onClick={() => {
               setOpsOpen((o) => !o);
               setSocOpen(false);
               setDrawer(false);
             }}
           >
-            {opsOpen ? 'Close ops' : 'Ops'}
+            {opsOpen ? 'Close' : 'Ops'}
           </button>
         )}
         <button className={`tool ${tour ? 'on' : ''}`} onClick={() => setTour((t) => !t)}>
@@ -560,7 +562,7 @@ export default function Hud({
         />
       )}
 
-      {!drawer && !zoomed && !socOpen && !opsOpen && <Legend />}
+      {!drawer && !zoomed && !socOpen && !opsOpen && !selected && <Legend />}
 
       <footer className={`credits ${creditsOpen ? 'is-open' : ''}`}>
         <span className="credits-short">
@@ -583,7 +585,7 @@ export default function Hud({
         <a href="https://cloudless.eox.at" target="_blank" rel="noreferrer">EOxCloudless</a> by EOX IT Services GmbH (Contains
         modified Copernicus Sentinel data 2024). Street map:{' '}
         <a href="https://openfreemap.org" target="_blank" rel="noreferrer">OpenFreeMap</a>, OpenMapTiles,{' '}
-        <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap contributors</a>.
+        <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap contributors</a>.{' '}
         {voiceCredit === 'azure' ? (
           <>Narration voices: Azure AI Speech, South African English.</>
         ) : (

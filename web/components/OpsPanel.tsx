@@ -16,7 +16,7 @@ function RunBars({ ops }: { ops: Ops }) {
   return (
     <div className="ops-bars" role="img" aria-label={`Last ${runs.length} run times, up to ${secs(max)}`}>
       {runs.map((r, i) => (
-        <span key={`${r.run_id}-${r.attempt}-${i}`} style={{ height: `${Math.max(8, ((r.seconds ?? 0) / max) * 100)}%` }} className={r.attempt > 1 ? 'retry' : ''} />
+        <span key={`${r.run_id}-${r.attempt}-${i}`} style={{ height: `${Math.max(8, ((r.seconds ?? 0) / max) * 100)}%` }} className={r.ok === false ? 'fail' : r.attempt > 1 ? 'retry' : ''} />
       ))}
     </div>
   );

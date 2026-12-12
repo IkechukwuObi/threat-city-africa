@@ -157,6 +157,27 @@ def build(data_dir: Path, now: datetime | None = None) -> dict:
         "writeups": _rate(writeups.get("stats")),
     }
     runs = [r for r in prev.get("runs", []) if r.get("run_id") != current["run_id"] or not r.get("run_id")]
+    # Backfill run times from the GitHub run history, so the chart has a shape from day one.
+    have = {(r.get("run_id"), r.get("attempt")) for r in runs} | {(current["run_id"], current["attempt"])}
+    for p in past:
+        if (
+            p["status"] != "completed"
+            or not p["seconds"]
+            or not p["started"]
+            or (p["id"], p["attempt"]) in have
+        ):
+            continue
+        runs.append(
+            {
+                "at": p["started"],
+                "run_id": p["id"],
+                "attempt": p["attempt"],
+                "seconds": p["seconds"],
+                "steps": [],
+                "ok": p["conclusion"] == "success",
+            }
+        )
+    runs.sort(key=lambda r: r.get("at") or "")
     runs = (runs + [current])[-KEEP_RUNS:]
 
     by_step: dict[str, list[float]] = {}

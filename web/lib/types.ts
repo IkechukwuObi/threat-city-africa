@@ -222,9 +222,10 @@ export type OpsRun = {
   attempt: number;
   seconds: number | null;
   steps: OpsStep[];
-  auditor: number | null;
-  model_lines: number | null;
-  writeups: number | null;
+  ok?: boolean;
+  auditor?: number | null;
+  model_lines?: number | null;
+  writeups?: number | null;
 };
 
 export type OpsEval = { tried?: number; passed?: number; pass_rate: number | null };

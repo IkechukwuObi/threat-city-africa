@@ -331,6 +331,8 @@ export default function Broadcast({ data, kev, events, headline, selected, onSel
     setNarrate(false);
     setSpeaking(false);
     setSpeaker(null);
+    setWho('');
+    setRole('');
     setCaption('');
     setCite(null);
     clearTimers();
@@ -415,7 +417,7 @@ export default function Broadcast({ data, kev, events, headline, selected, onSel
     <>
       {intro && <BreakingIntro count={queue.length} onWatch={startNarration} onDone={() => setIntro(false)} />}
 
-      <div className="desk-col">
+      <div className={`desk-col ${narrate ? 'is-on' : ''}`}>
       <AnchorDesk
         on={narrate}
         speaking={speaking}

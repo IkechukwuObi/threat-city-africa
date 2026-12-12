@@ -9,7 +9,7 @@
   --glass: rgba(13, 18, 28, 0.5);
   --glass-strong: rgba(9, 13, 21, 0.78);
   /* Surfaces that carry reading text: near opaque, so nothing behind shows through the words. */
-  --solid: rgba(8, 11, 18, 0.94);
+  --solid: #0a0e16;
   --edge: rgba(255, 255, 255, 0.09);
   --edge-strong: rgba(255, 255, 255, 0.18);
   --sheen: inset 0 1px 0 rgba(255, 255, 255, 0.07);
@@ -614,4 +614,22 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--cyan); outline-
   .tools .btn { min-height: 44px; padding: 0 12px; }
   .soc, .ops { top: 104px; left: 12px; right: 12px; width: auto; bottom: 24px; max-height: none; z-index: 6; }
   .has-panel .desk-col, .has-panel .lower, .has-panel .credits { display: none; }
+}
+
+/* ---------- second visual check ---------- */
+.ops-bars span.fail { background: var(--critical); }
+.desk-col { width: min(400px, calc(100vw - 48px)); }
+.desk-col > .anchor { width: 100%; }
+.event-card, .legend { z-index: 3; }
+
+@media (max-width: 900px) {
+  /* Map controls sit just above the lower third; the desk keeps only its card while a place is open. */
+  .zoom-head { top: auto; bottom: 186px; }
+  .is-zoomed .desk-col { bottom: auto; max-height: 240px; }
+  .is-zoomed .desk-col > .rundown { display: none; }
+  .brief { bottom: 236px; max-height: calc(100vh - 590px); min-height: 120px; }
+  /* A picked item opens as one solid sheet over the desk, with its close button reachable. */
+  .event-card { top: 104px; bottom: 200px; max-height: none; overflow-y: auto; z-index: 6; }
+  /* While the desk is reading, the caption already carries the item, so the sheet stays away. */
+  .hud:has(.desk-col.is-on) .event-card { display: none; }
 }

@@ -151,6 +151,7 @@ export default function DeepZoom({ event, onClose }: { event: ThreatEvent; onClo
       });
     } catch {
       setFailed(true);
+      setArrived(true);
       return;
     }
     mapRef.current = m;

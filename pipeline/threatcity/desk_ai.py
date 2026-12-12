@@ -152,6 +152,11 @@ def missing(desk: dict, cache: dict) -> list[dict]:
     return [s for s in targets(desk) if key(s, hour) not in cache["entries"]]
 
 
+def tidy(text: str) -> str:
+    """Start every sentence with a capital: the model sometimes runs on with a lowercase word."""
+    return re.sub(r"(^|[.!?]\s+)([a-z])", lambda m: m.group(1) + m.group(2).upper(), text.strip())
+
+
 def apply(desk: dict, cache: dict) -> int:
     hour = desk["generated_at"][:13]
     n = 0
@@ -163,7 +168,7 @@ def apply(desk: dict, cache: dict) -> int:
         for line, text in zip(s["lines"], got["lines"], strict=False):
             if text:
                 line["was"] = line["text"]
-                line["text"] = text
+                line["text"] = tidy(text)
                 used = True
         if used:
             s["fresh"] = True
