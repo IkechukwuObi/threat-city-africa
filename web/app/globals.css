@@ -266,7 +266,7 @@ a { color: inherit; }
 .legend span:last-child { text-transform: none; }
 
 /* how it works drawer */
-.drawer { position: absolute; top: 128px; right: 22px; bottom: 34px; width: min(340px, calc(100vw - 44px)); overflow-y: auto;
+.drawer { position: absolute; top: 128px; right: 22px; bottom: 96px; width: min(340px, calc(100vw - 44px)); overflow-y: auto;
   display: grid; align-content: start; gap: 12px; animation: cardIn 0.4s both; z-index: 3; }
 .drawer .panel { align-self: auto; }
 .kev-sum { font-size: 11px; color: var(--muted); margin: 0 0 8px; }
@@ -296,6 +296,6 @@ a { color: inherit; }
   .strip-item { order: 3; flex-basis: 100%; }
   .event-card { top: auto; bottom: 30px; right: 12px; left: 12px; width: auto; transform: none; max-height: 55vh; animation: rise 0.4s both; }
   .legend { display: none; }
-  .drawer { top: 100px; right: 12px; left: 12px; width: auto; bottom: 30px; }
+  .drawer { top: 100px; right: 12px; left: 12px; width: auto; bottom: 120px; z-index: 4; }
   .credits { left: 12px; right: 12px; font-size: 9px; }
 }

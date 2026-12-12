@@ -174,7 +174,7 @@ function KevList({ kev }: { kev: Kev | null }) {
             <a href={`https://nvd.nist.gov/vuln/detail/${v.cve}`} target="_blank" rel="noopener noreferrer">
               <b className="mono">{v.cve}</b>
             </a>{' '}
-            {v.vendor} {v.product}
+            {v.product.toLowerCase().startsWith(v.vendor.toLowerCase()) ? v.product : `${v.vendor} ${v.product}`}
             {v.ransomware && <em>ransomware</em>}
           </li>
         ))}
