@@ -53,7 +53,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.ollama/models
-          key: ollama-qwen2.5-7b-v1
+          key: ollama-qwen2.5-7b-v1  # gitleaks:allow (cache name, not a secret)
       - name: Write analyst notes with an open model (Qwen2.5 7B, Apache 2.0, via Ollama)
         if: steps.writeup-plan.outputs.needed == 'true'
         continue-on-error: true
