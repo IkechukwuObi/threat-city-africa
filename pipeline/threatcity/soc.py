@@ -17,7 +17,7 @@ from pathlib import Path
 
 import polars as pl
 
-from .analyst import robust_z
+from .analyst import _types, robust_z
 
 STATES = ["New", "Triaged", "Investigating", "Response recommended", "Monitoring"]
 CLOSE_AFTER_MISSES = 2
@@ -179,15 +179,9 @@ def build(
     rising = sorted((iso for iso, z in scores.items() if z and z["state"] == "rising"))
     scored = sum(1 for z in scores.values() if z)
 
-    per_ip = net.group_by("src_ip").agg(pl.col("finding_category").n_unique().alias("types"))
-    multi = per_ip.filter(pl.col("types") >= 2).height
+    multi = net.filter(_types(net) >= 2).height
     za = net.filter(pl.col("src_country") == "ZA")
-    za_multi = (
-        za.group_by("src_ip")
-        .agg(pl.col("finding_category").n_unique().alias("t"))
-        .filter(pl.col("t") >= 2)
-        .height
-    )
+    za_multi = za.filter(_types(za) >= 2).height
 
     sev = {s: sum(1 for e in evs if e["severity"] == s) for s in ("critical", "high", "medium")}
     actions = sum(1 for e in evs if (e.get("analysis") or {}).get("action"))

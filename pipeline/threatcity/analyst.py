@@ -60,6 +60,18 @@ SPOKEN_ACTION = {
 }
 
 
+SHORT = {
+    "United States of America": "the United States",
+    "United Kingdom": "the United Kingdom",
+    "Netherlands": "the Netherlands",
+    "Russian Federation": "Russia",
+}
+
+
+def _name(country: str | None) -> str:
+    return SHORT.get(country or "", country or "this source")
+
+
 def _pct(a: float, b: float) -> int:
     return round(100 * (a - b) / b) if b else 0
 
@@ -82,21 +94,25 @@ def robust_z(series: list[int]) -> dict | None:
     return {"value": last, "median": round(med), "z": round(z, 1), "state": state, "points": len(base)}
 
 
+def _types(df: pl.DataFrame) -> pl.Expr:
+    """How many attack types each address was listed for (one row per address, all its lists)."""
+    if "finding_categories" in df.columns:
+        return pl.col("finding_categories").fill_null("").str.count_matches(",") + 1
+    return pl.lit(1)
+
+
 def _behaviour(net: pl.DataFrame, iso2: str | None, category: str | None) -> dict | None:
     if not iso2 or net.height == 0:
         return None
     here = net.filter(pl.col("src_country") == iso2)
+    if category and category != "Scanning":
+        here = here.filter(pl.col("finding_category") == category)
     if here.height == 0:
         return None
     per_ip = here.group_by("src_ip").agg(
-        pl.col("finding_category").n_unique().alias("types"), pl.col("count").max().alias("reports")
+        _types(here).max().alias("types"), pl.col("count").max().alias("reports")
     )
-    if category and category != "Scanning":
-        ips = here.filter(pl.col("finding_category") == category).get_column("src_ip").unique()
-        per_ip = per_ip.filter(pl.col("src_ip").is_in(ips.implode()))
     n = per_ip.height
-    if n == 0:
-        return None
     multi = per_ip.filter(pl.col("types") >= 2).height
     repeat = per_ip.filter(pl.col("reports") >= 2).height
     return {"sources": n, "multi_vector": multi, "repeat": repeat}
@@ -132,7 +148,7 @@ def _anomaly_text(a: dict | None, where: str) -> str:
     if not a:
         return f"Baseline for {where} is still building, so no spike call yet."
     pct = _pct(a["value"], a["median"])
-    rel = f"{abs(pct)} percent {'above' if pct >= 0 else 'below'}"
+    rel = "level with the" if abs(pct) < 1 else f"{abs(pct)} percent {'above' if pct >= 0 else 'below'}"
     words = {
         "spike": "a statistically significant spike",
         "rising": "rising above normal",
@@ -189,7 +205,7 @@ def _assessment(e: dict, a: dict | None, b: dict | None) -> str:
 def _spoken(e: dict, a: dict | None, b: dict | None) -> list[str]:
     """What Martin says on the analysis desk. Rounded so recorded clips survive small changes."""
     lines: list[str] = []
-    where = e.get("country") or "this"
+    where = _name(e.get("country"))
     if e["kind"] == "exploited":
         lines.append(
             "My read: this one is confirmed exploitation, not a theory, so exposure is the only question that matters."

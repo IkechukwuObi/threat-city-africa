@@ -48,7 +48,7 @@ class Lake:
         """Attack sources -> OCSF Network Activity, enriched with DB-IP country."""
         sql = """
         WITH src AS (
-            SELECT ip, attacks, targets, category, techniques, feed, _fetched_at, _data_mode,
+            SELECT ip, attacks, targets, category, categories, techniques, feed, _fetched_at, _data_mode,
                    (split_part(ip,'.',1)::UBIGINT << 24) + (split_part(ip,'.',2)::UBIGINT << 16)
                  + (split_part(ip,'.',3)::UBIGINT << 8) + split_part(ip,'.',4)::UBIGINT AS ip_num
             FROM read_parquet(?)
@@ -63,7 +63,8 @@ class Lake:
             ip AS src_ip, coalesce(l.iso2, 'ZZ') AS src_country,
             c.name AS src_country_name, c.lat AS src_lat, c.lng AS src_lng, c.continent AS src_continent,
             attacks AS count, targets AS dst_count,
-            category AS finding_category, techniques AS attack_techniques, feed AS metadata_feed,
+            category AS finding_category, coalesce(categories, category) AS finding_categories,
+            techniques AS attack_techniques, feed AS metadata_feed,
             CASE WHEN attacks >= 4 THEN 4 WHEN attacks >= 3 THEN 3 WHEN attacks >= 2 THEN 2 ELSE 1 END
                 AS severity_id,
             'Open blocklists' AS metadata_product,

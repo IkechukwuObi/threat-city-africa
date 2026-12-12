@@ -212,10 +212,11 @@ def test_analyst_agents_flag_a_spike_and_recommend_action():
     assert analyst.robust_z([0, 0, 100, 101]) is None  # baseline still building
     net = pl.DataFrame(
         {
-            "src_ip": ["1.1.1.1", "1.1.1.1", "1.1.1.2"],
-            "src_country": ["NG"] * 3,
-            "finding_category": ["Web attack", "SSH brute force", "Web attack"],
-            "count": [3, 1, 1],
+            "src_ip": ["1.1.1.1", "1.1.1.2"],
+            "src_country": ["NG"] * 2,
+            "finding_category": ["Web attack", "Web attack"],
+            "finding_categories": ["Web attack, SSH brute force", "Web attack"],
+            "count": [3, 1],
         }
     )
     events = {
