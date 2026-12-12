@@ -53,6 +53,11 @@ describe('narration', () => {
     expect(lines.join(' ')).toContain('web application exploitation');
     expect(lines.join(' ')).not.toMatch(/T1190|https?:/);
   });
+  it('starts every line with a capital and uses an before SSH', () => {
+    const lines = storyScript({ ...base, category: 'SSH brute force' }, 2, new Date('2026-12-12T10:00:00Z'));
+    expect(lines[1]).toMatch(/^An SSH brute force surge/);
+    for (const l of lines) expect(l).toMatch(/^[A-Z0-9]/);
+  });
   it('reads an exploited flaw with how long ago CISA added it', () => {
     const e: ThreatEvent = {
       ...base,

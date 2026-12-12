@@ -69,15 +69,18 @@ function daysAgo(iso: string, now: Date): string {
   return `${ORDINAL[d - 1] ?? d} days ago`;
 }
 
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
 /** The body of a briefing item, without the priority lead. */
 export function storyBody(e: ThreatEvent, now: Date = new Date()): string[] {
-  const cat = categoryLabel(e.category).toLowerCase().replace('ssh', 'S S H');
+  const cat = categoryLabel(e.category).toLowerCase().replace('ssh', 'SSH');
+  const art = /^(SSH|[aeiou])/.test(cat) ? 'An' : 'A';
   const where = countryPhrase(e.country);
   switch (e.kind) {
     case 'wave':
       return [
-        `A ${cat} surge originating in ${where}.`,
-        `${spoken(e.metric ?? 0)} malicious IP addresses there were flagged for ${cat} in this intelligence cycle.`,
+        `${art} ${cat} surge originating in ${where}.`,
+        `${cap(spoken(e.metric ?? 0))} malicious IP addresses there were flagged for ${cat} in this intelligence cycle.`,
       ];
     case 'home':
       return [
@@ -116,7 +119,7 @@ export function introScript(data: Latest, stories: number, now: Date = new Date(
     `${greet} from Johannesburg.`,
     "I'm Martin, and this is the Threat City Africa intelligence briefing.",
     `In the last 24 hours the platform correlated ${spoken(t.sources)} malicious IP addresses across ${t.countries} countries.`,
-    `${spoken(t.za_sources)} of them originate in South Africa.`,
+    `${cap(spoken(t.za_sources))} of them originate in South Africa.`,
     `Here are the ${ORDINAL[stories - 1] ?? stories} highest priority threats, ranked by risk score.`,
   ];
 }
