@@ -62,7 +62,7 @@ function PipelinePanel({ data }: { data: Latest }) {
   ];
   const max = Math.max(...layers.map((l) => l.n), 1);
   return (
-    <Panel title="Data pipeline · medallion architecture" className="panel-left">
+    <Panel title="Medallion data pipeline" className="panel-left">
       <div className="layers">
         {layers.map((l) => (
           <div key={l.id} className={`layer layer-${l.id}`}>
@@ -117,7 +117,7 @@ function SourcesPanel({ data, history }: { data: Latest; history: History | null
   const top = data.countries.slice(0, 7);
   const max = Math.max(...top.map((c) => c.sources), 1);
   return (
-    <Panel title="Threat landscape · last 24 h" className="panel-right">
+    <Panel title="Threat landscape, last 24 hours" className="panel-right">
       <div className="stats">
         <div>
           <b className="mono">{compact(data.totals.sources)}</b>
@@ -165,9 +165,9 @@ function SourcesPanel({ data, history }: { data: Latest; history: History | null
 function KevList({ kev }: { kev: Kev | null }) {
   if (!kev) return null;
   return (
-    <Panel title="Known exploited vulnerabilities · CISA KEV" className="panel-kev">
+    <Panel title="CISA known exploited vulnerabilities" className="panel-kev">
       <p className="kev-sum mono">
-        {kev.added_30d} added in 30 days · {kev.count} in catalogue · {kev.ransomware_known} linked to ransomware
+        {kev.added_30d} added in the last 30 days, {kev.count} in the catalogue, {kev.ransomware_known} linked to ransomware
       </p>
       <ol className="kev-list">
         {kev.latest.slice(0, 8).map((v) => (
@@ -222,7 +222,7 @@ function SourceLink({ e, label = 'View intel source' }: { e: ThreatEvent; label?
   if (!url) return null;
   return (
     <a className="src-link" href={url} target="_blank" rel="noopener noreferrer" title={e.source_name}>
-      {label} <span aria-hidden>↗</span>
+      {label} <svg className="ext" viewBox="0 0 12 12" width="11" height="11" aria-hidden="true"><path d="M4.5 2.5h5v5M9.5 2.5 3 9" fill="none" stroke="currentColor" strokeWidth="1.4" /></svg>
     </a>
   );
 }
@@ -242,7 +242,7 @@ function EventCard({
     <aside className="event-card" style={{ ['--sev' as string]: SEVERITY_COLOR[e.severity] }} aria-label={e.title}>
       <div className="event-top">
         <SeverityTag e={e} />
-        <span className="mono muted">{rank ? `Priority ${rank} of 5 · ` : ''}{KIND_LABEL[e.kind]}</span>
+        <span className="mono muted">{rank ? `Priority ${rank}, ` : ''}{rank ? KIND_LABEL[e.kind].toLowerCase() : KIND_LABEL[e.kind]}</span>
         <button className="x" onClick={onClose} aria-label="Close event">
           ×
         </button>
@@ -339,9 +339,9 @@ export default function Hud({
           </div>
           <div>
             <h1>
-              THREAT CITY <span>AFRICA</span>
+              Threat City Africa
             </h1>
-            <p>AI driven Cyber Intelligence Centre for Africa · engineered in Johannesburg by Martin Obi</p>
+            <p>An AI driven Cyber Intelligence Centre for Africa, engineered in Johannesburg by Martin Obi</p>
           </div>
         </div>
         <div className="status">
@@ -351,7 +351,7 @@ export default function Hud({
           </span>
           <span className="counter">
             <b className="mono">{compact(data.totals.sources)}</b>
-            <small>malicious IPs · 24 h</small>
+            <small>malicious IPs in 24 hours</small>
           </span>
           <span className="mono muted hide-sm">updated {ago(data.generated_at)}</span>
           <span className="hide-sm">
@@ -419,16 +419,16 @@ export default function Hud({
       <Legend />
 
       <footer className="credits">
-        Data: <a href="https://www.blocklist.de" target="_blank" rel="noreferrer">blocklist.de</a> ·{' '}
-        <a href="https://rules.emergingthreats.net" target="_blank" rel="noreferrer">Emerging Threats</a> ·{' '}
-        <a href="https://iplists.firehol.org" target="_blank" rel="noreferrer">FireHOL</a> ·{' '}
-        <a href="https://isc.sans.edu" target="_blank" rel="noreferrer">SANS ISC DShield</a> ·{' '}
+        Data: <a href="https://www.blocklist.de" target="_blank" rel="noreferrer">blocklist.de</a>,{' '}
+        <a href="https://rules.emergingthreats.net" target="_blank" rel="noreferrer">Emerging Threats</a>,{' '}
+        <a href="https://iplists.firehol.org" target="_blank" rel="noreferrer">FireHOL</a>,{' '}
+        <a href="https://isc.sans.edu" target="_blank" rel="noreferrer">SANS ISC DShield</a>,{' '}
         <a href="https://www.cisa.gov/known-exploited-vulnerabilities-catalog" target="_blank" rel="noreferrer">
           CISA KEV
         </a>{' '}
-        · <a href="https://nvd.nist.gov" target="_blank" rel="noreferrer">NIST NVD</a> ·{' '}
-        <a href="https://db-ip.com" target="_blank" rel="noreferrer">IP Geolocation by DB-IP</a> · NASA Black Marble ·
-        Natural Earth · IP addresses partially masked.
+        , <a href="https://nvd.nist.gov" target="_blank" rel="noreferrer">NIST NVD</a>,{' '}
+        <a href="https://db-ip.com" target="_blank" rel="noreferrer">IP Geolocation by DB-IP</a>, NASA Black Marble,
+        Natural Earth. IP addresses are partially masked.
         {data.data_mode === 'sample' && ' Offline sample data: live intelligence replaces it every 30 minutes once deployed.'}
       </footer>
     </div>

@@ -46,7 +46,7 @@ function BreakingIntro({ count, onWatch, onDone }: { count: number; onWatch: () 
         <div className="bk-slab">BREAKING</div>
         <div className="bk-copy">
           <b>Top {count} priority threats this intelligence cycle</b>
-          <span>Live threat intelligence briefing · Johannesburg · refreshed every 30 minutes</span>
+          <span>Live from Johannesburg, refreshed every 30 minutes from open threat intelligence.</span>
         </div>
       </div>
       <button className="bk-watch" onClick={onWatch}>
@@ -76,7 +76,7 @@ function AnchorDesk({
           M
         </div>
         <div className="anchor-who">
-          <b>MARTIN</b>
+          <b>Martin Obi</b>
           <small>Threat intelligence briefing</small>
         </div>
         <div className={`wave ${speaking ? 'wave-on' : ''}`} aria-hidden>
@@ -113,7 +113,7 @@ function Rundown({
   return (
     <section className="rundown" aria-label="Priority queue">
       <header>
-        <span className="live-dot" /> <b>PRIORITY QUEUE · TOP 5</b>
+        <span className="live-dot" /> <b>Priority queue</b>
         <button className="x" onClick={onClose} aria-label="Close priority queue">
           ×
         </button>
@@ -126,7 +126,7 @@ function Rundown({
               <span className="rd-text">
                 <b>{e.title}</b>
                 <small>
-                  {KIND_LABEL[e.kind]} · {place(e)}
+                  {KIND_LABEL[e.kind]}, {place(e)}
                 </small>
               </span>
               <span className={`sev sev-${e.severity}`} style={{ ['--sev' as string]: SEVERITY_COLOR[e.severity] }}>
@@ -255,7 +255,7 @@ export default function Broadcast({ data, kev, events, headline, selected, onSel
 
   if (!headline.length) return null;
   const cur = headline[Math.min(idx, headline.length - 1)];
-  const lead = idx === 0 && cur.severity === 'critical' ? 'BREAKING' : cur.severity === 'critical' ? 'CRITICAL' : cur.severity === 'high' ? 'HIGH PRIORITY' : 'ADVISORY';
+  const lead = idx === 0 && cur.severity === 'critical' ? 'BREAKING' : cur.severity === 'critical' ? 'Critical' : cur.severity === 'high' ? 'High priority' : 'Advisory';
   const url = safeSourceUrl(cur.source_url);
 
   return (
@@ -292,7 +292,7 @@ export default function Broadcast({ data, kev, events, headline, selected, onSel
         onBlur={() => setHover(false)}
       >
         <div className="lt-main" style={{ ['--sev' as string]: SEVERITY_COLOR[cur.severity] }}>
-          <div key={`slab-${cur.id}`} className={`lt-slab lt-${cur.severity}`}>
+          <div key={`slab-${cur.id}`} className={`lt-slab lt-${cur.severity}${lead === 'BREAKING' ? ' is-breaking' : ''}`}>
             {lead}
           </div>
           <div className="lt-count">
@@ -301,7 +301,7 @@ export default function Broadcast({ data, kev, events, headline, selected, onSel
           <button key={cur.id} className="lt-story" onClick={() => onSelect(cur.id)} title="Locate on the globe">
             <b>{cur.title}</b>
             <span>
-              {KIND_LABEL[cur.kind]} · {place(cur)}
+              {KIND_LABEL[cur.kind]}, {place(cur)}
             </span>
           </button>
           <div className="lt-actions">
@@ -310,7 +310,7 @@ export default function Broadcast({ data, kev, events, headline, selected, onSel
             </button>
             {url && (
               <a className="lt-src" href={url} target="_blank" rel="noopener noreferrer">
-                View intel source ↗
+                View intel source <svg className="ext" viewBox="0 0 12 12" width="11" height="11" aria-hidden="true"><path d="M4.5 2.5h5v5M9.5 2.5 3 9" fill="none" stroke="currentColor" strokeWidth="1.4" /></svg>
               </a>
             )}
           </div>
@@ -367,7 +367,7 @@ function Crawl({
   return (
     <div className="lt-crawl">
       <div className="crawl-label">
-        <span className="live-dot" /> THREAT FEED
+        <span className="live-dot" /> Threat feed
       </div>
       <div className="crawl-track">
         <div className={`crawl-move ${paused ? 'paused' : ''}`} style={{ animationDuration: `${Math.max(60, feed.length * 6)}s` }}>
