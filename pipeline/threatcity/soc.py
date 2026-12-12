@@ -18,6 +18,7 @@ from pathlib import Path
 
 import polars as pl
 
+from . import governance
 from .analyst import _types, robust_z
 from .roster import RENAMED
 
@@ -149,7 +150,7 @@ def update_cases(prev: dict, events: list[dict], now: datetime) -> tuple[list[di
                 note = {
                     "Investigating": "Still on the feeds; widened the hunt to related sources.",
                     "Response recommended": "Recommended action issued.",
-                    "Monitoring": "Action issued; watching for change.",
+                    "Monitoring": "Recommendation sent to the approval lane; watching for change.",
                 }[nxt]
                 c["state"] = nxt
                 c["history"].append({"at": at, "state": nxt, "agent": agent, "note": note})
@@ -252,6 +253,7 @@ def build(
             "at": at,
             "handoff": handoff,
             "owns": owns.get(name, 0),
+            "autonomy": governance.autonomy(name),
         }
 
     baseline = (
@@ -332,10 +334,26 @@ def build(
             None,
         ),
     ]
+    by_id = {e["id"]: e for e in evs}
+    for c in cases:
+        v = governance.verdict(c, by_id.get(c["event_id"]))
+        if v:
+            c["verdict"] = v
+    lane = governance.approvals(cases, by_id, at)
+    agents.append(
+        agent(
+            "Auditor",
+            "Verifies every line against the fetched sources before it is spoken",
+            "Checks every briefing line against this refresh's fetched records before it airs.",
+            None,
+        )
+    )
     out = {
         "generated_at": at,
         "data_mode": latest.get("data_mode"),
         "agents": agents,
+        "approvals": lane,
+        "levels": governance.LEVELS,
         "cases": cases,
         "seq": seq,
         "counts": {"open": open_cases, **tally, **sev, "spikes": len(spikes), "rising": len(rising)},

@@ -87,6 +87,43 @@ export default function OpsPanel({ ops, onClose }: { ops: Ops; onClose: () => vo
         </li>
       </ul>
 
+      <h3>Accuracy scoreboard</h3>
+      {ev.scoreboard?.date ? (
+        <>
+          <p className="ops-note">
+            {ev.scoreboard.task ?? 'Is this story about South Africa?'} Scored on {ev.scoreboard.n} labelled headlines ({ev.scoreboard.positives} about SA), {ev.scoreboard.date}.
+          </p>
+          <div className="ops-kpis ops-kpis-3">
+            <span>
+              <b className="num">{pct(ev.scoreboard.precision)}</b>
+              precision
+            </span>
+            <span>
+              <b className="num">{pct(ev.scoreboard.recall)}</b>
+              recall
+            </span>
+            <span>
+              <b className="num">{pct(ev.scoreboard.f1)}</b>
+              F1
+            </span>
+          </div>
+          {ev.scoreboard.misses?.length ? (
+            <p className="ops-note">Missed most recently: {ev.scoreboard.misses.slice(0, 3).join('; ')}.</p>
+          ) : null}
+          {ev.scoreboard.labelled_by && <p className="ops-note">{ev.scoreboard.labelled_by}</p>}
+        </>
+      ) : (
+        <p className="ops-note">The first score lands on the next daily run.</p>
+      )}
+
+      <h3>Corrections</h3>
+      <p className="ops-note">
+        {ev.feedback ? `${ev.feedback.accepted} accepted, ${ev.feedback.held} held. ` : ''}A correction only reaches an agent once the Auditor traces it to a source this refresh fetched.{' '}
+        <a href="https://github.com/IkechukwuObi/threat-city-africa/issues/new?template=correction.yml" target="_blank" rel="noopener noreferrer">
+          Suggest a correction
+        </a>
+      </p>
+
       <h3>Failures and retries</h3>
       <p className="ops-note">
         {r.runs_24h} runs in the last 24 hours, {r.failed_24h} failed, {r.retried_24h} retried.

@@ -140,6 +140,8 @@ def build(data_dir: Path, now: datetime | None = None) -> dict:
 
     desk = _load(data_dir / "desk.json", {})
     writeups = _load(data_dir / "writeups.json", {})
+    board = _load(data_dir / "scoreboard.json", {})
+    fb = _load(data_dir / "feedback.json", {})
     latest = _load(data_dir / "latest.json", {})
     news = _load(data_dir / "news.json", {})
     usage = _load(data_dir.parent / "audio" / "usage.json", {})
@@ -217,6 +219,21 @@ def build(data_dir: Path, now: datetime | None = None) -> dict:
             },
             "model_lines": {**(desk.get("ai_eval") or {}), "pass_rate": _rate(desk.get("ai_eval"))},
             "writeups": {**(writeups.get("stats") or {}), "pass_rate": _rate(writeups.get("stats"))},
+            "scoreboard": {
+                k: board.get(k)
+                for k in (
+                    "date",
+                    "precision",
+                    "recall",
+                    "f1",
+                    "n",
+                    "positives",
+                    "task",
+                    "labelled_by",
+                    "misses",
+                )
+            },
+            "feedback": {"accepted": len(fb.get("accepted", [])), "held": len(fb.get("held", []))},
         },
         "feeds": [
             *(

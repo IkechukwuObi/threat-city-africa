@@ -69,6 +69,20 @@ The queue holds critical and high findings; medium ones join only when there are
 
 The national Cybersecurity Hub publishes no public feed, so government cyber statements come in through the gov.za news feed.
 
+## Governance: how far each agent may go
+
+Ideas taken from current agentic SOC practice and kept at zero cost.
+
+- **Autonomy dial.** Every agent has a level: observe, recommend or act. Observers only read and report; recommenders can propose a response; the Custodian, Auditor and Anchor act only on this project's own data and broadcast. Nothing touches a live system.
+- **Approval lane.** Any case the Marshal moves to "Response recommended" waits in the Approvals tab for an analyst. No agent goes past recommend on its own.
+- **Verdict card.** Each case carries a call, a confidence score with the factors behind it (source confidence, how many lists agree, trend, baseline depth), the evidence links and the steps so far.
+- **Accuracy scoreboard.** Once a day the Lookout's "is this story about South Africa?" call is scored against `pipeline/evals/sa_labels.jsonl`, a labelled set of real SA incident headlines plus recent feed items. Precision, recall and the latest misses show in the ops panel. The first labels were set by Claude and are open for review.
+- **Correction loop.** Anyone can file a correction with the issue template. It reaches an agent's prompt only if a maintainer filed or confirmed it, it names a real agent, it carries no steering text, its source is one this refresh fetched, and the Auditor's check passes. Everything else is held, with the reason shown.
+
+## Refresh timer
+
+GitHub's own schedule does not fire reliably on this repo, so `timer/` holds a Cloudflare Worker on the free plan that dispatches the pipeline every 15 minutes. The GitHub token sits only in the Worker's encrypted secret, scoped to this one repo.
+
 ## Ops
 
 The **Ops** button opens a side panel that stays closed until asked for:

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ago } from '@/lib/format';
 import { SEVERITY_COLOR, SEVERITY_LABEL } from '@/lib/events';
-import type { Soc } from '@/lib/types';
+import type { Soc, Verdict } from '@/lib/types';
 import { CaseOwner, CaseStepper, clock } from './CaseProgress';
 
 const STATE_TONE: Record<string, string> = {
@@ -12,6 +12,68 @@ const STATE_TONE: Record<string, string> = {
   Monitoring: 'st-monitor',
   Closed: 'st-closed',
 };
+
+const LEVELS = ['observe', 'recommend', 'act'] as const;
+const LEVEL_LABEL: Record<string, string> = { observe: 'Observe', recommend: 'Recommend', act: 'Act' };
+
+/** Three steps, lit up to the agent's level: how far it may go without an analyst. */
+function AutonomyDial({ level, scope }: { level: string; scope: string }) {
+  const rank = LEVELS.indexOf(level as (typeof LEVELS)[number]);
+  return (
+    <p className="dial" title={scope}>
+      <span className="dial-steps" aria-hidden>
+        {LEVELS.map((l, i) => (
+          <i key={l} className={i <= rank ? 'on' : ''} />
+        ))}
+      </span>
+      <span>
+        May {LEVEL_LABEL[level]?.toLowerCase() ?? level}. <small>{scope}</small>
+      </span>
+    </p>
+  );
+}
+
+function VerdictCard({ v }: { v: Verdict }) {
+  const pct = Math.round(v.confidence * 100);
+  return (
+    <div className="verdict">
+      <p className="verdict-call">
+        <b>Verdict:</b> {v.call}
+      </p>
+      <p className="verdict-conf">
+        <span>Confidence {pct}%</span>
+        <span className="verdict-bar" aria-hidden>
+          <i style={{ width: `${pct}%` }} />
+        </span>
+      </p>
+      {v.factors.length > 0 && (
+        <ul className="verdict-list">
+          {v.factors.map((f, i) => (
+            <li key={i}>{f}</li>
+          ))}
+        </ul>
+      )}
+      {v.evidence.length > 0 && (
+        <p className="verdict-ev">
+          Evidence:{' '}
+          {v.evidence.map((e, i) => (
+            <span key={e.url}>
+              {i > 0 && ', '}
+              <a href={e.url} target="_blank" rel="noreferrer">
+                {e.label}
+              </a>
+            </span>
+          ))}
+        </p>
+      )}
+      {v.action && (
+        <p className="verdict-act">
+          <b>Recommended:</b> {v.action}
+        </p>
+      )}
+    </div>
+  );
+}
 
 /** The SOC desk: what each agent did on the latest refresh, who it handed to, which cases it is
  * accountable for, and a tracker for every case. */
@@ -28,7 +90,7 @@ export default function SocPanel({
   onOpen: (eventId: string) => void;
   onClose: () => void;
 }) {
-  const [tab, setTab] = useState<'agents' | 'cases'>(focus ? 'cases' : 'agents');
+  const [tab, setTab] = useState<'agents' | 'cases' | 'approvals'>(focus ? 'cases' : 'agents');
   const [openCase, setOpenCase] = useState<string | null>(null);
   useEffect(() => {
     if (focus) setTab('cases');
@@ -69,6 +131,9 @@ export default function SocPanel({
         <button role="tab" aria-selected={tab === 'cases'} className={tab === 'cases' ? 'on' : ''} onClick={() => setTab('cases')}>
           Case tracker
         </button>
+        <button role="tab" aria-selected={tab === 'approvals'} className={tab === 'approvals' ? 'on' : ''} onClick={() => setTab('approvals')}>
+          Approvals{soc.approvals?.length ? ` (${soc.approvals.length})` : ''}
+        </button>
       </div>
       {tab === 'agents' ? (
         <ol className="soc-agents">
@@ -80,6 +145,7 @@ export default function SocPanel({
                   <b>{a.name}</b> <small>{a.role}</small>
                 </p>
                 <p className="soc-action">{a.action}</p>
+                {a.autonomy && <AutonomyDial level={a.autonomy.level} scope={a.autonomy.scope} />}
                 {a.handoff && <p className="soc-handoff">Handed to {a.handoff}</p>}
                 {a.owns ? (
                   <button className="btn btn-ghost soc-owns" onClick={() => onFocus(a.name)}>
@@ -90,6 +156,31 @@ export default function SocPanel({
             </li>
           ))}
         </ol>
+      ) : tab === 'approvals' ? (
+        <div className="soc-approvals">
+          <p className="soc-filter">
+            Anything above recommend waits here for an analyst. No agent acts on a live system without a person saying yes.
+          </p>
+          {!soc.approvals?.length && <p className="soc-empty">Nothing is waiting for approval right now.</p>}
+          <ul className="soc-cases">
+            {(soc.approvals ?? []).map((a) => (
+              <li key={a.case}>
+                <div className="soc-case is-static">
+                  <span className="soc-sev" style={{ background: SEVERITY_COLOR[a.severity] }} title={SEVERITY_LABEL[a.severity]} />
+                  <span className="soc-case-text">
+                    <b>{a.title}</b>
+                    <small>
+                      {a.case}, {a.agent} recommends: {a.action}
+                    </small>
+                    <small>
+                      {a.status}, since {ago(a.since)}
+                    </small>
+                  </span>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
       ) : (
         <>
           {focus && (
@@ -122,6 +213,7 @@ export default function SocPanel({
                   <div className="soc-trail">
                     <CaseOwner c={k} />
                     <CaseStepper c={k} />
+                    {k.verdict && <VerdictCard v={k.verdict} />}
                     <ol className="trail">
                       {k.history.map((h, i) => (
                         <li key={i}>

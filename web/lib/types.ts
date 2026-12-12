@@ -134,6 +134,29 @@ export interface SocAgent {
   handoff: string | null;
   /** Open cases this agent is accountable for. */
   owns?: number;
+  /** How far the agent may go on its own: observe, recommend or act. */
+  autonomy?: { level: 'observe' | 'recommend' | 'act'; rank: number; scope: string };
+}
+
+export interface Verdict {
+  call: string;
+  confidence: number;
+  factors: string[];
+  evidence: { label: string; url: string }[];
+  findings: { agent: string; text: string }[];
+  steps: SocCaseStep[];
+  action?: string | null;
+}
+
+export interface Approval {
+  case: string;
+  title: string;
+  severity: Severity;
+  agent: string;
+  action: string;
+  needs: string;
+  status: string;
+  since: string;
 }
 
 export interface SocCaseStep {
@@ -161,6 +184,7 @@ export interface SocCase {
   /** Position in New, Triaged, Investigating, Response recommended, Monitoring, Closed. */
   stage?: number;
   handoffs?: number;
+  verdict?: Verdict;
 }
 
 /** The agent-run SOC desk, written by the pipeline on every refresh. */
@@ -168,6 +192,7 @@ export interface Soc {
   generated_at: string;
   agents: SocAgent[];
   cases: SocCase[];
+  approvals?: Approval[];
   counts: Record<string, number>;
 }
 
@@ -245,6 +270,18 @@ export type Ops = {
     auditor: { pass_rate: number | null; checked?: number; struck?: number; restored?: number; reasons: string[] };
     model_lines: OpsEval;
     writeups: OpsEval;
+    scoreboard?: {
+      date: string | null;
+      precision: number | null;
+      recall: number | null;
+      f1: number | null;
+      n: number | null;
+      positives: number | null;
+      task?: string | null;
+      labelled_by?: string | null;
+      misses?: string[] | null;
+    };
+    feedback?: { accepted: number; held: number };
   };
   feeds: { name: string; ok: boolean; rows: number | null; error?: string }[];
   runs: OpsRun[];

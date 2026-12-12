@@ -633,3 +633,35 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--cyan); outline-
   /* While the desk is reading, the caption already carries the item, so the sheet stays away. */
   .hud:has(.desk-col.is-on) .event-card { display: none; }
 }
+
+/* ---------- third visual check ---------- */
+.credits.is-open { left: auto; right: 24px; transform: none; width: min(560px, calc(100vw - 24px)); bottom: 172px; }
+
+@media (max-width: 900px) {
+  .credits.is-open { left: 12px; right: 12px; width: auto; }
+  /* A place is open: map buttons on top, the desk card under them while it reads, the brief while it is paused. */
+  .zoom-head { top: 104px; bottom: auto; }
+  .is-zoomed .desk-col { top: 160px; }
+  .brief { top: 160px; bottom: 270px; max-height: none; min-height: 0; }
+  main:has(.desk-col.is-on) .brief { display: none; }
+  .hud.is-zoomed:not(:has(.desk-col.is-on)) .desk-col { display: none; }
+  /* A picked item replaces the paused desk card instead of sitting half over it. */
+  .hud:has(.event-card):not(:has(.desk-col.is-on)) .desk-col { display: none; }
+}
+
+/* Four SOC features: autonomy dial, verdict card, approvals, scoreboard */
+.dial { display: flex; gap: 10px; align-items: flex-start; margin: 6px 0 0; font-size: 13px; color: var(--muted); }
+.dial small { display: block; font-size: 12px; }
+.dial-steps { display: inline-flex; gap: 3px; padding-top: 4px; flex: none; }
+.dial-steps i { width: 14px; height: 6px; border-radius: 3px; background: rgba(255,255,255,0.14); }
+.dial-steps i.on { background: #e8a33d; }
+.verdict { margin: 12px 0; padding: 12px; border-radius: 10px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08); font-size: 13px; }
+.verdict p { margin: 0 0 8px; }
+.verdict-conf { display: flex; align-items: center; gap: 10px; }
+.verdict-bar { flex: 1; height: 6px; border-radius: 3px; background: rgba(255,255,255,0.1); overflow: hidden; }
+.verdict-bar i { display: block; height: 100%; background: #2fb39a; }
+.verdict-list { margin: 0 0 8px; padding-left: 18px; color: var(--muted); }
+.verdict a { color: #7cc4f0; }
+.soc-case.is-static { cursor: default; }
+.soc-case-text small + small { margin-top: 2px; }
+.ops-kpis-3 { grid-template-columns: repeat(3, 1fr); }

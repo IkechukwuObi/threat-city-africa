@@ -10,6 +10,7 @@ on:
 permissions:
   contents: write
   actions: read  # the ops panel reads this run's step timings and recent runs
+  issues: read  # the feedback loop reads corrections filed as issues
 
 concurrency:
   group: pipeline
@@ -38,6 +39,16 @@ jobs:
       - name: Run pipeline on live feeds (DShield reused if under an hour old)
         working-directory: pipeline
         run: python -m threatcity.run --mode live
+      - name: Read corrections; only what the Auditor can trace reaches the open model
+        working-directory: pipeline
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python -m threatcity.feedback ../web/public/data
+      - name: Score the Lookout against labelled headlines (once a day)
+        working-directory: pipeline
+        continue-on-error: true
+        run: python -m threatcity.scoreboard ../web/public/data evals/sa_labels.jsonl
       - name: Check for findings that need an analyst write-up (public repo only)
         id: writeup-plan
         env:
