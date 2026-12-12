@@ -416,7 +416,7 @@ export default function Hud({
         />
       )}
 
-      <Legend />
+      {!drawer && <Legend />}
 
       <footer className="credits">
         Data: <a href="https://www.blocklist.de" target="_blank" rel="noreferrer">blocklist.de</a>,{' '}
