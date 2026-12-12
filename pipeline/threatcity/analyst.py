@@ -231,9 +231,10 @@ def _spoken(e: dict, a: dict | None, b: dict | None) -> list[str]:
         share = round(100 * b["multi_vector"] / b["sources"], -1) or round(
             100 * b["multi_vector"] / b["sources"]
         )
+        amount = "nearly all" if share >= 95 else f"about {share:.0f} percent"
         lines.append(
-            f"The behaviour agent found about {share:.0f} percent of these addresses working more than one attack "
-            "type, which is typical of automated tooling."
+            f"The behaviour agent found {amount} of these addresses on more than one attack list, "
+            "which is typical of automated tooling."
         )
     cat = e.get("category") or ""
     if cat in SPOKEN_ACTION:
