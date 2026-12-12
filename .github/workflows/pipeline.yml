@@ -48,17 +48,23 @@ jobs:
           else
             python -m threatcity.writeup --plan web/public/data/events.json web/public/data/writeups.json
           fi
-      - name: Write analyst notes with an open model (Qwen2.5 1.5B, Apache 2.0, via Ollama)
+      - name: Restore the analyst model (Qwen2.5 7B)
+        if: steps.writeup-plan.outputs.needed == 'true'
+        uses: actions/cache@v4
+        with:
+          path: ~/.ollama/models
+          key: ollama-qwen2.5-7b-v1
+      - name: Write analyst notes with an open model (Qwen2.5 7B, Apache 2.0, via Ollama)
         if: steps.writeup-plan.outputs.needed == 'true'
         continue-on-error: true
-        timeout-minutes: 12
+        timeout-minutes: 20
         run: |
           curl -fsSL https://ollama.com/install.sh | sh
           if ! curl -sf http://127.0.0.1:11434/api/tags > /dev/null; then
             (ollama serve > /tmp/ollama.log 2>&1 &)
             for i in $(seq 1 30); do curl -sf http://127.0.0.1:11434/api/tags > /dev/null && break; sleep 1; done
           fi
-          ollama pull qwen2.5:1.5b
+          ollama pull qwen2.5:7b
           python -m threatcity.writeup web/public/data/events.json web/public/data/writeups.json
       - uses: actions/setup-node@v4
         with:

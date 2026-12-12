@@ -23,8 +23,9 @@ import urllib.request
 from datetime import UTC, datetime
 from pathlib import Path
 
-MODEL = os.environ.get("WRITEUP_MODEL", "qwen2.5:1.5b")
-MODEL_LABEL = "Qwen2.5 1.5B Instruct (Apache 2.0)"
+MODEL = os.environ.get("WRITEUP_MODEL", "qwen2.5:7b")
+MODEL_LABEL = "Qwen2.5 7B Instruct (Apache 2.0)"
+PROMPT_VERSION = "2"
 OLLAMA = os.environ.get("OLLAMA_HOST", "http://127.0.0.1:11434")
 MAX_CHARS = 520
 BANNED = (
@@ -37,9 +38,46 @@ BANNED = (
 
 SYSTEM = (
     "You are a senior SOC analyst in Johannesburg writing a short note for a threat briefing. "
-    "Use only the facts given. Do not add numbers, names, companies, dates or causes that are "
-    "not in the facts. Write two or three plain sentences in British English: what is "
-    "happening, why it matters, and what to do. No lists, no headings, no links."
+    "Use only the facts given and repeat the assessment's conclusion; never contradict it. "
+    "Do not add numbers, names, companies, dates, causes, motives or attribution that are not in "
+    "the facts. Do not say activity increased or decreased unless the facts say so. Do not guess "
+    "who is behind it or what they want. Write two or three plain sentences in British English, "
+    "starting straight with the finding: what is happening, why it matters, and what to do. "
+    "No labels such as 'Finding:', no lists, no headings, no links."
+)
+
+# Words that make a claim. A note may only use one if the facts already do.
+CLAIMS = (
+    "increase",
+    "increased",
+    "increasing",
+    "decrease",
+    "decreased",
+    "declining",
+    "growing",
+    "likely",
+    "probably",
+    "suggests",
+    "suggesting",
+    "indicates",
+    "indicating",
+    "aimed",
+    "foothold",
+    "footholds",
+    "coordinated",
+    "organised",
+    "organized",
+    "discovered",
+    "state-sponsored",
+    "nation",
+    "apt",
+    "espionage",
+    "ransomware",
+    "targeting",
+    "targeted",
+    "breach",
+    "breached",
+    "stolen",
 )
 
 
@@ -57,7 +95,8 @@ def facts(event: dict) -> dict:
 
 
 def key(f: dict) -> str:
-    return hashlib.sha1(f"{MODEL}|{json.dumps(f, sort_keys=True)}".encode()).hexdigest()[:16]
+    raw = f"{MODEL}|{PROMPT_VERSION}|{json.dumps(f, sort_keys=True)}"
+    return hashlib.sha1(raw.encode()).hexdigest()[:16]
 
 
 def targets(events: dict) -> list[dict]:
@@ -70,14 +109,18 @@ def _numbers(text: str) -> set[str]:
     return {n.replace(",", "") for n in re.findall(r"\d[\d,]*(?:\.\d+)?", text)}
 
 
-LABEL = re.compile(r"^(?:\*\*|__)?\s*(?:analyst\s+note|note|summary)\s*:?\s*(?:\*\*|__)?\s*:?\s*", re.I)
+LABEL = re.compile(
+    r"(?:^|(?<=[.!?] ))(?:\*\*|__)?\s*(?:analyst note|note|summary|finding|what is happening|"
+    r"why it matters|what to do|action)\s*:\s*(?:\*\*|__)?\s*",
+    re.I,
+)
 
 
 def tidy(text: str) -> str:
     """Strip the label and bold markers small models like to add, and keep whole sentences only."""
     text = " ".join(text.split()).strip().strip('"')
     text = LABEL.sub("", text).replace("**", "").replace("__", "").strip().strip('"')
-    sentences = [x for x in re.split(r"(?<=[.!?])\s+", text) if x]
+    sentences = [x[0].upper() + x[1:] for x in re.split(r"(?<=[.!?])\s+", text) if x]
     if sentences and sentences[-1][-1] not in ".!?":
         sentences = sentences[:-1]  # cut off by the token limit
     kept: list[str] = []
@@ -96,9 +139,14 @@ def check(text: str, f: dict) -> tuple[str | None, str]:
     low = text.lower()
     if any(b in low for b in BANNED) or text.startswith(("-", "*", "#")):
         return None, "banned word, link or list"
-    extra = _numbers(text) - _numbers(json.dumps(f))
+    source = json.dumps(f).lower()
+    extra = _numbers(text) - _numbers(source)
     if extra:
         return None, f"numbers not in the findings: {', '.join(sorted(extra))}"
+    words = set(re.findall(r"[a-z][a-z-]*", low))
+    claims = sorted(w for w in CLAIMS if w in words and not re.search(rf"\b{re.escape(w)}\b", source))
+    if claims:
+        return None, f"claims not in the findings: {', '.join(claims)}"
     return text, "ok"
 
 

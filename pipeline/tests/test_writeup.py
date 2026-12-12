@@ -60,3 +60,15 @@ def test_tidy_strips_labels_and_keeps_whole_sentences():
     assert writeup.validate(raw, f) == keep
     note, why = writeup.check("There were 7 waves. Block them.", f)
     assert note is None and "7" in why
+
+
+def test_claims_must_come_from_the_findings():
+    f = writeup.facts(_events()["events"][0])
+    note, why = writeup.check("China's brute force is a significant increase. Block the listed addresses.", f)
+    assert note is None and "increase" in why
+    note, why = writeup.check(
+        "What is happening: sustained pressure from China. Why it matters: it is critical.", f
+    )
+    assert note == "Sustained pressure from China. It is critical."
+    good = "Sustained pressure from China, scored 88 and critical. Block the listed addresses."
+    assert writeup.validate(good, f) == good
