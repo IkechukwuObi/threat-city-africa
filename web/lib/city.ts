@@ -234,7 +234,7 @@ export function shotsFor(
     .flatMap((e) => {
       const cat = e.category || 'Scanning';
       const target = byKind(TARGET_OF[cat] ?? 'municipality');
-      const place = e.city ? `South African addresses, most of them around ${e.city}` : 'South African addresses';
+      const place = e.city ? `South African addresses, most of them around ${e.city},` : 'South African addresses';
       const url = e.source_url?.startsWith('https://') ? e.source_url : null;
       return [0, 1].map((k) => {
         const atTower = k === 0;
