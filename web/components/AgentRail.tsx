@@ -1,6 +1,23 @@
+import { useState } from 'react';
 import type { Soc } from '@/lib/types';
 
 const short = (name: string) => name.replace(/ agent$/, '');
+
+// What each call sign means and what the agent does, in plain words.
+export const PLAIN: Record<string, string> = {
+  Izwi: 'the voice: reads the briefing out loud',
+  Indaba: 'the gathering: scouts the news and advisories, South Africa first',
+  Vuna: 'the harvest: pulls in the threat feeds',
+  Tolk: 'the interpreter: turns raw data into one standard format',
+  Ndawo: 'the place: works out where each attack comes from',
+  Dumo: 'the thunder: spots sudden spikes in attacks',
+  Lwazi: 'the knowledge: learns normal behaviour and flags what is odd',
+  Khetha: 'the chooser: scores and ranks the risk',
+  Gcina: 'the keeper: opens and tracks the cases',
+  Khaya: 'home: hunts threats in South African networks',
+  Lungisa: 'the fixer: recommends how to contain each threat',
+  Qiniso: 'the truth: checks every line against its source before it is spoken',
+};
 
 /** The SOC desk on screen: every agent, the one speaking lit up, the one accountable for the current case marked. */
 export default function AgentRail({
@@ -14,6 +31,9 @@ export default function AgentRail({
   owner: string | null;
   onPick: (agent: string) => void;
 }) {
+  const [looking, setLooking] = useState<string | null>(null);
+  const shown = looking ?? speaking ?? owner;
+  const what = shown ? PLAIN[short(shown)] ?? soc.agents.find((a) => a.name === shown)?.role : null;
   return (
     <div className="rail" role="group" aria-label="SOC agents on the desk">
       <p className="rail-head">
@@ -39,7 +59,14 @@ export default function AgentRail({
             <li key={a.name}>
               <button
                 className={`rail-chip ${on ? 'is-on' : ''} ${owns ? 'is-owner' : ''}`}
-                onClick={() => onPick(a.name)}
+                onClick={() => {
+                  setLooking(a.name);
+                  onPick(a.name);
+                }}
+                onMouseEnter={() => setLooking(a.name)}
+                onMouseLeave={() => setLooking(null)}
+                onFocus={() => setLooking(a.name)}
+                onBlur={() => setLooking(null)}
                 aria-pressed={on}
                 title={`${a.name}: ${a.role}. ${a.owns ? `Accountable for ${a.owns} open case${a.owns === 1 ? '' : 's'}.` : ''}`}
               >
@@ -51,6 +78,15 @@ export default function AgentRail({
           );
         })}
       </ul>
+      <p className="rail-what" aria-live="polite">
+        {shown && what ? (
+          <>
+            <b>{short(shown)}</b>, {what}
+          </>
+        ) : (
+          'Point at or tap an agent to see what it does'
+        )}
+      </p>
     </div>
   );
 }
