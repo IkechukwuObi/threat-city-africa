@@ -25,7 +25,7 @@ flowchart LR
     C --> D
     D --> M["Open model rewrite<br/>Qwen2.5 7B on the runner (Ollama)"]
     M --> V["Auditor: every line checked<br/>against the fetched records"]
-    V --> T["Voices<br/>Azure en-ZA free tier, Kokoro fallback"]
+    V --> T["Voices<br/>edge-tts en-ZA, Kokoro fallback"]
     T --> O["Ops record<br/>latency, cost, evals, failures"]
   end
 
@@ -100,7 +100,7 @@ The design target was a feed that runs around the clock at zero running cost, wi
 |---|---|---|---|
 | Compute | GitHub Actions on a public repo | $0 | Standard runners are free for public repositories. A refresh takes a few minutes of runner time. |
 | Analysis model | Qwen2.5 7B (Apache 2.0) on the runner through Ollama | $0 | A hosted model would bill per token on every refresh. A local 7B model is enough to reword checked facts, and the Auditor catches what it gets wrong. It runs only when the top of the queue changes, at most once an hour, and its weights are cached between runs. |
-| Voices | Azure AI Speech free tier (F0), South African English; Kokoro 82M (Apache 2.0) on the runner as the fallback | $0 | F0 cannot bill. Its monthly character allowance is spread evenly across the days left in the month; lines over the day's share are voiced by Kokoro. Unchanged lines reuse their clip. |
+| Voices | Microsoft Edge read-aloud voices through edge-tts, South African English (Leah and Luke), each agent at its own pitch and pace; Kokoro 82M (Apache 2.0) on the runner as the fallback | $0 | No account or key. The service behind edge-tts is unofficial and could stop answering, so any failure drops to Kokoro for that run. Piper has no South African English voice (only Afrikaans), and no openly licensed en-ZA model was found. Unchanged lines reuse their clip. An Azure Speech key, if ever added, takes priority. |
 | Audio storage | One orphan commit on the `audio` branch, replaced each refresh | $0 | Keeps clips out of the main branch history, so the repo stays small at 96 refreshes a day. |
 | Hosting | Static site on Vercel | $0 per refresh | No servers or functions run per visit; the browser reads static JSON. |
 

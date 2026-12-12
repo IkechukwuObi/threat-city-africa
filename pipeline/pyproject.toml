@@ -13,7 +13,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.5"]
-voice = ["kokoro-onnx>=0.4", "soundfile>=0.12"]
+voice = ["kokoro-onnx>=0.4", "soundfile>=0.12", "edge-tts>=7,<8"]
 
 [build-system]
 requires = ["setuptools>=68"]

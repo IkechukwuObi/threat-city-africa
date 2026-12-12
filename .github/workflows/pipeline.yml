@@ -127,7 +127,7 @@ jobs:
       - name: Pre-render the narration (reuses unchanged lines)
         if: steps.voice-plan.outputs.needed == 'true'
         continue-on-error: true
-        # South African voices when the Azure free tier key is set; Kokoro otherwise.
+        # South African voices (edge-tts, no key); Kokoro for any line the remote voice cannot render.
         env:
           AZURE_SPEECH_KEY: ${{ secrets.AZURE_SPEECH_KEY }}
           AZURE_SPEECH_REGION: ${{ vars.AZURE_SPEECH_REGION }}

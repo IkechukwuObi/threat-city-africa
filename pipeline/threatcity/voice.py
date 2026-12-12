@@ -9,7 +9,10 @@ Engines:
    the month's allowance is spread over the days left in the month, the lead of the queue is
    voiced first, and whatever is over today's share falls back to engine 2. The free tier cannot
    bill, and this keeps it from running out early in the month.
-2. Kokoro 82M (Apache 2.0) through kokoro-onnx (MIT), a distinct English voice per agent. No
+2. Microsoft Edge read-aloud voices through edge-tts (LGPL), the same South African English neural
+   voices (Leah and Luke) with no account and no key. Each agent gets its own pitch and pace. The
+   service behind it is unofficial and could stop answering, so any failure falls back to engine 3.
+3. Kokoro 82M (Apache 2.0) through kokoro-onnx (MIT), a distinct English voice per agent. No
    openly licensed South African English voice model exists yet.
 
 Each line becomes one clip named by a hash of the engine, voice and text, so unchanged lines are
@@ -43,7 +46,8 @@ AZURE_MONTHLY_BUDGET = 450_000
 CREDITS = {
     "azure": "Narration voices: Azure AI Speech, South African English (Leah and Luke), pre-rendered.",
     "kokoro": "Narration voices: Kokoro 82M (Apache 2.0), English, pre-rendered.",
-    "mixed": "Narration voices: Azure AI Speech, South African English, for the lead of the queue; Kokoro 82M (Apache 2.0) for the rest.",
+    "edge": "Narration voices: Microsoft Edge read-aloud, South African English (Leah and Luke), through edge-tts, pre-rendered.",
+    "mixed": "Narration voices: South African English (Leah and Luke) where available; Kokoro 82M (Apache 2.0) for the rest.",
 }
 
 Line = dict  # {"text": str, "voice": agent id}
@@ -62,14 +66,33 @@ def normalise(raw: list) -> list[Line]:
     return out
 
 
+SA_ENGINES = ("azure", "edge")
+
+
 def engine() -> str:
-    return "azure" if os.environ.get("AZURE_SPEECH_KEY") else "kokoro"
+    if os.environ.get("AZURE_SPEECH_KEY"):
+        return "azure"
+    return "kokoro" if os.environ.get("THREATCITY_VOICE") == "kokoro" else "edge"
+
+
+def edge_prosody(voice: str) -> tuple[str, str, str]:
+    """(voice name, pitch in Hz, rate) for edge-tts. The roster's pitch is a percentage; Leah sits
+    near 210 Hz and Luke near 120 Hz, so the same step sounds alike on both. Pace moves a little
+    with pitch so two agents on one voice differ in more than tone."""
+    name, pitch = AZURE[voice]
+    pct = int(pitch.rstrip("%"))
+    hz = round(pct * (2.1 if "Leah" in name else 1.2))
+    rate = -4 + round(pct / 2)
+    return name, f"{hz:+d}Hz", f"{rate:+d}%"
 
 
 def voice_id(eng: str, voice: str) -> str:
     if eng == "azure":
         name, pitch = AZURE[voice]
         return f"{name}@{pitch}"
+    if eng == "edge":
+        name, hz, rate = edge_prosody(voice)
+        return f"{name}@{hz}@{rate}"
     return KOKORO[voice][0]
 
 
@@ -116,6 +139,27 @@ def _azure() -> Synth:
         )
         with urllib.request.urlopen(req, timeout=60) as r:
             return r.read()
+
+    return synth
+
+
+def _edge() -> Synth:
+    import asyncio
+
+    import edge_tts
+
+    async def go(text: str, voice: str) -> bytes:
+        name, hz, rate = edge_prosody(voice)
+        out = bytearray()
+        async for chunk in edge_tts.Communicate(text, name, rate=rate, pitch=hz).stream():
+            if chunk["type"] == "audio":
+                out += chunk["data"]
+        if len(out) < 2000:
+            raise OSError("edge-tts returned no audio")
+        return bytes(out)
+
+    def synth(text: str, voice: str) -> bytes:
+        return asyncio.run(go(text, voice))
 
     return synth
 
@@ -170,31 +214,29 @@ def render(
     day = now.strftime("%Y-%m-%d")
     out_dir.mkdir(parents=True, exist_ok=True)
     used, today = _usage(out_dir, month, day)
-    room = allowance(used, today, now) if eng == "azure" else 0
+    room = allowance(used, today, now) if eng == "azure" else (10**9 if eng == "edge" else 0)
     clips: dict[str, dict[str, str]] = {}
     made, engines = 0, set()
     kokoro_synth = synth if (eng == "kokoro" or azure_synth is not None) else None
-    az = azure_synth or (synth if eng == "azure" else None)
+    az = azure_synth or (synth if eng in SA_ENGINES else None)
     for line in lines:
         text, voice = line["text"], line["voice"]
         use = "kokoro"
-        if eng == "azure":
-            if _has(out_dir / clip_name(text, voice, "azure")):
-                use = "azure"
-            elif len(text) <= room:
-                use = "azure"
+        if eng in SA_ENGINES:
+            if _has(out_dir / clip_name(text, voice, eng)) or len(text) <= room:
+                use = eng
         name = clip_name(text, voice, use)
         target = out_dir / name
         if not _has(target):
-            if use == "azure":
-                az = az or _azure()
+            if use in SA_ENGINES:
+                az = az or (_azure() if use == "azure" else _edge())
                 try:
                     target.write_bytes(az(text, voice))  # type: ignore[arg-type]
                     room -= len(text)
                     used += len(text)
                     today += len(text)
-                except OSError as exc:
-                    print(f"Voice: Azure failed ({type(exc).__name__}); Kokoro for the rest")
+                except Exception as exc:  # noqa: BLE001 - any failure of the remote voice falls back
+                    print(f"Voice: {use} failed ({type(exc).__name__}); Kokoro for the rest")
                     room, use = 0, "kokoro"
                     name = clip_name(text, voice, use)
                     target = out_dir / name
@@ -220,8 +262,8 @@ def render(
     used_eng = "mixed" if len(engines) > 1 else (engines.pop() if engines else eng)
     manifest = {
         "engine": used_eng,
-        "accent": "en-za" if used_eng == "azure" else "en-gb" if used_eng == "kokoro" else "mixed",
-        "voices": {v: voice_id(used_eng if used_eng != "mixed" else "azure", v) for v in KOKORO},
+        "accent": "en-za" if used_eng in SA_ENGINES else "en-gb" if used_eng == "kokoro" else "mixed",
+        "voices": {v: voice_id(used_eng if used_eng != "mixed" else eng, v) for v in KOKORO},
         "credit": CREDITS[used_eng],
         "clips": clips,
     }
@@ -237,7 +279,8 @@ def render(
 def missing(lines: list[Line], out_dir: Path, eng: str | None = None) -> list[Line]:
     """Lines that have no rendered clip yet, in any engine."""
     eng = eng or engine()
-    engs = ("azure", "kokoro") if eng == "azure" else ("kokoro",)
+    # Edge has no budget, so a line voiced earlier by Kokoro is redone in the South African voice.
+    engs = ("edge",) if eng == "edge" else ("azure", "kokoro") if eng == "azure" else ("kokoro",)
     return [x for x in lines if not any(_has(out_dir / clip_name(x["text"], x["voice"], e)) for e in engs)]
 
 

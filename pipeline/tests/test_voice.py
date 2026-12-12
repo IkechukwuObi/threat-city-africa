@@ -76,3 +76,22 @@ def test_allowance_spreads_the_month():
 def test_old_lines_still_load():
     assert voice.normalise(["Hello."]) == [{"text": "Hello.", "voice": "anchor"}]
     assert voice.normalise([{"text": "x", "voice": "analyst"}])[0]["voice"] == "sentinel"
+
+
+def test_edge_gives_each_agent_its_own_south_african_voice(tmp_path):
+    ids = {voice.voice_id("edge", a) for a in voice.KOKORO}
+    assert len(ids) == len(voice.KOKORO)
+    assert all(i.startswith("en-ZA-") for i in ids)
+    out = tmp_path / "audio"
+    m = voice.render([A, S], out, _kokoro([]), _write, eng="edge", now=NOW, azure_synth=lambda t, v: b"mp3")
+    assert m["engine"] == "edge" and m["accent"] == "en-za"
+    assert voice.missing([A, S], out, "edge") == []
+
+
+def test_edge_failure_falls_back_to_kokoro(tmp_path):
+    def broken(t, v):
+        raise RuntimeError("blocked")
+
+    made: list = []
+    m = voice.render([A, S], tmp_path, _kokoro(made), _write, eng="edge", now=NOW, azure_synth=broken)
+    assert m["engine"] == "kokoro" and len(made) == 2
