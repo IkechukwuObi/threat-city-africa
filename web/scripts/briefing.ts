@@ -6,6 +6,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { GREETINGS, deskIntro, joinLines } from '../lib/desk';
+import { CITIES, shotsFor } from '../lib/city';
 import { cardScript } from '../lib/narration';
 import type { Desk, Events, Latest } from '../lib/types';
 
@@ -34,6 +35,11 @@ for (const seg of desk?.segments ?? []) for (const l of seg.lines) add([l.text],
 if (desk?.audit) add([desk.audit.line.text], 'auditor');
 // A visitor's pick: Khetha reads the card for any finding on the globe.
 events?.events.forEach((e) => add(cardScript(e, at), 'sentinel'));
+// The city screen: Izwi reads the anchor line for every case in every city.
+if (latest) {
+  const tech = Object.fromEntries((latest.categories ?? []).map((c) => [c.category, c.technique]));
+  for (const c of CITIES) add(shotsFor(c, latest.arcs, events?.events ?? [], tech).map((x) => x.anchor), 'anchor');
+}
 
 mkdirSync(join(pub, 'audio'), { recursive: true });
 writeFileSync(join(pub, 'audio', 'lines.json'), JSON.stringify([...lines.values()], null, 1));

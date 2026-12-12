@@ -30,8 +30,14 @@ export type City = {
   center: [number, number];
   zoom: number;
   bearing: number;
+  /** Compass sector (degrees from the centre) that is land, so stray hits never fall in the sea. */
+  land: [number, number];
   buildings: Building[];
 };
+
+/** Wide enough to see hits land all over the city; a case flies in to street level. */
+export const CITY_ZOOM = 12.9;
+export const STREET_ZOOM = 17.6;
 
 const STACK: Record<Kind, { label: string; match: RegExp }[]> = {
   bank: [
@@ -69,6 +75,7 @@ export const CITIES: City[] = [
     center: [28.0458, -26.2036],
     zoom: 15.1,
     bearing: -20,
+    land: [0, 360],
     buildings: [
       b('jhb-bank', 'bank', 'Highveld Ledger Bank', -26.2051, 28.0418, 150),
       b('jhb-hosp', 'hospital', 'Jacaranda Ward Hospital', -26.1992, 28.0482, 70),
@@ -81,6 +88,7 @@ export const CITIES: City[] = [
     center: [18.4232, -33.9188],
     zoom: 14.9,
     bearing: 200,
+    land: [95, 290],
     buildings: [
       b('cpt-bank', 'bank', 'Tidewater Mutual Bank', -33.9183, 18.4262, 130),
       b('cpt-hosp', 'hospital', 'Lionshead Care Hospital', -33.9246, 18.4188, 60),
@@ -93,6 +101,7 @@ export const CITIES: City[] = [
     center: [31.0226, -29.8592],
     zoom: 15.0,
     bearing: 70,
+    land: [185, 355],
     buildings: [
       b('dbn-bank', 'bank', 'Indigo Coast Bank', -29.8574, 31.0242, 120),
       b('dbn-hosp', 'hospital', 'Palmgrove Hospital', -29.8622, 31.0172, 60),
@@ -111,6 +120,48 @@ export type Shot = {
   /** Why, in one short plain sentence. */
   why: string;
   source: { label: string; url: string } | null;
+  /** Where it lands: a tower, or a street somewhere in the city. */
+  land: { lng: number; lat: number; z: number; label: string };
+  /** For the alert card. */
+  severity: 'critical' | 'high' | 'medium' | null;
+  technique: string;
+  confidence: string;
+  action: string;
+  /** The news anchor's one line: what happened, where, who it hurts. */
+  anchor: string;
+  /** Line weight, from the attack count. */
+  weight: number;
+};
+
+const h32 = (s: string) => {
+  let x = 2166136261;
+  for (let i = 0; i < s.length; i++) x = Math.imul(x ^ s.charCodeAt(i), 16777619);
+  return (x >>> 0) / 4294967296;
+};
+
+/** A street somewhere in the city, the same one every time for the same key, never in the sea. */
+export function districtPoint(city: City, key: string): [number, number] {
+  const [a, b2] = city.land;
+  const brg = a + (b2 - a) * h32(key + 'b');
+  const metres = 700 + 3300 * Math.sqrt(h32(key + 'm'));
+  return offset(city.center[0], city.center[1], brg, metres);
+}
+
+const TECHNIQUE: Record<string, string> = {
+  T1190: 'Exploit public-facing application (T1190)',
+  T1110: 'Brute force (T1110)',
+  T1595: 'Active scanning (T1595)',
+  T1566: 'Phishing (T1566)',
+};
+const tech = (id?: string) => (id ? (TECHNIQUE[id] ?? id) : 'Not mapped');
+
+const STOP_ACTION: Record<string, string> = {
+  'Web attack': 'Keep the web firewall rules current and watch logs for the same addresses.',
+  'Mail abuse': 'Keep mail filtering strict and report the senders to the blocklist.',
+  'SSH brute force': 'Turn off password logins on servers and use keys with two-factor sign in.',
+  Scanning: 'Close ports that do not need to be open and keep the blocklist current.',
+  Phishing: 'Warn staff and block the sending domains at the mail gateway.',
+  Malware: 'Block the addresses at the edge and check endpoints for the same indicators.',
 };
 
 const TARGET_OF: Record<string, Kind> = {
@@ -133,44 +184,73 @@ const PLAIN: Record<string, string> = {
 
 const n = (x: number) => x.toLocaleString('en-ZA');
 
-/** A short, fixed order of shots for one city, built from the latest refresh. */
-export function shotsFor(city: City, arcs: Arc[], events: ThreatEvent[]): Shot[] {
+/** Tonight's shots for one city, built from the latest refresh: traffic lands all over the city
+ * (stopped at the edge), flaws go at the towers (through when a tower runs the product). */
+export function shotsFor(
+  city: City,
+  arcs: Arc[],
+  events: ThreatEvent[],
+  techniques: Record<string, string> = {},
+): Shot[] {
   const byKind = (k: Kind) => city.buildings.find((x) => x.kind === k) ?? city.buildings[0];
-  const traffic: Shot[] = [...arcs]
-    .filter((a) => a.iso2 !== 'ZA')
-    .sort((x, y) => y.attacks - x.attacks)
-    .slice(0, 6)
-    .map((a, i) => {
-      const cat = a.category ?? 'Scanning';
-      const target = byKind(TARGET_OF[cat] ?? (['bank', 'hospital', 'municipality'] as Kind[])[i % 3]);
+  const top = [...arcs].filter((a) => a.iso2 !== 'ZA').sort((x, y) => y.attacks - x.attacks).slice(0, 10);
+  const most = top[0]?.attacks || 1;
+  const traffic: Shot[] = top.flatMap((a, i) => {
+    const cat = a.category ?? 'Scanning';
+    const target = byKind(TARGET_OF[cat] ?? (['bank', 'hospital', 'municipality'] as Kind[])[i % 3]);
+    const weight = Math.max(0.25, Math.sqrt(a.attacks / most));
+    // Bigger sources throw more lines: one at the tower they go for, more at streets across the city.
+    const volleys = 1 + Math.min(3, Math.round(weight * 3));
+    return Array.from({ length: volleys }, (_, k) => {
+      const atTower = k === 0;
+      const [lng, lat] = atTower ? [target.lng, target.lat] : districtPoint(city, `${a.iso2}-${k}`);
+      const where = atTower ? target.name : `streets across ${city.name}`;
       return {
-        id: `t-${city.id}-${a.iso2}`,
+        id: `t-${city.id}-${a.iso2}-${k}`,
         from: { name: a.name, lng: a.startLng, lat: a.startLat },
         target,
-        outcome: 'stopped',
-        caption: `${PLAIN[cat] ?? cat} from ${a.name} hit ${target.name}.`,
+        outcome: 'stopped' as const,
+        caption: `${PLAIN[cat] ?? cat} from ${a.name} hit ${where}.`,
         why: `Stopped. Every one of the ${n(a.attacks)} attacks from ${a.name} in tonight's feed comes from an address on a blocklist.`,
         source: null,
+        land: { lng, lat, z: atTower ? target.height * 0.8 : 0, label: where },
+        severity: null,
+        technique: tech(techniques[cat]),
+        confidence: `High: ${n(a.sources)} listed addresses in tonight's feeds`,
+        action: STOP_ACTION[cat] ?? STOP_ACTION.Scanning,
+        anchor: `${PLAIN[cat] ?? cat} from ${a.name} reached ${where} in ${city.name} tonight, and the blocklist stopped all ${n(a.attacks)} of them.`,
+        weight,
       };
     });
+  });
   const flaws = events.filter((e) => e.kind === 'exploited').slice(0, 6);
   const exploited: Shot[] = flaws.map((e, i) => {
     const product = e.title.replace(/ under active exploitation$/i, '');
-    const hit = city.buildings
-      .map((bld) => ({ bld, run: bld.runs.find((r) => r.match.test(product)) }))
-      .find((x) => x.run);
+    const hit = city.buildings.map((bld) => ({ bld, run: bld.runs.find((r) => r.match.test(product)) })).find((x) => x.run);
     const target = hit?.bld ?? city.buildings[i % city.buildings.length];
     const url = e.source_url?.startsWith('https://') ? e.source_url : null;
+    const label = e.source_name || 'CISA';
     return {
       id: `x-${city.id}-${e.id}`,
       from: { name: null, lng: null, lat: null },
       target,
-      outcome: hit ? 'through' : 'stopped',
+      outcome: hit ? ('through' as const) : ('stopped' as const),
       caption: `Attackers are using a new flaw in ${product}.`,
       why: hit
         ? `Got through. ${target.name} runs ${hit.run!.label} and has not patched yet, so this needs a person now.`
         : `Stopped. Nobody in this city runs ${product}, so the attack finds nothing to break.`,
-      source: url ? { label: e.source_name || 'CISA', url } : null,
+      source: url ? { label, url } : null,
+      land: { lng: target.lng, lat: target.lat, z: target.height * 0.7, label: target.name },
+      severity: e.severity === 'critical' || e.severity === 'high' ? e.severity : 'medium',
+      technique: tech(e.technique),
+      confidence: `Confirmed: ${label} lists it as exploited in the wild`,
+      action: hit
+        ? `Patch ${hit.run!.label} at ${target.name} today, then hunt for signs of compromise.`
+        : `No exposure here. Keep ${product} on the watch list in case it is bought later.`,
+      anchor: hit
+        ? `Attackers are exploiting a flaw in ${product}, and ${target.name} in ${city.name} runs it unpatched.`
+        : `Attackers are exploiting a flaw in ${product}. Nobody in ${city.name} runs it, so it found nothing to break.`,
+      weight: 1,
     };
   });
   // Interleave so a got-through moment never sits at the very end of a long list.
@@ -200,19 +280,20 @@ export function offset(lng: number, lat: number, bearing: number, metres: number
 
 export const SHIELD_M = 140;
 
-/** The 3D path of one shot: from the horizon in the attackers' direction to the shield or the building. */
-export function shotPath(s: Shot, steps = 64): [number, number, number][] {
-  const t = s.target;
-  const brg = s.from.lng != null && s.from.lat != null ? bearingTo(t.lng, t.lat, s.from.lng, s.from.lat) : (t.lng * 37) % 360;
-  const start = offset(t.lng, t.lat, brg, 2600);
-  const end = s.outcome === 'stopped' ? offset(t.lng, t.lat, brg, SHIELD_M) : [t.lng, t.lat];
-  const endZ = s.outcome === 'stopped' ? t.height * 0.8 : t.height * 0.7;
+/** The 3D path of one shot: from far out in the attackers' direction, in a high arc, to where it lands
+ * (stopped traffic stops just short, at the edge shield). */
+export function shotPath(s: Shot, steps = 72, startM = 9000, peakM = 2600): [number, number, number][] {
+  const L = s.land;
+  const brg = s.from.lng != null && s.from.lat != null ? bearingTo(L.lng, L.lat, s.from.lng, s.from.lat) : (h32(s.id) * 360) % 360;
+  const start = offset(L.lng, L.lat, brg, startM);
+  const short = s.outcome === 'stopped' && L.z > 0 ? SHIELD_M : 0;
+  const end = short ? offset(L.lng, L.lat, brg, short) : [L.lng, L.lat];
   const pts: [number, number, number][] = [];
   for (let i = 0; i <= steps; i++) {
     const f = i / steps;
     const lng = start[0] + (end[0] - start[0]) * f;
     const lat = start[1] + (end[1] - start[1]) * f;
-    const z = 900 * 4 * f * (1 - f) * (1 - f * 0.4) + endZ * f;
+    const z = peakM * 4 * f * (1 - f) * (1 - f * 0.35) + L.z * f;
     pts.push([lng, lat, z]);
   }
   return pts;
