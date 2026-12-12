@@ -230,6 +230,7 @@ export default function CityView({
     return [...news, ...finds];
   }, [events, desk]);
   const kase = shot?.eventId ? (soc?.cases.find((c) => c.event_id === shot.eventId) ?? null) : null;
+  const checked = shot?.eventId ? (events.find((e) => e.id === shot.eventId)?.checks ?? null) : null;
 
   useEffect(() => setStill(reducedMotion()), []);
 
@@ -744,6 +745,15 @@ export default function CityView({
                 <dd>
                   {kase.id}, {kase.state}
                   {kase.owner ? `, ${kase.owner.replace(/ agent$/, '')} accountable` : ''}
+                </dd>
+              </div>
+            )}
+            {checked && (
+              <div>
+                <dt>Checked</dt>
+                <dd>
+                  {checked.by} passed {checked.passed} of {checked.total} checks
+                  {checked.verdict === 'capped' ? ', single source so held at high' : ''}
                 </dd>
               </div>
             )}

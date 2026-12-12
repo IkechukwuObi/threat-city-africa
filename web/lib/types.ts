@@ -95,6 +95,10 @@ export type ThreatEvent = {
   /** Not in the previous published run. */
   new?: boolean;
   analysis?: Analysis;
+  /** Buza's verdict: every finding is challenged against a checklist before it publishes. */
+  checks?: { by: string; verdict: 'pass' | 'capped' | 'held'; passed: number; total: number; sources: string[] };
+  /** A critical finding with one source behind it, capped at high. */
+  single_source?: boolean;
 };
 
 export type Events = { generated_at: string; headline: string[]; events: ThreatEvent[] };

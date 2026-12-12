@@ -24,6 +24,7 @@ AUTONOMY = {
     "Khaya": ("recommend", "Proposes where to widen the hunt."),
     "Lungisa": ("recommend", "Proposes containment; an analyst approves any block."),
     "Gcina": ("act", "Opens, moves and closes cases inside the desk."),
+    "Buza": ("act", "Holds any finding it cannot prove from this refresh's records."),
     "Qiniso": ("act", "Strikes any line it cannot trace before it airs."),
     "Izwi": ("act", "Publishes the checked briefing."),
 }

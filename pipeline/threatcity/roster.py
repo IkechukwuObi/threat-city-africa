@@ -128,6 +128,16 @@ ROSTER = [
         "en-ZA-LeahNeural",
         "+0%",
     ),
+    (
+        "skeptic",
+        "Buza",
+        "Challenges every finding before it publishes",
+        "Doubts first and asks for the record. Lets a finding through only when the source proves it, and never adds a fact of its own.",
+        "am_eric",
+        "en-us",
+        "en-ZA-LukeNeural",
+        "+0%",
+    ),
 ]
 
 ROLE = {r[1]: r[2] for r in ROSTER}
@@ -158,6 +168,7 @@ RENAMED = {
     "Tracker": "Khaya",
     "Marshal": "Lungisa",
     "Auditor": "Qiniso",
+    "Skeptic": "Buza",
 }
 
 

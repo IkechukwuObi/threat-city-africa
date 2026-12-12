@@ -13,7 +13,7 @@ from pathlib import Path
 
 import polars as pl
 
-from . import analyst, desk, gold, soc, verify
+from . import analyst, desk, gold, skeptic, soc, verify
 from .config import CACHE_DIR, DSHIELD_MIN_AGE_MINUTES, LAKE_DIR, REFRESH_MINUTES, WEB_DATA_DIR
 from .feeds import blocklists, dshield, geocity, geoip, kev, news, sample
 from .lake import Lake
@@ -139,10 +139,17 @@ def run(
     # City level only for live data: sample IPs are synthetic, so a city would mean nothing.
     locator = geocity.open_locator() if mode == "live" else None
     events = gold.build_events(net, feed, vulns, real, locator.locate if locator else None, prior=prior)
+    # Buza challenges every finding before anything is built on it: held findings leave the board.
+    probe = skeptic.http_probe() if mode == "live" else None
+    doubts = skeptic.review(events, net, feed, vulns, real, probe)
     # The SOC desk: analyst agents write an analysis per event, then the agent chain logs its
     # work and moves cases along.
     analyst.analyse(events, net, hist, real)
     stories = _news(mode, out_dir / "news.json", real)
+    story_doubts = skeptic.review_news(stories, real, news.KEEP_HOURS)
+    skeptic.write(out_dir / "skeptic.json", doubts, story_doubts)
+    c = doubts["counts"]
+    print(f"Buza: {c['passed']} passed, {c['capped']} capped at high, {c['held']} held")
     soc_out = soc.build(out_dir / "soc.json", events, net, vulns, hist, latest, real, stories["items"])
     # The 24/7 desk: the running order the site loops, with every line tied to its evidence.
     on_air = desk.build(events, stories["items"], soc_out, real)

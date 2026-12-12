@@ -16,6 +16,7 @@ export const PLAIN: Record<string, string> = {
   Gcina: 'the keeper: opens and tracks the cases',
   Khaya: 'home: hunts threats in South African networks',
   Lungisa: 'the fixer: recommends how to contain each threat',
+  Buza: 'the question: challenges every finding before it is published, and never adds a fact',
   Qiniso: 'the truth: checks every line against its source before it is spoken',
 };
 

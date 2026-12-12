@@ -22,6 +22,7 @@ export const AGENTS: Record<string, { name: string; role: string }> = {
   tracker: { name: 'Khaya', role: 'Hunts South African address space' },
   marshal: { name: 'Lungisa', role: 'Recommends containment' },
   auditor: { name: 'Qiniso', role: 'Verifies every line against the sources' },
+  skeptic: { name: 'Buza', role: 'Challenges every finding before it publishes' },
 };
 
 export function agentOf(id: string, desk?: Desk | null): { name: string; role: string } {

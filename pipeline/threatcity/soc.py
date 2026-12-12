@@ -340,6 +340,17 @@ def build(
         if v:
             c["verdict"] = v
     lane = governance.approvals(cases, by_id, at)
+    held = events.get("held") or []
+    capped = sum(1 for e in evs if e.get("single_source"))
+    agents.append(
+        agent(
+            "Buza",
+            "Challenges every finding before it publishes",
+            f"Checked {len(evs) + len(held)} findings against a nine point checklist: "
+            f"{len(evs) - capped} passed, {capped} capped at high on a single source, {len(held)} held back.",
+            None,
+        )
+    )
     agents.append(
         agent(
             "Qiniso",

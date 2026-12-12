@@ -1,6 +1,6 @@
 # Threat City Africa
 
-A 24/7 agent-run security operations centre for South Africa, published as a live intelligence feed on a 3D globe. Every 15 minutes, open source threat intelligence and the cyber news of the day flow through a medallion data pipeline and a desk of twelve SOC agents. Each agent speaks to its own evidence in its own voice, with the source on screen, and a verifier agent checks every line against the fetched records before it goes on air. South Africa comes first.
+A 24/7 agent-run security operations centre for South Africa, published as a live intelligence feed on a 3D globe. Every 15 minutes, open source threat intelligence and the cyber news of the day flow through a medallion data pipeline and a desk of thirteen SOC agents. Each agent speaks to its own evidence in its own voice, with the source on screen. A skeptic agent, Buza, challenges every finding against a written checklist before it publishes, and a verifier agent checks every line against the fetched records before it goes on air. South Africa comes first.
 
 Engineered by Martin Obi as a capability showpiece across data engineering, security operations, machine learning and generative AI.
 
@@ -106,16 +106,18 @@ The design target was a feed that runs around the clock at zero running cost, wi
 
 What would change at production scale: a managed scheduler instead of a free timer, a hosted model behind a cost guard (for example Claude on Amazon Bedrock with a daily budget), and a paid speech tier once the audience outgrows the free allowance. The ops panel's cost lines are where each of those would show up.
 
+## Skeptic, data quality and the warehouse
+
+**Buza, the skeptic** (`pipeline/threatcity/skeptic.py`) challenges every finding before anything is built on it. It never writes a finding and never adds a fact; it re-derives each claim from the records the refresh fetched. The checklist: a https source link; the link answers; the number or record re-counted from the feed; a company named only when the source names it; inside its freshness window; severity matching the scoring rule; a place that traces to the IP lookup; "AI-powered" only on the source's word; two independent sources for anything critical. A finding that fails a hard check is held back and listed, never shown as fact. A critical finding with one source is capped at high and marked single source. Every verdict is logged.
+
+**Data quality tests** (`quality.py`) run on what a refresh is about to publish: schema, nulls, duplicates, valid coordinates, a source link on everything, and that nothing Buza held reached the board. A failed test stops the refresh publishing, so the site keeps the last good data. **The freshness check** gives each feed a window (refresh and blocklists 45 minutes, DShield 3 hours, CISA KEV 4 days, news 45 minutes); a stale feed shows as an error on the run and in `quality.json`.
+
+**The warehouse** (`warehouse.py`) writes every refresh to Supabase Postgres on the free tier: runs, sources, findings with their first and last sightings and Buza's verdict, per refresh snapshots, country activity, stories and every check result. Trend views (`country_daily`, `severity_daily`) read from it. Row level security is on and the public role can only read. History is pruned to 90 days (60 for check results) to stay inside the free 500 MB.
+
 ## Improvement list
 
-Next round, not built yet. The gap today: nothing keeps history beyond the last week, nothing tests data quality, and nothing checks freshness.
-
-1. **A warehouse that keeps every run.** Default: DuckDB over Parquet in the repository, no account and no cost. Option: a free Postgres (Neon or Supabase), on an account the owner creates.
-2. **Data quality tests on every run.** Schema, nulls, duplicates, valid coordinates, and a source link present on every record; a failing run does not publish.
-3. **A freshness check that fails loudly.** When a feed stops updating, the run says so on the ops panel and in the job, instead of quietly showing old data.
-4. **Trend views over time.** Attacks by country, behaviour and South African network, day on day and week on week, from the warehouse.
-5. **AI-powered attacks, tagged only on the source's word.** An attack is marked as AI-powered only when the advisory or article itself says so, with that source linked.
-6. **Sharper South African imagery.** The national 25 cm aerial photos from NGI, once their terms are confirmed for a public site; Sentinel-2 at 10 m stays the free default until then.
+1. **Trend views on the site.** Attacks by country and behaviour, day on day and week on week, read from the warehouse.
+2. **Sharper South African imagery.** The national 25 cm aerial photos from NGI, once their terms are confirmed for a public site; Sentinel-2 at 10 m stays the free default until then.
 
 ## Run locally
 

@@ -181,6 +181,19 @@ jobs:
             pipeline/.cache
             pipeline/lake
           key: lake-${{ github.run_id }}
+      - name: Data quality tests and the freshness check (a failed test stops this refresh publishing)
+        id: quality
+        working-directory: pipeline
+        run: python -m threatcity.quality ../web/public/data
+      - name: Write this refresh to the warehouse (Supabase Postgres, free tier)
+        if: always()
+        continue-on-error: true
+        working-directory: pipeline
+        env:
+          SUPABASE_URL: https://zrzcjwnqibgowgodeimx.supabase.co
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          QUALITY_OUTCOME: ${{ steps.quality.outcome }}
+        run: python -m threatcity.warehouse ../web/public/data
       - name: Publish gold
         run: |
           git config user.name "threat-city-pipeline"
