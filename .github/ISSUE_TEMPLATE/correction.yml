@@ -1,0 +1,31 @@
+name: Correction
+description: Tell the desk where a briefing line was wrong. The Auditor checks it before any agent learns from it.
+title: "Correction: "
+body:
+  - type: dropdown
+    id: agent
+    attributes:
+      label: Agent
+      options: [Anchor, Lookout, Harvester, Translator, Cartographer, Seismograph, Profiler, Sentinel, Custodian, Tracker, Marshal, Auditor]
+    validations:
+      required: true
+  - type: textarea
+    id: heard
+    attributes:
+      label: Line you heard
+    validations:
+      required: true
+  - type: textarea
+    id: fix
+    attributes:
+      label: Correct wording
+      description: One or two plain sentences. Numbers and names must appear in the source below.
+    validations:
+      required: true
+  - type: input
+    id: source
+    attributes:
+      label: Source link
+      description: The fetched source the correction rests on (the Evidence link shown with the line).
+    validations:
+      required: true
