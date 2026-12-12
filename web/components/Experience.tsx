@@ -120,6 +120,10 @@ export default function Experience() {
   }, []);
 
   const headline = useMemo(() => headlineEvents(events), [events]);
+  const techniques = useMemo(
+    () => Object.fromEntries((data?.categories ?? []).map((c) => [c.category, c.technique])),
+    [data],
+  );
   const selected = events?.events.find((e) => e.id === selectedId) ?? null;
   const focus = selected
     ? selected.global || selected.lat == null || selected.lng == null
@@ -152,7 +156,7 @@ export default function Experience() {
     return (
       <main className="stage">
         <SafeBoundary label="The city view" backdrop={<div className="globe-fallback" />}>
-          <CityView arcs={data.arcs} events={events?.events ?? []} onGlobe={() => setView('globe')} />
+          <CityView arcs={data.arcs} events={events?.events ?? []} techniques={techniques} onGlobe={() => setView('globe')} />
         </SafeBoundary>
         <Boot ready={!!data} />
       </main>

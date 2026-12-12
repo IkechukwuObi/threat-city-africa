@@ -45,3 +45,19 @@ describe('city shots', () => {
     expect(Math.round(bearingTo(28, -26, 28, 10))).toBe(0);
   });
 });
+
+describe('city volley', () => {
+  it('lands stray hits on land, never in the sea, and gives every shot a card', () => {
+    for (const c of CITIES) {
+      const shots = shotsFor(c, [arc('US', 'United States', 11000, 'Web attack'), arc('CN', 'China', 3000, 'Scanning')], []);
+      expect(new Set(shots.map((s) => s.id)).size).toBe(shots.length);
+      expect(shots.length).toBeGreaterThan(2);
+      for (const s of shots) {
+        expect(s.anchor.length).toBeGreaterThan(20);
+        expect(s.action.length).toBeGreaterThan(10);
+        const brg = bearingTo(c.center[0], c.center[1], s.land.lng, s.land.lat);
+        if (s.land.z === 0) expect(brg >= c.land[0] - 1 && brg <= c.land[1] + 1).toBe(true);
+      }
+    }
+  });
+});
