@@ -26,7 +26,8 @@ export default function AgentRail({
         )}
         {owner && (
           <small>
-            , <b>{owner}</b> accountable for this case
+            {speaking ? ', ' : ''}
+            <b>{owner}</b> accountable for this case
           </small>
         )}
       </p>
