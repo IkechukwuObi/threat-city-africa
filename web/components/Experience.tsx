@@ -4,6 +4,8 @@ import dynamic from 'next/dynamic';
 import { useEffect, useState } from 'react';
 import type { History, Kev, Latest } from '@/lib/types';
 import Hud from './Hud';
+import SafeBoundary from './SafeBoundary';
+import { hasWebGL } from '@/lib/webgl';
 
 const GlobeScene = dynamic(() => import('./GlobeScene'), { ssr: false });
 
@@ -53,6 +55,9 @@ export default function Experience() {
   const [kev, setKev] = useState<Kev | null>(null);
   const [history, setHistory] = useState<History | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [gl, setGl] = useState<boolean | null>(null);
+
+  useEffect(() => setGl(hasWebGL()), []);
 
   useEffect(() => {
     const get = (p: string) =>
@@ -71,8 +76,17 @@ export default function Experience() {
 
   return (
     <main className="stage">
-      {data && <GlobeScene data={data} />}
-      {data && <Hud data={data} kev={kev} history={history} />}
+      {data && gl && (
+        <SafeBoundary label="The 3D globe" backdrop={<div className="globe-fallback" />}>
+          <GlobeScene data={data} />
+        </SafeBoundary>
+      )}
+      {data && gl === false && <div className="globe-fallback" />}
+      {data && (
+        <SafeBoundary label="The live panels">
+          <Hud data={data} kev={kev} history={history} />
+        </SafeBoundary>
+      )}
       <Boot ready={!!data} />
     </main>
   );

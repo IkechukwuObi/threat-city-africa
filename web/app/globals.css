@@ -165,3 +165,26 @@ a { color: inherit; }
   .status .muted { display: none; }
   .brand h1 { font-size: 16px; }
 }
+
+/* Shown where the 3D globe cannot run (no WebGL) or fails to start. */
+.globe-fallback {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle at 58% 55%, rgba(255, 140, 60, 0.18), transparent 38%),
+    radial-gradient(circle at 50% 50%, #0b1424 0%, #04070d 70%);
+}
+.part-failed {
+  position: absolute;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  padding: 10px 14px;
+  border: 1px solid rgba(255, 140, 60, 0.4);
+  border-radius: 8px;
+  background: rgba(4, 7, 13, 0.85);
+  color: #e8edf5;
+  font-size: 13px;
+  max-width: 90vw;
+  z-index: 50;
+}
