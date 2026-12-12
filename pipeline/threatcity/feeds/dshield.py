@@ -1,4 +1,7 @@
-"""SANS Internet Storm Center DShield feed.
+"""SANS Internet Storm Center DShield feed: top attacked ports and top attacking networks.
+
+The address level API now hides source addresses, so per address data comes from the open
+blocklists (see blocklists.py) and DShield supplies ports and the top 20 networks.
 
 Terms: free to use with attribution, no resale, at most one download an hour.
 Credit: SANS Internet Storm Center, https://isc.sans.edu
@@ -6,10 +9,9 @@ Credit: SANS Internet Storm Center, https://isc.sans.edu
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from ..config import DSHIELD_SOURCES_URLS, DSHIELD_TOPPORTS_URL
+from ..config import DSHIELD_TOPPORTS_URL
 from ..http import get
 from ..ipaddr import normalise_ipv4
 
@@ -62,28 +64,46 @@ def parse_topports(payload: Any) -> list[dict]:
     return out
 
 
-def fetch() -> dict:
-    today = datetime.now(UTC).date()
-    dates = {"today": today.isoformat(), "yesterday": (today - timedelta(days=1)).isoformat()}
-    parsed: list[dict] = []
-    tried = []
-    for template in DSHIELD_SOURCES_URLS:
-        url = template.format(**dates)
-        resp = get(url)
-        try:
-            payload = resp.json()
-        except ValueError:
-            tried.append(f"{url}: not JSON ({resp.text[:120]!r})")
-            continue
-        parsed = parse_sources(payload)
-        if parsed:
-            print(f"DShield: {len(parsed)} sources from {url}")
-            break
-        tried.append(f"{url}: no rows ({str(payload)[:120]})")
-    if not parsed:
-        raise RuntimeError("DShield returned no usable rows. " + " | ".join(tried))
+def fetch_topports() -> list[dict]:
     try:
-        ports = parse_topports(get(DSHIELD_TOPPORTS_URL).json())
+        return parse_topports(get(DSHIELD_TOPPORTS_URL, retries=2).json())
     except (RuntimeError, ValueError):
-        ports = []
-    return {"sources": parsed, "topports": ports}
+        return []
+
+
+BLOCK_URL = "https://feeds.dshield.org/block.txt"
+
+
+def parse_block(text: str) -> list[dict]:
+    """DShield's top 20 attacking /24 networks over the last three days."""
+    out = []
+    for line in text.splitlines():
+        if not line.strip() or line.startswith("#") or line.lower().startswith("start"):
+            continue
+        cols = line.split("\t")
+        if len(cols) < 4:
+            continue
+        start = normalise_ipv4(cols[0])
+        if not start:
+            continue
+        try:
+            attacks = int(cols[3])
+        except ValueError:
+            continue
+        out.append(
+            {
+                "network": f"{start}/{cols[2].strip()}",
+                "start": start,
+                "attacks": attacks,
+                "name": cols[4].strip() if len(cols) > 4 else "",
+                "country": cols[5].strip().upper() if len(cols) > 5 else "",
+            }
+        )
+    return out
+
+
+def fetch_block() -> list[dict]:
+    try:
+        return parse_block(get(BLOCK_URL, retries=2).text)
+    except RuntimeError:
+        return []

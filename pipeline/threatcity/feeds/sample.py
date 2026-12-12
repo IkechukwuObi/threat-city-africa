@@ -13,6 +13,14 @@ import duckdb
 
 from ..ipaddr import int_to_ipv4
 
+CATEGORIES = [
+    ("SSH brute force", "T1110"),
+    ("Login brute force", "T1110"),
+    ("Web attack", "T1190"),
+    ("Mail abuse", "T1110"),
+    ("Compromised host", "T1584"),
+]
+
 WEIGHTS = {
     "CN": 18,
     "US": 16,
@@ -82,12 +90,16 @@ def generate(geo_csv: Path, seed: int, n: int = 1000) -> dict:
         if ip in seen:
             continue
         seen.add(ip)
-        attacks = int(rng.paretovariate(1.3) * 40)
+        cat, tech = rng.choices(CATEGORIES, [5, 2, 4, 6, 1])[0]
         sources.append(
             {
                 "ip": ip,
-                "attacks": attacks,
-                "targets": max(1, attacks // rng.randint(2, 30)),
+                "attacks": rng.choices([1, 2, 3, 4], [70, 20, 7, 3])[0],
+                "targets": 0,
+                "category": cat,
+                "categories": cat,
+                "techniques": tech,
+                "feed": "sample",
                 "first_seen": None,
                 "last_seen": None,
             }
@@ -101,4 +113,9 @@ def generate(geo_csv: Path, seed: int, n: int = 1000) -> dict:
         }
         for p in (22, 23, 80, 443, 445, 3389, 8080, 5555, 6379, 2323, 8443, 1433, 3306, 5900, 9200)
     ]
-    return {"sources": sources, "topports": ports}
+    return {
+        "sources": sources,
+        "topports": ports,
+        "subnets": [],
+        "feeds": [{"id": "sample", "category": "all", "rows": n, "via": "offline sample"}],
+    }

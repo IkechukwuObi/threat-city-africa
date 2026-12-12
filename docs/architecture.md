@@ -2,10 +2,10 @@
 
 ## Layers
 
-1. **Threat feeds and telemetry.** SANS ISC DShield (attack sources, top ports), CISA KEV (exploited vulnerabilities). Later: synthetic telemetry for a fictional Johannesburg company, with attacker addresses drawn from the real feed.
+1. **Threat feeds and telemetry.** Open blocklists from blocklist.de and Emerging Threats (about 20,000 attacking addresses a day, each tagged with what it was caught doing and the matching MITRE ATT&CK technique), SANS ISC DShield (top ports and attacking networks), CISA KEV (exploited vulnerabilities). Later: synthetic telemetry for a fictional Johannesburg company, with attacker addresses drawn from the real feed.
 2. **Data pipeline.** `pipeline/threatcity`. Each hourly run writes:
    * **bronze**: the raw rows, exactly as fetched, with fetch time and data mode, as Parquet partitioned by ingest hour.
-   * **silver**: cleaned rows shaped like OCSF. DShield becomes Network Activity (class 4001), enriched with country through an ASOF range join against DB-IP in DuckDB. KEV becomes Vulnerability Finding (class 2002).
+   * **silver**: cleaned rows shaped like OCSF. Attack sources become Network Activity (class 4001), enriched with country through an ASOF range join against DB-IP in DuckDB. KEV becomes Vulnerability Finding (class 2002).
    * **gold**: small JSON files in `web/public/data` (`latest.json`, `kev.json`, `history.json`). `history.json` also holds the hourly series the ML models will learn from.
 3. **Detection and ML.** Planned: Sigma style rules mapped to MITRE ATT&CK; spike detection with PyOD and river, scored for precision against injected spikes.
 4. **Triage and case management.** Planned: risk scoring, cases, 3D attack graph.

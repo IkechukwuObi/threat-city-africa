@@ -36,10 +36,12 @@ export type Latest = {
   countries: Country[];
   africa: Country[];
   arcs: Arc[];
+  categories: { category: string; sources: number; technique: string }[];
+  dshield_subnets: { network: string; attacks: number; name: string; country: string }[];
   top_sources: { src_ip: string; src_country: string; src_country_name: string; count: number; severity_id: number }[];
   top_ports: { port: number; records: number; sources: number }[];
   layers: { bronze: number; silver: number; gold: number };
-  feeds: { id: string; name: string; url: string; rows: number | null; mode?: string; version?: string }[];
+  feeds: { id: string; name: string; url: string; rows: number | null; mode?: string; version?: string; via?: string }[];
 };
 
 export type Kev = {

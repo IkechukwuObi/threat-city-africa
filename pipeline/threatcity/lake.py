@@ -45,10 +45,10 @@ class Lake:
 
     # ---------- silver ----------
     def build_network_activity(self, bronze_path: Path) -> pl.DataFrame:
-        """DShield sources -> OCSF Network Activity, enriched with DB-IP country."""
+        """Attack sources -> OCSF Network Activity, enriched with DB-IP country."""
         sql = """
         WITH src AS (
-            SELECT ip, attacks, targets, _fetched_at, _data_mode,
+            SELECT ip, attacks, targets, category, techniques, feed, _fetched_at, _data_mode,
                    (split_part(ip,'.',1)::UBIGINT << 24) + (split_part(ip,'.',2)::UBIGINT << 16)
                  + (split_part(ip,'.',3)::UBIGINT << 8) + split_part(ip,'.',4)::UBIGINT AS ip_num
             FROM read_parquet(?)
@@ -63,9 +63,10 @@ class Lake:
             ip AS src_ip, coalesce(l.iso2, 'ZZ') AS src_country,
             c.name AS src_country_name, c.lat AS src_lat, c.lng AS src_lng, c.continent AS src_continent,
             attacks AS count, targets AS dst_count,
-            CASE WHEN attacks >= 5000 THEN 4 WHEN attacks >= 500 THEN 3 WHEN attacks >= 50 THEN 2 ELSE 1 END
+            category AS finding_category, techniques AS attack_techniques, feed AS metadata_feed,
+            CASE WHEN attacks >= 4 THEN 4 WHEN attacks >= 3 THEN 3 WHEN attacks >= 2 THEN 2 ELSE 1 END
                 AS severity_id,
-            'DShield' AS metadata_product, 'SANS Internet Storm Center' AS metadata_vendor,
+            'Open blocklists' AS metadata_product,
             _data_mode AS data_mode
         FROM located l LEFT JOIN countries c ON c.iso2 = l.iso2
         """

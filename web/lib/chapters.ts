@@ -20,7 +20,7 @@ export const CHAPTERS: Chapter[] = [
     skill: 'Data engineering',
     ready: true,
     narration:
-      "I'm Martin. Every hour, my pipeline pulls real threat intelligence: the addresses scanning and attacking sensors around the world, and every vulnerability that attackers are known to be exploiting right now. Each light you see started as a raw record.",
+      "I'm Martin. Every hour, my pipeline pulls real threat intelligence: thousands of addresses caught brute forcing logins, attacking websites and abusing mail servers, plus every vulnerability attackers are known to be exploiting right now. Each light you see started as a raw record.",
     points: [
       'Hourly job on GitHub Actions, no servers to run',
       'Raw feeds land untouched in a bronze layer',

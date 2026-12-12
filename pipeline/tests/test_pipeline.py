@@ -31,6 +31,13 @@ def test_sample_run_produces_gold_contract(tmp_path, monkeypatch):
     )
     assert latest["data_mode"] == "sample"
     assert latest["totals"]["sources"] == 1000
+    assert {c["category"] for c in latest["categories"]} <= {
+        "SSH brute force",
+        "Login brute force",
+        "Web attack",
+        "Mail abuse",
+        "Compromised host",
+    }
     assert latest["totals"]["located_pct"] > 95
     assert all(a["endLat"] == latest["viewpoint"]["lat"] for a in latest["arcs"])
     assert all(s["src_ip"].endswith(".x") for s in latest["top_sources"])

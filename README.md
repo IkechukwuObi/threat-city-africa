@@ -20,8 +20,8 @@ Built by Martin Obi as a portfolio piece across data engineering, machine learni
 ## How it works
 
 ```
-Threat feeds ──► bronze (raw Parquet) ──► silver (OCSF shaped) ──► gold (JSON) ──► 3D view
- DShield, KEV       as fetched              cleaned, enriched         small, served      Next.js, three.js
+Open feeds   ──► bronze (raw Parquet) ──► silver (OCSF shaped) ──► gold (JSON) ──► 3D view
+ blocklists, KEV    as fetched              cleaned, enriched         small, served      Next.js, three.js
 ```
 
 * **Pipeline** (`pipeline/`): Python, DuckDB, Polars and Parquet. Runs every hour on GitHub Actions and publishes the gold layer to the site.

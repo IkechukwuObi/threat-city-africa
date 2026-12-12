@@ -21,7 +21,7 @@ def country_summary(net: pl.DataFrame) -> pl.DataFrame:
         net.filter(pl.col("src_country") != "ZZ")
         .group_by("src_country", "src_country_name", "src_lat", "src_lng", "src_continent")
         .agg(pl.len().alias("sources"), pl.col("count").sum().alias("attacks"))
-        .sort("attacks", descending=True)
+        .sort(["sources", "attacks"], descending=True)
         .rename(
             {
                 "src_country": "iso2",
@@ -36,7 +36,7 @@ def country_summary(net: pl.DataFrame) -> pl.DataFrame:
 
 def build_latest(
     net: pl.DataFrame,
-    ports: list[dict],
+    feed: dict,
     fetched_at: datetime,
     mode: str,
     layer_counts: dict[str, int],
@@ -50,11 +50,26 @@ def build_latest(
     top_ips = (
         net.sort("count", descending=True)
         .head(12)
-        .select("src_ip", "src_country", "src_country_name", "count", "severity_id")
+        .select("src_ip", "src_country", "src_country_name", "count", "severity_id", "finding_category")
         .to_dicts()
     )
     for row in top_ips:
         row["src_ip"] = mask_ip(row["src_ip"])
+    technique = {
+        "SSH brute force": "T1110",
+        "Login brute force": "T1110",
+        "Web attack": "T1190",
+        "Mail abuse": "T1110",
+        "Compromised host": "T1584",
+    }
+    categories = [
+        {**row, "technique": technique.get(row["category"], "")}
+        for row in net.group_by("finding_category")
+        .agg(pl.len().alias("sources"))
+        .sort("sources", descending=True)
+        .rename({"finding_category": "category"})
+        .to_dicts()
+    ]
     arcs = [
         {
             "iso2": r["iso2"],
@@ -70,6 +85,8 @@ def build_latest(
         if r["iso2"] != "ZA"
     ]
     located = int(net.filter(pl.col("src_country") != "ZZ").height)
+    list_rows = sum(f["rows"] for f in feed.get("feeds", []))
+    via = sorted({f["via"] for f in feed.get("feeds", [])})
     return {
         "generated_at": fetched_at.isoformat(),
         "data_mode": mode,
@@ -87,15 +104,25 @@ def build_latest(
         "countries": countries.to_dicts(),
         "africa": africa.to_dicts(),
         "arcs": arcs,
+        "categories": categories,
         "top_sources": top_ips,
-        "top_ports": sorted(ports, key=lambda p: p["records"], reverse=True)[:12],
+        "top_ports": sorted(feed.get("topports", []), key=lambda p: p["records"], reverse=True)[:12],
+        "dshield_subnets": feed.get("subnets", [])[:20],
         "layers": layer_counts,
         "feeds": [
+            {
+                "id": "blocklists",
+                "name": "Open blocklists",
+                "url": "https://www.blocklist.de",
+                "rows": list_rows,
+                "mode": mode,
+                "via": ", ".join(via),
+            },
             {
                 "id": "dshield",
                 "name": "SANS ISC DShield",
                 "url": "https://isc.sans.edu",
-                "rows": total_sources,
+                "rows": len(feed.get("topports", [])) + len(feed.get("subnets", [])),
                 "mode": mode,
             },
             {
@@ -104,9 +131,11 @@ def build_latest(
                 "url": "https://www.cisa.gov/known-exploited-vulnerabilities-catalog",
                 "rows": kev_meta.get("count", 0),
                 "version": kev_meta.get("catalog_version"),
+                "mode": "live",
             },
-            {"id": "dbip", "name": "DB-IP Lite", "url": "https://db-ip.com", "rows": None},
+            {"id": "dbip", "name": "DB-IP Lite", "url": "https://db-ip.com", "rows": None, "mode": "live"},
         ],
+        "feed_detail": feed.get("feeds", []),
     }
 
 

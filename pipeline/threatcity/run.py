@@ -15,7 +15,7 @@ import polars as pl
 
 from . import gold
 from .config import CACHE_DIR, LAKE_DIR, WEB_DATA_DIR
-from .feeds import dshield, geoip, kev, sample
+from .feeds import blocklists, dshield, geoip, kev, sample
 from .lake import Lake
 
 
@@ -37,12 +37,15 @@ def run(
     lake = Lake(lake_dir, geo_csv)
 
     if mode == "live":
-        feed = dshield.fetch()
+        feed = blocklists.fetch()
+        feed["topports"] = dshield.fetch_topports()
+        feed["subnets"] = dshield.fetch_block()
     else:
         feed = sample.generate(geo_csv, seed=int(now.strftime("%Y%m%d%H")))
     kev_data = _kev(mode)
 
-    b_src = lake.write_bronze("dshield_sources", feed["sources"], now, mode)
+    b_src = lake.write_bronze("attack_sources", feed["sources"], now, mode)
+    lake.write_bronze("dshield_subnets", feed["subnets"], now, mode)
     lake.write_bronze("dshield_ports", feed["topports"], now, mode)
     b_kev = lake.write_bronze("cisa_kev", kev_data["records"], now, "live")
 
@@ -57,7 +60,7 @@ def run(
     kev_out = gold.build_kev(vulns, now, kev_data.get("catalog_version"))
     latest = gold.build_latest(
         net,
-        feed["topports"],
+        feed,
         now,
         mode,
         lake.counts(),

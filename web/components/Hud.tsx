@@ -75,6 +75,7 @@ function PipelinePanel({ data }: { data: Latest }) {
           </div>
         ))}
       </div>
+      <AttackTypes data={data} />
       <div className="feeds">
         {data.feeds.map((f) => (
           <div key={f.id} className="feed">
@@ -85,6 +86,28 @@ function PipelinePanel({ data }: { data: Latest }) {
         ))}
       </div>
     </Panel>
+  );
+}
+
+function AttackTypes({ data }: { data: Latest }) {
+  const max = Math.max(1, ...data.categories.map((c) => c.sources));
+  return (
+    <div className="types">
+      <div className="types-head">
+        <span>What they were caught doing</span>
+        <span className="muted">MITRE ATT&amp;CK</span>
+      </div>
+      {data.categories.map((c) => (
+        <div key={c.category} className="type">
+          <span className="tname">{c.category}</span>
+          <span className="tech mono">{c.technique}</span>
+          <span className="tbar">
+            <span style={{ width: `${(100 * c.sources) / max}%` }} />
+          </span>
+          <span className="mono">{compact(c.sources)}</span>
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -100,7 +123,7 @@ function SourcesPanel({ data, history }: { data: Latest; history: History | null
         </div>
         <div>
           <b className="mono">{compact(data.totals.attacks)}</b>
-          <small>reports</small>
+          <small>list hits</small>
         </div>
         <div>
           <b className="mono">{data.totals.countries}</b>
@@ -235,7 +258,10 @@ export default function Hud({ data, kev, history }: { data: Latest; kev: Kev | n
       <KevTicker kev={kev} />
 
       <footer className="credits">
-        Data: <a href="https://isc.sans.edu" target="_blank" rel="noreferrer">SANS ISC DShield</a> ·{' '}
+        Data: <a href="https://www.blocklist.de" target="_blank" rel="noreferrer">blocklist.de</a> ·{' '}
+        <a href="https://rules.emergingthreats.net" target="_blank" rel="noreferrer">Emerging Threats</a> ·{' '}
+        <a href="https://iplists.firehol.org" target="_blank" rel="noreferrer">FireHOL</a> ·{' '}
+        <a href="https://isc.sans.edu" target="_blank" rel="noreferrer">SANS ISC DShield</a> ·{' '}
         <a href="https://www.cisa.gov/known-exploited-vulnerabilities-catalog" target="_blank" rel="noreferrer">
           CISA KEV
         </a>{' '}

@@ -85,6 +85,15 @@ a { color: inherit; }
 .spark { width: 100%; height: 40px; display: block; margin-top: 4px; }
 .spark-empty { font-size: 11px; color: var(--muted); padding: 12px 0 2px; font-style: italic; }
 
+.types { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--line); display: grid; gap: 7px; font-size: 12px; }
+.types-head { display: flex; justify-content: space-between; font-size: 11px; color: var(--text); margin-bottom: 2px; }
+.type { display: grid; grid-template-columns: 1fr 44px 50px 36px; align-items: center; gap: 6px; }
+.tname { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tech { font-size: 10px; color: var(--cyan); border: 1px solid var(--line-strong); text-align: center; padding: 0 2px; }
+.tbar { height: 3px; background: rgba(255, 255, 255, 0.06); }
+.tbar span { display: block; height: 100%; background: var(--cyan); box-shadow: 0 0 8px rgba(79, 216, 255, 0.6); }
+.type .mono:last-child { text-align: right; }
+
 /* ---------- chapters ---------- */
 .chapter-card { grid-column: 2; grid-row: 3; justify-self: center; width: min(560px, 100%); background: rgba(5, 10, 18, 0.74);
   border: 1px solid var(--line-strong); border-left: 2px solid var(--amber); padding: 16px 20px 14px; backdrop-filter: blur(16px);
