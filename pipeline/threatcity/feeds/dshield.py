@@ -6,9 +6,10 @@ Credit: SANS Internet Storm Center, https://isc.sans.edu
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from ..config import DSHIELD_SOURCES_URL, DSHIELD_TOPPORTS_URL
+from ..config import DSHIELD_SOURCES_URLS, DSHIELD_TOPPORTS_URL
 from ..http import get
 from ..ipaddr import normalise_ipv4
 
@@ -62,18 +63,27 @@ def parse_topports(payload: Any) -> list[dict]:
 
 
 def fetch() -> dict:
-    resp = get(DSHIELD_SOURCES_URL)
-    try:
-        sources = resp.json()
-    except ValueError as exc:
-        raise RuntimeError(f"DShield did not return JSON: {resp.text[:300]!r}") from exc
-    parsed = parse_sources(sources)
+    today = datetime.now(UTC).date()
+    dates = {"today": today.isoformat(), "yesterday": (today - timedelta(days=1)).isoformat()}
+    parsed: list[dict] = []
+    tried = []
+    for template in DSHIELD_SOURCES_URLS:
+        url = template.format(**dates)
+        resp = get(url)
+        try:
+            payload = resp.json()
+        except ValueError:
+            tried.append(f"{url}: not JSON ({resp.text[:120]!r})")
+            continue
+        parsed = parse_sources(payload)
+        if parsed:
+            print(f"DShield: {len(parsed)} sources from {url}")
+            break
+        tried.append(f"{url}: no rows ({str(payload)[:120]})")
     if not parsed:
-        shape = type(sources).__name__
-        sample = str(sources)[:400]
-        raise RuntimeError(f"DShield returned no usable rows (shape {shape}): {sample}")
+        raise RuntimeError("DShield returned no usable rows. " + " | ".join(tried))
     try:
-        ports = get(DSHIELD_TOPPORTS_URL).json()
-    except RuntimeError:
+        ports = parse_topports(get(DSHIELD_TOPPORTS_URL).json())
+    except (RuntimeError, ValueError):
         ports = []
-    return {"sources": parsed, "topports": parse_topports(ports)}
+    return {"sources": parsed, "topports": ports}
