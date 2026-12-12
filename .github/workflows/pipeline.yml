@@ -16,7 +16,7 @@ concurrency:
 jobs:
   refresh:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -36,6 +36,32 @@ jobs:
       - name: Run pipeline on live feeds (DShield reused if under an hour old)
         working-directory: pipeline
         run: python -m threatcity.run --mode live
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: List the briefing lines for the current data
+        working-directory: web
+        run: npm ci --no-audit --no-fund && npx tsx scripts/briefing.ts
+      - name: Restore the narration voice model
+        id: voice-cache
+        uses: actions/cache@v4
+        with:
+          path: pipeline/.voice
+          key: kokoro-onnx-v1.0
+      - name: Download the narration voice model (Kokoro 82M, Apache 2.0)
+        if: steps.voice-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p pipeline/.voice
+          base=https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.1
+          curl -fsSL -o pipeline/.voice/kokoro-v1.0.onnx "$base/kokoro-v1.0.onnx"
+          curl -fsSL -o pipeline/.voice/voices-v1.0.bin "$base/voices-v1.0.bin"
+      - name: Pre-render the narration (reuses unchanged lines)
+        continue-on-error: true
+        run: |
+          pip install -e 'pipeline[voice]'
+          python -m threatcity.voice web/public/audio/lines.json web/public/audio pipeline/.voice
       - name: Keep the last 7 days of bronze and silver
         run: find pipeline/lake -type d -name 'ingest_hour=*' -mtime +7 -prune -exec rm -rf {} + || true
       - name: Save lake
@@ -49,7 +75,7 @@ jobs:
         run: |
           git config user.name "threat-city-pipeline"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add web/public/data
+          git add -A web/public/data web/public/audio
           if git diff --cached --quiet; then echo "No change"; exit 0; fi
           git commit -m "data: refresh"
           git push

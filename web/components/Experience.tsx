@@ -1,7 +1,7 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { headlineEvents } from '@/lib/events';
 import type { Events, History, Kev, Latest } from '@/lib/types';
 import Hud from './Hud';
@@ -9,6 +9,7 @@ import SafeBoundary from './SafeBoundary';
 import { hasWebGL } from '@/lib/webgl';
 
 const GlobeScene = dynamic(() => import('./GlobeScene'), { ssr: false });
+const DeepZoom = dynamic(() => import('./DeepZoom'), { ssr: false });
 
 const BOOT = [
   'Ingesting threat intelligence feeds',
@@ -42,7 +43,7 @@ function Boot({ ready }: { ready: boolean }) {
         <ul>
           {BOOT.map((b, i) => (
             <li key={b} className={i < step ? 'done' : i === step ? 'now' : ''}>
-              <span className="mono">{i < step ? 'OK' : '..'}</span> {b}
+              <span className="boot-mark" aria-hidden /> {b}
             </li>
           ))}
         </ul>
@@ -60,6 +61,8 @@ export default function Experience() {
   const [events, setEvents] = useState<Events | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [flyKey, setFlyKey] = useState(0);
+  const [zoomId, setZoomId] = useState<string | null>(null);
+  const zoomTimer = useRef<number | null>(null);
 
   useEffect(() => setGl(hasWebGL()), []);
 
@@ -81,10 +84,23 @@ export default function Experience() {
       ? { lat: -14, lng: 24, alt: 2.7, key: `${selected.id}:${flyKey}` }
       : { lat: selected.lat, lng: selected.lng as number, alt: 0.95, key: `${selected.id}:${flyKey}` }
     : null;
-  const select = (id: string | null) => {
+  const select = useCallback((id: string | null) => {
+    if (zoomTimer.current) clearTimeout(zoomTimer.current);
     setSelectedId(id);
     setFlyKey((k) => k + 1);
-  };
+    setZoomId((z) => (z && z === id ? z : null));
+  }, []);
+  // A visitor's own pick flies the globe to the origin, then drops into the street map.
+  const zoomTo = useCallback(
+    (id: string) => {
+      const e = events?.events.find((x) => x.id === id);
+      select(id);
+      if (!e || e.global || e.lat == null || e.lng == null) return;
+      zoomTimer.current = window.setTimeout(() => setZoomId(id), gl ? 1600 : 0);
+    },
+    [events, gl, select],
+  );
+  const zoomed = events?.events.find((e) => e.id === zoomId) ?? null;
 
   if (error) {
     return <div className="fatal">The data could not load just now. {error}</div>;
@@ -100,11 +116,16 @@ export default function Experience() {
             headline={events?.headline ?? []}
             selectedId={selectedId}
             focus={focus}
-            onSelect={select}
+            onSelect={zoomTo}
           />
         </SafeBoundary>
       )}
       {data && gl === false && <div className="globe-fallback" />}
+      {zoomed && (
+        <SafeBoundary label="The street map">
+          <DeepZoom event={zoomed} onClose={() => setZoomId(null)} />
+        </SafeBoundary>
+      )}
       {data && (
         <SafeBoundary label="The live panels">
           <Hud
@@ -115,6 +136,8 @@ export default function Experience() {
             headline={headlineEvents(events)}
             selected={selected}
             onSelect={select}
+            onZoom={zoomTo}
+            zoomed={!!zoomed}
             globe={!!gl}
           />
         </SafeBoundary>

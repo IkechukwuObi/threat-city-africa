@@ -29,7 +29,9 @@ describe('narration', () => {
     expect(countryPhrase(null)).toBe('around the world');
   });
   it('rounds big numbers', () => {
-    expect(spoken(353)).toBe('353');
+    expect(spoken(353)).toBe('about 350');
+    expect(spoken(42)).toBe('42');
+    expect(spoken(4271)).toBe('about 4,300');
     expect(spoken(22345)).toBe('about 22 thousand');
     expect(spoken(1_250_000)).toBe('about 1.3 million');
   });
@@ -75,7 +77,8 @@ describe('narration', () => {
   it('opens with the totals', () => {
     const data = { totals: { sources: 22345, countries: 165, za_sources: 106 } } as unknown as Latest;
     const lines = introScript(data, 5, new Date('2026-12-12T08:00:00Z'));
-    expect(lines[0]).toContain("I'm Martin");
+    expect(lines[0]).toBe('Good morning from Johannesburg.');
+    expect(lines[1]).toContain("I'm Martin");
     expect(lines.join(' ')).toContain('five highest priority threats');
   });
 });

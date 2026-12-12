@@ -1,10 +1,10 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { KIND_LABEL, SEVERITY_COLOR, place, safeSourceUrl } from '@/lib/events';
+import { KIND_LABEL, SEVERITY_COLOR, SEVERITY_LABEL, place, safeSourceUrl } from '@/lib/events';
 import { cardScript, introScript, outroScript, storyScript } from '@/lib/narration';
 import type { Kev, Latest, ThreatEvent } from '@/lib/types';
-import { playSting, speakLines, speechSupported, stopSpeaking, unlockSpeech } from '@/lib/voice';
+import { loadClips, narrationSupported, playSting, speakLines, stopSpeaking, unlockSpeech } from '@/lib/voice';
 
 type Props = {
   data: Latest;
@@ -13,6 +13,7 @@ type Props = {
   headline: ThreatEvent[];
   selected: ThreatEvent | null;
   onSelect: (id: string | null) => void;
+  onZoom: (id: string) => void;
   rundownOpen: boolean;
   setRundownOpen: (v: boolean) => void;
 };
@@ -49,7 +50,7 @@ function BreakingIntro({ count, onWatch, onDone }: { count: number; onWatch: () 
           <span>Live from Johannesburg, refreshed every 30 minutes from open threat intelligence.</span>
         </div>
       </div>
-      <button className="bk-watch" onClick={onWatch}>
+      <button className="btn btn-primary bk-watch" onClick={onWatch}>
         <Icon name="sound" /> Play the live briefing with sound
       </button>
     </section>
@@ -86,11 +87,11 @@ function AnchorDesk({
         </div>
       </div>
       {supported ? (
-        <button className={`anchor-btn ${on ? 'on' : ''}`} onClick={onToggle} aria-pressed={on}>
+        <button className={`btn ${on ? 'btn-ghost' : 'btn-primary'} anchor-btn`} onClick={onToggle} aria-pressed={on}>
           <Icon name={on ? 'mute' : 'sound'} /> {on ? 'Mute briefing' : 'Play the live briefing'}
         </button>
       ) : (
-        <p className="anchor-note">This browser has no speech engine. Captions only.</p>
+        <p className="anchor-note">This browser cannot play audio. Captions only.</p>
       )}
       <p className="caption" aria-live="polite">
         {caption || (on ? '' : 'Press play for a narrated briefing on the priority threats as they come in.')}
@@ -130,7 +131,7 @@ function Rundown({
                 </small>
               </span>
               <span className={`sev sev-${e.severity}`} style={{ ['--sev' as string]: SEVERITY_COLOR[e.severity] }}>
-                {e.severity}
+                {SEVERITY_LABEL[e.severity]}
               </span>
             </button>
           </li>
@@ -140,7 +141,7 @@ function Rundown({
   );
 }
 
-export default function Broadcast({ data, kev, events, headline, selected, onSelect, rundownOpen, setRundownOpen }: Props) {
+export default function Broadcast({ data, kev, events, headline, selected, onSelect, onZoom, rundownOpen, setRundownOpen }: Props) {
   const [intro, setIntro] = useState(true);
   const [idx, setIdx] = useState(0);
   const [playing, setPlaying] = useState(true);
@@ -153,7 +154,11 @@ export default function Broadcast({ data, kev, events, headline, selected, onSel
   const timers = useRef<number[]>([]);
   const selfPick = useRef<string | null>(null);
 
-  useEffect(() => setSupported(speechSupported()), []);
+  const at = useMemo(() => new Date(data.generated_at), [data.generated_at]);
+  useEffect(() => {
+    setSupported(narrationSupported());
+    loadClips();
+  }, []);
   useEffect(() => () => stopSpeaking(), []);
 
   const clearTimers = () => {
@@ -178,7 +183,7 @@ export default function Broadcast({ data, kev, events, headline, selected, onSel
       setIdx(i);
       selfPick.current = headline[i].id;
       onSelect(headline[i].id);
-      say(storyScript(headline[i], i + 1), () => {
+      say(storyScript(headline[i], i + 1, at), () => {
         if (!narrateRef.current) return;
         later(() => {
           if (!narrateRef.current) return;
@@ -190,7 +195,7 @@ export default function Broadcast({ data, kev, events, headline, selected, onSel
         }, 900);
       });
     },
-    [headline, onSelect, say],
+    [headline, onSelect, say, at],
   );
 
   const startNarration = useCallback(() => {
@@ -224,8 +229,8 @@ export default function Broadcast({ data, kev, events, headline, selected, onSel
     selfPick.current = null;
     if (!narrateRef.current) return;
     clearTimers();
-    say(cardScript(selected), () => undefined);
-  }, [selected, say]);
+    say(cardScript(selected, at), () => undefined);
+  }, [selected, say, at]);
 
   // Silent cycling of the lower third when narration is off.
   useEffect(() => {
@@ -256,6 +261,7 @@ export default function Broadcast({ data, kev, events, headline, selected, onSel
   if (!headline.length) return null;
   const cur = headline[Math.min(idx, headline.length - 1)];
   const lead = idx === 0 && cur.severity === 'critical' ? 'BREAKING' : cur.severity === 'critical' ? 'Critical' : cur.severity === 'high' ? 'High priority' : 'Advisory';
+  const target = cur.precision === 'city' && cur.city ? cur.city : cur.country;
   const url = safeSourceUrl(cur.source_url);
 
   return (
@@ -305,11 +311,11 @@ export default function Broadcast({ data, kev, events, headline, selected, onSel
             </span>
           </button>
           <div className="lt-actions">
-            <button className="lt-go" onClick={() => onSelect(cur.id)}>
-              {cur.global ? 'Show global view' : 'Locate origin'}
+            <button className="btn btn-primary" onClick={() => (cur.global ? onSelect(cur.id) : onZoom(cur.id))}>
+              {cur.global ? 'Show global view' : `Fly in to ${target}`}
             </button>
             {url && (
-              <a className="lt-src" href={url} target="_blank" rel="noopener noreferrer">
+              <a className="btn btn-ghost" href={url} target="_blank" rel="noopener noreferrer">
                 View intel source <svg className="ext" viewBox="0 0 12 12" width="11" height="11" aria-hidden="true"><path d="M4.5 2.5h5v5M9.5 2.5 3 9" fill="none" stroke="currentColor" strokeWidth="1.4" /></svg>
               </a>
             )}

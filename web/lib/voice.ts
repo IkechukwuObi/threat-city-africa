@@ -1,10 +1,41 @@
 /**
- * The live desk voice. Uses the browser's own speech engine (free, runs on the visitor's device,
- * nothing sent anywhere). It only ever starts after the visitor presses the narration button.
+ * The live desk voice. Lines are pre-rendered by the pipeline with an open voice model and played
+ * as audio clips. A line with no clip yet falls back to the browser's own speech engine. Nothing
+ * plays until the visitor presses the narration button.
  */
 
 let chosen: SpeechSynthesisVoice | null = null;
 let run = 0;
+let clips: Map<string, string> | null = null;
+let clipsLoading: Promise<void> | null = null;
+let player: HTMLAudioElement | null = null;
+
+/** Fetch the clip manifest once. */
+export function loadClips(): Promise<void> {
+  if (clipsLoading) return clipsLoading;
+  clipsLoading = fetch('/audio/manifest.json', { cache: 'no-store' })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((m: { clips?: Record<string, string> } | null) => {
+      clips = new Map(Object.entries(m?.clips ?? {}));
+    })
+    .catch(() => {
+      clips = new Map();
+    });
+  return clipsLoading;
+}
+
+export function clipFor(line: string): string | null {
+  const name = clips?.get(line.trim());
+  return name && /^[a-f0-9]{16}\.mp3$/.test(name) ? `/audio/${name}` : null;
+}
+
+function audio(): HTMLAudioElement {
+  if (!player) {
+    player = new Audio();
+    player.preload = 'auto';
+  }
+  return player;
+}
 
 export function speechSupported(): boolean {
   return typeof window !== 'undefined' && 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window;
@@ -38,42 +69,93 @@ if (typeof window !== 'undefined' && speechSupported()) {
 export function stopSpeaking() {
   run++;
   if (speechSupported()) window.speechSynthesis.cancel();
+  if (player) {
+    player.pause();
+    player.onended = null;
+    player.onerror = null;
+  }
 }
 
-/**
- * Speak lines one by one (short utterances keep some browsers from cutting off).
- * onLine gets each line as it starts, for captions. onDone fires only if nothing interrupted.
- */
+/** The narration can play if either recorded clips or the browser voice are available. */
+export function narrationSupported(): boolean {
+  return typeof window !== 'undefined' && ('Audio' in window || speechSupported());
+}
+
+function speakOne(line: string, mine: number, onStart: () => void, onEnd: () => void) {
+  const src = clipFor(line);
+  if (src) {
+    const a = audio();
+    a.onended = () => mine === run && onEnd();
+    a.onerror = () => mine === run && onEnd();
+    a.src = src;
+    a.currentTime = 0;
+    onStart();
+    a.play().catch(() => mine === run && onEnd());
+    return;
+  }
+  if (!speechSupported()) {
+    onStart();
+    setTimeout(() => mine === run && onEnd(), 2400);
+    return;
+  }
+  ensureVoice();
+  const u = new SpeechSynthesisUtterance(line);
+  if (chosen) {
+    u.voice = chosen;
+    u.lang = chosen.lang;
+  } else {
+    u.lang = 'en-ZA';
+  }
+  u.pitch = 0.95;
+  u.onstart = () => mine === run && onStart();
+  u.onend = () => mine === run && onEnd();
+  u.onerror = () => mine === run && onEnd();
+  window.speechSynthesis.speak(u);
+}
+
+/** Play lines one after another, recorded clip first, browser voice as the fallback. */
 export function speakLines(lines: string[], onLine: (line: string) => void, onDone: () => void) {
-  if (!speechSupported() || !lines.length) {
+  stopSpeaking();
+  const mine = ++run;
+  const queue = lines.filter((l) => l.trim());
+  if (!queue.length) {
     onDone();
     return;
   }
-  stopSpeaking();
-  ensureVoice();
-  const mine = ++run;
-  const synth = window.speechSynthesis;
-  lines.forEach((line, i) => {
-    const u = new SpeechSynthesisUtterance(line);
-    if (chosen) {
-      u.voice = chosen;
-      u.lang = chosen.lang;
-    } else {
-      u.lang = 'en-ZA';
-    }
-    u.rate = 1;
-    u.pitch = 0.95;
-    u.onstart = () => mine === run && onLine(line);
-    if (i === lines.length - 1) {
-      u.onend = () => mine === run && onDone();
-      u.onerror = () => mine === run && onDone();
-    }
-    synth.speak(u);
+  loadClips().then(() => {
+    let i = 0;
+    const next = () => {
+      if (mine !== run) return;
+      if (i >= queue.length) {
+        onDone();
+        return;
+      }
+      const line = queue[i++];
+      // warm the next clip so there is no gap between lines
+      const after = queue[i] && clipFor(queue[i]);
+      if (after) fetch(after).catch(() => undefined);
+      speakOne(line, mine, () => onLine(line), () => setTimeout(next, 260));
+    };
+    next();
   });
 }
 
 /** Call inside the click that turns narration on: some phones only allow speech that starts from a tap. */
 export function unlockSpeech() {
+  loadClips();
+  try {
+    // phones only let audio play from a tap, so start the shared player inside it
+    const a = audio();
+    a.muted = true;
+    a.play()
+      .catch(() => undefined)
+      .finally(() => {
+        a.pause();
+        a.muted = false;
+      });
+  } catch {
+    /* no audio element */
+  }
   if (!speechSupported()) return;
   ensureVoice();
   const u = new SpeechSynthesisUtterance(' ');

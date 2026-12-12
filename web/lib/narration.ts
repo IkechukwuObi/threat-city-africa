@@ -30,11 +30,15 @@ export function countryPhrase(name: string | null): string {
   return THE.has(name) ? `the ${short}` : short;
 }
 
-/** Round big numbers the way a presenter would say them. */
+/** Round numbers the way a presenter would say them (this also lets recorded lines be reused between refreshes). */
 export function spoken(n: number): string {
   if (!Number.isFinite(n)) return '';
-  if (n < 1000) return String(Math.round(n));
-  if (n < 10000) return n.toLocaleString('en-ZA').replace(/\s/g, ',');
+  if (n < 100) return String(Math.round(n));
+  if (n < 1000) return Math.round(n / 10) * 10 === n ? String(n) : `about ${Math.round(n / 10) * 10}`;
+  if (n < 10000) {
+    const r = Math.round(n / 100) * 100;
+    return `${r === n ? '' : 'about '}${r.toLocaleString('en-ZA').replace(/\s/g, ',')}`;
+  }
   if (n < 1_000_000) return `about ${Math.round(n / 1000)} thousand`;
   return `about ${(n / 1_000_000).toFixed(1).replace(/\.0$/, '')} million`;
 }
@@ -104,10 +108,13 @@ export function storyScript(e: ThreatEvent, n: number, now: Date = new Date()): 
   return [`${lead} ${sev}`, ...storyBody(e, now)];
 }
 
-export function introScript(data: Latest, stories: number, now: Date = new Date()): string[] {
+export const GREETINGS = ['Good morning', 'Good afternoon', 'Good evening'];
+
+export function introScript(data: Latest, stories: number, now: Date = new Date(), greet: string = greeting(now)): string[] {
   const t = data.totals;
   return [
-    `${greeting(now)} from Johannesburg. I'm Martin, and this is the Threat City Africa intelligence briefing.`,
+    `${greet} from Johannesburg.`,
+    "I'm Martin, and this is the Threat City Africa intelligence briefing.",
     `In the last 24 hours the platform correlated ${spoken(t.sources)} malicious IP addresses across ${t.countries} countries.`,
     `${spoken(t.za_sources)} of them originate in South Africa.`,
     `Here are the ${ORDINAL[stories - 1] ?? stories} highest priority threats, ranked by risk score.`,

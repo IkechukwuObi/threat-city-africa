@@ -15,7 +15,7 @@ import polars as pl
 
 from . import gold
 from .config import CACHE_DIR, DSHIELD_MIN_AGE_MINUTES, LAKE_DIR, REFRESH_MINUTES, WEB_DATA_DIR
-from .feeds import blocklists, dshield, geoip, kev, sample
+from .feeds import blocklists, dshield, geocity, geoip, kev, sample
 from .lake import Lake
 
 
@@ -99,7 +99,9 @@ def run(
     hist = gold.update_history(out_dir / "history.json", latest)
     (out_dir / "latest.json").write_text(json.dumps(latest, separators=(",", ":"), default=str))
     (out_dir / "kev.json").write_text(json.dumps(kev_out, separators=(",", ":"), default=str))
-    events = gold.build_events(net, feed, vulns, now)
+    # City level only for live data: sample IPs are synthetic, so a city would mean nothing.
+    locator = geocity.open_locator() if mode == "live" else None
+    events = gold.build_events(net, feed, vulns, now, locator.locate if locator else None)
     (out_dir / "events.json").write_text(json.dumps(events, separators=(",", ":"), default=str))
     (out_dir / "history.json").write_text(json.dumps(hist, separators=(",", ":")))
     return latest

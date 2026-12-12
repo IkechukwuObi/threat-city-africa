@@ -3,7 +3,7 @@ name: ci
 on:
   push:
     branches: [main]
-    paths-ignore: ['web/public/data/**']
+    paths-ignore: ['web/public/data/**', 'web/public/audio/**']
   pull_request:
 
 permissions:

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -241,13 +242,35 @@ def _fmt(n: int) -> str:
     return f"{n:,}"
 
 
-def build_events(net: pl.DataFrame, feed: dict, vulns: pl.DataFrame, now: datetime) -> dict:
+Locate = Callable[[list[str], str], "dict | None"]
+
+
+def _placed(event: dict, found: dict | None) -> dict:
+    """Pin an event on its most common city when the IPs resolve, else keep the country centroid."""
+    event.update({"city": None, "region": None, "city_share": None, "precision": "country"})
+    if event["global"]:
+        event["precision"] = "global"
+    elif found:
+        event.update(found)
+    return event
+
+
+def build_events(
+    net: pl.DataFrame, feed: dict, vulns: pl.DataFrame, now: datetime, locate: Locate | None = None
+) -> dict:
     """Turn the day's data into events a visitor can click: each has a place on the globe
     (or is marked global) and a link to the public record it came from.
 
     The headline is the five highest scoring events, with no more than two of any kind so
     one feed cannot crowd out the rest.
+
+    With a city locator, each located event moves to the most common city behind its IPs and
+    records how precise that is. IP geolocation never goes finer than a city.
     """
+
+    def where(ips: list[str], iso2: str) -> dict | None:
+        return locate(ips, iso2) if locate and ips else None
+
     observed = now.isoformat()
     countries = {c["iso2"]: c for c in country_summary(net).to_dicts()}
     events: list[dict] = []
@@ -270,28 +293,36 @@ def build_events(net: pl.DataFrame, feed: dict, vulns: pl.DataFrame, now: dateti
         cat = w["finding_category"]
         name, url = CATEGORY_SOURCE.get(cat, ("blocklist.de", "https://www.blocklist.de"))
         score = 50 + 38 * w["sources"] / top_wave
+        ips = (
+            net.filter((pl.col("src_country") == w["src_country"]) & (pl.col("finding_category") == cat))
+            .get_column("src_ip")
+            .to_list()
+        )
         events.append(
-            {
-                "id": f"wave-{w['src_country']}-{cat}".lower().replace(" ", "-"),
-                "kind": "wave",
-                "score": round(score, 1),
-                "severity": _severity(score),
-                "title": f"{label(cat, cat)} surge from {c['name']}",
-                "detail": f"{_fmt(w['sources'])} malicious IPs in {c['name']} were flagged for "
-                f"{label(cat, cat).lower()} this cycle, out of {_fmt(c['sources'])} observed "
-                "from that country.",
-                "category": cat,
-                "technique": TECHNIQUE.get(cat, ""),
-                "country": c["name"],
-                "iso2": c["iso2"],
-                "lat": c["lat"],
-                "lng": c["lng"],
-                "global": False,
-                "metric": w["sources"],
-                "source_name": name,
-                "source_url": url,
-                "observed_at": observed,
-            }
+            _placed(
+                {
+                    "id": f"wave-{w['src_country']}-{cat}".lower().replace(" ", "-"),
+                    "kind": "wave",
+                    "score": round(score, 1),
+                    "severity": _severity(score),
+                    "title": f"{label(cat, cat)} surge from {c['name']}",
+                    "detail": f"{_fmt(w['sources'])} malicious IPs in {c['name']} were flagged for "
+                    f"{label(cat, cat).lower()} this cycle, out of {_fmt(c['sources'])} observed "
+                    "from that country.",
+                    "category": cat,
+                    "technique": TECHNIQUE.get(cat, ""),
+                    "country": c["name"],
+                    "iso2": c["iso2"],
+                    "lat": c["lat"],
+                    "lng": c["lng"],
+                    "global": False,
+                    "metric": w["sources"],
+                    "source_name": name,
+                    "source_url": url,
+                    "observed_at": observed,
+                },
+                where(ips, w["src_country"]),
+            )
         )
 
     # 2. Home: what is coming from inside South Africa, pinned on the Johannesburg sensor.
@@ -306,29 +337,33 @@ def build_events(net: pl.DataFrame, feed: dict, vulns: pl.DataFrame, now: dateti
         name, url = CATEGORY_SOURCE.get(
             top_cat["finding_category"], ("blocklist.de", "https://www.blocklist.de")
         )
+        za_ips = za.get_column("src_ip").to_list()
         events.append(
-            {
-                "id": "home-za",
-                "kind": "home",
-                "score": 78.0,
-                "severity": _severity(78),
-                "title": f"{_fmt(za.height)} South African IPs flagged for malicious activity",
-                "detail": "Leading behaviour: "
-                f"{CATEGORY_LABEL.get(top_cat['finding_category'], top_cat['finding_category']).lower()} "
-                f"({_fmt(top_cat['n'])}). These are likely compromised local hosts, candidates for "
-                "ISP and CSIRT remediation.",
-                "category": top_cat["finding_category"],
-                "technique": TECHNIQUE.get(top_cat["finding_category"], ""),
-                "country": "South Africa",
-                "iso2": "ZA",
-                "lat": JOHANNESBURG["lat"],
-                "lng": JOHANNESBURG["lng"],
-                "global": False,
-                "metric": za.height,
-                "source_name": name,
-                "source_url": url,
-                "observed_at": observed,
-            }
+            _placed(
+                {
+                    "id": "home-za",
+                    "kind": "home",
+                    "score": 78.0,
+                    "severity": _severity(78),
+                    "title": f"{_fmt(za.height)} South African IPs flagged for malicious activity",
+                    "detail": "Leading behaviour: "
+                    f"{CATEGORY_LABEL.get(top_cat['finding_category'], top_cat['finding_category']).lower()} "
+                    f"({_fmt(top_cat['n'])}). These are likely compromised local hosts, candidates for "
+                    "ISP and CSIRT remediation.",
+                    "category": top_cat["finding_category"],
+                    "technique": TECHNIQUE.get(top_cat["finding_category"], ""),
+                    "country": "South Africa",
+                    "iso2": "ZA",
+                    "lat": JOHANNESBURG["lat"],
+                    "lng": JOHANNESBURG["lng"],
+                    "global": False,
+                    "metric": za.height,
+                    "source_name": name,
+                    "source_url": url,
+                    "observed_at": observed,
+                },
+                where(za_ips, "ZA"),
+            )
         )
 
     # 3. The networks SANS ISC sees scanning hardest.
@@ -337,9 +372,8 @@ def build_events(net: pl.DataFrame, feed: dict, vulns: pl.DataFrame, now: dateti
     for s in feed.get("subnets", []):
         if s.get("country") not in countries:
             continue
-        g = grouped.setdefault(
-            s["country"], {"country": s["country"], "attacks": 0, "ranges": 0, "network": s["network"]}
-        )
+        g = grouped.setdefault(s["country"], {"country": s["country"], "attacks": 0, "ranges": 0, "ips": []})
+        g["ips"].append(str(s["network"]).split("/")[0])
         g["attacks"] += s["attacks"]
         g["ranges"] += 1
     subnets = sorted(grouped.values(), key=lambda g: g["attacks"], reverse=True)[:3]
@@ -349,26 +383,29 @@ def build_events(net: pl.DataFrame, feed: dict, vulns: pl.DataFrame, now: dateti
         score = 58 + 20 * s["attacks"] / top_sub
         # Activity is labelled by sector, never by the company that owns the address range.
         events.append(
-            {
-                "id": f"subnet-{s['country']}".lower(),
-                "kind": "network",
-                "score": round(score, 1),
-                "severity": _severity(score),
-                "title": f"Reconnaissance surge from hosting infrastructure in {c['name']}",
-                "detail": f"SANS ISC sensors recorded {_fmt(s['attacks'])} hostile connections from "
-                f"{s['ranges']} of the most active address ranges on its block list, all in {c['name']}.",
-                "category": "Scanning",
-                "technique": "T1595",
-                "country": c["name"],
-                "iso2": c["iso2"],
-                "lat": c["lat"],
-                "lng": c["lng"],
-                "global": False,
-                "metric": s["attacks"],
-                "source_name": DSHIELD_BLOCK[0],
-                "source_url": DSHIELD_BLOCK[1],
-                "observed_at": observed,
-            }
+            _placed(
+                {
+                    "id": f"subnet-{s['country']}".lower(),
+                    "kind": "network",
+                    "score": round(score, 1),
+                    "severity": _severity(score),
+                    "title": f"Reconnaissance surge from hosting infrastructure in {c['name']}",
+                    "detail": f"SANS ISC sensors recorded {_fmt(s['attacks'])} hostile connections from "
+                    f"{s['ranges']} of the most active address ranges on its block list, all in {c['name']}.",
+                    "category": "Scanning",
+                    "technique": "T1595",
+                    "country": c["name"],
+                    "iso2": c["iso2"],
+                    "lat": c["lat"],
+                    "lng": c["lng"],
+                    "global": False,
+                    "metric": s["attacks"],
+                    "source_name": DSHIELD_BLOCK[0],
+                    "source_url": DSHIELD_BLOCK[1],
+                    "observed_at": observed,
+                },
+                where(s["ips"], c["iso2"]),
+            )
         )
 
     # 4. Vulnerabilities CISA has confirmed are being exploited, newest first. These are
@@ -385,28 +422,31 @@ def build_events(net: pl.DataFrame, feed: dict, vulns: pl.DataFrame, now: dateti
             else f"{v['vendor']} {v['product']}"
         )
         events.append(
-            {
-                "id": f"kev-{v['cve']}".lower(),
-                "kind": "exploited",
-                "score": round(score, 1),
-                "severity": _severity(score),
-                "title": f"{product} under active exploitation",
-                "detail": f"{v['cve']}: {v['title']}. CISA added it on {v['date_added']} and set "
-                f"{v['due_date']} as the remediation deadline for US federal agencies."
-                + (" Linked to ransomware campaigns." if v["ransomware"] else ""),
-                "category": "Exploited vulnerability",
-                "technique": "T1190",
-                "country": None,
-                "iso2": None,
-                "lat": None,
-                "lng": None,
-                "global": True,
-                "metric": None,
-                "cve": v["cve"],
-                "source_name": "NIST National Vulnerability Database",
-                "source_url": f"https://nvd.nist.gov/vuln/detail/{v['cve']}",
-                "observed_at": f"{v['date_added']}T00:00:00+00:00",
-            }
+            _placed(
+                {
+                    "id": f"kev-{v['cve']}".lower(),
+                    "kind": "exploited",
+                    "score": round(score, 1),
+                    "severity": _severity(score),
+                    "title": f"{product} under active exploitation",
+                    "detail": f"{v['cve']}: {v['title']}. CISA added it on {v['date_added']} and set "
+                    f"{v['due_date']} as the remediation deadline for US federal agencies."
+                    + (" Linked to ransomware campaigns." if v["ransomware"] else ""),
+                    "category": "Exploited vulnerability",
+                    "technique": "T1190",
+                    "country": None,
+                    "iso2": None,
+                    "lat": None,
+                    "lng": None,
+                    "global": True,
+                    "metric": None,
+                    "cve": v["cve"],
+                    "source_name": "NIST National Vulnerability Database",
+                    "source_url": f"https://nvd.nist.gov/vuln/detail/{v['cve']}",
+                    "observed_at": f"{v['date_added']}T00:00:00+00:00",
+                },
+                None,
+            )
         )
 
     events.sort(key=lambda e: e["score"], reverse=True)

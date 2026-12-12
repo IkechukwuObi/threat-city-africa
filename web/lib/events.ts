@@ -21,7 +21,24 @@ export function headlineEvents(ev: Events | null): ThreatEvent[] {
 }
 
 export function place(e: ThreatEvent): string {
-  return e.global ? 'Global' : (e.country ?? 'Unknown');
+  if (e.global) return 'Global';
+  if (e.precision === 'city' && e.city) return `${e.city}, ${e.country ?? ''}`.replace(/, $/, '');
+  return e.country ?? 'Unknown';
+}
+
+export const SEVERITY_LABEL: Record<Severity, string> = { critical: 'Critical', high: 'High', medium: 'Medium' };
+
+/** How precisely an event is placed, in plain words for the map and the card. */
+export function precisionNote(e: ThreatEvent): { label: string; detail: string } {
+  if (e.global) return { label: 'Global', detail: 'The flaw is attacked wherever the product runs, so there is no single place.' };
+  if (e.precision === 'city' && e.city) {
+    const share = e.city_share ? `${Math.round(e.city_share * 100)}% of the flagged ${e.kind === 'network' ? 'address ranges' : 'addresses'}` : 'the flagged addresses';
+    return {
+      label: 'City level',
+      detail: `${e.city}${e.region ? `, ${e.region}` : ''} is the most common location of ${share}. IP geolocation goes no finer than a city, and hosting ranges resolve to the data centre, so no street address is shown.`,
+    };
+  }
+  return { label: 'Country level', detail: 'These addresses could not be placed more precisely than the country, so the map shows the country.' };
 }
 
 /** Only https links to the sources the pipeline reads may leave the page. */

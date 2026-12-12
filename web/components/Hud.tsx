@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import Broadcast from './Broadcast';
 import { CHAPTERS, type Chapter } from '@/lib/chapters';
 import { ago, compact, flag, pct } from '@/lib/format';
-import { KIND_LABEL, SEVERITY_COLOR, categoryLabel, place, safeSourceUrl } from '@/lib/events';
+import { KIND_LABEL, SEVERITY_COLOR, SEVERITY_LABEL, categoryLabel, place, precisionNote, safeSourceUrl } from '@/lib/events';
 import type { Events, History, Kev, Latest, ThreatEvent } from '@/lib/types';
 
 function Clock() {
@@ -14,9 +14,9 @@ function Clock() {
     const id = setInterval(() => setNow(new Date()), 1000);
     return () => clearInterval(id);
   }, []);
-  if (!now) return <span className="mono">--:--:--</span>;
+  if (!now) return <span className="num">--:--:--</span>;
   const t = now.toLocaleTimeString('en-ZA', { timeZone: 'Africa/Johannesburg', hour12: false });
-  return <span className="mono">{t} SAST</span>;
+  return <span className="num">{t} SAST</span>;
 }
 
 function Sparkline({ values, color = 'var(--cyan)' }: { values: number[]; color?: string }) {
@@ -68,7 +68,7 @@ function PipelinePanel({ data }: { data: Latest }) {
           <div key={l.id} className={`layer layer-${l.id}`}>
             <div className="layer-row">
               <b>{l.label}</b>
-              <span className="mono">{compact(l.n)} rows</span>
+              <span className="num">{compact(l.n)} rows</span>
             </div>
             <div className="bar">
               <span style={{ width: `${Math.max(4, (100 * l.n) / max)}%` }} />
@@ -83,7 +83,7 @@ function PipelinePanel({ data }: { data: Latest }) {
           <div key={f.id} className="feed">
             <span className={`dot ${f.mode === 'sample' ? 'dot-amber' : 'dot-green'}`} />
             <span>{f.name}</span>
-            <span className="mono muted">{f.rows != null ? compact(f.rows) : 'lookup'}</span>
+            <span className="num muted">{f.rows != null ? compact(f.rows) : 'lookup'}</span>
           </div>
         ))}
       </div>
@@ -102,11 +102,11 @@ function AttackTypes({ data }: { data: Latest }) {
       {data.categories.map((c) => (
         <div key={c.category} className="type">
           <span className="tname">{categoryLabel(c.category)}</span>
-          <span className="tech mono">{c.technique}</span>
+          <span className="tech num">{c.technique}</span>
           <span className="tbar">
             <span style={{ width: `${(100 * c.sources) / max}%` }} />
           </span>
-          <span className="mono">{compact(c.sources)}</span>
+          <span className="num">{compact(c.sources)}</span>
         </div>
       ))}
     </div>
@@ -120,25 +120,25 @@ function SourcesPanel({ data, history }: { data: Latest; history: History | null
     <Panel title="Threat landscape, last 24 hours" className="panel-right">
       <div className="stats">
         <div>
-          <b className="mono">{compact(data.totals.sources)}</b>
+          <b className="num">{compact(data.totals.sources)}</b>
           <small>malicious IPs</small>
         </div>
         <div>
-          <b className="mono">{compact(data.totals.attacks)}</b>
+          <b className="num">{compact(data.totals.attacks)}</b>
           <small>indicator hits</small>
         </div>
         <div>
-          <b className="mono">{data.totals.countries}</b>
+          <b className="num">{data.totals.countries}</b>
           <small>countries</small>
         </div>
       </div>
       <div className="africa-callout">
         <div>
-          <b className="mono amber">{pct(data.totals.africa_sources, data.totals.sources)}</b>
+          <b className="num amber">{pct(data.totals.africa_sources, data.totals.sources)}</b>
           <small>originating in Africa</small>
         </div>
         <div>
-          <b className="mono amber">{data.totals.za_sources}</b>
+          <b className="num amber">{data.totals.za_sources}</b>
           <small>originating in South Africa</small>
         </div>
       </div>
@@ -150,7 +150,7 @@ function SourcesPanel({ data, history }: { data: Latest; history: History | null
             <span className="cbar">
               <span style={{ width: `${(100 * c.sources) / max}%` }} />
             </span>
-            <span className="mono">{c.sources}</span>
+            <span className="num">{c.sources}</span>
           </li>
         ))}
       </ol>
@@ -166,14 +166,14 @@ function KevList({ kev }: { kev: Kev | null }) {
   if (!kev) return null;
   return (
     <Panel title="CISA known exploited vulnerabilities" className="panel-kev">
-      <p className="kev-sum mono">
+      <p className="kev-sum num">
         {kev.added_30d} added in the last 30 days, {kev.count} in the catalogue, {kev.ransomware_known} linked to ransomware
       </p>
       <ol className="kev-list">
         {kev.latest.slice(0, 8).map((v) => (
           <li key={v.cve}>
             <a href={`https://nvd.nist.gov/vuln/detail/${v.cve}`} target="_blank" rel="noopener noreferrer">
-              <b className="mono">{v.cve}</b>
+              <b className="num">{v.cve}</b>
             </a>{' '}
             {v.product.toLowerCase().startsWith(v.vendor.toLowerCase()) ? v.product : `${v.vendor} ${v.product}`}
             {v.ransomware && <em>ransomware</em>}
@@ -188,7 +188,7 @@ function ChapterCard({ chapter, onClose }: { chapter: Chapter; onClose: () => vo
   return (
     <div className="chapter-card" role="dialog" aria-label={`Chapter ${chapter.n}: ${chapter.title}`}>
       <div className="chapter-top">
-        <span className="mono amber">CHAPTER {chapter.n}</span>
+        <span className="num amber">Chapter {chapter.n}</span>
         <span className="skill">{chapter.skill}</span>
         <button className="x" onClick={onClose} aria-label="Close chapter">
           ×
@@ -212,7 +212,7 @@ function ChapterCard({ chapter, onClose }: { chapter: Chapter; onClose: () => vo
 function SeverityTag({ e }: { e: ThreatEvent }) {
   return (
     <span className={`sev sev-${e.severity}`} style={{ ['--sev' as string]: SEVERITY_COLOR[e.severity] }}>
-      {e.severity}
+      {SEVERITY_LABEL[e.severity]}
     </span>
   );
 }
@@ -221,7 +221,7 @@ function SourceLink({ e, label = 'View intel source' }: { e: ThreatEvent; label?
   const url = safeSourceUrl(e.source_url);
   if (!url) return null;
   return (
-    <a className="src-link" href={url} target="_blank" rel="noopener noreferrer" title={e.source_name}>
+    <a className="btn btn-ghost" href={url} target="_blank" rel="noopener noreferrer" title={e.source_name}>
       {label} <svg className="ext" viewBox="0 0 12 12" width="11" height="11" aria-hidden="true"><path d="M4.5 2.5h5v5M9.5 2.5 3 9" fill="none" stroke="currentColor" strokeWidth="1.4" /></svg>
     </a>
   );
@@ -230,19 +230,22 @@ function SourceLink({ e, label = 'View intel source' }: { e: ThreatEvent; label?
 function EventCard({
   e,
   rank,
+  zoomed,
   onClose,
   onFly,
 }: {
   e: ThreatEvent;
   rank: number;
+  zoomed: boolean;
   onClose: () => void;
   onFly: () => void;
 }) {
+  const note = precisionNote(e);
   return (
     <aside className="event-card" style={{ ['--sev' as string]: SEVERITY_COLOR[e.severity] }} aria-label={e.title}>
       <div className="event-top">
         <SeverityTag e={e} />
-        <span className="mono muted">{rank ? `Priority ${rank}, ` : ''}{rank ? KIND_LABEL[e.kind].toLowerCase() : KIND_LABEL[e.kind]}</span>
+        <span className="muted">{rank ? `Priority ${rank}, ` : ''}{rank ? KIND_LABEL[e.kind].toLowerCase() : KIND_LABEL[e.kind]}</span>
         <button className="x" onClick={onClose} aria-label="Close event">
           ×
         </button>
@@ -252,15 +255,19 @@ function EventCard({
       <dl>
         <div>
           <dt>Origin</dt>
-          <dd>{e.global ? 'Global: any exposed deployment' : e.country}</dd>
+          <dd>{e.global ? 'Global: any exposed deployment' : place(e)}</dd>
+        </div>
+        <div>
+          <dt>Location precision</dt>
+          <dd title={note.detail}>{note.label}</dd>
         </div>
         <div>
           <dt>MITRE ATT&amp;CK</dt>
-          <dd className="mono">{e.technique || 'n/a'}</dd>
+          <dd className="num">{e.technique || 'Not mapped'}</dd>
         </div>
         <div>
           <dt>Observed</dt>
-          <dd className="mono">{ago(e.observed_at)}</dd>
+          <dd>{ago(e.observed_at)}</dd>
         </div>
         <div>
           <dt>Intelligence source</dt>
@@ -268,10 +275,17 @@ function EventCard({
         </div>
       </dl>
       <div className="event-actions">
+        {!e.global && !zoomed && (
+          <button className="btn btn-primary" onClick={onFly}>
+            Fly in to {e.precision === 'city' && e.city ? e.city : e.country}
+          </button>
+        )}
+        {e.global && (
+          <button className="btn btn-ghost" onClick={onFly}>
+            Show global view
+          </button>
+        )}
         <SourceLink e={e} />
-        <button className="ghost" onClick={onFly}>
-          {e.global ? 'Show global view' : 'Recentre on origin'}
-        </button>
       </div>
     </aside>
   );
@@ -283,11 +297,14 @@ function Legend() {
       {(['critical', 'high', 'medium'] as const).map((s) => (
         <span key={s}>
           <i style={{ background: SEVERITY_COLOR[s], boxShadow: `0 0 8px ${SEVERITY_COLOR[s]}` }} />
-          {s}
+          {SEVERITY_LABEL[s]} threat, select to fly in
         </span>
       ))}
       <span>
-        <i className="legend-arc" /> threat flows into the Johannesburg sensor
+        <i className="legend-heat" /> Where malicious IPs originate
+      </span>
+      <span>
+        <i className="legend-arc" /> Flows into the Johannesburg sensor
       </span>
     </div>
   );
@@ -301,6 +318,8 @@ export default function Hud({
   headline,
   selected,
   onSelect,
+  onZoom,
+  zoomed,
   globe,
 }: {
   data: Latest;
@@ -310,6 +329,8 @@ export default function Hud({
   headline: ThreatEvent[];
   selected: ThreatEvent | null;
   onSelect: (id: string | null) => void;
+  onZoom: (id: string) => void;
+  zoomed: boolean;
   globe: boolean;
 }) {
   const [drawer, setDrawer] = useState(false);
@@ -347,13 +368,13 @@ export default function Hud({
         <div className="status">
           <span className={`mode ${data.data_mode === 'live' ? 'mode-live' : 'mode-sample'}`}>
             <span className="dot" />
-            {data.data_mode === 'live' ? 'LIVE' : 'OFFLINE SAMPLE'}
+            {data.data_mode === 'live' ? 'LIVE' : 'Offline sample'}
           </span>
           <span className="counter">
-            <b className="mono">{compact(data.totals.sources)}</b>
+            <b className="num">{compact(data.totals.sources)}</b>
             <small>malicious IPs in 24 hours</small>
           </span>
-          <span className="mono muted hide-sm">updated {ago(data.generated_at)}</span>
+          <span className="muted hide-sm">Updated {ago(data.generated_at)}</span>
           <span className="hide-sm">
             <Clock />
           </span>
@@ -382,7 +403,13 @@ export default function Hud({
       )}
 
       {selected && !drawer && (
-        <EventCard e={selected} rank={rank} onClose={() => onSelect(null)} onFly={() => onSelect(selected.id)} />
+        <EventCard
+          e={selected}
+          rank={rank}
+          zoomed={zoomed}
+          onClose={() => onSelect(null)}
+          onFly={() => (selected.global ? onSelect(selected.id) : onZoom(selected.id))}
+        />
       )}
 
       {tour && (
@@ -396,7 +423,7 @@ export default function Hud({
                 onClick={() => setActive(c.id === active ? null : c.id)}
                 title={c.ready ? c.skill : `${c.skill}: being built`}
               >
-                <span className="mono">{c.n}</span> {c.title}
+                <span className="num">{c.n}</span> {c.title}
               </button>
             ))}
           </nav>
@@ -411,12 +438,13 @@ export default function Hud({
           headline={headline}
           selected={selected}
           onSelect={onSelect}
+          onZoom={onZoom}
           rundownOpen={rundown}
           setRundownOpen={setRundown}
         />
       )}
 
-      {!drawer && <Legend />}
+      {!drawer && !zoomed && <Legend />}
 
       <footer className="credits">
         Data: <a href="https://www.blocklist.de" target="_blank" rel="noreferrer">blocklist.de</a>,{' '}
@@ -425,10 +453,14 @@ export default function Hud({
         <a href="https://isc.sans.edu" target="_blank" rel="noreferrer">SANS ISC DShield</a>,{' '}
         <a href="https://www.cisa.gov/known-exploited-vulnerabilities-catalog" target="_blank" rel="noreferrer">
           CISA KEV
-        </a>{' '}
+        </a>
         , <a href="https://nvd.nist.gov" target="_blank" rel="noreferrer">NIST NVD</a>,{' '}
         <a href="https://db-ip.com" target="_blank" rel="noreferrer">IP Geolocation by DB-IP</a>, NASA Black Marble,
-        Natural Earth. IP addresses are partially masked.
+        Natural Earth. Street map:{' '}
+        <a href="https://openfreemap.org" target="_blank" rel="noreferrer">OpenFreeMap</a>, OpenMapTiles,{' '}
+        <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap contributors</a>.
+        Narration voice: <a href="https://huggingface.co/hexgrad/Kokoro-82M" target="_blank" rel="noreferrer">Kokoro 82M</a>{' '}
+        (Apache 2.0). IP addresses are partially masked.
         {data.data_mode === 'sample' && ' Offline sample data: live intelligence replaces it every 30 minutes once deployed.'}
       </footer>
     </div>

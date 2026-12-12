@@ -7,14 +7,13 @@ import gsap from 'gsap';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import ThreeGlobe from 'three-globe';
-import { SEVERITY_COLOR } from '@/lib/events';
+import { SEVERITY_COLOR, SEVERITY_LABEL, place } from '@/lib/events';
 import { logScale } from '@/lib/format';
 import type { Latest, ThreatEvent } from '@/lib/types';
 
 type Feature = { type: 'Feature'; properties: { iso2: string; name: string; continent: string }; geometry: unknown };
 
 const AMBER = '#ffb547';
-const CORAL = '#ff4f6a';
 const CYAN = '#4fd8ff';
 const FOCUS = { lat: -14, lng: 24 }; // Africa, leaning south towards Johannesburg
 const IDLE_ALT = 2.05;
@@ -106,23 +105,32 @@ function Globe({
       );
   }, [geo, globe]);
 
-  // Attack sources: fewer, finer arcs so the events stand out.
+  // Where malicious IPs come from, as a low heat glow on the surface (no pillars), plus the flows
+  // into the Johannesburg sensor as fine arcs.
   useEffect(() => {
     const arcs = data.arcs.slice(0, MAX_ARCS);
     const maxAttacks = Math.max(1, ...arcs.map((a) => a.attacks));
-    const top = data.countries.slice(0, 60);
+    const top = data.countries.slice(0, 80);
     const maxSources = Math.max(1, ...top.map((c) => c.sources));
     const africa = new Set(data.africa.map((c) => c.iso2));
     globe
-      .pointsData(top)
-      .pointLat('lat')
-      .pointLng('lng')
-      .pointAltitude((c: object) => logScale((c as Latest['countries'][0]).sources, maxSources, 0.006, 0.12))
-      .pointRadius((c: object) => logScale((c as Latest['countries'][0]).sources, maxSources, 0.18, 0.5))
-      .pointColor((c: object) => (africa.has((c as Latest['countries'][0]).iso2) ? '#ff9a3c' : CORAL))
-      .pointResolution(12)
-      .pointsMerge(true)
-      .pointsTransitionDuration(0)
+      .pointsData([])
+      .heatmapsData([top])
+      .heatmapPoints((d: object) => d as object[])
+      .heatmapPointLat('lat')
+      .heatmapPointLng('lng')
+      .heatmapPointWeight((c: object) => Math.log1p((c as Latest['countries'][0]).sources) / Math.log1p(maxSources))
+      .heatmapBandwidth(3.6)
+      .heatmapColorSaturation(2.2)
+      .heatmapBaseAltitude(0.004)
+      .heatmapTopAltitude(0.004)
+      .heatmapColorFn(() => (t: number) => {
+        // transparent, through ember, to a hot amber core
+        const a = Math.min(0.85, Math.max(0, (t - 0.08) * 1.25));
+        const g = Math.round(60 + 140 * t);
+        return `rgba(255,${g},${Math.round(70 * t)},${a})`;
+      })
+      .heatmapsTransitionDuration(0)
       .arcsData(arcs)
       .arcColor((a: object) =>
         africa.has((a as Latest['arcs'][0]).iso2)
@@ -324,7 +332,7 @@ export default function GlobeScene({
           <div className="tag tag-home">
             <span className="tag-dot" />
             <span>
-              <b>THREAT CITY</b>
+              <b>Threat City</b>
               <i>Johannesburg sensor</i>
             </span>
           </div>
@@ -332,15 +340,24 @@ export default function GlobeScene({
         {pins.map(({ e, lat, lng }) => {
           const n = headline.indexOf(e.id) + 1;
           return (
-            <Pinned key={e.id} globe={globe} lat={lat} lng={lng} alt={0.03} interactive>
+            <Pinned key={e.id} globe={globe} lat={lat} lng={lng} alt={0.02} interactive>
               <button
                 type="button"
-                className={`pin pin-${e.severity} ${n ? 'pin-top' : ''} ${e.id === selectedId ? 'pin-on' : ''}`}
+                className={`mk mk-${e.severity} ${n ? 'mk-top' : ''} ${e.id === selectedId ? 'mk-on' : ''}`}
                 onClick={() => onSelect(e.id)}
-                aria-label={`${e.title}, ${e.severity}`}
-                title={e.title}
+                aria-label={`${e.title}. ${SEVERITY_LABEL[e.severity]}, ${place(e)}. Open the briefing and fly in.`}
               >
-                {n ? n : ''}
+                <span className="mk-ring" aria-hidden />
+                <span className="mk-ring mk-ring-late" aria-hidden />
+                <span className="mk-core" aria-hidden>
+                  {n ? n : ''}
+                </span>
+                <span className="mk-tip" aria-hidden>
+                  <b>{e.title}</b>
+                  <small>
+                    {SEVERITY_LABEL[e.severity]}, {place(e)}
+                  </small>
+                </span>
               </button>
             </Pinned>
           );

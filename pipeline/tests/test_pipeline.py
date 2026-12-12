@@ -105,3 +105,56 @@ def test_dshield_reused_within_the_hour(tmp_path, monkeypatch):
     assert len(calls) == 1
     run_mod._dshield(t0 + timedelta(minutes=60))
     assert len(calls) == 2
+
+
+def test_events_pin_to_the_most_common_city_when_located():
+    import polars as pl
+
+    from threatcity import gold
+    from threatcity.feeds.geocity import _clean
+
+    net = pl.DataFrame(
+        {
+            "src_ip": ["1.1.1.1", "1.1.1.2", "1.1.1.3"],
+            "src_country": ["ZA", "ZA", "ZA"],
+            "src_country_name": ["South Africa"] * 3,
+            "src_lat": [-29.0] * 3,
+            "src_lng": [24.0] * 3,
+            "src_continent": ["Africa"] * 3,
+            "count": [5, 3, 1],
+            "finding_category": ["SSH brute force"] * 3,
+            "severity_id": [3] * 3,
+        }
+    )
+    vulns = pl.DataFrame(
+        schema={
+            "cve": pl.Utf8,
+            "vendor": pl.Utf8,
+            "product": pl.Utf8,
+            "title": pl.Utf8,
+            "date_added": pl.Date,
+            "due_date": pl.Date,
+            "ransomware": pl.Boolean,
+        }
+    )
+    seen: list[tuple[list[str], str]] = []
+
+    def locate(ips, iso2):
+        seen.append((ips, iso2))
+        return {
+            "city": "Durban",
+            "region": "KwaZulu-Natal",
+            "lat": -29.86,
+            "lng": 31.02,
+            "city_share": 0.67,
+            "precision": "city",
+        }
+
+    now = datetime(2026, 12, 12, 10, 0, tzinfo=UTC)
+    out = gold.build_events(net, {"subnets": []}, vulns, now, locate)
+    wave = next(e for e in out["events"] if e["kind"] == "wave")
+    assert wave["city"] == "Durban" and wave["precision"] == "city" and wave["lat"] == -29.86
+    assert ("ZA" in {iso for _, iso in seen}) and sorted(seen[0][0]) == ["1.1.1.1", "1.1.1.2", "1.1.1.3"]
+    plain = gold.build_events(net, {"subnets": []}, vulns, now)
+    assert all(e["precision"] == "country" and e["city"] is None for e in plain["events"])
+    assert _clean("Centurion (Highveld)") == "Centurion"

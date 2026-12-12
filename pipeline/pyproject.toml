@@ -5,6 +5,7 @@ description = "Threat City Africa data pipeline: public threat intel to a bronze
 requires-python = ">=3.11"
 dependencies = [
   "duckdb>=1.1",
+  "maxminddb>=2.5",
   "polars>=1.0",
   "pyarrow>=15",
   "requests>=2.31",
@@ -12,6 +13,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.5"]
+voice = ["kokoro-onnx>=0.4", "soundfile>=0.12"]
 
 [build-system]
 requires = ["setuptools>=68"]

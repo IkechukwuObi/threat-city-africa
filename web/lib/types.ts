@@ -81,6 +81,12 @@ export type ThreatEvent = {
   global: boolean;
   metric: number | null;
   cve?: string;
+  /** Most common city behind the event's IPs, when they resolve. */
+  city?: string | null;
+  region?: string | null;
+  /** Share of the event's IPs (or address ranges) in that city, 0 to 1. */
+  city_share?: number | null;
+  precision?: 'city' | 'country' | 'global';
   source_name: string;
   source_url: string;
   observed_at: string;
