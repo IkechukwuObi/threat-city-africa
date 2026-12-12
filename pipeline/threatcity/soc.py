@@ -223,7 +223,7 @@ def build(
         agent(
             "Behaviour agent",
             "Behavioural analytics",
-            f"Found {multi:,} addresses working more than one attack type this refresh.",
+            f"Found {multi:,} addresses on more than one attack list this refresh.",
             "Triage agent",
         ),
         agent(

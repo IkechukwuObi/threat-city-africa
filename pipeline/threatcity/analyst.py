@@ -166,7 +166,7 @@ def _behaviour_text(b: dict | None, e: dict) -> str | None:
         return None
     parts = [f"{b['sources']:,} source addresses"]
     if b["multi_vector"]:
-        parts.append(f"{b['multi_vector']:,} active in more than one attack type")
+        parts.append(f"{b['multi_vector']:,} on more than one attack list")
     if b["repeat"]:
         parts.append(f"{b['repeat']:,} reported more than once")
     text = ", ".join(parts) + "."

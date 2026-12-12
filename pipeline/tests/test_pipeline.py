@@ -241,7 +241,7 @@ def test_analyst_agents_flag_a_spike_and_recommend_action():
     assert a["trend"] == "spike"
     agents = [s["agent"] for s in a["signals"]]
     assert agents == ["Triage agent", "Anomaly agent", "Behaviour agent"]
-    assert "1 active in more than one attack type" in a["signals"][2]["finding"]
+    assert "1 on more than one attack list" in a["signals"][2]["finding"]
     assert a["action"].startswith("Put virtual patches")
     assert any("genuine spike" in line for line in a["lines"])
 

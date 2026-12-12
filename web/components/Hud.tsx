@@ -499,7 +499,7 @@ export default function Hud({
         />
       )}
 
-      {!drawer && !zoomed && <Legend />}
+      {!drawer && !zoomed && !socOpen && <Legend />}
 
       <footer className="credits">
         Data: <a href="https://www.blocklist.de" target="_blank" rel="noreferrer">blocklist.de</a>,{' '}
