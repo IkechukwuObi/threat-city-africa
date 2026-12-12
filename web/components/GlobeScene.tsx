@@ -2,14 +2,14 @@
 
 import { Html, OrbitControls, Stars } from '@react-three/drei';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { Bloom, ChromaticAberration, EffectComposer, Noise, Vignette } from '@react-three/postprocessing';
+import { Bloom, EffectComposer, Vignette } from '@react-three/postprocessing';
 import gsap from 'gsap';
-import { BlendFunction } from 'postprocessing';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import ThreeGlobe from 'three-globe';
+import { SEVERITY_COLOR } from '@/lib/events';
 import { logScale } from '@/lib/format';
-import type { Latest } from '@/lib/types';
+import type { Latest, ThreatEvent } from '@/lib/types';
 
 type Feature = { type: 'Feature'; properties: { iso2: string; name: string; continent: string }; geometry: unknown };
 
@@ -17,6 +17,10 @@ const AMBER = '#ffb547';
 const CORAL = '#ff4f6a';
 const CYAN = '#4fd8ff';
 const FOCUS = { lat: -14, lng: 24 }; // Africa, leaning south towards Johannesburg
+const IDLE_ALT = 2.05;
+const MAX_ARCS = 24;
+
+export type Focus = { lat: number; lng: number; alt: number; key: string };
 
 function useGeo() {
   const [geo, setGeo] = useState<{ africa: Feature[]; world: Feature[] } | null>(null);
@@ -35,157 +39,149 @@ function makeGlobeMaterial() {
   night.anisotropy = 8;
   const bump = loader.load('/textures/earth-topology.png');
   return new THREE.MeshPhongMaterial({
-    color: new THREE.Color('#071222'),
+    color: new THREE.Color('#0a1222'),
     emissive: new THREE.Color('#ffd49a'),
     emissiveMap: night,
-    emissiveIntensity: 1.35,
+    emissiveIntensity: 1.15,
     bumpMap: bump,
-    bumpScale: 3,
+    bumpScale: 2,
     specular: new THREE.Color('#12304d'),
-    shininess: 8,
+    shininess: 6,
   });
 }
 
-function Globe({ data, onReady }: { data: Latest; onReady: (g: ThreeGlobe) => void }) {
+type Ring = { lat: number; lng: number; color: string; big: boolean; fast: boolean };
+
+function Globe({
+  data,
+  events,
+  selectedId,
+  onReady,
+}: {
+  data: Latest;
+  events: ThreatEvent[];
+  selectedId: string | null;
+  onReady: (g: ThreeGlobe) => void;
+}) {
   const geo = useGeo();
-  const globe = useMemo(() => {
-    const g = new ThreeGlobe({ animateIn: false })
-      .globeMaterial(makeGlobeMaterial())
-      .showAtmosphere(true)
-      .atmosphereColor('#3fb8ff')
-      .atmosphereAltitude(0.22);
-    return g;
-  }, []);
+  const globe = useMemo(
+    () =>
+      new ThreeGlobe({ animateIn: false })
+        .globeMaterial(makeGlobeMaterial())
+        .showAtmosphere(true)
+        .atmosphereColor('#3fa9f5')
+        .atmosphereAltitude(0.17),
+    [],
+  );
 
   useEffect(() => onReady(globe), [globe, onReady]);
 
-  // Country outlines, Africa dot matrix and South Africa raised as the heart of the city.
+  // Quiet country lines, Africa as a dot matrix and South Africa raised as the home of the sensor.
   useEffect(() => {
     if (!geo) return;
-    const polys = [...geo.world, ...geo.africa];
     globe
-      .polygonsData(polys)
-      .polygonAltitude((f: object) => ((f as Feature).properties.iso2 === 'ZA' ? 0.018 : 0.004))
+      .polygonsData([...geo.world, ...geo.africa])
+      .polygonAltitude((f: object) => ((f as Feature).properties.iso2 === 'ZA' ? 0.014 : 0.003))
       .polygonCapColor((f: object) =>
-        (f as Feature).properties.iso2 === 'ZA'
-          ? 'rgba(255,181,71,0.22)'
-          : (f as Feature).properties.continent === 'Africa'
-            ? 'rgba(79,216,255,0.035)'
-            : 'rgba(0,0,0,0)',
+        (f as Feature).properties.iso2 === 'ZA' ? 'rgba(255,181,71,0.18)' : 'rgba(0,0,0,0)',
       )
       .polygonSideColor((f: object) =>
-        (f as Feature).properties.iso2 === 'ZA' ? 'rgba(255,181,71,0.55)' : 'rgba(79,216,255,0.04)',
+        (f as Feature).properties.iso2 === 'ZA' ? 'rgba(255,181,71,0.45)' : 'rgba(0,0,0,0)',
       )
       .polygonStrokeColor((f: object) =>
         (f as Feature).properties.iso2 === 'ZA'
           ? AMBER
           : (f as Feature).properties.continent === 'Africa'
-            ? 'rgba(79,216,255,0.55)'
-            : 'rgba(120,170,220,0.16)',
+            ? 'rgba(79,216,255,0.35)'
+            : 'rgba(120,170,220,0.08)',
       )
       .polygonsTransitionDuration(0)
       .hexPolygonsData(geo.africa)
       .hexPolygonResolution(3)
-      .hexPolygonMargin(0.62)
+      .hexPolygonMargin(0.66)
       .hexPolygonUseDots(true)
-      .hexPolygonAltitude((f: object) => ((f as Feature).properties.iso2 === 'ZA' ? 0.02 : 0.006))
+      .hexPolygonAltitude(0.005)
       .hexPolygonColor((f: object) =>
-        (f as Feature).properties.iso2 === 'ZA' ? 'rgba(255,196,110,0.95)' : 'rgba(79,216,255,0.42)',
+        (f as Feature).properties.iso2 === 'ZA' ? 'rgba(255,196,110,0.9)' : 'rgba(79,216,255,0.3)',
       );
   }, [geo, globe]);
 
-  // Live data: source towers, attack arcs and sensor rings.
+  // Attack sources: fewer, finer arcs so the events stand out.
   useEffect(() => {
-    const maxSources = Math.max(1, ...data.countries.map((c) => c.sources));
-    const maxAttacks = Math.max(1, ...data.arcs.map((a) => a.attacks));
+    const arcs = data.arcs.slice(0, MAX_ARCS);
+    const maxAttacks = Math.max(1, ...arcs.map((a) => a.attacks));
+    const top = data.countries.slice(0, 60);
+    const maxSources = Math.max(1, ...top.map((c) => c.sources));
+    const africa = new Set(data.africa.map((c) => c.iso2));
     globe
-      .pointsData(data.countries)
+      .pointsData(top)
       .pointLat('lat')
       .pointLng('lng')
-      .pointAltitude((c: object) => logScale((c as Latest['countries'][0]).sources, maxSources, 0.015, 0.34))
-      .pointRadius((c: object) => logScale((c as Latest['countries'][0]).sources, maxSources, 0.28, 0.85))
-      .pointColor((c: object) => ((c as Latest['countries'][0]).continent === 'Africa' ? '#ff9a3c' : CORAL))
-      .pointResolution(16)
-      .pointsMerge(false)
-      .pointsTransitionDuration(1800)
-      .arcsData(data.arcs)
-      .arcColor((a: object) => {
-        const africa = data.africa.some((c) => c.iso2 === (a as Latest['arcs'][0]).iso2);
-        return africa
-          ? ['rgba(255,154,60,0.05)', 'rgba(255,154,60,0.95)', AMBER]
-          : ['rgba(255,79,106,0.04)', 'rgba(255,79,106,0.9)', AMBER];
-      })
-      .arcStroke((a: object) => logScale((a as Latest['arcs'][0]).attacks, maxAttacks, 0.12, 0.75))
-      .arcAltitudeAutoScale(0.42)
-      .arcDashLength(0.32)
-      .arcDashGap(0.68)
-      .arcDashInitialGap(() => Math.random())
-      .arcDashAnimateTime(() => 2200 + Math.random() * 2600)
-      .arcsTransitionDuration(0)
-      .ringsData([
-        { lat: data.viewpoint.lat, lng: data.viewpoint.lng, kind: 'home' },
-        ...data.africa.slice(0, 5).map((c) => ({ lat: c.lat, lng: c.lng, kind: 'africa' })),
-      ])
-      .ringColor((r: object) =>
-        (r as { kind: string }).kind === 'home'
-          ? (t: number) => `rgba(255,181,71,${Math.max(0, 1 - t)})`
-          : (t: number) => `rgba(79,216,255,${Math.max(0, 0.6 - t)})`,
+      .pointAltitude((c: object) => logScale((c as Latest['countries'][0]).sources, maxSources, 0.006, 0.12))
+      .pointRadius((c: object) => logScale((c as Latest['countries'][0]).sources, maxSources, 0.18, 0.5))
+      .pointColor((c: object) => (africa.has((c as Latest['countries'][0]).iso2) ? '#ff9a3c' : CORAL))
+      .pointResolution(12)
+      .pointsMerge(true)
+      .pointsTransitionDuration(0)
+      .arcsData(arcs)
+      .arcColor((a: object) =>
+        africa.has((a as Latest['arcs'][0]).iso2)
+          ? ['rgba(255,154,60,0.0)', 'rgba(255,154,60,0.85)']
+          : ['rgba(255,79,106,0.0)', 'rgba(255,79,106,0.8)'],
       )
-      .ringMaxRadius((r: object) => ((r as { kind: string }).kind === 'home' ? 7 : 2.6))
-      .ringPropagationSpeed((r: object) => ((r as { kind: string }).kind === 'home' ? 2.6 : 1.2))
-      .ringRepeatPeriod((r: object) => ((r as { kind: string }).kind === 'home' ? 850 : 2200));
+      .arcStroke((a: object) => logScale((a as Latest['arcs'][0]).attacks, maxAttacks, 0.08, 0.42))
+      .arcAltitudeAutoScale(0.45)
+      .arcDashLength(0.35)
+      .arcDashGap(1.6)
+      .arcDashInitialGap(() => Math.random() * 2)
+      .arcDashAnimateTime(() => 2200 + Math.random() * 1200)
+      .arcsTransitionDuration(0);
   }, [data, globe]);
+
+  // Events pulse where they happen; the selected one pulses bigger and faster.
+  useEffect(() => {
+    const rings: Ring[] = [
+      { lat: data.viewpoint.lat, lng: data.viewpoint.lng, color: AMBER, big: true, fast: false },
+      ...events
+        .filter((e) => !e.global && e.lat != null && e.lng != null)
+        .map((e) => ({
+          lat: e.lat as number,
+          lng: e.lng as number,
+          color: SEVERITY_COLOR[e.severity],
+          big: e.id === selectedId,
+          fast: e.id === selectedId || e.severity === 'critical',
+        })),
+    ];
+    const rgba = (hex: string, a: number) => {
+      const n = parseInt(hex.slice(1), 16);
+      return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${Math.max(0, a)})`;
+    };
+    globe
+      .ringsData(rings)
+      .ringColor((r: object) => (t: number) => rgba((r as Ring).color, 1 - t))
+      .ringMaxRadius((r: object) => ((r as Ring).big ? 6 : 3))
+      .ringPropagationSpeed((r: object) => ((r as Ring).fast ? 3 : 1.6))
+      .ringRepeatPeriod((r: object) => ((r as Ring).fast ? 520 : 1300));
+  }, [data, events, selectedId, globe]);
 
   return <primitive object={globe} />;
 }
 
-/** A wireframe shield over Johannesburg: the sensor that watches the city. */
-function SensorDome({ globe, lat, lng }: { globe: ThreeGlobe | null; lat: number; lng: number }) {
-  const ref = useRef<THREE.Group>(null);
-  const pos = useMemo(() => {
-    if (!globe) return null;
-    const p = globe.getCoords(lat, lng, 0.02);
-    return new THREE.Vector3(p.x, p.y, p.z);
-  }, [globe, lat, lng]);
-  useEffect(() => {
-    if (ref.current && pos) ref.current.lookAt(pos.clone().multiplyScalar(2));
-  }, [pos]);
-  useFrame(({ clock }) => {
-    if (!ref.current) return;
-    const s = 1 + Math.sin(clock.elapsedTime * 2.2) * 0.06;
-    ref.current.scale.setScalar(s);
-    ref.current.children[0].rotation.z = clock.elapsedTime * 0.35;
-  });
-  if (!pos) return null;
-  return (
-    <group ref={ref} position={pos}>
-      <mesh rotation={[Math.PI / 2, 0, 0]}>
-        <sphereGeometry args={[4.2, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2]} />
-        <meshBasicMaterial color={AMBER} wireframe transparent opacity={0.32} blending={THREE.AdditiveBlending} depthWrite={false} />
-      </mesh>
-      <mesh>
-        <circleGeometry args={[4.4, 48]} />
-        <meshBasicMaterial color={AMBER} transparent opacity={0.12} blending={THREE.AdditiveBlending} depthWrite={false} side={THREE.DoubleSide} />
-      </mesh>
-    </group>
-  );
-}
-
-/** HTML label pinned to the globe that fades when it turns away from the camera. */
-function GlobeLabel({
+/** HTML pinned to the globe that fades, and stops taking clicks, when it turns away. */
+function Pinned({
   globe,
   lat,
   lng,
   alt = 0.04,
+  interactive = false,
   children,
-  className,
 }: {
   globe: ThreeGlobe | null;
   lat: number;
   lng: number;
   alt?: number;
+  interactive?: boolean;
   children: React.ReactNode;
-  className?: string;
 }) {
   const el = useRef<HTMLDivElement>(null);
   const { camera } = useThree();
@@ -199,56 +195,73 @@ function GlobeLabel({
   useFrame(() => {
     if (!pos || !el.current || !groupRef.current) return;
     groupRef.current.getWorldPosition(world);
-    const normal = world.clone().normalize();
-    const toCam = camera.position.clone().sub(world).normalize();
-    const facing = normal.dot(toCam);
-    el.current.style.opacity = String(Math.min(1, Math.max(0, (facing - 0.15) * 3)));
+    const facing = world.clone().normalize().dot(camera.position.clone().sub(world).normalize());
+    const o = Math.min(1, Math.max(0, (facing - 0.15) * 3));
+    el.current.style.opacity = String(o);
+    el.current.style.pointerEvents = interactive && o > 0.5 ? 'auto' : 'none';
   });
   if (!pos) return null;
   return (
     <group ref={groupRef} position={pos}>
       <Html center zIndexRange={[20, 0]} style={{ pointerEvents: 'none' }}>
-        <div ref={el} className={className}>
-          {children}
-        </div>
+        <div ref={el}>{children}</div>
       </Html>
     </group>
   );
 }
 
-function Rig({ intro, globe }: { intro: boolean; globe: ThreeGlobe | null }) {
+function Rig({ globe, focus }: { globe: ThreeGlobe | null; focus: Focus | null }) {
   const { camera } = useThree();
-  const controls = useRef<any>(null);
-  const done = useRef(false);
-  useEffect(() => {
-    if (!globe || done.current) return;
-    done.current = true;
-    const to = globe.getCoords(FOCUS.lat, FOCUS.lng, 2.05);
-    const from = globe.getCoords(18, -55, 6.5);
-    const target = new THREE.Vector3(to.x, to.y, to.z).multiplyScalar(0.01);
-    if (!intro) {
-      camera.position.copy(target);
-      return;
-    }
-    camera.position.set(from.x * 0.01, from.y * 0.01, from.z * 0.01);
-    const p = { t: 0 };
-    const start = camera.position.clone();
-    gsap.to(p, {
+  const [rotate, setRotate] = useState(false);
+  const idle = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const tween = useRef<gsap.core.Tween | null>(null);
+  const intro = useRef(false);
+
+  const fly = (lat: number, lng: number, alt: number, duration: number, from?: THREE.Vector3) => {
+    if (!globe) return;
+    const p = globe.getCoords(lat, lng, alt);
+    const target = new THREE.Vector3(p.x, p.y, p.z).multiplyScalar(0.01);
+    const start = (from ?? camera.position).clone();
+    if (from) camera.position.copy(from);
+    tween.current?.kill();
+    const s = { t: 0 };
+    tween.current = gsap.to(s, {
       t: 1,
-      duration: 4.2,
+      duration,
       ease: 'power3.inOut',
       onUpdate: () => {
-        // travel along an arc, not a straight line, so it feels like flying in
-        const v = start.clone().lerp(target, p.t);
-        const r = THREE.MathUtils.lerp(start.length(), target.length(), p.t);
-        camera.position.copy(v.normalize().multiplyScalar(r));
+        // travel along the sphere, not through it, so it feels like flying
+        const r = THREE.MathUtils.lerp(start.length(), target.length(), s.t);
+        camera.position.copy(start.clone().lerp(target, s.t).normalize().multiplyScalar(r));
         camera.lookAt(0, 0, 0);
       },
     });
-  }, [globe, camera, intro]);
+  };
+
+  const rest = (ms: number) => {
+    if (idle.current) clearTimeout(idle.current);
+    idle.current = setTimeout(() => setRotate(true), ms);
+  };
+
+  useEffect(() => {
+    if (!globe || intro.current) return;
+    intro.current = true;
+    const f = globe.getCoords(18, -55, 6.5);
+    fly(FOCUS.lat, FOCUS.lng, IDLE_ALT, 4.2, new THREE.Vector3(f.x, f.y, f.z).multiplyScalar(0.01));
+    rest(9000);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [globe]);
+
+  useEffect(() => {
+    if (!globe || !focus) return;
+    setRotate(false);
+    fly(focus.lat, focus.lng, focus.alt, 1.8);
+    rest(16000);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [globe, focus?.key]);
+
   return (
     <OrbitControls
-      ref={controls}
       enablePan={false}
       enableDamping
       dampingFactor={0.06}
@@ -256,74 +269,87 @@ function Rig({ intro, globe }: { intro: boolean; globe: ThreeGlobe | null }) {
       zoomSpeed={0.6}
       minDistance={1.35}
       maxDistance={6}
+      autoRotate={rotate}
+      autoRotateSpeed={0.4}
+      onStart={() => {
+        tween.current?.kill();
+        setRotate(false);
+      }}
+      onEnd={() => rest(12000)}
     />
   );
 }
 
-function Sway({ children }: { children: React.ReactNode }) {
-  const ref = useRef<THREE.Group>(null);
-  useFrame(({ clock }) => {
-    if (ref.current) ref.current.rotation.y = Math.sin(clock.elapsedTime * 0.07) * 0.09;
-  });
-  return <group ref={ref}>{children}</group>;
-}
-
-function SkyDome() {
-  const tex = useMemo(() => {
-    const t = new THREE.TextureLoader().load('/textures/night-sky.png');
-    t.colorSpace = THREE.SRGBColorSpace;
-    return t;
-  }, []);
-  return (
-    <mesh>
-      <sphereGeometry args={[60, 48, 48]} />
-      <meshBasicMaterial map={tex} side={THREE.BackSide} transparent opacity={0.35} depthWrite={false} />
-    </mesh>
-  );
-}
-
-export default function GlobeScene({ data, intro = true }: { data: Latest; intro?: boolean }) {
+export default function GlobeScene({
+  data,
+  events,
+  headline,
+  selectedId,
+  focus,
+  onSelect,
+}: {
+  data: Latest;
+  events: ThreatEvent[];
+  headline: string[];
+  selectedId: string | null;
+  focus: Focus | null;
+  onSelect: (id: string) => void;
+}) {
   const [globe, setGlobe] = useState<ThreeGlobe | null>(null);
-  const africaTags = data.africa.filter((c) => c.iso2 !== 'ZA').slice(0, 4);
+  // Events in the same country share a centroid, so fan them out a little.
+  const seen = new Map<string, number>();
+  const pins = events
+    .filter((e) => !e.global && e.lat != null && e.lng != null)
+    .map((e) => {
+      const k = `${e.lat},${e.lng}`;
+      const i = seen.get(k) ?? 0;
+      seen.set(k, i + 1);
+      return { e, lat: (e.lat as number) + (i ? 1.6 * Math.sin(i * 2.1) : 0), lng: (e.lng as number) + 2.2 * i };
+    });
   return (
     <Canvas
       className="scene"
-      dpr={[1, 2]}
+      dpr={[1, 1.75]}
       gl={{ antialias: true, powerPreference: 'high-performance', toneMapping: THREE.ACESFilmicToneMapping }}
       camera={{ fov: 42, near: 0.01, far: 200, position: [0, 0, 4] }}
     >
-      <color attach="background" args={['#02040a']} />
+      <color attach="background" args={['#03060d']} />
       <ambientLight intensity={0.55} color="#6fa8ff" />
-      <directionalLight position={[3, 2, 4]} intensity={1.1} color="#cfe6ff" />
-      <directionalLight position={[-4, -1, -3]} intensity={0.35} color={CYAN} />
-      <SkyDome />
-      <Stars radius={50} depth={30} count={3500} factor={2.2} saturation={0} fade speed={0.4} />
-      <Sway>
-        <group scale={0.01}>
-          <Globe data={data} onReady={setGlobe} />
-          <SensorDome globe={globe} lat={data.viewpoint.lat} lng={data.viewpoint.lng} />
-          <GlobeLabel globe={globe} lat={data.viewpoint.lat} lng={data.viewpoint.lng} alt={0.09} className="tag tag-home">
+      <directionalLight position={[3, 2, 4]} intensity={1.0} color="#cfe6ff" />
+      <directionalLight position={[-4, -1, -3]} intensity={0.3} color={CYAN} />
+      <Stars radius={50} depth={30} count={1800} factor={2} saturation={0} fade speed={0.3} />
+      <group scale={0.01}>
+        <Globe data={data} events={events} selectedId={selectedId} onReady={setGlobe} />
+        <Pinned globe={globe} lat={data.viewpoint.lat} lng={data.viewpoint.lng} alt={0.06}>
+          <div className="tag tag-home">
             <span className="tag-dot" />
             <span>
               <b>THREAT CITY</b>
               <i>Johannesburg sensor</i>
             </span>
-          </GlobeLabel>
-          {africaTags.map((c) => (
-            <GlobeLabel key={c.iso2} globe={globe} lat={c.lat} lng={c.lng} alt={0.05} className="tag tag-africa">
-              <span>
-                {c.name} <em>{c.sources}</em>
-              </span>
-            </GlobeLabel>
-          ))}
-        </group>
-      </Sway>
-      <Rig intro={intro} globe={globe} />
+          </div>
+        </Pinned>
+        {pins.map(({ e, lat, lng }) => {
+          const n = headline.indexOf(e.id) + 1;
+          return (
+            <Pinned key={e.id} globe={globe} lat={lat} lng={lng} alt={0.03} interactive>
+              <button
+                type="button"
+                className={`pin pin-${e.severity} ${n ? 'pin-top' : ''} ${e.id === selectedId ? 'pin-on' : ''}`}
+                onClick={() => onSelect(e.id)}
+                aria-label={`${e.title}, ${e.severity}`}
+                title={e.title}
+              >
+                {n ? n : ''}
+              </button>
+            </Pinned>
+          );
+        })}
+      </group>
+      <Rig globe={globe} focus={focus} />
       <EffectComposer multisampling={4}>
-        <Bloom mipmapBlur intensity={1.05} luminanceThreshold={0.32} luminanceSmoothing={0.22} radius={0.78} />
-        <ChromaticAberration offset={new THREE.Vector2(0.0005, 0.0005)} radialModulation={false} modulationOffset={0} />
-        <Noise premultiply blendFunction={BlendFunction.SCREEN} opacity={0.04} />
-        <Vignette eskil={false} offset={0.22} darkness={0.78} />
+        <Bloom mipmapBlur intensity={0.9} luminanceThreshold={0.35} luminanceSmoothing={0.2} radius={0.72} />
+        <Vignette eskil={false} offset={0.25} darkness={0.7} />
       </EffectComposer>
     </Canvas>
   );

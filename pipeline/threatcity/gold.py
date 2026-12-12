@@ -200,3 +200,193 @@ def update_history(path: Path, latest: dict) -> dict:
             hist["series"][iso] = hist["series"][iso][drop:]
     hist["data_mode"] = latest["data_mode"]
     return hist
+
+
+# Where a visitor can read the evidence for each kind of event. Only sources the pipeline
+# itself reads, so every "read source" link points at the record the event came from.
+CATEGORY_SOURCE = {
+    "SSH brute force": ("blocklist.de SSH list", "https://lists.blocklist.de/lists/ssh.txt"),
+    "Login brute force": ("blocklist.de login list", "https://lists.blocklist.de/lists/bruteforcelogin.txt"),
+    "Web attack": ("blocklist.de web attack list", "https://lists.blocklist.de/lists/apache.txt"),
+    "Mail abuse": ("blocklist.de mail list", "https://lists.blocklist.de/lists/mail.txt"),
+    "Compromised host": (
+        "Emerging Threats compromised hosts",
+        "https://rules.emergingthreats.net/blockrules/compromised-ips.txt",
+    ),
+}
+TECHNIQUE = {
+    "SSH brute force": "T1110",
+    "Login brute force": "T1110",
+    "Web attack": "T1190",
+    "Mail abuse": "T1110",
+    "Compromised host": "T1584",
+}
+DSHIELD_BLOCK = ("SANS ISC DShield block list", "https://feeds.dshield.org/block.txt")
+
+
+def _severity(score: float) -> str:
+    return "critical" if score >= 85 else "high" if score >= 70 else "medium"
+
+
+def _fmt(n: int) -> str:
+    return f"{n:,}"
+
+
+def build_events(net: pl.DataFrame, feed: dict, vulns: pl.DataFrame, now: datetime) -> dict:
+    """Turn the day's data into events a visitor can click: each has a place on the globe
+    (or is marked global) and a link to the public record it came from.
+
+    The headline is the five highest scoring events, with no more than two of any kind so
+    one feed cannot crowd out the rest.
+    """
+    observed = now.isoformat()
+    countries = {c["iso2"]: c for c in country_summary(net).to_dicts()}
+    events: list[dict] = []
+
+    # 1. Attack waves: the biggest country and behaviour pairs in the last refresh.
+    waves = (
+        net.filter(pl.col("src_country") != "ZZ")
+        .group_by("src_country", "finding_category")
+        .agg(pl.len().alias("sources"), pl.col("count").sum().alias("attacks"))
+        .sort("sources", descending=True)
+        .head(10)
+        .to_dicts()
+    )
+    top_wave = max([w["sources"] for w in waves] or [1])
+    for i, w in enumerate(waves):
+        c = countries.get(w["src_country"])
+        if not c:
+            continue
+        cat = w["finding_category"]
+        name, url = CATEGORY_SOURCE.get(cat, ("blocklist.de", "https://www.blocklist.de"))
+        score = 50 + 38 * w["sources"] / top_wave
+        events.append(
+            {
+                "id": f"wave-{w['src_country']}-{cat}".lower().replace(" ", "-"),
+                "kind": "wave",
+                "score": round(score, 1),
+                "severity": _severity(score),
+                "title": f"{cat} wave from {c['name']}",
+                "detail": f"{_fmt(w['sources'])} addresses in {c['name']} were caught on {cat.lower()} "
+                f"in the latest lists, out of {_fmt(c['sources'])} from that country.",
+                "category": cat,
+                "technique": TECHNIQUE.get(cat, ""),
+                "country": c["name"],
+                "iso2": c["iso2"],
+                "lat": c["lat"],
+                "lng": c["lng"],
+                "global": False,
+                "metric": w["sources"],
+                "source_name": name,
+                "source_url": url,
+                "observed_at": observed,
+            }
+        )
+
+    # 2. Home: what is coming from inside South Africa, pinned on the Johannesburg sensor.
+    za = net.filter(pl.col("src_country") == "ZA")
+    if za.height:
+        top_cat = (
+            za.group_by("finding_category").agg(pl.len().alias("n")).sort("n", descending=True).row(0, named=True)
+        )
+        name, url = CATEGORY_SOURCE.get(top_cat["finding_category"], ("blocklist.de", "https://www.blocklist.de"))
+        events.append(
+            {
+                "id": "home-za",
+                "kind": "home",
+                "score": 78.0,
+                "severity": _severity(78),
+                "title": f"{_fmt(za.height)} attack sources inside South Africa",
+                "detail": f"Most were caught on {top_cat['finding_category'].lower()} "
+                f"({_fmt(top_cat['n'])}). These are local machines that need cleaning up.",
+                "category": top_cat["finding_category"],
+                "technique": TECHNIQUE.get(top_cat["finding_category"], ""),
+                "country": "South Africa",
+                "iso2": "ZA",
+                "lat": JOHANNESBURG["lat"],
+                "lng": JOHANNESBURG["lng"],
+                "global": False,
+                "metric": za.height,
+                "source_name": name,
+                "source_url": url,
+                "observed_at": observed,
+            }
+        )
+
+    # 3. The networks SANS ISC sees scanning hardest.
+    subnets = [s for s in feed.get("subnets", []) if s.get("country") in countries][:3]
+    top_sub = max([s["attacks"] for s in subnets] or [1])
+    for s in subnets:
+        c = countries[s["country"]]
+        score = 58 + 20 * s["attacks"] / top_sub
+        raw = s.get("name") or ""
+        owner = raw.title() if raw.isupper() else raw
+        owner = owner if owner not in ("", "-") else "An unnamed"
+        events.append(
+            {
+                "id": f"subnet-{s['network']}",
+                "kind": "network",
+                "score": round(score, 1),
+                "severity": _severity(score),
+                "title": f"{owner} network scanning hard",
+                "detail": f"SANS ISC sensors logged {_fmt(s['attacks'])} attacks from {s['network']} "
+                f"in {c['name']}, one of the busiest networks on its block list.",
+                "category": "Scanning",
+                "technique": "T1595",
+                "country": c["name"],
+                "iso2": c["iso2"],
+                "lat": c["lat"],
+                "lng": c["lng"],
+                "global": False,
+                "metric": s["attacks"],
+                "source_name": DSHIELD_BLOCK[0],
+                "source_url": DSHIELD_BLOCK[1],
+                "observed_at": observed,
+            }
+        )
+
+    # 4. Vulnerabilities CISA has confirmed are being exploited, newest first. These are
+    # global: the flaw is attacked wherever the product runs, so they have no single place.
+    recent = vulns.sort("date_added", descending=True).filter(
+        pl.col("date_added") >= (now - timedelta(days=14)).date()
+    )
+    for v in recent.head(6).to_dicts():
+        age = max(0, (now.date() - v["date_added"]).days)
+        score = (95 if v["ransomware"] else 90) - 2 * age
+        product = v["product"] if v["product"].lower().startswith(v["vendor"].lower()) else f"{v['vendor']} {v['product']}"
+        events.append(
+            {
+                "id": f"kev-{v['cve']}".lower(),
+                "kind": "exploited",
+                "score": round(score, 1),
+                "severity": _severity(score),
+                "title": f"{product} under active attack",
+                "detail": f"{v['cve']}: {v['title']}. CISA added it on {v['date_added']} and set "
+                f"{v['due_date']} as the patch deadline for US federal agencies."
+                + (" Known to be used in ransomware campaigns." if v["ransomware"] else ""),
+                "category": "Exploited vulnerability",
+                "technique": "T1190",
+                "country": None,
+                "iso2": None,
+                "lat": None,
+                "lng": None,
+                "global": True,
+                "metric": None,
+                "cve": v["cve"],
+                "source_name": "NIST National Vulnerability Database",
+                "source_url": f"https://nvd.nist.gov/vuln/detail/{v['cve']}",
+                "observed_at": f"{v['date_added']}T00:00:00+00:00",
+            }
+        )
+
+    events.sort(key=lambda e: e["score"], reverse=True)
+    headline: list[str] = []
+    per_kind: dict[str, int] = {}
+    for e in events:
+        if per_kind.get(e["kind"], 0) >= 2:
+            continue
+        per_kind[e["kind"]] = per_kind.get(e["kind"], 0) + 1
+        headline.append(e["id"])
+        if len(headline) == 5:
+            break
+    return {"generated_at": observed, "headline": headline, "events": events}

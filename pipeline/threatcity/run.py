@@ -99,6 +99,8 @@ def run(
     hist = gold.update_history(out_dir / "history.json", latest)
     (out_dir / "latest.json").write_text(json.dumps(latest, separators=(",", ":"), default=str))
     (out_dir / "kev.json").write_text(json.dumps(kev_out, separators=(",", ":"), default=str))
+    events = gold.build_events(net, feed, vulns, now)
+    (out_dir / "events.json").write_text(json.dumps(events, separators=(",", ":"), default=str))
     (out_dir / "history.json").write_text(json.dumps(hist, separators=(",", ":")))
     return latest
 

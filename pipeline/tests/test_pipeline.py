@@ -46,6 +46,15 @@ def test_sample_run_produces_gold_contract(tmp_path, monkeypatch):
     assert hist["hours"] == ["2026-12-12T07:00"]
     kev_out = json.loads((out / "kev.json").read_text())
     assert kev_out["ransomware_known"] == 1
+    events = json.loads((out / "events.json").read_text())
+    assert 1 <= len(events["headline"]) <= 5
+    ids = {e["id"] for e in events["events"]}
+    assert set(events["headline"]) <= ids
+    for e in events["events"]:
+        assert e["source_url"].startswith("https://")
+        assert e["global"] or (e["lat"] is not None and e["lng"] is not None)
+    kev_event = next(e for e in events["events"] if e["kind"] == "exploited")
+    assert kev_event["source_url"].endswith("CVE-2026-0001")
 
 
 def test_history_appends_and_keeps_window(tmp_path):

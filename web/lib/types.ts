@@ -62,3 +62,28 @@ export type Kev = {
 };
 
 export type History = { hours: string[]; series: Record<string, number[]>; data_mode: string };
+
+export type Severity = 'critical' | 'high' | 'medium';
+
+export type ThreatEvent = {
+  id: string;
+  kind: 'wave' | 'home' | 'network' | 'exploited';
+  score: number;
+  severity: Severity;
+  title: string;
+  detail: string;
+  category: string;
+  technique: string;
+  country: string | null;
+  iso2: string | null;
+  lat: number | null;
+  lng: number | null;
+  global: boolean;
+  metric: number | null;
+  cve?: string;
+  source_name: string;
+  source_url: string;
+  observed_at: string;
+};
+
+export type Events = { generated_at: string; headline: string[]; events: ThreatEvent[] };

@@ -2,7 +2,8 @@
 
 import dynamic from 'next/dynamic';
 import { useEffect, useState } from 'react';
-import type { History, Kev, Latest } from '@/lib/types';
+import { headlineEvents } from '@/lib/events';
+import type { Events, History, Kev, Latest } from '@/lib/types';
 import Hud from './Hud';
 import SafeBoundary from './SafeBoundary';
 import { hasWebGL } from '@/lib/webgl';
@@ -56,6 +57,9 @@ export default function Experience() {
   const [history, setHistory] = useState<History | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [gl, setGl] = useState<boolean | null>(null);
+  const [events, setEvents] = useState<Events | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [flyKey, setFlyKey] = useState(0);
 
   useEffect(() => setGl(hasWebGL()), []);
 
@@ -68,7 +72,19 @@ export default function Experience() {
     get('/data/latest.json').then(setData).catch((e) => setError(String(e)));
     get('/data/kev.json').then(setKev).catch(() => setKev(null));
     get('/data/history.json').then(setHistory).catch(() => setHistory(null));
+    get('/data/events.json').then(setEvents).catch(() => setEvents(null));
   }, []);
+
+  const selected = events?.events.find((e) => e.id === selectedId) ?? null;
+  const focus = selected
+    ? selected.global || selected.lat == null || selected.lng == null
+      ? { lat: -14, lng: 24, alt: 2.7, key: `${selected.id}:${flyKey}` }
+      : { lat: selected.lat, lng: selected.lng as number, alt: 0.95, key: `${selected.id}:${flyKey}` }
+    : null;
+  const select = (id: string | null) => {
+    setSelectedId(id);
+    setFlyKey((k) => k + 1);
+  };
 
   if (error) {
     return <div className="fatal">The data could not load just now. {error}</div>;
@@ -78,13 +94,29 @@ export default function Experience() {
     <main className="stage">
       {data && gl && (
         <SafeBoundary label="The 3D globe" backdrop={<div className="globe-fallback" />}>
-          <GlobeScene data={data} />
+          <GlobeScene
+            data={data}
+            events={events?.events ?? []}
+            headline={events?.headline ?? []}
+            selectedId={selectedId}
+            focus={focus}
+            onSelect={select}
+          />
         </SafeBoundary>
       )}
       {data && gl === false && <div className="globe-fallback" />}
       {data && (
         <SafeBoundary label="The live panels">
-          <Hud data={data} kev={kev} history={history} />
+          <Hud
+            data={data}
+            kev={kev}
+            history={history}
+            events={events}
+            headline={headlineEvents(events)}
+            selected={selected}
+            onSelect={select}
+            globe={!!gl}
+          />
         </SafeBoundary>
       )}
       <Boot ready={!!data} />
