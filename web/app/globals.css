@@ -314,7 +314,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--cyan); outline-
 .rd-text small { color: var(--muted); font-size: 12px; }
 
 /* lower third */
-.lower { position: absolute; left: 22px; right: 22px; bottom: 24px; display: grid; box-shadow: 0 20px 60px rgba(0,0,0,0.55);
+.lower { position: absolute; left: 22px; right: 22px; bottom: 24px; display: grid; grid-template-columns: minmax(0, 1fr); box-shadow: 0 20px 60px rgba(0,0,0,0.55);
   animation: lowerIn 0.6s cubic-bezier(.2,.8,.2,1) both; }
 .lower-wait { opacity: 0; transform: translateY(20px); pointer-events: none; animation: none; }
 .lt-main { display: flex; align-items: stretch; background: #f4f6fa; color: #070b12; min-height: 62px; }
@@ -339,7 +339,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--cyan); outline-
 .lt-ctrl button:hover, .lt-ctrl button[aria-pressed='true'] { background: #cdd5df; }
 .lt-crawl { display: flex; align-items: stretch; background: rgba(5,8,14,0.94); border-top: 2px solid var(--red); height: 38px; }
 .crawl-label { flex: none; display: flex; gap: 8px; align-items: center; padding: 0 14px; background: #0c1220; font-family: var(--cond); font-weight: 600;
-  letter-spacing: 0.16em; font-size: 14px; color: #fff; }
+  font-size: 15px; color: #fff; }
 .crawl-track { flex: 1; overflow: hidden; display: flex; align-items: center; mask-image: linear-gradient(90deg, transparent, #000 3%, #000 97%, transparent); }
 .crawl-move { display: inline-flex; white-space: nowrap; animation: ticker 120s linear infinite; }
 .crawl-track:hover .crawl-move, .crawl-track:focus-within .crawl-move, .crawl-move.paused { animation-play-state: paused; }
