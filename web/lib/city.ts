@@ -36,7 +36,9 @@ export type City = {
 };
 
 /** Wide enough to see hits land all over the city; a case flies in to street level. */
-export const CITY_ZOOM = 12.9;
+export const CITY_ZOOM = 12.3;
+/** Satellite imagery is 10 m a pixel, sharp to about this zoom, so a fly-in stops here when it is on. */
+export const SAT_STREET_ZOOM = 15.6;
 export const STREET_ZOOM = 17.6;
 
 const STACK: Record<Kind, { label: string; match: RegExp }[]> = {
@@ -114,6 +116,8 @@ export type Shot = {
   id: string;
   /** Where the line starts: the attackers' country when the feed knows it. */
   from: { name: string | null; lng: number | null; lat: number | null };
+  /** True when the attackers are inside South Africa: the line starts at that place, not at the border. */
+  domestic?: boolean;
   target: Building;
   outcome: 'stopped' | 'through';
   caption: string;
@@ -223,6 +227,39 @@ export function shotsFor(
       };
     });
   });
+  // Attack traffic from addresses inside South Africa starts where those addresses are.
+  const home: Shot[] = events
+    .filter((e) => e.kind === 'home' && e.iso2 === 'ZA' && e.lat != null && e.lng != null)
+    .slice(0, 2)
+    .flatMap((e) => {
+      const cat = e.category || 'Scanning';
+      const target = byKind(TARGET_OF[cat] ?? 'municipality');
+      const place = e.city ? `South African addresses, most of them around ${e.city}` : 'South African addresses';
+      const url = e.source_url?.startsWith('https://') ? e.source_url : null;
+      return [0, 1].map((k) => {
+        const atTower = k === 0;
+        const [lng, lat] = atTower ? [target.lng, target.lat] : districtPoint(city, `za-${e.id}-${k}`);
+        const where = atTower ? target.name : `streets across ${city.name}`;
+        return {
+          id: `h-${city.id}-${e.id}-${k}`,
+          from: { name: e.city ?? 'South Africa', lng: e.lng, lat: e.lat },
+          domestic: true,
+          target,
+          outcome: 'stopped' as const,
+          caption: `${PLAIN[cat] ?? cat} from ${place} hit ${where}.`,
+          why: 'Stopped. These addresses are on a blocklist in tonight\'s feed, so the edge drops them.',
+          source: url ? { label: e.source_name || 'blocklist.de', url } : null,
+          land: { lng, lat, z: atTower ? target.height * 0.8 : 0, label: where },
+          severity: null,
+          technique: tech(techniques[cat] || e.technique),
+          confidence: e.metric ? `High: ${n(e.metric)} listed South African addresses in tonight's feeds` : 'High: listed in tonight\'s feeds',
+          action: STOP_ACTION[cat] ?? STOP_ACTION.Scanning,
+          anchor: `${PLAIN[cat] ?? cat} from ${place} reached ${where} in ${city.name} tonight, and the blocklist stopped it.`,
+          weight: 0.6,
+        };
+      });
+    });
+  traffic.splice(1, 0, ...home);
   const flaws = events.filter((e) => e.kind === 'exploited').slice(0, 6);
   const exploited: Shot[] = flaws.map((e, i) => {
     const product = e.title.replace(/ under active exploitation$/i, '');
@@ -280,17 +317,73 @@ export function offset(lng: number, lat: number, bearing: number, metres: number
 
 export const SHIELD_M = 140;
 
-/** The 3D path of one shot: from far out in the attackers' direction, in a high arc, to where it lands
- * (stopped traffic stops just short, at the edge shield). */
-export function shotPath(s: Shot, steps = 72, startM = 9000, peakM = 2600): [number, number, number][] {
+/** Point on a sphere `km` from a start along a bearing. */
+export function destination(lng: number, lat: number, bearing: number, km: number): [number, number] {
+  const r = Math.PI / 180;
+  const d = km / 6371;
+  const b = bearing * r;
+  const p1 = lat * r;
+  const l1 = lng * r;
+  const p2 = Math.asin(Math.sin(p1) * Math.cos(d) + Math.cos(p1) * Math.sin(d) * Math.cos(b));
+  const l2 = l1 + Math.atan2(Math.sin(b) * Math.sin(d) * Math.cos(p1), Math.cos(d) - Math.sin(p1) * Math.sin(p2));
+  return [l2 / r, p2 / r];
+}
+
+/** Polygons as lists of rings ([lng, lat] points), the first ring the outline. */
+export type Land = [number, number][][][];
+
+function inRing(lng: number, lat: number, ring: [number, number][]): boolean {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i];
+    const [xj, yj] = ring[j];
+    if (yi > lat !== yj > lat && lng < ((xj - xi) * (lat - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+export function onLand(lng: number, lat: number, land: Land): boolean {
+  return land.some((poly) => poly.reduce((acc, ring) => (inRing(lng, lat, ring) ? !acc : acc), false));
+}
+
+/** Where a line from outside crosses into South Africa on its way to a point: walk out from the
+ * point along the attackers' bearing until the land ends. Never closer than `minKm`, so a line
+ * always comes in from off the screen. */
+export function borderEntry(lng: number, lat: number, bearing: number, land: Land, minKm = 14, maxKm = 2600): [number, number] {
+  let last = 0;
+  let outside = 0;
+  for (let km = 4; km <= maxKm; km += 4) {
+    const [x, y] = destination(lng, lat, bearing, km);
+    if (onLand(x, y, land)) {
+      last = km;
+      outside = 0;
+    } else if ((outside += 4) >= 120) break;
+  }
+  return destination(lng, lat, bearing, Math.max(minKm, last + 2));
+}
+
+/** The 3D path of one shot. From abroad it enters South Africa where the attackers' bearing
+ * crosses the border or the coast and comes down in a high arc; from inside the country it starts
+ * at that place. Stopped traffic stops just short of a tower, at the edge shield. Points crowd
+ * towards the end so the visible approach over the city is smooth. */
+export function shotPath(s: Shot, land: Land | null = null, steps = 90): [number, number, number][] {
   const L = s.land;
-  const brg = s.from.lng != null && s.from.lat != null ? bearingTo(L.lng, L.lat, s.from.lng, s.from.lat) : (h32(s.id) * 360) % 360;
-  const start = offset(L.lng, L.lat, brg, startM);
+  const known = s.from.lng != null && s.from.lat != null;
+  const brg = known ? bearingTo(L.lng, L.lat, s.from.lng!, s.from.lat!) : (h32(s.id) * 360) % 360;
+  const start: [number, number] =
+    s.domestic && known
+      ? [s.from.lng!, s.from.lat!]
+      : land
+        ? borderEntry(L.lng, L.lat, brg, land)
+        : offset(L.lng, L.lat, brg, 9000);
   const short = s.outcome === 'stopped' && L.z > 0 ? SHIELD_M : 0;
   const end = short ? offset(L.lng, L.lat, brg, short) : [L.lng, L.lat];
+  const distM = Math.hypot((end[0] - start[0]) * 111_320 * Math.cos(L.lat * (Math.PI / 180)), (end[1] - start[1]) * 110_574);
+  const peakM = Math.min(90_000, Math.max(2600, distM * 0.14));
   const pts: [number, number, number][] = [];
   for (let i = 0; i <= steps; i++) {
-    const f = i / steps;
+    const u = i / steps;
+    const f = distM > 20_000 ? 1 - (1 - u) ** 4 : u;
     const lng = start[0] + (end[0] - start[0]) * f;
     const lat = start[1] + (end[1] - start[1]) * f;
     const z = peakM * 4 * f * (1 - f) * (1 - f * 0.35) + L.z * f;

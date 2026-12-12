@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import Broadcast from './Broadcast';
+import ViewSwitch from './ViewSwitch';
 import AnalysisBlock from './AnalysisBlock';
 import SocPanel from './SocPanel';
 import OpsPanel from './OpsPanel';
@@ -445,11 +446,7 @@ export default function Hud({
       </header>
 
       <nav className="tools" aria-label="Views">
-        {onCity && (
-          <button className="tool" onClick={onCity}>
-            City view
-          </button>
-        )}
+        {onCity && <ViewSwitch view="globe" onCity={onCity} />}
         {soc && (
           <button
             className={`tool ${socOpen ? 'on' : ''}`}

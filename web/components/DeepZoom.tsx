@@ -34,17 +34,21 @@ export function addSatellite(m: maplibregl.Map) {
   m.addSource('tc-sat', { type: 'raster', tiles: [SAT_TILES], tileSize: 256, maxzoom: 15, attribution: SAT_CREDIT });
   const below = (m.getStyle().layers ?? []).find((l) => l.type !== 'background')?.id;
   m.addLayer(
-    { id: 'tc-sat', type: 'raster', source: 'tc-sat', paint: { 'raster-opacity': 0.92, 'raster-saturation': -0.15, 'raster-contrast': 0.08 } },
+    { id: 'tc-sat', type: 'raster', source: 'tc-sat', paint: { 'raster-opacity': 1, 'raster-resampling': 'linear', 'raster-fade-duration': 200 } },
     below,
   );
 }
 
-/** Satellite on: hide the flat ground fills so the imagery shows through. Off: the night street map. */
+/** Satellite on: the imagery with place names only. Off: the night street map. */
 export function showSatellite(m: maplibregl.Map, on: boolean) {
   for (const layer of m.getStyle().layers ?? []) {
     try {
       if (layer.id === 'tc-sat') m.setLayoutProperty('tc-sat', 'visibility', on ? 'visible' : 'none');
-      else if (layer.type === 'fill' && !layer.id.startsWith('area')) m.setLayoutProperty(layer.id, 'visibility', on ? 'none' : 'visible');
+      else if (layer.id.startsWith('tc-')) continue;
+      // Over the imagery the night map's ground, roads and grey blocks only muddy it, so they go;
+      // place names stay.
+      else if ((layer.type === 'fill' && !layer.id.startsWith('area')) || layer.type === 'fill-extrusion' || (layer.type === 'line' && /road|highway|street|path|rail|tunnel|bridge|transport|aeroway/.test(layer.id)))
+        m.setLayoutProperty(layer.id, 'visibility', on ? 'none' : 'visible');
     } catch {
       /* layer gone */
     }

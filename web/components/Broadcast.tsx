@@ -49,15 +49,13 @@ function BreakingIntro({ count, onWatch, onDone }: { count: number; onWatch: () 
   }, [onDone]);
   return (
     <section className="bk-intro" aria-label="Breaking news">
-      <div className="bk-band">
-        <div className="bk-slab">BREAKING</div>
-        <div className="bk-copy">
-          <b>{count} items on the live desk right now</b>
-          <span>A 24/7 SOC intelligence feed from Johannesburg, South Africa first, every claim linked to its source.</span>
-        </div>
-      </div>
+      <span className="bk-slab">BREAKING</span>
+      <b className="bk-copy">{count} items on the live desk</b>
       <button className="btn btn-primary bk-watch" onClick={onWatch}>
-        <Icon name="sound" /> Listen to the live desk
+        <Icon name="sound" /> Listen
+      </button>
+      <button className="bk-close" onClick={onDone} aria-label="Dismiss">
+        <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6" stroke="currentColor" strokeWidth="1.6" /></svg>
       </button>
     </section>
   );
@@ -115,7 +113,11 @@ function AnchorDesk({
   supported,
   onToggle,
   rail,
+  open,
+  onOpen,
 }: {
+  open: boolean;
+  onOpen: (open: boolean) => void;
   on: boolean;
   speaking: boolean;
   caption: string;
@@ -128,6 +130,25 @@ function AnchorDesk({
   rail: ReactNode;
 }) {
   const link = cite && safeSourceUrl(cite.url);
+  // Closed, the desk is one slim bar so the map stays clear; it opens on Listen or on request.
+  if (!open) {
+    return (
+      <aside className={`anchor anchor-pill ${on ? 'anchor-on' : ''}`} aria-label="Live desk">
+        <div className={`anchor-mark ${speaking ? 'talking' : ''}`} aria-hidden>
+          {(who || 'Threat City')[0]}
+        </div>
+        <button className="pill-open" onClick={() => onOpen(true)} aria-expanded={false}>
+          <b>{on && who ? who : 'Live desk'}</b>
+          <small>{on ? caption || 'Going live from Johannesburg.' : 'SOC agents on shift, tap to open'}</small>
+        </button>
+        {supported && (
+          <button className={`btn ${on ? 'btn-ghost' : 'btn-primary'} pill-listen`} onClick={onToggle} aria-pressed={on}>
+            <Icon name={on ? 'pause' : 'sound'} /> {on ? 'Pause' : 'Listen'}
+          </button>
+        )}
+      </aside>
+    );
+  }
   return (
     <aside className={`anchor ${on ? 'anchor-on' : ''}`} aria-label="Live desk">
       <div className="anchor-head">
@@ -143,6 +164,9 @@ function AnchorDesk({
             <i key={i} style={{ animationDelay: `${i * 0.11}s` }} />
           ))}
         </div>
+        <button className="anchor-hide" onClick={() => onOpen(false)} aria-expanded={true} aria-label="Collapse the live desk">
+          <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M3 7.5 6 4.5l3 3" fill="none" stroke="currentColor" strokeWidth="1.6" /></svg>
+        </button>
       </div>
       {supported ? (
         <button className={`btn ${on ? 'btn-ghost' : 'btn-primary'} anchor-btn`} onClick={onToggle} aria-pressed={on}>
@@ -223,6 +247,7 @@ export default function Broadcast({ data, kev, events, headline, selected, onSel
   const at = useMemo(() => new Date(data.generated_at), [data.generated_at]);
   const queue = useMemo(() => buildQueue(desk, events, headline, at), [desk, events, headline, at]);
   const [intro, setIntro] = useState(true);
+  const [deskOpen, setDeskOpen] = useState(false);
   const [idx, setIdx] = useState(0);
   const [playing, setPlaying] = useState(true);
   const [hover, setHover] = useState(false);
@@ -449,6 +474,8 @@ export default function Broadcast({ data, kev, events, headline, selected, onSel
         cite={cite}
         supported={supported}
         onToggle={narrate ? stopNarration : startNarration}
+        open={deskOpen}
+        onOpen={setDeskOpen}
         rail={soc && <AgentRail soc={soc} speaking={speaker} owner={kase?.owner ?? null} onPick={onAgent} />}
       />
 
@@ -468,7 +495,7 @@ export default function Broadcast({ data, kev, events, headline, selected, onSel
       </div>
 
       <section
-        className={`lower ${intro ? 'lower-wait' : ''}`}
+        className="lower"
         aria-label="Live desk headlines"
         onMouseEnter={() => setHover(true)}
         onMouseLeave={() => setHover(false)}

@@ -1,5 +1,7 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { CITIES, SHIELD_M, bearingTo, shotPath, shotsFor } from './city';
+import { CITIES, type Land, SHIELD_M, bearingTo, borderEntry, shotPath, shotsFor } from './city';
 import type { Arc, ThreatEvent } from './types';
 
 const arc = (iso2: string, name: string, attacks: number, category: string): Arc => ({
@@ -59,5 +61,44 @@ describe('city volley', () => {
         if (s.land.z === 0) expect(brg >= c.land[0] - 1 && brg <= c.land[1] + 1).toBe(true);
       }
     }
+  });
+});
+
+describe('city entry points', () => {
+  const fc = JSON.parse(readFileSync(join(__dirname, '../public/geo/africa.json'), 'utf8')) as {
+    features: { properties: { iso2: string }; geometry: { type: string; coordinates: unknown } }[];
+  };
+  const land: Land = [];
+  for (const f of fc.features) {
+    if (f.properties.iso2 !== 'ZA' && f.properties.iso2 !== 'LS') continue;
+    if (f.geometry.type === 'Polygon') land.push(f.geometry.coordinates as Land[number]);
+    else land.push(...(f.geometry.coordinates as Land));
+  }
+
+  it('enters South Africa at the border along the real bearing', () => {
+    // Due north of Johannesburg the border is the Limpopo, near 22.3 S.
+    const [, lat] = borderEntry(28.04, -26.2, 0, land);
+    expect(lat).toBeGreaterThan(-23);
+    expect(lat).toBeLessThan(-21.8);
+    // Due south-west of Cape Town the coast is a few kilometres off, so the line comes from the sea.
+    const [lngC] = borderEntry(18.42, -33.92, 270, land);
+    expect(lngC).toBeLessThan(18.3);
+    expect(lngC).toBeGreaterThan(17.5);
+  });
+
+  it('starts traffic from inside the country at that place', () => {
+    const jhb = CITIES[0];
+    const ev = {
+      id: 'home-za', kind: 'home', score: 1, severity: 'high', title: '113 South African IPs flagged', detail: '', category: 'Mail abuse',
+      technique: 'T1110', country: 'South Africa', iso2: 'ZA', lat: -26.7117, lng: 27.8379, global: false, metric: 113, city: 'Vanderbijlpark',
+      source_name: 'blocklist.de', source_url: 'https://lists.blocklist.de/lists/mail.txt', observed_at: '2026-12-12T00:00:00Z',
+    } as ThreatEvent;
+    const shots = shotsFor(jhb, [], [ev]);
+    const home = shots.filter((s) => s.domestic);
+    expect(home.length).toBe(2);
+    const p = shotPath(home[0], land);
+    expect(p[0][0]).toBeCloseTo(27.8379, 4);
+    expect(p[0][1]).toBeCloseTo(-26.7117, 4);
+    expect(home[0].anchor).toContain('Vanderbijlpark');
   });
 });
