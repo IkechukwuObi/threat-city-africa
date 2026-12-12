@@ -28,7 +28,7 @@ a { color: inherit; }
 /* ---------- HUD ---------- */
 .hud { position: absolute; inset: 0; pointer-events: none; display: grid;
   grid-template-columns: minmax(250px, 300px) 1fr minmax(270px, 320px);
-  grid-template-rows: auto 1fr auto auto auto; gap: 14px; padding: 18px 20px 10px; }
+  grid-template-rows: auto 1fr auto auto auto auto; gap: 14px; padding: 18px 20px 8px; }
 .hud > * { pointer-events: auto; }
 
 .topbar { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: flex-start; }
@@ -125,7 +125,7 @@ a { color: inherit; }
 .ticker-item b { color: var(--cyan); margin-right: 4px; }
 .ticker-item em { font-style: normal; color: var(--coral); border: 1px solid rgba(255, 79, 106, 0.5); padding: 0 5px; margin: 0 6px; font-size: 10px; text-transform: uppercase; }
 .ticker-item .muted { margin-left: 8px; }
-.credits { position: absolute; left: 20px; right: 20px; bottom: 2px; font-size: 10px; color: rgba(127, 147, 173, 0.75); text-align: center; pointer-events: auto; }
+.credits { grid-column: 1 / -1; grid-row: 6; margin-top: -8px; font-size: 10px; color: rgba(127, 147, 173, 0.75); text-align: center; pointer-events: auto; }
 .credits a { color: rgba(160, 190, 220, 0.9); }
 
 /* ---------- globe tags ---------- */
@@ -157,7 +157,7 @@ a { color: inherit; }
 
 /* ---------- small screens ---------- */
 @media (max-width: 900px) {
-  .hud { grid-template-columns: 1fr; grid-template-rows: auto 1fr auto auto auto; padding: 12px; gap: 10px; overflow-y: auto; }
+  .hud { grid-template-columns: 1fr; grid-template-rows: auto 1fr auto auto auto auto; padding: 12px; gap: 10px; overflow-y: auto; }
   .panel-left { display: none; }
   .panel-right { grid-column: 1; grid-row: 3; }
   .panel-right .countries, .panel-right .spark-wrap { display: none; }
