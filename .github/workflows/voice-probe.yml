@@ -1,50 +1,33 @@
 name: voice-probe
-# Manual check of free South African English voices. Writes nothing to the repo; the clips and
-# the report are kept as a run artifact for a few days.
+# Manual side-by-side of the South African voices: the same line from Leah and Luke, with the
+# largest per-agent pitch shift on the desk and with no shift. Run on the voice-sample branch;
+# the four clips are committed back to that branch.
 on: workflow_dispatch
 permissions:
-  contents: read
+  contents: write
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: edge-tts voices for South Africa
+      - name: Render the four clips
         run: |
           pip install -q edge-tts==7.*
-          mkdir -p out
-          edge-tts --list-voices | tee out/all-voices.txt | grep -E "^Name|ZA" | grep -B0 "ZA" | tee out/za-voices.txt
-      - name: Render a test line with each en-ZA voice and pitch
+          mkdir -p samples
+          line="Good evening from Johannesburg. Three critical findings are open on the desk tonight, and two of them point at South African networks."
+          edge-tts --voice en-ZA-LeahNeural --pitch=-17Hz --rate=-8% --text "$line" --write-media samples/1-leah-shifted-as-lwazi.mp3
+          edge-tts --voice en-ZA-LeahNeural --pitch=+0Hz --rate=+0% --text "$line" --write-media samples/2-leah-no-shift.mp3
+          edge-tts --voice en-ZA-LukeNeural --pitch=-12Hz --rate=-9% --text "$line" --write-media samples/3-luke-shifted-as-dumo.mp3
+          edge-tts --voice en-ZA-LukeNeural --pitch=+0Hz --rate=+0% --text "$line" --write-media samples/4-luke-no-shift.mp3
+          ls -l samples
+      - name: Commit the clips to this branch
         run: |
-          line="Good evening from Johannesburg. Three critical findings are open on the desk tonight."
-          for v in en-ZA-LeahNeural en-ZA-LukeNeural; do
-            for p in -8Hz +0Hz +8Hz; do
-              edge-tts --voice "$v" --pitch="$p" --rate=-4% --text "$line" --write-media "out/${v}_${p}.mp3" || echo "FAILED $v $p"
-            done
-          done
-          ls -l out/*.mp3 | tee out/clips.txt
-          python - <<'PY'
-          import pathlib
-          ok=[p for p in pathlib.Path('out').glob('*.mp3') if p.stat().st_size>5000]
-          print(f"clips over 5KB: {len(ok)} of 6")
-          PY
-      - name: Piper and other open voices with a South African English model
-        run: |
-          curl -fsSL https://huggingface.co/rhasspy/piper-voices/resolve/main/voices.json -o out/piper-voices.json
-          python - <<'PY' | tee out/piper-report.txt
-          import json
-          v=json.load(open('out/piper-voices.json'))
-          langs=sorted({x['language']['code'] for x in v.values()})
-          print('piper language codes:', ', '.join(langs))
-          print('piper en_ZA or af_ZA or zu_ZA voices:', [k for k in v if any(c in k for c in ('en_ZA','af_ZA','zu_ZA'))])
-          PY
-          curl -fsSL "https://huggingface.co/api/models?search=south%20african%20english&pipeline_tag=text-to-speech&limit=20" | python -c "import json,sys;[print('hf model:',m['id']) for m in json.load(sys.stdin)]" | tee -a out/piper-report.txt || true
-          curl -fsSL "https://huggingface.co/api/models?search=en-za&pipeline_tag=text-to-speech&limit=20" | python -c "import json,sys;[print('hf model:',m['id']) for m in json.load(sys.stdin)]" | tee -a out/piper-report.txt || true
-      - uses: actions/upload-artifact@v4
-        with:
-          name: voice-probe
-          path: out
-          retention-days: 5
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add samples
+          git commit -m "Voice samples: Leah and Luke, shifted and unshifted"
+          git push origin HEAD:${GITHUB_REF_NAME}
