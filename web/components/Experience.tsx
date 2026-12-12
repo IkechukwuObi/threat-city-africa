@@ -10,7 +10,10 @@ import { hasWebGL } from '@/lib/webgl';
 
 const GlobeScene = dynamic(() => import('./GlobeScene'), { ssr: false });
 const DeepZoom = dynamic(() => import('./DeepZoom'), { ssr: false });
-const CityView = dynamic(() => import('./CityView'), { ssr: false });
+const CityView = dynamic(() => import('./CityView'), {
+  ssr: false,
+  loading: () => <div className="city-loading" role="status">Loading the city map</div>,
+});
 
 const BOOT = [
   'Ingesting threat intelligence feeds',
@@ -81,8 +84,8 @@ export default function Experience() {
   const [flyKey, setFlyKey] = useState(0);
   const [zoomId, setZoomId] = useState<string | null>(null);
   const zoomTimer = useRef<number | null>(null);
-  // The city is the main screen; the globe and the SOC desk are one press away.
-  const [view, setView] = useState<'city' | 'globe'>('city');
+  // The globe and the SOC desk lead; the city view is one press away.
+  const [view, setView] = useState<'city' | 'globe'>('globe');
 
   useEffect(() => setGl(hasWebGL()), []);
 

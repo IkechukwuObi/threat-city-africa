@@ -80,9 +80,32 @@ export default function CityView({
 
   useEffect(() => setStill(reducedMotion()), []);
 
+  // If the map has not drawn within 15 seconds, or the renderer throws outside React, say so plainly.
+  useEffect(() => {
+    if (ready || failed) return;
+    const t = window.setTimeout(() => setFailed(true), 15000);
+    return () => clearTimeout(t);
+  }, [ready, failed]);
+  useEffect(() => {
+    const onErr = (e: ErrorEvent) => {
+      const where = `${e.filename ?? ''} ${e.message ?? ''}`;
+      if (/maplibre|deck|luma|webgl/i.test(where)) {
+        console.error('[threat-city] city view renderer error', e.error ?? e.message);
+        setFailed(true);
+      }
+    };
+    window.addEventListener('error', onErr);
+    return () => window.removeEventListener('error', onErr);
+  }, []);
+
   // The map, once.
   useEffect(() => {
     if (!box.current) return;
+    // deck.gl and the 3D buildings need WebGL2; older phones get the plain message instead of a black screen.
+    if (!document.createElement('canvas').getContext('webgl2')) {
+      setFailed(true);
+      return;
+    }
     let m: maplibregl.Map;
     try {
       m = new maplibregl.Map({
@@ -150,9 +173,14 @@ export default function CityView({
       }
       setReady(true);
     });
-    const overlay = new MapboxOverlay({ interleaved: true, layers: [] });
-    m.addControl(overlay);
-    overlayRef.current = overlay;
+    try {
+      // Drawn on its own canvas above the map: interleaved mode shares the map's WebGL context and is the riskier path.
+      const overlay = new MapboxOverlay({ interleaved: false, layers: [] });
+      m.addControl(overlay);
+      overlayRef.current = overlay;
+    } catch (err) {
+      console.error('[threat-city] attack lines could not start', err);
+    }
     m.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'bottom-right');
     return () => {
       overlayRef.current = null;
@@ -263,9 +291,9 @@ export default function CityView({
   if (failed) {
     return (
       <div className="city-failed">
-        <p>The city map could not start on this device.</p>
+        <p>The city map could not start on this device. The globe and the SOC desk still work.</p>
         <button className="btn btn-primary" onClick={onGlobe}>
-          Open the SOC desk
+          Back to the globe
         </button>
       </div>
     );
