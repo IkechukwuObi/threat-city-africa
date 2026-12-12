@@ -402,3 +402,28 @@ def test_ops_panel_records_latency_cost_evals_and_failures(tmp_path, monkeypatch
     assert out["cost"]["per_refresh_usd"] == 0 and all(x["usd"] == 0 for x in out["cost"]["lines"])
     assert out["evals"]["auditor"]["pass_rate"] == 1.0
     assert json.loads((tmp_path / "data" / "ops.json").read_text())["runs"][-1]["run_id"] == 42
+
+
+def test_dedupe_never_repeats_a_line():
+    from threatcity.desk import _norm, dedupe
+
+    def seg(i, t):
+        return {
+            "title": f"Product {i} under active exploitation",
+            "lines": [
+                {"agent": "sentinel", "text": f"Headline {i}."},
+                {"agent": "marshal", "text": t},
+                {"agent": "tracker", "text": "Same local line."},
+            ],
+        }
+
+    desk = {"segments": [seg(1, "Patch now."), seg(2, "Patch now."), seg(3, "Patch now.")]}
+    dedupe(desk, {_norm("Heard before.")})
+    texts = [_norm(ln["text"]) for s in desk["segments"] for ln in s["lines"]]
+    assert len(texts) == len(set(texts))
+    assert all(s["lines"][0]["text"].startswith("Headline") for s in desk["segments"])
+    # a line aired on an earlier refresh does not go out again
+    lines = [{"agent": "a", "text": "Top."}, {"agent": "lookout", "text": "Heard before."}]
+    desk2 = {"segments": [{"title": "X", "lines": lines}]}
+    dedupe(desk2, {_norm("Heard before.")})
+    assert [ln["text"] for ln in desk2["segments"][0]["lines"]] == ["Top."]

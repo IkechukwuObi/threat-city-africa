@@ -32,6 +32,7 @@ from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 
+from . import desk as deskmod
 from . import feedback, verify
 from .roster import BY_ID
 from .writeup import BANNED, CLAIMS, MODEL, MODEL_LABEL, OLLAMA, _numbers
@@ -41,6 +42,7 @@ TOP = int(os.environ.get("THREATCITY_DESK_TOP", "6"))
 MAX_LINE = 240
 MAX_NOTE = 110
 HISTORY = 400  # recent spoken lines kept for the repeat check
+AIRED = 900  # every line that went on air recently, template or model, for the no-repeat rule
 TOO_CLOSE = 0.5  # share of three-word phrases, or 0.8 of words, shared with a recent line
 ALWAYS_OK = {"I", "South", "Africa", "African", "Africans", "CISA", "OK", "SOC"}
 
@@ -315,6 +317,12 @@ def run(desk_path: Path, cache_path: Path, ask: Callable[..., str] | None = _ask
     # Qiniso checks the rewritten lines against the fetched records; a line it cannot trace
     # goes back to the checked template wording.
     verify.run_dir(desk, desk_path.parent, datetime.fromisoformat(desk["generated_at"]))
+    # Nothing the desk already said goes out again, this refresh or a recent one.
+    heard = {deskmod._norm(a["text"]) for a in cache.get("aired", []) if a.get("at") != when}
+    desk["repeats_reworded"] = deskmod.dedupe(desk, heard)
+    aired = [a for a in cache.get("aired", []) if a.get("at") != when]
+    aired += [{"at": when, "text": ln["text"]} for s in desk["segments"] for ln in s["lines"]]
+    cache["aired"] = aired[-AIRED:]
     n = sum(1 for s in desk["segments"] if s.get("fresh"))
     desk["ai"] = {"model": MODEL_LABEL, "segments": n} if n else None
     desk["ai_eval"] = cache.get("stats", {"tried": 0, "passed": 0})
