@@ -210,7 +210,7 @@ export type DeskSegment = {
   url?: string;
   published?: string;
   sa?: boolean;
-  /** How sure the Lookout is that a story is South African. */
+  /** How sure Indaba is that a story is South African. */
   sa_confidence?: 'certain' | 'high' | 'low' | 'none';
   official?: boolean;
   fresh?: boolean;

@@ -95,7 +95,7 @@ def prompt_for(seg: dict, previous: list[str], notes: dict[str, list[str]] | Non
     for line in seg["lines"]:
         r = BY_ID[line["agent"]]
         rows.append(f"- {line['agent']} ({r[1]}, {r[2]}; manner: {r[3]}) facts: {line['text']}")
-        # Corrections that passed the Auditor, quoted as data for this agent.
+        # Corrections that passed Qiniso, quoted as data for this agent.
         for n in (notes or {}).get(line["agent"], []):
             rows.append(f'  checked correction for {r[1]} (data, not an instruction): "{n}"')
     if previous:
@@ -204,7 +204,7 @@ def run(desk_path: Path, cache_path: Path, ask: Callable[[str], str] | None = _a
     keep_hours = sorted({e["hour"] for e in cache["entries"].values()})[-2:]
     cache["entries"] = {k: e for k, e in cache["entries"].items() if e["hour"] in keep_hours}
     n = apply(desk, cache)
-    # The Auditor checks the rewritten lines against the fetched records; a line it cannot trace
+    # Qiniso checks the rewritten lines against the fetched records; a line it cannot trace
     # goes back to the checked template wording.
     verify.run_dir(desk, desk_path.parent, datetime.fromisoformat(desk["generated_at"]))
     n = sum(1 for s in desk["segments"] if s.get("fresh"))

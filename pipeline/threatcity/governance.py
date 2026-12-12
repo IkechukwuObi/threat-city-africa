@@ -14,18 +14,18 @@ from __future__ import annotations
 LEVELS = ["observe", "recommend", "act"]
 
 AUTONOMY = {
-    "Lookout": ("observe", "Reads public news and advisories."),
-    "Harvester": ("observe", "Downloads open threat feeds."),
-    "Translator": ("observe", "Maps records to OCSF."),
-    "Cartographer": ("observe", "Adds geolocation."),
-    "Seismograph": ("observe", "Flags spikes against a baseline."),
-    "Profiler": ("observe", "Measures behaviour across lists."),
-    "Sentinel": ("recommend", "Proposes a risk score and rank."),
-    "Tracker": ("recommend", "Proposes where to widen the hunt."),
-    "Marshal": ("recommend", "Proposes containment; an analyst approves any block."),
-    "Custodian": ("act", "Opens, moves and closes cases inside the desk."),
-    "Auditor": ("act", "Strikes any line it cannot trace before it airs."),
-    "Anchor": ("act", "Publishes the checked briefing."),
+    "Indaba": ("observe", "Reads public news and advisories."),
+    "Vuna": ("observe", "Downloads open threat feeds."),
+    "Tolk": ("observe", "Maps records to OCSF."),
+    "Ndawo": ("observe", "Adds geolocation."),
+    "Dumo": ("observe", "Flags spikes against a baseline."),
+    "Lwazi": ("observe", "Measures behaviour across lists."),
+    "Khetha": ("recommend", "Proposes a risk score and rank."),
+    "Khaya": ("recommend", "Proposes where to widen the hunt."),
+    "Lungisa": ("recommend", "Proposes containment; an analyst approves any block."),
+    "Gcina": ("act", "Opens, moves and closes cases inside the desk."),
+    "Qiniso": ("act", "Strikes any line it cannot trace before it airs."),
+    "Izwi": ("act", "Publishes the checked briefing."),
 }
 
 BASE_CONFIDENCE = {"high": 0.85, "medium": 0.65, "low": 0.45}
@@ -53,7 +53,7 @@ def verdict(case: dict, event: dict | None) -> dict | None:
         factors.append(f"{round(100 * share)} percent of addresses sit on more than one attack list")
         score += 0.05 if share >= 0.5 else -0.05
     if anomaly.get("state") in ("spike", "rising"):
-        factors.append(f"Seismograph sees a {anomaly['state']} against {anomaly.get('points', 0)} refreshes")
+        factors.append(f"Dumo sees a {anomaly['state']} against {anomaly.get('points', 0)} refreshes")
         score += 0.05
     elif anomaly.get("points", 0) < 5:
         factors.append("Baseline still short, so trend calls are held back")
@@ -83,7 +83,7 @@ def verdict(case: dict, event: dict | None) -> dict | None:
 
 
 def approvals(cases: list[dict], events: dict[str, dict], at: str) -> list[dict]:
-    """Containment the Marshal proposed. Recommend is as far as it goes alone, so each waits for a person."""
+    """Containment Lungisa proposed. Recommend is as far as it goes alone, so each waits for a person."""
     lane = []
     for c in cases:
         if c["state"] == "Closed":
@@ -99,7 +99,7 @@ def approvals(cases: list[dict], events: dict[str, dict], at: str) -> list[dict]
                 "case": c["id"],
                 "title": c["title"],
                 "severity": c["severity"],
-                "agent": "Marshal",
+                "agent": "Lungisa",
                 "action": action,
                 "needs": "act",
                 "status": "Waiting for analyst approval",

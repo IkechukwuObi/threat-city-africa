@@ -32,7 +32,7 @@ if (desk && latest) for (const g of GREETINGS) add(deskIntro(latest, desk, g));
 add(joinLines());
 for (const seg of desk?.segments ?? []) for (const l of seg.lines) add([l.text], l.agent);
 if (desk?.audit) add([desk.audit.line.text], 'auditor');
-// A visitor's pick: the Sentinel reads the card for any finding on the globe.
+// A visitor's pick: Khetha reads the card for any finding on the globe.
 events?.events.forEach((e) => add(cardScript(e, at), 'sentinel'));
 
 mkdirSync(join(pub, 'audio'), { recursive: true });

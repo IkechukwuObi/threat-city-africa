@@ -1,7 +1,7 @@
 """Pre-render the desk's narration as audio clips, one voice per agent.
 
-Every agent on the desk has its own voice (see roster.py), so a listener can tell the Anchor from
-the Sentinel or the Tracker without looking.
+Every agent on the desk has its own voice (see roster.py), so a listener can tell Izwi from
+Khetha or Khaya without looking.
 
 Engines:
 1. Azure AI Speech, South African English neural voices (en-ZA Leah and Luke, each agent at its

@@ -257,12 +257,12 @@ def speaker(line: str) -> str:
     """The SOC agent accountable for one spoken analysis line, shown on screen while it plays."""
     low = line.lower()
     if low.startswith("my recommendation"):
-        return "Marshal"
+        return "Lungisa"
     if "behaviour agent" in low:
-        return "Profiler"
+        return "Lwazi"
     if "anomaly agent" in low or "baseline" in low:
-        return "Seismograph"
-    return "Sentinel"
+        return "Dumo"
+    return "Khetha"
 
 
 def analyse(events: dict, net: pl.DataFrame, history: dict | None, now: datetime) -> dict:
@@ -274,14 +274,12 @@ def analyse(events: dict, net: pl.DataFrame, history: dict | None, now: datetime
         iso = e.get("iso2")
         a = robust_z(series[iso]) if iso and iso in series and e["kind"] != "exploited" else None
         b = None if e["kind"] == "exploited" else _behaviour(net, iso, e.get("category"))
-        signals = [{"agent": "Sentinel", "finding": _triage(e, rank[e["id"]], len(ranked), now)}]
+        signals = [{"agent": "Khetha", "finding": _triage(e, rank[e["id"]], len(ranked), now)}]
         if e["kind"] != "exploited":
-            signals.append(
-                {"agent": "Seismograph", "finding": _anomaly_text(a, e.get("country") or "Worldwide")}
-            )
+            signals.append({"agent": "Dumo", "finding": _anomaly_text(a, e.get("country") or "Worldwide")})
         bt = _behaviour_text(b, e)
         if bt:
-            signals.append({"agent": "Profiler", "finding": bt})
+            signals.append({"agent": "Lwazi", "finding": bt})
         e["analysis"] = {
             "za_sources": _za(net, e),
             "anomaly": a,

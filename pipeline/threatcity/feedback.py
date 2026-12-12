@@ -1,13 +1,13 @@
-"""The feedback loop: corrections filed as GitHub issues pass through the Auditor before they
+"""The feedback loop: corrections filed as GitHub issues pass through Qiniso before they
 change what the open model is told.
 
 A correction is used only when all of these hold:
 - a maintainer filed it (owner, member or collaborator), so a stranger cannot steer the agents;
 - its source link is one of this refresh's fetched sources;
-- every number and name in the corrected wording traces to that source (the Auditor's own check);
+- every number and name in the corrected wording traces to that source (Qiniso's own check);
 - it is short and reads as a statement, not an instruction to the model.
 Accepted corrections go to the open model as quoted notes, and its rewrites are checked again by
-the Auditor before air. Everything else is listed with the reason, for the ops panel.
+Qiniso before air. Everything else is listed with the reason, for the ops panel.
 """
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from . import verify
-from .roster import ID_OF
+from .roster import ID_OF, RENAMED
 
 TRUSTED = {"OWNER", "MEMBER", "COLLABORATOR"}
 MAX_CHARS = 240
@@ -68,6 +68,7 @@ def review(issue: dict, evidence: dict[str, tuple[str, set[str], set[str]]]) -> 
     if issue.get("author_association") not in TRUSTED:
         return None, "waiting for a maintainer to file or confirm it"
     c = parse(issue.get("body") or "")
+    c["agent"] = RENAMED.get(c["agent"], c["agent"])  # issues filed under an old call sign still count
     if c["agent"] not in ID_OF:
         return None, "no known agent named"
     fix = " ".join(c["fix"].split())
@@ -80,7 +81,7 @@ def review(issue: dict, evidence: dict[str, tuple[str, set[str], set[str]]]) -> 
         return None, "source link is not one of this refresh's fetched sources"
     why = verify.check_line({"text": fix, "cite": {"url": c["source"]}}, ev)
     if why:
-        return None, f"Auditor: {why}"
+        return None, f"Qiniso: {why}"
     return {"issue": issue["number"], "agent": ID_OF[c["agent"]], "note": fix, "source": c["source"]}, "ok"
 
 
@@ -111,7 +112,7 @@ def run(data_dir: Path, now: datetime | None = None) -> dict:
             held.append({"issue": issue["number"], "reason": why})
     out = {"checked_at": now.isoformat(timespec="seconds"), "accepted": accepted[:20], "held": held[:20]}
     (data_dir / "feedback.json").write_text(json.dumps(out, separators=(",", ":"), ensure_ascii=False))
-    print(f"feedback: {len(accepted)} corrections passed the Auditor, {len(held)} held")
+    print(f"feedback: {len(accepted)} corrections passed Qiniso, {len(held)} held")
     return out
 
 

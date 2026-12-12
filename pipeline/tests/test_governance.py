@@ -17,7 +17,7 @@ EVENT = {
         "confidence": "high",
         "behaviour": {"sources": 4247, "multi_vector": 4097},
         "anomaly": {"state": "steady", "points": 11, "value": 6396, "median": 6428},
-        "signals": [{"agent": "Sentinel", "finding": "Scored 88 (critical)."}],
+        "signals": [{"agent": "Khetha", "finding": "Scored 88 (critical)."}],
         "action": "Block the listed addresses.",
     },
 }
@@ -28,17 +28,17 @@ CASE = {
     "severity": "critical",
     "state": "Monitoring",
     "history": [
-        {"at": "t1", "state": "New", "agent": "Custodian", "note": "Opened."},
-        {"at": "t2", "state": "Response recommended", "agent": "Marshal", "note": "Escalated."},
-        {"at": "t3", "state": "Monitoring", "agent": "Custodian", "note": "Watching."},
+        {"at": "t1", "state": "New", "agent": "Gcina", "note": "Opened."},
+        {"at": "t2", "state": "Response recommended", "agent": "Lungisa", "note": "Escalated."},
+        {"at": "t3", "state": "Monitoring", "agent": "Gcina", "note": "Watching."},
     ],
 }
 
 
 def test_autonomy_dial_keeps_containment_at_recommend():
-    assert governance.autonomy("Marshal")["level"] == "recommend"
-    assert governance.autonomy("Lookout")["level"] == "observe"
-    assert governance.autonomy("Auditor")["level"] == "act"
+    assert governance.autonomy("Lungisa")["level"] == "recommend"
+    assert governance.autonomy("Indaba")["level"] == "observe"
+    assert governance.autonomy("Qiniso")["level"] == "act"
 
 
 def test_verdict_card_carries_evidence_confidence_and_steps():

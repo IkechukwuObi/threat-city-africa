@@ -1,12 +1,12 @@
 name: Correction
-description: Tell the desk where a briefing line was wrong. The Auditor checks it before any agent learns from it.
+description: Tell the desk where a briefing line was wrong. Qiniso checks it before any agent learns from it.
 title: "Correction: "
 body:
   - type: dropdown
     id: agent
     attributes:
       label: Agent
-      options: [Anchor, Lookout, Harvester, Translator, Cartographer, Seismograph, Profiler, Sentinel, Custodian, Tracker, Marshal, Auditor]
+      options: [Izwi, Indaba, Vuna, Tolk, Ndawo, Dumo, Lwazi, Khetha, Gcina, Khaya, Lungisa, Qiniso]
     validations:
       required: true
   - type: textarea

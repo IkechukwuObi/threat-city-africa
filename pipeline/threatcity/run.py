@@ -60,7 +60,7 @@ def _previous_ids(path: Path) -> set[str] | None:
 
 
 def _news(mode: str, out: Path, now: datetime) -> dict:
-    """The Lookout's stories. When no feed answers, keep the last set rather than go blank."""
+    """Indaba's stories. When no feed answers, keep the last set rather than go blank."""
     prev = {"fetched_at": None, "items": [], "feeds": []}
     try:
         prev = json.loads(out.read_text())

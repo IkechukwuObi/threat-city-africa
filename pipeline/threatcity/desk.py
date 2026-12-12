@@ -1,6 +1,6 @@
 """The 24/7 desk: a running order of segments that the site plays on a loop.
 
-Each segment is one critical or high finding, or one news story the Lookout found, and each line in
+Each segment is one critical or high finding, or one news story Indaba found, and each line in
 it is spoken by one agent and carries the evidence behind it (a link to the source). When there are
 too few critical and high findings, medium ones join the queue. South Africa comes first.
 
@@ -126,7 +126,7 @@ def finding_lines(e: dict, case: dict | None, cycle: int, lead: bool, now: datet
     where = _where(e.get("country"))
     lines: list[dict] = []
 
-    # Anchor: the headline
+    # Izwi: the headline
     if lead and sev == "critical":
         head = pick([f"Breaking. {title}{at}.", f"Breaking news on the desk: {title}{at}."], cycle, salt)
     else:
@@ -141,7 +141,7 @@ def finding_lines(e: dict, case: dict | None, cycle: int, lead: bool, now: datet
         )
     lines.append(_line("anchor", head, src, url))
 
-    # Sentinel: the verdict and the reason
+    # Khetha: the verdict and the reason
     if e["kind"] == "exploited":
         age = (now.date() - datetime.fromisoformat(e["observed_at"]).date()).days
         when = "today" if age <= 0 else "yesterday" if age == 1 else f"{age} days ago"
@@ -174,7 +174,7 @@ def finding_lines(e: dict, case: dict | None, cycle: int, lead: bool, now: datet
         )
         lines.append(_line("sentinel", verdict, src, url))
 
-    # Seismograph: the baseline
+    # Dumo: the baseline
     an = a.get("anomaly")
     if e["kind"] != "exploited":
         if an:
@@ -212,7 +212,7 @@ def finding_lines(e: dict, case: dict | None, cycle: int, lead: bool, now: datet
             text = f"The baseline for {where} is still building, so I will not call a spike yet."
         lines.append(_line("seismograph", text, "Threat City history, 30 days of refreshes", url))
 
-    # Profiler: overlap across lists
+    # Lwazi: overlap across lists
     b = a.get("behaviour")
     if b and b.get("sources", 0) >= 20 and b.get("multi_vector", 0) / b["sources"] >= 0.05:
         share = round(100 * b["multi_vector"] / b["sources"])
@@ -226,7 +226,7 @@ def finding_lines(e: dict, case: dict | None, cycle: int, lead: bool, now: datet
         )
         lines.append(_line("profiler", text, src, url))
 
-    # Tracker: the home angle
+    # Khaya: the home angle
     za = a.get("za_sources")
     if e["kind"] == "home":
         text = pick(
@@ -254,14 +254,14 @@ def finding_lines(e: dict, case: dict | None, cycle: int, lead: bool, now: datet
             )
         lines.append(_line("tracker", text + " " + CITIZEN.get(e.get("category") or "", ""), src, url))
 
-    # Marshal: what to do
+    # Lungisa: what to do
     act = SPOKEN_ACTION.get(e.get("category") or "")
     if act:
         lead_in = pick(["My recommendation:", "Here is the playbook:", "Do this now:"], cycle, salt)
         lines.append(_line("marshal", f"{lead_in} {act}", src, url))
 
-    # Custodian: who holds the case
-    if case and case["owner"] == "Custodian":
+    # Gcina: who holds the case
+    if case and case["owner"] == "Gcina":
         lines.append(
             _line(
                 "custodian",

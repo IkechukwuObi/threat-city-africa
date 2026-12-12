@@ -39,13 +39,13 @@ jobs:
       - name: Run pipeline on live feeds (DShield reused if under an hour old)
         working-directory: pipeline
         run: python -m threatcity.run --mode live
-      - name: Read corrections; only what the Auditor can trace reaches the open model
+      - name: Read corrections; only what Qiniso can trace reaches the open model
         working-directory: pipeline
         continue-on-error: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python -m threatcity.feedback ../web/public/data
-      - name: Score the Lookout against labelled headlines (once a day)
+      - name: Score Indaba against labelled headlines (once a day)
         working-directory: pipeline
         continue-on-error: true
         run: python -m threatcity.scoreboard ../web/public/data evals/sa_labels.jsonl
@@ -87,7 +87,7 @@ jobs:
           if [ "$DESK_NEEDED" = "true" ]; then
             python -m threatcity.desk_ai web/public/data/desk.json web/public/data/desk_ai.json
           fi
-      - name: Apply this hour's checked desk analysis, then run the Auditor again
+      - name: Apply this hour's checked desk analysis, then run Qiniso again
         run: python -m threatcity.desk_ai --apply web/public/data/desk.json web/public/data/desk_ai.json
       - uses: actions/setup-node@v4
         with:

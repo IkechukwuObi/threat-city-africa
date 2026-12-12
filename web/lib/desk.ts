@@ -10,18 +10,18 @@ import { greeting } from './narration';
 
 /** Call sign and role for each agent id, used when desk.json has not loaded yet. */
 export const AGENTS: Record<string, { name: string; role: string }> = {
-  anchor: { name: 'Anchor', role: 'Presents the briefing' },
-  lookout: { name: 'Lookout', role: 'Scouts the news and advisories' },
-  harvester: { name: 'Harvester', role: 'Collects threat intelligence' },
-  translator: { name: 'Translator', role: 'Maps data to OCSF' },
-  cartographer: { name: 'Cartographer', role: 'Adds geolocation and context' },
-  seismograph: { name: 'Seismograph', role: 'Statistical spike detection' },
-  profiler: { name: 'Profiler', role: 'Behavioural analytics' },
-  sentinel: { name: 'Sentinel', role: 'Scores and ranks risk' },
-  custodian: { name: 'Custodian', role: 'Opens and tracks cases' },
-  tracker: { name: 'Tracker', role: 'Hunts South African address space' },
-  marshal: { name: 'Marshal', role: 'Recommends containment' },
-  auditor: { name: 'Auditor', role: 'Verifies every line against the sources' },
+  anchor: { name: 'Izwi', role: 'Presents the briefing' },
+  lookout: { name: 'Indaba', role: 'Scouts the news and advisories' },
+  harvester: { name: 'Vuna', role: 'Collects threat intelligence' },
+  translator: { name: 'Tolk', role: 'Maps data to OCSF' },
+  cartographer: { name: 'Ndawo', role: 'Adds geolocation and context' },
+  seismograph: { name: 'Dumo', role: 'Statistical spike detection' },
+  profiler: { name: 'Lwazi', role: 'Behavioural analytics' },
+  sentinel: { name: 'Khetha', role: 'Scores and ranks risk' },
+  custodian: { name: 'Gcina', role: 'Opens and tracks cases' },
+  tracker: { name: 'Khaya', role: 'Hunts South African address space' },
+  marshal: { name: 'Lungisa', role: 'Recommends containment' },
+  auditor: { name: 'Qiniso', role: 'Verifies every line against the sources' },
 };
 
 export function agentOf(id: string, desk?: Desk | null): { name: string; role: string } {
@@ -71,5 +71,5 @@ export function segmentCues(seg: DeskSegment, desk?: Desk | null): DeskCue[] {
 }
 
 export function anchorCues(lines: string[]): DeskCue[] {
-  return lines.map((text) => ({ text, voice: 'anchor', agent: 'Anchor' }));
+  return lines.map((text) => ({ text, voice: 'anchor', agent: 'Izwi' }));
 }

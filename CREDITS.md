@@ -41,4 +41,4 @@ No code or assets in this repository come from any employer or client.
 
 ## News and official notices
 
-The Lookout reads public RSS feeds and keeps only the headline, a short summary, the outlet, the time and the link; the desk always links back to the original report. Sources: Information Regulator (South Africa), SABRIC, South African Government news (gov.za), MyBroadband, TechCentral, ITWeb, BusinessTech, News24, BBC News, CISA advisories, BleepingComputer, The Hacker News, The Record and SecurityWeek. Organisations are named only as the source names them.
+Indaba reads public RSS feeds and keeps only the headline, a short summary, the outlet, the time and the link; the desk always links back to the original report. Sources: Information Regulator (South Africa), SABRIC, South African Government news (gov.za), MyBroadband, TechCentral, ITWeb, BusinessTech, News24, BBC News, CISA advisories, BleepingComputer, The Hacker News, The Record and SecurityWeek. Organisations are named only as the source names them.

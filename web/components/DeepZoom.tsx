@@ -25,7 +25,7 @@ const SAT_TILES = `https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-${SAT_YEAR}_
 const SAT_CREDIT = `<a href="https://cloudless.eox.at" target="_blank" rel="noopener">EOxCloudless</a> by EOX IT Services GmbH (Contains modified Copernicus Sentinel data ${SAT_YEAR})`;
 
 /** Satellite imagery under every vector layer, so roads, labels and buildings sit on the real ground. */
-function addSatellite(m: maplibregl.Map) {
+export function addSatellite(m: maplibregl.Map) {
   if (m.getSource('tc-sat')) return;
   m.addSource('tc-sat', { type: 'raster', tiles: [SAT_TILES], tileSize: 256, maxzoom: 15, attribution: SAT_CREDIT });
   const below = (m.getStyle().layers ?? []).find((l) => l.type !== 'background')?.id;
@@ -36,7 +36,7 @@ function addSatellite(m: maplibregl.Map) {
 }
 
 /** Satellite on: hide the flat ground fills so the imagery shows through. Off: the night street map. */
-function showSatellite(m: maplibregl.Map, on: boolean) {
+export function showSatellite(m: maplibregl.Map, on: boolean) {
   for (const layer of m.getStyle().layers ?? []) {
     try {
       if (layer.id === 'tc-sat') m.setLayoutProperty('tc-sat', 'visibility', on ? 'visible' : 'none');
@@ -47,8 +47,8 @@ function showSatellite(m: maplibregl.Map, on: boolean) {
   }
 }
 
-const STYLE_DARK = 'https://tiles.openfreemap.org/styles/dark';
-const STYLE_FALLBACK = 'https://tiles.openfreemap.org/styles/positron';
+export const STYLE_DARK = 'https://tiles.openfreemap.org/styles/dark';
+export const STYLE_FALLBACK = 'https://tiles.openfreemap.org/styles/positron';
 const CITY_RADIUS_KM = 18;
 const CITY_ZOOM = 14.8;
 
@@ -66,7 +66,7 @@ function circle(lng: number, lat: number, km: number, steps = 72): Ring {
 }
 
 /** One night palette for whichever style loads: deep navy ground, quiet roads, glowing water edges. */
-function nightPaint(m: maplibregl.Map) {
+export function nightPaint(m: maplibregl.Map) {
   for (const layer of m.getStyle().layers ?? []) {
     const id = layer.id;
     try {
@@ -97,7 +97,7 @@ function nightPaint(m: maplibregl.Map) {
 }
 
 /** 3D buildings from the OpenMapTiles building layer, lit in the severity colour near the marker. */
-function addBuildings(m: maplibregl.Map) {
+export function addBuildings(m: maplibregl.Map) {
   const source = Object.keys(m.getStyle().sources ?? {}).find((s) => /openmaptiles|vector/.test(s));
   if (!source || m.getLayer('tc-buildings')) return;
   const firstLabel = (m.getStyle().layers ?? []).find((l) => l.type === 'symbol')?.id;

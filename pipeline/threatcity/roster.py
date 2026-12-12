@@ -10,7 +10,7 @@ from __future__ import annotations
 ROSTER = [
     (
         "anchor",
-        "Anchor",
+        "Izwi",
         "Presents the briefing",
         "Calm and measured. Sets the scene, never speculates.",
         "bf_emma",
@@ -20,7 +20,7 @@ ROSTER = [
     ),
     (
         "lookout",
-        "Lookout",
+        "Indaba",
         "Scouts the news and advisories, South Africa first",
         "Quick and curious. Brings in what the press and the advisories report, and always names the outlet.",
         "af_bella",
@@ -30,7 +30,7 @@ ROSTER = [
     ),
     (
         "harvester",
-        "Harvester",
+        "Vuna",
         "Collects threat intelligence",
         "Steady and plain spoken. Counts what came in and from where.",
         "am_echo",
@@ -40,7 +40,7 @@ ROSTER = [
     ),
     (
         "translator",
-        "Translator",
+        "Tolk",
         "Maps data to OCSF",
         "Precise. Talks schemas and records, nothing else.",
         "bf_lily",
@@ -50,7 +50,7 @@ ROSTER = [
     ),
     (
         "cartographer",
-        "Cartographer",
+        "Ndawo",
         "Adds geolocation and context",
         "Thinks in places. Says where, and how sure it is.",
         "bm_daniel",
@@ -60,7 +60,7 @@ ROSTER = [
     ),
     (
         "seismograph",
-        "Seismograph",
+        "Dumo",
         "Statistical spike detection",
         "Dry and numbers first. Only calls a spike when the baseline says so.",
         "bm_lewis",
@@ -70,7 +70,7 @@ ROSTER = [
     ),
     (
         "profiler",
-        "Profiler",
+        "Lwazi",
         "Behavioural analytics",
         "Methodical. Looks for the same addresses doing more than one thing.",
         "bf_isabella",
@@ -80,7 +80,7 @@ ROSTER = [
     ),
     (
         "sentinel",
-        "Sentinel",
+        "Khetha",
         "Scores and ranks risk",
         "Blunt and decisive. Gives the verdict and the reason in one breath.",
         "am_michael",
@@ -90,7 +90,7 @@ ROSTER = [
     ),
     (
         "custodian",
-        "Custodian",
+        "Gcina",
         "Opens and tracks cases",
         "Orderly. Knows where every case stands and who holds it.",
         "bf_alice",
@@ -100,7 +100,7 @@ ROSTER = [
     ),
     (
         "tracker",
-        "Tracker",
+        "Khaya",
         "Hunts South African address space",
         "Local. Always asks what this means at home, for businesses and for ordinary people.",
         "bm_george",
@@ -110,7 +110,7 @@ ROSTER = [
     ),
     (
         "marshal",
-        "Marshal",
+        "Lungisa",
         "Recommends containment",
         "Practical. Says what to do now, in order.",
         "am_adam",
@@ -120,7 +120,7 @@ ROSTER = [
     ),
     (
         "auditor",
-        "Auditor",
+        "Qiniso",
         "Verifies every line against the fetched sources before it is spoken",
         "Dry and exact. Trusts nothing it cannot trace to a source, and says what it struck out.",
         "af_nicole",
@@ -135,17 +135,29 @@ BY_ID = {r[0]: r for r in ROSTER}
 ID_OF = {r[1]: r[0] for r in ROSTER}
 
 RENAMED = {
-    "Ingestion agent": "Harvester",
-    "Normalisation agent": "Translator",
-    "Enrichment agent": "Cartographer",
-    "Anomaly agent": "Seismograph",
-    "Detection agent": "Seismograph",
-    "Behaviour agent": "Profiler",
-    "Triage agent": "Sentinel",
-    "Case manager": "Custodian",
-    "Hunt agent": "Tracker",
-    "Response agent": "Marshal",
-    "Briefing agent": "Anchor",
+    "Ingestion agent": "Vuna",
+    "Normalisation agent": "Tolk",
+    "Enrichment agent": "Ndawo",
+    "Anomaly agent": "Dumo",
+    "Detection agent": "Dumo",
+    "Behaviour agent": "Lwazi",
+    "Triage agent": "Khetha",
+    "Case manager": "Gcina",
+    "Hunt agent": "Khaya",
+    "Response agent": "Lungisa",
+    "Briefing agent": "Izwi",
+    "Anchor": "Izwi",
+    "Lookout": "Indaba",
+    "Harvester": "Vuna",
+    "Translator": "Tolk",
+    "Cartographer": "Ndawo",
+    "Seismograph": "Dumo",
+    "Profiler": "Lwazi",
+    "Sentinel": "Khetha",
+    "Custodian": "Gcina",
+    "Tracker": "Khaya",
+    "Marshal": "Lungisa",
+    "Auditor": "Qiniso",
 }
 
 

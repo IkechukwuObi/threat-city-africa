@@ -91,7 +91,7 @@ function buildQueue(desk: Desk | null, events: ThreatEvent[], headline: ThreatEv
   }));
 }
 
-/** How sure the Lookout is that a story is South African, in plain words. */
+/** How sure Indaba is that a story is South African, in plain words. */
 const SA_TAG: Record<string, string> = {
   certain: 'South African authority',
   high: 'Names South Africa',
@@ -300,7 +300,7 @@ export default function Broadcast({ data, kev, events, headline, selected, onSel
           const stamp = deskRef.current?.generated_at ?? null;
           const fresh = stamp !== playedStamp.current;
           playedStamp.current = stamp;
-          // The Auditor reports what it checked before air, then the anchor goes round again.
+          // Qiniso reports what it checked before air, then the anchor goes round again.
           const audit = deskRef.current?.audit?.line;
           const tally: DeskCue[] = audit ? [{ text: audit.text, voice: 'auditor', agent: agentOf('auditor', deskRef.current).name }] : [];
           say([...tally, ...anchorCues([LOOP_END, fresh ? LOOP_FRESH : LOOP_AGAIN])], () => later(() => readItem(0), 700));
@@ -340,7 +340,7 @@ export default function Broadcast({ data, kev, events, headline, selected, onSel
     setPlaying(true);
   }, []);
 
-  // When the visitor picks something themselves while the desk is on, the Sentinel reads its card,
+  // When the visitor picks something themselves while the desk is on, Khetha reads its card,
   // then the desk carries on from where it was.
   useEffect(() => {
     if (!selected) return;
@@ -353,7 +353,7 @@ export default function Broadcast({ data, kev, events, headline, selected, onSel
     const cues: DeskCue[] = cardScript(selected, at).map((text) => ({
       text,
       voice: 'sentinel',
-      agent: 'Sentinel',
+      agent: 'Khetha',
       cite: url ? { label: selected.source_name, url } : undefined,
     }));
     say(cues, () => {

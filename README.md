@@ -17,14 +17,14 @@ flowchart LR
 
   subgraph Runner["GitHub Actions, every 15 minutes"]
     B["Bronze<br/>raw Parquet"] --> S["Silver<br/>OCSF, geolocated"] --> G["Gold<br/>JSON for the site"]
-    G --> A["Analytics agents<br/>Seismograph: robust z score<br/>Profiler: behaviour<br/>Sentinel: risk score"]
-    A --> C["Custodian: cases"]
-    NEWS --> L["Lookout: news,<br/>South Africa confidence tag"]
+    G --> A["Analytics agents<br/>Dumo: robust z score<br/>Lwazi: behaviour<br/>Khetha: risk score"]
+    A --> C["Gcina: cases"]
+    NEWS --> L["Indaba: news,<br/>South Africa confidence tag"]
     A --> D["Desk running order"]
     L --> D
     C --> D
     D --> M["Open model rewrite<br/>Qwen2.5 7B on the runner (Ollama)"]
-    M --> V["Auditor: every line checked<br/>against the fetched records"]
+    M --> V["Qiniso: every line checked<br/>against the fetched records"]
     V --> T["Voices<br/>edge-tts en-ZA, Kokoro fallback"]
     T --> O["Ops record<br/>latency, cost, evals, failures"]
   end
@@ -42,27 +42,27 @@ flowchart LR
 
 ## The desk
 
-| Call sign | Job |
-|---|---|
-| Anchor | Presents the desk and the headline of each item |
-| Lookout | Scouts the news and official notices, South Africa first |
-| Harvester | Collects the threat intelligence |
-| Translator | Maps raw records to OCSF |
-| Cartographer | Adds geolocation and context |
-| Seismograph | Spike detection: robust z score against each country's rolling baseline |
-| Profiler | Behavioural analytics on source addresses |
-| Sentinel | Scores and ranks risk |
-| Custodian | Opens and tracks cases |
-| Tracker | Hunts South African address space and gives the home angle |
-| Marshal | Recommends containment |
-| Auditor | Verifies every line against the fetched sources before it is spoken |
+| Call sign | Meaning | Job |
+|---|---|---|
+| Izwi | isiZulu: voice | Presents the desk and the headline of each item |
+| Indaba | isiZulu: a gathering to share news | Scouts the news and official notices, South Africa first |
+| Vuna | isiZulu: harvest | Collects the threat intelligence |
+| Tolk | Afrikaans: interpreter | Maps raw records to OCSF |
+| Ndawo | isiZulu: place | Adds geolocation and context |
+| Dumo | isiZulu: thunder, a rumble | Spike detection: robust z score against each country's rolling baseline |
+| Lwazi | isiXhosa: knowledge | Behavioural analytics on source addresses |
+| Khetha | isiZulu: choose | Scores and ranks risk |
+| Gcina | isiZulu: keep, look after | Opens and tracks cases |
+| Khaya | isiXhosa: home | Hunts South African address space and gives the home angle |
+| Lungisa | isiXhosa: put right | Recommends containment |
+| Qiniso | isiZulu: truth | Verifies every line against the fetched sources before it is spoken |
 
 The queue holds critical and high findings; medium ones join only when there are too few, so the loop never replays the same handful. News stories sit between findings, two findings then one story.
 
 ## Trust rules
 
 * **Every claim cites a fetched source.** Each spoken line carries the link it rests on, shown on screen as it is read.
-* **The Auditor checks before air.** A line passes only if every number is in the records (or is a rounding or simple calculation of them), every name is in the records, its link is the item's own source, and it adds no trend or certainty word the records do not support. A failing line is struck; a failing open model line falls back to the checked template wording. The Auditor reports its tally on air at the end of each loop.
+* **Qiniso checks before air.** A line passes only if every number is in the records (or is a rounding or simple calculation of them), every name is in the records, its link is the item's own source, and it adds no trend or certainty word the records do not support. A failing line is struck; a failing open model line falls back to the checked template wording. Qiniso reports its tally on air at the end of each loop.
 * **Organisations are named only from a confirmed source:** the organisation's own statement, a regulator such as the Information Regulator, or a credible outlet, with the report linked. Otherwise the desk says "an unnamed organisation" or "reported". Nothing is ever named from IP or network data.
 * **South Africa confidence tag on every story:** *South African authority* (published by an SA public body), *Names South Africa* (the report names SA or an SA place or body), *South African outlet, South Africa not named*, or *International*.
 * Activity is labelled by country, behaviour and sector. IP addresses are partially masked.
@@ -73,11 +73,11 @@ The national Cybersecurity Hub publishes no public feed, so government cyber sta
 
 Ideas taken from current agentic SOC practice and kept at zero cost.
 
-- **Autonomy dial.** Every agent has a level: observe, recommend or act. Observers only read and report; recommenders can propose a response; the Custodian, Auditor and Anchor act only on this project's own data and broadcast. Nothing touches a live system.
-- **Approval lane.** Any case the Marshal moves to "Response recommended" waits in the Approvals tab for an analyst. No agent goes past recommend on its own.
+- **Autonomy dial.** Every agent has a level: observe, recommend or act. Observers only read and report; recommenders can propose a response; Gcina, Qiniso and Izwi act only on this project's own data and broadcast. Nothing touches a live system.
+- **Approval lane.** Any case Lungisa moves to "Response recommended" waits in the Approvals tab for an analyst. No agent goes past recommend on its own.
 - **Verdict card.** Each case carries a call, a confidence score with the factors behind it (source confidence, how many lists agree, trend, baseline depth), the evidence links and the steps so far.
-- **Accuracy scoreboard.** Once a day the Lookout's "is this story about South Africa?" call is scored against `pipeline/evals/sa_labels.jsonl`, a labelled set of real SA incident headlines plus recent feed items. Precision, recall and the latest misses show in the ops panel. The first labels were set by Claude and are open for review.
-- **Correction loop.** Anyone can file a correction with the issue template. It reaches an agent's prompt only if a maintainer filed or confirmed it, it names a real agent, it carries no steering text, its source is one this refresh fetched, and the Auditor's check passes. Everything else is held, with the reason shown.
+- **Accuracy scoreboard.** Once a day Indaba's "is this story about South Africa?" call is scored against `pipeline/evals/sa_labels.jsonl`, a labelled set of real SA incident headlines plus recent feed items. Precision, recall and the latest misses show in the ops panel. The first labels were set by Claude and are open for review.
+- **Correction loop.** Anyone can file a correction with the issue template. It reaches an agent's prompt only if a maintainer filed or confirmed it, it names a real agent, it carries no steering text, its source is one this refresh fetched, and Qiniso's check passes. Everything else is held, with the reason shown.
 
 ## Refresh timer
 
@@ -89,7 +89,7 @@ The **Ops** button opens a side panel that stays closed until asked for:
 
 * **Latency**: each step's time in the current run, from GitHub's own job record, and the median per step over the last 96 runs.
 * **Failures and retries**: runs, failures and re-runs in the last 24 hours, with links to failed runs.
-* **Eval scores**: the Auditor's pass rate, the share of open model lines that passed their fact checks, and the share of analyst write-ups that passed their number checks.
+* **Eval scores**: Qiniso's pass rate, the share of open model lines that passed their fact checks, and the share of analyst write-ups that passed their number checks.
 * **Cost per refresh**, line by line.
 
 ## Cost reasoning
@@ -99,7 +99,7 @@ The design target was a feed that runs around the clock at zero running cost, wi
 | Part | Choice | Cost per refresh | Why |
 |---|---|---|---|
 | Compute | GitHub Actions on a public repo | $0 | Standard runners are free for public repositories. A refresh takes a few minutes of runner time. |
-| Analysis model | Qwen2.5 7B (Apache 2.0) on the runner through Ollama | $0 | A hosted model would bill per token on every refresh. A local 7B model is enough to reword checked facts, and the Auditor catches what it gets wrong. It runs only when the top of the queue changes, at most once an hour, and its weights are cached between runs. |
+| Analysis model | Qwen2.5 7B (Apache 2.0) on the runner through Ollama | $0 | A hosted model would bill per token on every refresh. A local 7B model is enough to reword checked facts, and Qiniso catches what it gets wrong. It runs only when the top of the queue changes, at most once an hour, and its weights are cached between runs. |
 | Voices | Microsoft Edge read-aloud voices through edge-tts, South African English (Leah and Luke), each agent at its own pitch and pace; Kokoro 82M (Apache 2.0) on the runner as the fallback | $0 | No account or key. The service behind edge-tts is unofficial and could stop answering, so any failure drops to Kokoro for that run. Piper has no South African English voice (only Afrikaans), and no openly licensed en-ZA model was found. Unchanged lines reuse their clip. An Azure Speech key, if ever added, takes priority. |
 | Audio storage | One orphan commit on the `audio` branch, replaced each refresh | $0 | Keeps clips out of the main branch history, so the repo stays small at 96 refreshes a day. |
 | Hosting | Static site on Vercel | $0 per refresh | No servers or functions run per visit; the browser reads static JSON. |
