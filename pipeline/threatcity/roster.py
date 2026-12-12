@@ -6,7 +6,7 @@ are migrated with RENAMED, so a case history reads the same from end to end.
 
 from __future__ import annotations
 
-# id, call sign, SOC role, how it speaks, Kokoro voice, Kokoro language, Azure en-ZA voice, Azure pitch
+# id, call sign, SOC role, how it speaks, Kokoro voice, Kokoro language, Azure or Edge voice (en-ZA or zu-ZA), pitch (kept at +0%: no shifts)
 ROSTER = [
     (
         "anchor",
@@ -25,8 +25,8 @@ ROSTER = [
         "Quick and curious. Brings in what the press and the advisories report, and always names the outlet.",
         "af_bella",
         "en-us",
-        "en-ZA-LeahNeural",
-        "+6%",
+        "zu-ZA-ThandoNeural",
+        "+0%",
     ),
     (
         "harvester",
@@ -36,7 +36,7 @@ ROSTER = [
         "am_echo",
         "en-us",
         "en-ZA-LukeNeural",
-        "+4%",
+        "+0%",
     ),
     (
         "translator",
@@ -46,7 +46,7 @@ ROSTER = [
         "bf_lily",
         "en-gb",
         "en-ZA-LeahNeural",
-        "-4%",
+        "+0%",
     ),
     (
         "cartographer",
@@ -55,8 +55,8 @@ ROSTER = [
         "Thinks in places. Says where, and how sure it is.",
         "bm_daniel",
         "en-gb",
-        "en-ZA-LukeNeural",
-        "-6%",
+        "zu-ZA-ThembaNeural",
+        "+0%",
     ),
     (
         "seismograph",
@@ -65,8 +65,8 @@ ROSTER = [
         "Dry and numbers first. Only calls a spike when the baseline says so.",
         "bm_lewis",
         "en-gb",
-        "en-ZA-LukeNeural",
-        "-10%",
+        "zu-ZA-ThembaNeural",
+        "+0%",
     ),
     (
         "profiler",
@@ -75,8 +75,8 @@ ROSTER = [
         "Methodical. Looks for the same addresses doing more than one thing.",
         "bf_isabella",
         "en-gb",
-        "en-ZA-LeahNeural",
-        "-8%",
+        "zu-ZA-ThandoNeural",
+        "+0%",
     ),
     (
         "sentinel",
@@ -95,8 +95,8 @@ ROSTER = [
         "Orderly. Knows where every case stands and who holds it.",
         "bf_alice",
         "en-gb",
-        "en-ZA-LeahNeural",
-        "+2%",
+        "zu-ZA-ThandoNeural",
+        "+0%",
     ),
     (
         "tracker",
@@ -105,8 +105,8 @@ ROSTER = [
         "Local. Always asks what this means at home, for businesses and for ordinary people.",
         "bm_george",
         "en-gb",
-        "en-ZA-LukeNeural",
-        "+6%",
+        "zu-ZA-ThembaNeural",
+        "+0%",
     ),
     (
         "marshal",
@@ -116,7 +116,7 @@ ROSTER = [
         "am_adam",
         "en-us",
         "en-ZA-LukeNeural",
-        "-3%",
+        "+0%",
     ),
     (
         "auditor",
@@ -126,7 +126,7 @@ ROSTER = [
         "af_nicole",
         "en-us",
         "en-ZA-LeahNeural",
-        "-2%",
+        "+0%",
     ),
 ]
 

@@ -4,13 +4,14 @@ Every agent on the desk has its own voice (see roster.py), so a listener can tel
 Khetha or Khaya without looking.
 
 Engines:
-1. Azure AI Speech, South African English neural voices (en-ZA Leah and Luke, each agent at its
-   own pitch). Used only when the AZURE_SPEECH_KEY secret is set, and kept inside the free tier:
+1. Azure AI Speech, South African English neural voices (en-ZA Leah and Luke, and the isiZulu
+   voices Thando and Themba reading English, with no pitch shifts). Used only when the AZURE_SPEECH_KEY secret is set, and kept inside the free tier:
    the month's allowance is spread over the days left in the month, the lead of the queue is
    voiced first, and whatever is over today's share falls back to engine 2. The free tier cannot
    bill, and this keeps it from running out early in the month.
 2. Microsoft Edge read-aloud voices through edge-tts (LGPL), the same South African English neural
-   voices (Leah and Luke) with no account and no key. Each agent gets its own pitch and pace. The
+   voices (Leah and Luke) and isiZulu voices (Thando and Themba) with no account and no key, all at
+   their natural pitch. The
    service behind it is unofficial and could stop answering, so any failure falls back to engine 3.
 3. Kokoro 82M (Apache 2.0) through kokoro-onnx (MIT), a distinct English voice per agent. No
    openly licensed South African English voice model exists yet.
@@ -30,6 +31,7 @@ import hashlib
 import json
 import os
 import sys
+import time
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
@@ -43,11 +45,23 @@ AZURE = {r[0]: (r[6], r[7]) for r in ROSTER}
 ALIAS = {"analyst": "sentinel"}
 # The free tier gives 500,000 characters a month; stop short of it so it never runs dry.
 AZURE_MONTHLY_BUDGET = 450_000
+# The isiZulu voices read English lines; if one cannot read a line, the South African English
+# voice of the same register reads it, so the line is still in a South African voice.
+ZU_STANDIN = {"zu-ZA-ThandoNeural": "en-ZA-LeahNeural", "zu-ZA-ThembaNeural": "en-ZA-LukeNeural"}
+
+
+def out_of_voice_time() -> bool:
+    """True once this refresh's time for new clips is spent (THREATCITY_VOICE_DEADLINE, epoch
+    seconds). Lines past it stay quiet with their caption and are voiced on the next refresh."""
+    deadline = float(os.environ.get("THREATCITY_VOICE_DEADLINE") or 0)
+    return bool(deadline) and time.time() > deadline
+
+
 CREDITS = {
-    "azure": "Narration voices: Azure AI Speech, South African English (Leah and Luke), pre-rendered.",
+    "azure": "Narration voices: Azure AI Speech, South African voices (Leah, Luke, Thando and Themba), pre-rendered.",
     "kokoro": "Narration voices: Kokoro 82M (Apache 2.0), English, pre-rendered.",
-    "edge": "Narration voices: Microsoft Edge read-aloud, South African English (Leah and Luke), through edge-tts, pre-rendered.",
-    "mixed": "Narration voices: South African English (Leah and Luke) where available; Kokoro 82M (Apache 2.0) for the rest.",
+    "edge": "Narration voices: Microsoft Edge read-aloud, South African voices (Leah, Luke, Thando and Themba), through edge-tts, pre-rendered.",
+    "mixed": "Narration voices: South African voices (Leah, Luke, Thando and Themba) where available; Kokoro 82M (Apache 2.0) for the rest.",
 }
 
 Line = dict  # {"text": str, "voice": agent id}
@@ -77,11 +91,11 @@ def engine() -> str:
 
 def edge_prosody(voice: str) -> tuple[str, str, str]:
     """(voice name, pitch in Hz, rate) for edge-tts. The roster's pitch is a percentage; Leah sits
-    near 210 Hz and Luke near 120 Hz, so the same step sounds alike on both. Pace moves a little
+    near 210 Hz and Luke near 120 Hz, so the same step sounds alike on both. Every agent is at +0% now (no shifts); pace moves a little
     with pitch so two agents on one voice differ in more than tone."""
     name, pitch = AZURE[voice]
     pct = int(pitch.rstrip("%"))
-    hz = round(pct * (2.1 if "Leah" in name else 1.2))
+    hz = round(pct * (2.1 if ("Leah" in name or "Thando" in name) else 1.2))
     rate = -4 + round(pct / 2)
     return name, f"{hz:+d}Hz", f"{rate:+d}%"
 
@@ -148,8 +162,7 @@ def _edge() -> Synth:
 
     import edge_tts
 
-    async def go(text: str, voice: str) -> bytes:
-        name, hz, rate = edge_prosody(voice)
+    async def go(text: str, name: str, hz: str, rate: str) -> bytes:
         out = bytearray()
         async for chunk in edge_tts.Communicate(text, name, rate=rate, pitch=hz).stream():
             if chunk["type"] == "audio":
@@ -159,7 +172,14 @@ def _edge() -> Synth:
         return bytes(out)
 
     def synth(text: str, voice: str) -> bytes:
-        return asyncio.run(go(text, voice))
+        name, hz, rate = edge_prosody(voice)
+        try:
+            return asyncio.run(go(text, name, hz, rate))
+        except Exception as exc:  # noqa: BLE001 - an isiZulu voice that cannot read a line hands it on
+            if name not in ZU_STANDIN:
+                raise
+            print(f"Voice: {name} could not read a line ({type(exc).__name__}); {ZU_STANDIN[name]} read it")
+            return asyncio.run(go(text, ZU_STANDIN[name], hz, rate))
 
     return synth
 
@@ -216,7 +236,7 @@ def render(
     used, today = _usage(out_dir, month, day)
     room = allowance(used, today, now) if eng == "azure" else (10**9 if eng == "edge" else 0)
     clips: dict[str, dict[str, str]] = {}
-    made, engines = 0, set()
+    made, late, engines = 0, 0, set()
     kokoro_synth = synth if (eng == "kokoro" or azure_synth is not None) else None
     az = azure_synth or (synth if eng in SA_ENGINES else None)
     for line in lines:
@@ -227,6 +247,9 @@ def render(
                 use = eng
         name = clip_name(text, voice, use)
         target = out_dir / name
+        if not _has(target) and use == "edge" and out_of_voice_time():
+            late += 1
+            continue
         if not _has(target):
             if use in SA_ENGINES:
                 az = az or (_azure() if use == "azure" else _edge())
@@ -272,7 +295,9 @@ def render(
         (out_dir / "usage.json").write_text(
             json.dumps({"month": month, "chars": used, "day": day, "day_chars": today})
         )
-    print(f"Voice [{used_eng}]: {len(lines)} lines, {made} rendered, {removed} removed")
+    print(
+        f"Voice [{used_eng}]: {len(lines)} lines, {made} rendered, {removed} removed, {late} left for the next refresh"
+    )
     return manifest
 
 

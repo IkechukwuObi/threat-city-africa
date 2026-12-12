@@ -138,6 +138,9 @@ jobs:
           AZURE_SPEECH_REGION: ${{ vars.AZURE_SPEECH_REGION }}
         run: |
           pip install -e 'pipeline[voice]'
+          # Four minutes for new clips per refresh; the lead of the queue goes first and the rest
+          # stay quiet with their captions until a later refresh voices them.
+          export THREATCITY_VOICE_DEADLINE=$(( $(date +%s) + 240 ))
           python -m threatcity.voice web/public/audio/lines.json web/public/audio pipeline/.voice
       - name: Publish the voice clips to the audio branch (one commit, replaced each time)
         if: steps.voice-plan.outputs.needed == 'true'
