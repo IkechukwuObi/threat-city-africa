@@ -178,15 +178,79 @@ def test_desk_ai_keeps_only_checked_lines(tmp_path):
             },  # invented name
         ]
     }
-    out = desk_ai.run(p, c, ask=lambda _prompt: json.dumps(answer))
+    out = desk_ai.run(p, c, ask=lambda _prompt, *_: json.dumps(answer))
     lines = out["segments"][0]["lines"]
     assert lines[0]["text"].startswith("We open on China") and lines[0]["cite"]["url"] == "https://l.org"
     assert lines[1]["text"] == "Critical: 60 malicious addresses from China."
     assert lines[2]["text"] == "Block these senders at the gateway."
     assert out["segments"][0]["fresh"] and out["ai"]["segments"] == 1
-    # Cached for the hour: no second model call, same result.
-    again = desk_ai.run(p, c, ask=lambda _prompt: (_ for _ in ()).throw(AssertionError("called")))
+    # Cached for this refresh: no second model call, same result.
+    again = desk_ai.run(p, c, ask=lambda _prompt, *_: (_ for _ in ()).throw(AssertionError("called")))
     assert again["segments"][0]["lines"][0]["text"] == lines[0]["text"]
+
+
+def test_desk_ai_never_repeats_a_recent_line(tmp_path):
+    from threatcity import desk_ai
+
+    seg = {
+        "id": "e1",
+        "kind": "finding",
+        "severity": "critical",
+        "title": "Mail abuse from China",
+        "place": "China",
+        "lines": [
+            {
+                "agent": "anchor",
+                "text": "Breaking. Mail abuse from China, 60 addresses.",
+                "cite": {"label": "L", "url": "https://l.org"},
+            }
+        ],
+    }
+    seg["facts_key"] = desk.facts_key(seg)
+    p, c = tmp_path / "desk.json", tmp_path / "cache.json"
+    p.write_text(json.dumps({"generated_at": NOW.isoformat(), "segments": [seg]}))
+    event = {
+        "id": "e1",
+        "kind": "wave",
+        "severity": "critical",
+        "score": 90,
+        "title": "Mail abuse from China",
+        "category": "Mail abuse",
+        "country": "China",
+        "metric": 60,
+        "source_url": "https://l.org",
+        "observed_at": NOW.isoformat(),
+    }
+    (tmp_path / "events.json").write_text(json.dumps({"events": [event]}))
+    old = "We open on China, where mail abuse is the story right now."
+    c.write_text(json.dumps({"entries": {}, "history": [{"segment": "e1", "at": "x", "text": old}]}))
+    tries = []
+
+    def ask(prompt, *_):
+        tries.append(prompt)
+        if len(tries) == 1:  # the model repeats itself first
+            return json.dumps({"lines": [{"agent": "anchor", "notes": ["Sixty addresses."], "text": old}]})
+        return json.dumps(
+            {
+                "lines": [
+                    {
+                        "agent": "anchor",
+                        "notes": ["Counted 60 addresses from China."],
+                        "text": "China leads tonight: 60 addresses sending mail abuse.",
+                    }
+                ]
+            }
+        )
+
+    out = desk_ai.run(p, c, ask=ask)
+    line = out["segments"][0]["lines"][0]
+    assert len(tries) == 2 and "rejected: too close" in tries[1]
+    assert line["text"].startswith("China leads tonight") and line["notes"] == [
+        "Counted 60 addresses from China."
+    ]
+    assert out["ai_eval"]["repeats_blocked"] == 1
+    assert json.loads(c.read_text())["history"][-1]["text"] == line["text"]
+    assert desk_ai.similarity(old, old) == 1.0 and desk_ai.similarity(old, line["text"]) < desk_ai.TOO_CLOSE
 
 
 def _event(**kw):

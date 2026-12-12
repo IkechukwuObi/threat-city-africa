@@ -6,6 +6,7 @@ import { cardScript, storyScript } from '@/lib/narration';
 import { type DeskCue, LOOP_AGAIN, LOOP_END, LOOP_FRESH, agentOf, anchorCues, deskIntro, segmentCues } from '@/lib/desk';
 import type { Desk, DeskSegment, Kev, Latest, Soc, ThreatEvent } from '@/lib/types';
 import AgentRail from './AgentRail';
+import StreamText from './StreamText';
 import { type Cue, loadClips, narrationSupported, playSting, speakLines, stopSpeaking, unlockSpeech } from '@/lib/voice';
 
 type Props = {
@@ -110,6 +111,7 @@ function AnchorDesk({
   who,
   role,
   cite,
+  notes,
   supported,
   onToggle,
   rail,
@@ -120,6 +122,7 @@ function AnchorDesk({
   who: string;
   role: string;
   cite: { label: string; url: string } | null;
+  notes: string[];
   supported: boolean;
   onToggle: () => void;
   rail: ReactNode;
@@ -148,8 +151,22 @@ function AnchorDesk({
       ) : (
         <p className="anchor-note">This browser cannot play audio. Captions only.</p>
       )}
+      {caption && notes.length > 0 && (
+        <div className="notes" aria-label={`${who} working notes`}>
+          <small>Working notes, written this refresh</small>
+          {notes.map((n, i) => (
+            <StreamText key={`${caption}-${i}`} className="note" text={n} cps={70} />
+          ))}
+        </div>
+      )}
       <p className="caption" aria-live="polite">
-        {caption || (on ? '' : 'Press listen for the live desk: each agent speaks to its own evidence, around the clock.')}
+        {caption ? (
+          <StreamText text={caption} />
+        ) : on ? (
+          ''
+        ) : (
+          'Press listen for the live desk: each agent speaks to its own evidence, around the clock.'
+        )}
       </p>
       {caption && link && (
         <a className="cap-cite" href={link} target="_blank" rel="noopener noreferrer">
@@ -216,6 +233,7 @@ export default function Broadcast({ data, kev, events, headline, selected, onSel
   const [who, setWho] = useState('');
   const [role, setRole] = useState('');
   const [cite, setCite] = useState<{ label: string; url: string } | null>(null);
+  const [notes, setNotes] = useState<string[]>([]);
   const [supported, setSupported] = useState(true);
   const narrateRef = useRef(false);
   const timers = useRef<number[]>([]);
@@ -264,6 +282,7 @@ export default function Broadcast({ data, kev, events, headline, selected, onSel
         setWho(agent ?? a.name);
         setRole(a.role);
         setCite(cue && typeof cue !== 'string' && cue.cite ? cue.cite : null);
+        setNotes(cue && typeof cue !== 'string' && cue.notes ? cue.notes : []);
         setCaption(line);
       },
       () => {
@@ -317,6 +336,7 @@ export default function Broadcast({ data, kev, events, headline, selected, onSel
     setPlaying(false);
     clearTimers();
     setCaption('Going live from Johannesburg.');
+    setNotes([]);
     unlockSpeech();
     playedStamp.current = deskRef.current?.generated_at ?? null;
     playSting().then(() => {
@@ -334,6 +354,7 @@ export default function Broadcast({ data, kev, events, headline, selected, onSel
     setWho('');
     setRole('');
     setCaption('');
+    setNotes([]);
     setCite(null);
     clearTimers();
     stopSpeaking();
@@ -422,6 +443,7 @@ export default function Broadcast({ data, kev, events, headline, selected, onSel
         on={narrate}
         speaking={speaking}
         caption={caption}
+        notes={notes}
         who={who}
         role={role}
         cite={cite}

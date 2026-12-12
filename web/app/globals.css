@@ -665,3 +665,12 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--cyan); outline-
 .soc-case.is-static { cursor: default; }
 .soc-case-text small + small { margin-top: 2px; }
 .ops-kpis-3 { grid-template-columns: repeat(3, 1fr); }
+
+/* Working notes and the line being written out as the agent speaks. */
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.notes { display: grid; gap: 3px; padding: 8px 10px; border-left: 2px solid rgba(79, 216, 255, 0.45); background: rgba(79, 216, 255, 0.05); border-radius: 0 8px 8px 0; }
+.notes small { font-size: 11.5px; color: var(--muted); }
+.note { font-size: 13px; line-height: 1.4; color: var(--text-2); }
+.stream-caret { display: inline-block; width: 7px; height: 1em; margin-left: 2px; vertical-align: -2px; background: rgba(79, 216, 255, 0.7); animation: caret 0.9s steps(2) infinite; }
+@keyframes caret { 50% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .stream-caret { animation: none; } }

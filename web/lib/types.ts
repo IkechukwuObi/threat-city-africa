@@ -197,7 +197,13 @@ export interface Soc {
 }
 
 /** One line on the 24/7 desk: an agent speaking to one piece of evidence. */
-export type DeskLine = { agent: string; text: string; cite?: { label: string; url: string } };
+export type DeskLine = {
+  agent: string;
+  text: string;
+  cite?: { label: string; url: string };
+  /** The agent's working notes: what it checked in its facts, written with the line and checked like it. */
+  notes?: string[];
+};
 
 export type DeskSegment = {
   id: string;

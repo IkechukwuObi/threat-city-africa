@@ -70,7 +70,7 @@ jobs:
       - name: Write analyst notes and fresh desk analysis with an open model (Qwen2.5 7B, Apache 2.0, via Ollama)
         if: steps.writeup-plan.outputs.needed == 'true' || steps.writeup-plan.outputs.desk_needed == 'true'
         continue-on-error: true
-        timeout-minutes: 20
+        timeout-minutes: 25
         env:
           WRITEUP_NEEDED: ${{ steps.writeup-plan.outputs.needed }}
           DESK_NEEDED: ${{ steps.writeup-plan.outputs.desk_needed }}
@@ -87,7 +87,7 @@ jobs:
           if [ "$DESK_NEEDED" = "true" ]; then
             python -m threatcity.desk_ai web/public/data/desk.json web/public/data/desk_ai.json
           fi
-      - name: Apply this hour's checked desk analysis, then run Qiniso again
+      - name: Apply this refresh's checked desk lines, then run Qiniso again
         run: python -m threatcity.desk_ai --apply web/public/data/desk.json web/public/data/desk_ai.json
       - uses: actions/setup-node@v4
         with:

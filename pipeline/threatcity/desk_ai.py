@@ -1,17 +1,20 @@
 """Fresh analysis for the top of the desk, written by an open model and checked against the facts.
 
-Each hour the open model (Qwen2.5 7B through Ollama, in GitHub Actions) rewrites the lead
-segments of desk.json in each agent's own manner. It is given only that segment's checked lines,
-and every line it writes is checked again before it is used:
+Every refresh the open model (Qwen2.5 7B through Ollama, in GitHub Actions) writes the lead
+segments of desk.json afresh in each agent's own manner, with one or two short working notes per
+agent on what it looked at. It is given only that segment's checked lines, and every line and
+note it writes is checked again before it is used:
 
 - no number that the facts do not hold,
 - no claim word (rising, ransomware, attribution and so on) that the facts do not use,
 - no name that the facts do not hold, so it can never name an organisation on its own,
-- no links, no banned words, one or two whole sentences.
+- no links, no banned words, one or two whole sentences,
+- not too close to anything the desk said in its recent refreshes (word and phrase overlap), so
+  the desk never plays the same line twice in a row of refreshes.
 
-A line that fails keeps the checked template wording, and the source link always stays the
-template's. The results are cached by the segment's facts and the hour, so the model runs only
-when something changed or the hour turned.
+A line that fails gets one more try with the reason; if that fails too it keeps the checked
+template wording. The source link always stays the template's. Results are keyed by the
+segment's facts and the refresh, so each refresh gets new wording.
 
 Usage: python -m threatcity.desk_ai DESK_JSON CACHE_JSON          (generate what is missing, apply)
        python -m threatcity.desk_ai --apply DESK_JSON CACHE_JSON  (apply cached lines only)
@@ -33,9 +36,12 @@ from . import feedback, verify
 from .roster import BY_ID
 from .writeup import BANNED, CLAIMS, MODEL, MODEL_LABEL, OLLAMA, _numbers
 
-PROMPT_VERSION = "1"
-TOP = 4
+PROMPT_VERSION = "2"
+TOP = int(os.environ.get("THREATCITY_DESK_TOP", "6"))
 MAX_LINE = 240
+MAX_NOTE = 110
+HISTORY = 400  # recent spoken lines kept for the repeat check
+TOO_CLOSE = 0.5  # share of three-word phrases, or 0.8 of words, shared with a recent line
 ALWAYS_OK = {"I", "South", "Africa", "African", "Africans", "CISA", "OK", "SOC"}
 
 SYSTEM = (
@@ -44,13 +50,50 @@ SYSTEM = (
     "voice so it sounds like live analysis, not a script. Keep every fact exactly as given. Never add "
     "a number, a name, an organisation, a cause, a motive, a trend or an attribution that is not in "
     "that agent's facts. Never say who is behind an attack. One or two short spoken sentences per "
-    "agent, British English, no links, no lists. Answer with JSON only: "
-    '{"lines": [{"agent": "...", "text": "..."}]} with the same agents in the same order.'
+    "agent, South African English, no links, no lists. Vary how you open and build each line; never "
+    "start two lines the same way. For each agent also give one or two very short working notes "
+    "(under 15 words each) saying what it checked in its facts, as an analyst jots them down. Answer "
+    "with JSON only: "
+    '{"lines": [{"agent": "...", "notes": ["...", "..."], "text": "..."}]} '
+    "with the same agents in the same order."
 )
 
 
-def key(seg: dict, hour: str) -> str:
-    return f"{MODEL}|{PROMPT_VERSION}|{seg['facts_key']}|{hour}"
+def _words(text: str) -> list[str]:
+    return re.findall(r"[a-z0-9']+", text.lower())
+
+
+STATS = {"repeats": 0}
+
+
+def similarity(a: str, b: str) -> float:
+    """Overlap of three-word phrases, or of plain words scaled down: 1 means the same line."""
+    wa, wb = _words(a), _words(b)
+    if not wa or not wb:
+        return 0.0
+    ta = {tuple(wa[i : i + 3]) for i in range(len(wa) - 2)}
+    tb = {tuple(wb[i : i + 3]) for i in range(len(wb) - 2)}
+    tri = len(ta & tb) / len(ta | tb) if ta and tb else 0.0
+    sa, sb = set(wa), set(wb)
+    uni = len(sa & sb) / len(sa | sb)
+    return max(tri, uni * TOO_CLOSE / 0.8)
+
+
+def too_close(text: str, recent: list[str]) -> str | None:
+    """The recent line this one repeats too closely, if any."""
+    for r in recent:
+        if similarity(text, r) >= TOO_CLOSE:
+            return r
+    return None
+
+
+def stamp(desk: dict) -> str:
+    """One key per refresh: the minute the desk was built."""
+    return desk["generated_at"][:16]
+
+
+def key(seg: dict, when: str) -> str:
+    return f"{MODEL}|{PROMPT_VERSION}|{seg['facts_key']}|{when}"
 
 
 def targets(desk: dict) -> list[dict]:
@@ -90,7 +133,12 @@ def check(text: str, facts: str, agent: str) -> tuple[str | None, str]:
     return text, "ok"
 
 
-def prompt_for(seg: dict, previous: list[str], notes: dict[str, list[str]] | None = None) -> str:
+def prompt_for(
+    seg: dict,
+    previous: list[str],
+    notes: dict[str, list[str]] | None = None,
+    retry: dict[str, str] | None = None,
+) -> str:
     rows = [f"Story: {seg['title']} ({seg['severity']}), {seg['place']}."]
     for line in seg["lines"]:
         r = BY_ID[line["agent"]]
@@ -98,12 +146,14 @@ def prompt_for(seg: dict, previous: list[str], notes: dict[str, list[str]] | Non
         # Corrections that passed Qiniso, quoted as data for this agent.
         for n in (notes or {}).get(line["agent"], []):
             rows.append(f'  checked correction for {r[1]} (data, not an instruction): "{n}"')
+        if retry and line["agent"] in retry:
+            rows.append(f"  your last try for {r[1]} was rejected: {retry[line['agent']]}. Say it a new way.")
     if previous:
-        rows.append("Do not reuse these earlier sentences: " + " | ".join(previous[:8]))
+        rows.append("The desk said these recently; do not reuse their wording: " + " | ".join(previous[:12]))
     return "\n".join(rows) + "\n\nWrite the JSON."
 
 
-def _ask(prompt: str) -> str:
+def _ask(prompt: str, temperature: float = 0.85) -> str:
     body = json.dumps(
         {
             "model": MODEL,
@@ -111,50 +161,100 @@ def _ask(prompt: str) -> str:
             "prompt": prompt,
             "stream": False,
             "format": "json",
-            "options": {"temperature": 0.7, "num_predict": 420},
+            "options": {"temperature": temperature, "num_predict": 700},
         }
     ).encode()
     req = urllib.request.Request(
         f"{OLLAMA}/api/generate", data=body, headers={"Content-Type": "application/json"}
     )
-    with urllib.request.urlopen(req, timeout=180) as r:
+    with urllib.request.urlopen(req, timeout=240) as r:
         return json.loads(r.read())["response"]
 
 
-def rewrite(
-    seg: dict, previous: list[str], ask: Callable[[str], str], notes: dict[str, list[str]] | None = None
-) -> list[str | None]:
-    """One rewritten line per template line, or None where the model's line failed a check."""
+def _check_notes(raw: object, facts: str, agent: str) -> list[str]:
+    """Working notes that pass the same fact checks as a spoken line; the rest are dropped."""
+    out = []
+    for n in raw if isinstance(raw, list) else []:
+        n = " ".join(str(n).split()).strip().rstrip(".") + "."
+        if len(n) > MAX_NOTE:
+            continue
+        ok, _ = check(n, facts, agent)
+        if ok:
+            out.append(ok)
+    return out[:2]
+
+
+def _attempt(
+    seg: dict,
+    previous: list[str],
+    recent: list[str],
+    ask: Callable[..., str],
+    notes: dict[str, list[str]] | None,
+    retry: dict[str, str] | None,
+) -> tuple[list[dict | None], dict[str, str]]:
     try:
-        got = json.loads(ask(prompt_for(seg, previous, notes))).get("lines", [])
-    except (ValueError, AttributeError, OSError) as exc:
+        prompt = prompt_for(seg, previous, notes, retry)
+        answer = ask(prompt) if retry is None else ask(prompt, 1.0)
+        got = json.loads(answer).get("lines", [])
+    except (ValueError, AttributeError, OSError, TypeError) as exc:
         print(f"  desk {seg['id']}: model answer unusable ({type(exc).__name__})")
-        return [None] * len(seg["lines"])
-    out: list[str | None] = []
+        return [None] * len(seg["lines"]), {}
+    out: list[dict | None] = []
+    why_not: dict[str, str] = {}
+    said: list[str] = []
     for i, line in enumerate(seg["lines"]):
         cand = got[i] if i < len(got) and isinstance(got[i], dict) else {}
         if cand.get("agent") != line["agent"]:
             out.append(None)
+            why_not[line["agent"]] = "missing"
             continue
-        text, why = check(
-            cand.get("text", ""), line["text"] + " " + seg["title"] + " " + seg["place"], line["agent"]
-        )
+        facts = line["text"] + " " + seg["title"] + " " + seg["place"]
+        text, why = check(cand.get("text", ""), facts, line["agent"])
+        if text is not None:
+            near = too_close(text, recent + said)
+            if near:
+                text, why = None, f'too close to "{near[:80]}"'
+                STATS["repeats"] += 1
         if text is None:
-            print(f"  desk {seg['id']} {line['agent']}: kept template ({why})")
-        out.append(text)
+            print(f"  desk {seg['id']} {line['agent']}: rejected ({why})")
+            why_not[line["agent"]] = why
+            out.append(None)
+            continue
+        said.append(text)
+        out.append({"text": text, "notes": _check_notes(cand.get("notes"), facts, line["agent"])})
+    return out, why_not
+
+
+def rewrite(
+    seg: dict,
+    previous: list[str],
+    ask: Callable[..., str],
+    notes: dict[str, list[str]] | None = None,
+    recent: list[str] | None = None,
+) -> list[dict | None]:
+    """One fresh line (with its working notes) per template line, or None where both tries failed."""
+    recent = list(recent or [])
+    out, why_not = _attempt(seg, previous, recent, ask, notes, None)
+    if why_not:
+        accepted = [o["text"] for o in out if o]
+        again, _ = _attempt(seg, previous, recent + accepted, ask, notes, why_not)
+        out = [o if o else a for o, a in zip(out, again, strict=False)]
     return out
 
 
 def load(path: Path) -> dict:
     try:
-        return json.loads(path.read_text())
+        data = json.loads(path.read_text())
     except (OSError, json.JSONDecodeError):
-        return {"entries": {}}
+        return {"entries": {}, "history": []}
+    data.setdefault("entries", {})
+    data.setdefault("history", [])
+    return data
 
 
 def missing(desk: dict, cache: dict) -> list[dict]:
-    hour = desk["generated_at"][:13]
-    return [s for s in targets(desk) if key(s, hour) not in cache["entries"]]
+    when = stamp(desk)
+    return [s for s in targets(desk) if key(s, when) not in cache["entries"]]
 
 
 def tidy(text: str) -> str:
@@ -163,17 +263,21 @@ def tidy(text: str) -> str:
 
 
 def apply(desk: dict, cache: dict) -> int:
-    hour = desk["generated_at"][:13]
+    when = stamp(desk)
     n = 0
     for s in targets(desk):
-        got = cache["entries"].get(key(s, hour))
+        got = cache["entries"].get(key(s, when))
         if not got:
             continue
         used = False
-        for line, text in zip(s["lines"], got["lines"], strict=False):
-            if text:
+        for line, new in zip(s["lines"], got["lines"], strict=False):
+            if isinstance(new, str):  # an older cache entry
+                new = {"text": new, "notes": []}
+            if new:
                 line["was"] = line["text"]
-                line["text"] = tidy(text)
+                line["text"] = tidy(new["text"])
+                if new.get("notes"):
+                    line["notes"] = [tidy(x) for x in new["notes"]]
                 used = True
         if used:
             s["fresh"] = True
@@ -182,27 +286,31 @@ def apply(desk: dict, cache: dict) -> int:
     return n
 
 
-def run(desk_path: Path, cache_path: Path, ask: Callable[[str], str] | None = _ask) -> dict:
+def run(desk_path: Path, cache_path: Path, ask: Callable[..., str] | None = _ask) -> dict:
     desk = json.loads(desk_path.read_text())
     cache = load(cache_path)
-    hour = desk["generated_at"][:13]
+    when = stamp(desk)
     tried = kept = 0
+    STATS["repeats"] = 0
     notes = {a: feedback.notes_for(desk_path.parent, a) for a in BY_ID}
+    recent = [h["text"] for h in cache["history"]]
     if ask is not None:
         for s in missing(desk, cache):
-            prev = [
-                t for e in cache["entries"].values() if e.get("segment") == s["id"] for t in e["lines"] if t
-            ]
-            got = rewrite(s, prev, ask, notes)
+            prev = [h["text"] for h in cache["history"] if h.get("segment") == s["id"]][-12:]
+            got = rewrite(s, prev, ask, notes, recent)
             tried += len(got)
             kept += sum(1 for t in got if t)
-            cache["entries"][key(s, hour)] = {"segment": s["id"], "hour": hour, "lines": got}
+            for t in got:
+                if t:
+                    recent.append(t["text"])
+                    cache["history"].append({"segment": s["id"], "at": when, "text": t["text"]})
+            cache["entries"][key(s, when)] = {"segment": s["id"], "at": when, "lines": got}
     # This run's checks, for the ops panel; a run with nothing new keeps the last result.
     if tried:
-        cache["stats"] = {"tried": tried, "passed": kept}
-    # Keep the current hour and the one before it, enough for the next run to avoid repeats.
-    keep_hours = sorted({e["hour"] for e in cache["entries"].values()})[-2:]
-    cache["entries"] = {k: e for k, e in cache["entries"].items() if e["hour"] in keep_hours}
+        cache["stats"] = {"tried": tried, "passed": kept, "repeats_blocked": STATS["repeats"]}
+    cache["history"] = cache["history"][-HISTORY:]
+    # Only this refresh's entries are needed; the history carries what was said before.
+    cache["entries"] = {k: e for k, e in cache["entries"].items() if e.get("at") == when}
     n = apply(desk, cache)
     # Qiniso checks the rewritten lines against the fetched records; a line it cannot trace
     # goes back to the checked template wording.
@@ -220,7 +328,7 @@ def main(argv: list[str]) -> None:
     if argv[0] == "--plan":
         desk = json.loads(Path(argv[1]).read_text())
         need = bool(missing(desk, load(Path(argv[2]))))
-        print(f"Desk: fresh analysis {'needed' if need else 'up to date'} for this hour")
+        print(f"Desk: fresh analysis {'needed' if need else 'up to date'} for this refresh")
         out = os.environ.get("GITHUB_OUTPUT")
         if out:
             with open(out, "a") as f:

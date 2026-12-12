@@ -8,7 +8,9 @@
 
 /** An agent id from the desk roster, such as 'anchor' or 'sentinel'. */
 export type Voice = string;
-export type Cue = string | { text: string; voice: Voice; agent?: string; cite?: { label: string; url: string } };
+export type Cue =
+  | string
+  | { text: string; voice: Voice; agent?: string; cite?: { label: string; url: string }; notes?: string[] };
 
 /** For the device voice fallback: which South African voice suits each agent, and its pitch. */
 const PROFILE: Record<string, { za: 'female' | 'male'; pitch: number; rate: number }> = {

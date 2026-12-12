@@ -169,6 +169,7 @@ def run(desk: dict, events: dict, news: list[dict], soc: dict, now: datetime) ->
             why = check_line(line, ev)
             if why and line.get("was"):
                 line["text"] = line.pop("was")
+                line.pop("notes", None)
                 restored += 1
                 back += 1
                 why = check_line(line, ev)

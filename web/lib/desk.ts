@@ -64,10 +64,10 @@ export function joinLines(): string[] {
   return [LOOP_END, LOOP_AGAIN, LOOP_FRESH];
 }
 
-export type DeskCue = Cue & { cite?: { label: string; url: string } };
+export type DeskCue = Cue & { cite?: { label: string; url: string }; notes?: string[] };
 
 export function segmentCues(seg: DeskSegment, desk?: Desk | null): DeskCue[] {
-  return seg.lines.map((l) => ({ text: l.text, voice: l.agent, agent: agentOf(l.agent, desk).name, cite: l.cite }));
+  return seg.lines.map((l) => ({ text: l.text, voice: l.agent, agent: agentOf(l.agent, desk).name, cite: l.cite, notes: l.notes }));
 }
 
 export function anchorCues(lines: string[]): DeskCue[] {
