@@ -7,10 +7,10 @@ export const SEVERITY_COLOR: Record<Severity, string> = {
 };
 
 export const KIND_LABEL: Record<ThreatEvent['kind'], string> = {
-  wave: 'Attack wave',
-  home: 'Home sensor',
-  network: 'Scanning network',
-  exploited: 'Exploited vulnerability',
+  wave: 'Threat surge',
+  home: 'Local exposure',
+  network: 'Reconnaissance',
+  exploited: 'Known exploited vulnerability',
 };
 
 /** The headline events in order, skipping any id that is missing from the list. */
@@ -43,3 +43,16 @@ export function safeSourceUrl(url: string): string | null {
     return null;
   }
 }
+
+/** Professional names for the behaviour each block list records. Keys are the pipeline's finding categories. */
+export const CATEGORY_LABEL: Record<string, string> = {
+  'SSH brute force': 'SSH brute force',
+  'Login brute force': 'Credential brute force',
+  'Web attack': 'Web application exploitation',
+  'Mail abuse': 'Mail server abuse',
+  'Compromised host': 'Compromised host activity',
+  Scanning: 'Network reconnaissance',
+  'Exploited vulnerability': 'Vulnerability exploitation',
+};
+
+export const categoryLabel = (c: string) => CATEGORY_LABEL[c] ?? c;

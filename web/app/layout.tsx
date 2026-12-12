@@ -12,7 +12,7 @@ import './globals.css';
 export const metadata: Metadata = {
   title: 'Threat City Africa',
   description:
-    'An AI powered SIEM for Africa: live threat intelligence, a data pipeline, machine learning and an AI analyst, in 3D.',
+    'AI driven Cyber Intelligence Centre for Africa: live intelligence fusion, medallion data pipeline, anomaly detection and an AI assisted analyst, in 3D.',
   robots: { index: false, follow: false },
 };
 

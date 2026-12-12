@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import Broadcast from './Broadcast';
 import { CHAPTERS, type Chapter } from '@/lib/chapters';
 import { ago, compact, flag, pct } from '@/lib/format';
-import { KIND_LABEL, SEVERITY_COLOR, place, safeSourceUrl } from '@/lib/events';
+import { KIND_LABEL, SEVERITY_COLOR, categoryLabel, place, safeSourceUrl } from '@/lib/events';
 import type { Events, History, Kev, Latest, ThreatEvent } from '@/lib/types';
 
 function Clock() {
@@ -56,13 +56,13 @@ function Panel({ title, children, className = '' }: { title: string; children: R
 
 function PipelinePanel({ data }: { data: Latest }) {
   const layers = [
-    { id: 'bronze', label: 'Bronze', note: 'raw, as fetched', n: data.layers.bronze },
-    { id: 'silver', label: 'Silver', note: 'cleaned, OCSF shape', n: data.layers.silver },
-    { id: 'gold', label: 'Gold', note: 'served to this view', n: data.layers.gold },
+    { id: 'bronze', label: 'Bronze', note: 'raw and immutable, as ingested', n: data.layers.bronze },
+    { id: 'silver', label: 'Silver', note: 'normalised to OCSF and enriched', n: data.layers.silver },
+    { id: 'gold', label: 'Gold', note: 'analytics ready, served to this console', n: data.layers.gold },
   ];
   const max = Math.max(...layers.map((l) => l.n), 1);
   return (
-    <Panel title="Pipeline" className="panel-left">
+    <Panel title="Data pipeline · medallion architecture" className="panel-left">
       <div className="layers">
         {layers.map((l) => (
           <div key={l.id} className={`layer layer-${l.id}`}>
@@ -96,12 +96,12 @@ function AttackTypes({ data }: { data: Latest }) {
   return (
     <div className="types">
       <div className="types-head">
-        <span>What they were caught doing</span>
+        <span>Observed behaviour</span>
         <span className="muted">MITRE ATT&amp;CK</span>
       </div>
       {data.categories.map((c) => (
         <div key={c.category} className="type">
-          <span className="tname">{c.category}</span>
+          <span className="tname">{categoryLabel(c.category)}</span>
           <span className="tech mono">{c.technique}</span>
           <span className="tbar">
             <span style={{ width: `${(100 * c.sources) / max}%` }} />
@@ -117,15 +117,15 @@ function SourcesPanel({ data, history }: { data: Latest; history: History | null
   const top = data.countries.slice(0, 7);
   const max = Math.max(...top.map((c) => c.sources), 1);
   return (
-    <Panel title="Attack sources, last 24 h" className="panel-right">
+    <Panel title="Threat landscape · last 24 h" className="panel-right">
       <div className="stats">
         <div>
           <b className="mono">{compact(data.totals.sources)}</b>
-          <small>sources</small>
+          <small>malicious IPs</small>
         </div>
         <div>
           <b className="mono">{compact(data.totals.attacks)}</b>
-          <small>list hits</small>
+          <small>indicator hits</small>
         </div>
         <div>
           <b className="mono">{data.totals.countries}</b>
@@ -135,11 +135,11 @@ function SourcesPanel({ data, history }: { data: Latest; history: History | null
       <div className="africa-callout">
         <div>
           <b className="mono amber">{pct(data.totals.africa_sources, data.totals.sources)}</b>
-          <small>from Africa</small>
+          <small>originating in Africa</small>
         </div>
         <div>
           <b className="mono amber">{data.totals.za_sources}</b>
-          <small>from South Africa</small>
+          <small>originating in South Africa</small>
         </div>
       </div>
       <ol className="countries">
@@ -155,7 +155,7 @@ function SourcesPanel({ data, history }: { data: Latest; history: History | null
         ))}
       </ol>
       <div className="spark-wrap">
-        <small>Sources seen, every 30 minutes</small>
+        <small>Malicious IPs per 30 minute intelligence cycle</small>
         <Sparkline values={history?.series._total ?? []} />
       </div>
     </Panel>
@@ -165,9 +165,9 @@ function SourcesPanel({ data, history }: { data: Latest; history: History | null
 function KevList({ kev }: { kev: Kev | null }) {
   if (!kev) return null;
   return (
-    <Panel title="Exploited now: CISA KEV" className="panel-kev">
+    <Panel title="Known exploited vulnerabilities · CISA KEV" className="panel-kev">
       <p className="kev-sum mono">
-        {kev.added_30d} added in 30 days · {kev.count} total · {kev.ransomware_known} used in ransomware
+        {kev.added_30d} added in 30 days · {kev.count} in catalogue · {kev.ransomware_known} linked to ransomware
       </p>
       <ol className="kev-list">
         {kev.latest.slice(0, 8).map((v) => (
@@ -217,7 +217,7 @@ function SeverityTag({ e }: { e: ThreatEvent }) {
   );
 }
 
-function SourceLink({ e, label = 'Read source' }: { e: ThreatEvent; label?: string }) {
+function SourceLink({ e, label = 'View intel source' }: { e: ThreatEvent; label?: string }) {
   const url = safeSourceUrl(e.source_url);
   if (!url) return null;
   return (
@@ -242,7 +242,7 @@ function EventCard({
     <aside className="event-card" style={{ ['--sev' as string]: SEVERITY_COLOR[e.severity] }} aria-label={e.title}>
       <div className="event-top">
         <SeverityTag e={e} />
-        <span className="mono muted">{rank ? `#${rank} of top 5 · ` : ''}{KIND_LABEL[e.kind]}</span>
+        <span className="mono muted">{rank ? `Priority ${rank} of 5 · ` : ''}{KIND_LABEL[e.kind]}</span>
         <button className="x" onClick={onClose} aria-label="Close event">
           ×
         </button>
@@ -251,26 +251,26 @@ function EventCard({
       <p>{e.detail}</p>
       <dl>
         <div>
-          <dt>Where</dt>
-          <dd>{e.global ? 'Global: wherever the product runs' : e.country}</dd>
+          <dt>Origin</dt>
+          <dd>{e.global ? 'Global: any exposed deployment' : e.country}</dd>
         </div>
         <div>
           <dt>MITRE ATT&amp;CK</dt>
           <dd className="mono">{e.technique || 'n/a'}</dd>
         </div>
         <div>
-          <dt>Seen</dt>
+          <dt>Observed</dt>
           <dd className="mono">{ago(e.observed_at)}</dd>
         </div>
         <div>
-          <dt>Source</dt>
+          <dt>Intelligence source</dt>
           <dd>{e.source_name}</dd>
         </div>
       </dl>
       <div className="event-actions">
         <SourceLink e={e} />
         <button className="ghost" onClick={onFly}>
-          {e.global ? 'Show worldwide' : 'Fly here again'}
+          {e.global ? 'Show global view' : 'Recentre on origin'}
         </button>
       </div>
     </aside>
@@ -287,7 +287,7 @@ function Legend() {
         </span>
       ))}
       <span>
-        <i className="legend-arc" /> attack sources to the Johannesburg sensor
+        <i className="legend-arc" /> threat flows into the Johannesburg sensor
       </span>
     </div>
   );
@@ -341,7 +341,7 @@ export default function Hud({
             <h1>
               THREAT CITY <span>AFRICA</span>
             </h1>
-            <p>An AI powered SIEM, built in Johannesburg by Martin Obi</p>
+            <p>AI driven Cyber Intelligence Centre for Africa · engineered in Johannesburg by Martin Obi</p>
           </div>
         </div>
         <div className="status">
@@ -351,7 +351,7 @@ export default function Hud({
           </span>
           <span className="counter">
             <b className="mono">{compact(data.totals.sources)}</b>
-            <small>attack sources today</small>
+            <small>malicious IPs · 24 h</small>
           </span>
           <span className="mono muted hide-sm">updated {ago(data.generated_at)}</span>
           <span className="hide-sm">
@@ -362,19 +362,19 @@ export default function Hud({
 
       <nav className="tools" aria-label="Views">
         <button className={`tool ${tour ? 'on' : ''}`} onClick={() => setTour((t) => !t)}>
-          {tour ? 'Close the tour' : 'Take the tour'}
+          {tour ? 'Close capability tour' : 'Capability tour'}
         </button>
         <button className={`tool ${drawer ? 'on' : ''}`} onClick={() => setDrawer((d) => !d)}>
-          {drawer ? 'Close details' : 'How it works'}
+          {drawer ? 'Close architecture' : 'Architecture'}
         </button>
       </nav>
 
       {!globe && (
-        <div className="no-3d">This browser cannot draw the 3D globe, so events show without the map.</div>
+        <div className="no-3d">3D rendering is unavailable in this browser. The intelligence feed continues without the globe.</div>
       )}
 
       {drawer && (
-        <div className="drawer" role="dialog" aria-label="How it works">
+        <div className="drawer" role="dialog" aria-label="Architecture">
           <PipelinePanel data={data} />
           <SourcesPanel data={data} history={history} />
           <KevList kev={kev} />
@@ -428,8 +428,8 @@ export default function Hud({
         </a>{' '}
         · <a href="https://nvd.nist.gov" target="_blank" rel="noreferrer">NIST NVD</a> ·{' '}
         <a href="https://db-ip.com" target="_blank" rel="noreferrer">IP Geolocation by DB-IP</a> · NASA Black Marble ·
-        Natural Earth · Addresses shown with the last part hidden.
-        {data.data_mode === 'sample' && ' Offline sample data: the live feed replaces it every 30 minutes once deployed.'}
+        Natural Earth · IP addresses partially masked.
+        {data.data_mode === 'sample' && ' Offline sample data: live intelligence replaces it every 30 minutes once deployed.'}
       </footer>
     </div>
   );

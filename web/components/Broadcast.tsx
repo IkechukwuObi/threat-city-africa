@@ -45,12 +45,12 @@ function BreakingIntro({ count, onWatch, onDone }: { count: number; onWatch: () 
       <div className="bk-band">
         <div className="bk-slab">BREAKING</div>
         <div className="bk-copy">
-          <b>{count} live threats you should know about right now</b>
-          <span>Live from Johannesburg · read from public threat feeds every 30 minutes</span>
+          <b>Top {count} priority threats this intelligence cycle</b>
+          <span>Live threat intelligence briefing · Johannesburg · refreshed every 30 minutes</span>
         </div>
       </div>
       <button className="bk-watch" onClick={onWatch}>
-        <Icon name="sound" /> Play the live report with sound
+        <Icon name="sound" /> Play the live briefing with sound
       </button>
     </section>
   );
@@ -70,14 +70,14 @@ function AnchorDesk({
   onToggle: () => void;
 }) {
   return (
-    <aside className={`anchor ${on ? 'anchor-on' : ''}`} aria-label="Live desk">
+    <aside className={`anchor ${on ? 'anchor-on' : ''}`} aria-label="Briefing desk">
       <div className="anchor-head">
         <div className={`anchor-mark ${speaking ? 'talking' : ''}`} aria-hidden>
           M
         </div>
         <div className="anchor-who">
           <b>MARTIN</b>
-          <small>Live desk · Johannesburg</small>
+          <small>Threat intelligence briefing</small>
         </div>
         <div className={`wave ${speaking ? 'wave-on' : ''}`} aria-hidden>
           {Array.from({ length: 5 }, (_, i) => (
@@ -87,13 +87,13 @@ function AnchorDesk({
       </div>
       {supported ? (
         <button className={`anchor-btn ${on ? 'on' : ''}`} onClick={onToggle} aria-pressed={on}>
-          <Icon name={on ? 'mute' : 'sound'} /> {on ? 'Mute narration' : 'Play the live report'}
+          <Icon name={on ? 'mute' : 'sound'} /> {on ? 'Mute briefing' : 'Play the live briefing'}
         </button>
       ) : (
-        <p className="anchor-note">This browser has no speech voice, so captions only.</p>
+        <p className="anchor-note">This browser has no speech engine. Captions only.</p>
       )}
       <p className="caption" aria-live="polite">
-        {caption || (on ? '' : 'Press play and I will read you the headlines as they come in.')}
+        {caption || (on ? '' : 'Press play for a narrated briefing on the priority threats as they come in.')}
       </p>
     </aside>
   );
@@ -111,10 +111,10 @@ function Rundown({
   onClose: () => void;
 }) {
   return (
-    <section className="rundown" aria-label="Top 5 rundown">
+    <section className="rundown" aria-label="Priority queue">
       <header>
-        <span className="live-dot" /> <b>TOP 5 RUNDOWN</b>
-        <button className="x" onClick={onClose} aria-label="Close rundown">
+        <span className="live-dot" /> <b>PRIORITY QUEUE · TOP 5</b>
+        <button className="x" onClick={onClose} aria-label="Close priority queue">
           ×
         </button>
       </header>
@@ -199,7 +199,7 @@ export default function Broadcast({ data, kev, events, headline, selected, onSel
     setNarrate(true);
     setPlaying(false);
     clearTimers();
-    setCaption('Live in three, two, one…');
+    setCaption('Going live from Johannesburg.');
     unlockSpeech();
     playSting().then(() => {
       if (!narrateRef.current) return;
@@ -248,14 +248,14 @@ export default function Broadcast({ data, kev, events, headline, selected, onSel
     for (const v of kev?.latest ?? []) {
       if (have.has(v.cve)) continue;
       const name = v.product.toLowerCase().startsWith(v.vendor.toLowerCase()) ? v.product : `${v.vendor} ${v.product}`;
-      items.push({ id: '', sev: v.ransomware ? 'critical' : 'high', text: `${name} added to the CISA exploited list`, where: v.cve });
+      items.push({ id: '', sev: v.ransomware ? 'critical' : 'high', text: `${name} added to CISA known exploited catalogue`, where: v.cve });
     }
     return items;
   }, [events, kev]);
 
   if (!headline.length) return null;
   const cur = headline[Math.min(idx, headline.length - 1)];
-  const lead = idx === 0 && cur.severity === 'critical' ? 'BREAKING' : cur.severity === 'critical' ? 'ALERT' : 'TOP STORY';
+  const lead = idx === 0 && cur.severity === 'critical' ? 'BREAKING' : cur.severity === 'critical' ? 'CRITICAL' : cur.severity === 'high' ? 'HIGH PRIORITY' : 'ADVISORY';
   const url = safeSourceUrl(cur.source_url);
 
   return (
@@ -285,7 +285,7 @@ export default function Broadcast({ data, kev, events, headline, selected, onSel
 
       <section
         className={`lower ${intro ? 'lower-wait' : ''}`}
-        aria-label="Live headlines"
+        aria-label="Live threat headlines"
         onMouseEnter={() => setHover(true)}
         onMouseLeave={() => setHover(false)}
         onFocus={() => setHover(true)}
@@ -298,7 +298,7 @@ export default function Broadcast({ data, kev, events, headline, selected, onSel
           <div className="lt-count">
             <b>{idx + 1}</b>/{headline.length}
           </div>
-          <button key={cur.id} className="lt-story" onClick={() => onSelect(cur.id)} title="Show this on the globe">
+          <button key={cur.id} className="lt-story" onClick={() => onSelect(cur.id)} title="Locate on the globe">
             <b>{cur.title}</b>
             <span>
               {KIND_LABEL[cur.kind]} · {place(cur)}
@@ -306,29 +306,29 @@ export default function Broadcast({ data, kev, events, headline, selected, onSel
           </button>
           <div className="lt-actions">
             <button className="lt-go" onClick={() => onSelect(cur.id)}>
-              {cur.global ? 'Show worldwide' : 'Locate on globe'}
+              {cur.global ? 'Show global view' : 'Locate origin'}
             </button>
             {url && (
               <a className="lt-src" href={url} target="_blank" rel="noopener noreferrer">
-                Read source ↗
+                View intel source ↗
               </a>
             )}
           </div>
           <div className="lt-ctrl" role="group" aria-label="Headline controls">
-            <button onClick={() => go(idx - 1)} aria-label="Previous story">
+            <button onClick={() => go(idx - 1)} aria-label="Previous threat">
               <Icon name="prev" />
             </button>
             {!narrate && (
-              <button onClick={() => setPlaying((p) => !p)} aria-label={playing ? 'Pause headlines' : 'Play headlines'}>
+              <button onClick={() => setPlaying((p) => !p)} aria-label={playing ? 'Pause rotation' : 'Resume rotation'}>
                 <Icon name={playing ? 'pause' : 'play'} />
               </button>
             )}
-            <button onClick={() => go(idx + 1)} aria-label="Next story">
+            <button onClick={() => go(idx + 1)} aria-label="Next threat">
               <Icon name="next" />
             </button>
             <button
               onClick={() => setRundownOpen(!rundownOpen)}
-              aria-label="Show the top 5 rundown"
+              aria-label="Show the priority queue"
               aria-pressed={rundownOpen}
             >
               <Icon name="list" />
@@ -367,7 +367,7 @@ function Crawl({
   return (
     <div className="lt-crawl">
       <div className="crawl-label">
-        <span className="live-dot" /> LIVE FEED
+        <span className="live-dot" /> THREAT FEED
       </div>
       <div className="crawl-track">
         <div className={`crawl-move ${paused ? 'paused' : ''}`} style={{ animationDuration: `${Math.max(60, feed.length * 6)}s` }}>
@@ -375,7 +375,7 @@ function Crawl({
           {row('b', true)}
         </div>
       </div>
-      <button className="crawl-pause" onClick={() => setPaused((p) => !p)} aria-label={paused ? 'Play the feed' : 'Pause the feed'}>
+      <button className="crawl-pause" onClick={() => setPaused((p) => !p)} aria-label={paused ? 'Resume the feed' : 'Pause the feed'}>
         <Icon name={paused ? 'play' : 'pause'} />
       </button>
     </div>

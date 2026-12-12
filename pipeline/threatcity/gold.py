@@ -221,6 +221,15 @@ TECHNIQUE = {
     "Mail abuse": "T1110",
     "Compromised host": "T1584",
 }
+
+# Analyst facing names for each behaviour. The keys stay stable across the pipeline.
+CATEGORY_LABEL = {
+    "SSH brute force": "SSH brute force",
+    "Login brute force": "Credential brute force",
+    "Web attack": "Web application exploitation",
+    "Mail abuse": "Mail server abuse",
+    "Compromised host": "Compromised host activity",
+}
 DSHIELD_BLOCK = ("SANS ISC DShield block list", "https://feeds.dshield.org/block.txt")
 
 
@@ -253,6 +262,7 @@ def build_events(net: pl.DataFrame, feed: dict, vulns: pl.DataFrame, now: dateti
         .to_dicts()
     )
     top_wave = max([w["sources"] for w in waves] or [1])
+    label = CATEGORY_LABEL.get
     for w in waves:
         c = countries.get(w["src_country"])
         if not c:
@@ -266,9 +276,10 @@ def build_events(net: pl.DataFrame, feed: dict, vulns: pl.DataFrame, now: dateti
                 "kind": "wave",
                 "score": round(score, 1),
                 "severity": _severity(score),
-                "title": f"{cat} wave from {c['name']}",
-                "detail": f"{_fmt(w['sources'])} addresses in {c['name']} were caught on {cat.lower()} "
-                f"in the latest lists, out of {_fmt(c['sources'])} from that country.",
+                "title": f"{label(cat, cat)} surge from {c['name']}",
+                "detail": f"{_fmt(w['sources'])} malicious IPs in {c['name']} were flagged for "
+                f"{label(cat, cat).lower()} this cycle, out of {_fmt(c['sources'])} observed "
+                "from that country.",
                 "category": cat,
                 "technique": TECHNIQUE.get(cat, ""),
                 "country": c["name"],
@@ -301,9 +312,11 @@ def build_events(net: pl.DataFrame, feed: dict, vulns: pl.DataFrame, now: dateti
                 "kind": "home",
                 "score": 78.0,
                 "severity": _severity(78),
-                "title": f"{_fmt(za.height)} attack sources inside South Africa",
-                "detail": f"Most were caught on {top_cat['finding_category'].lower()} "
-                f"({_fmt(top_cat['n'])}). These are local machines that need cleaning up.",
+                "title": f"{_fmt(za.height)} South African IPs flagged for malicious activity",
+                "detail": "Leading behaviour: "
+                f"{CATEGORY_LABEL.get(top_cat['finding_category'], top_cat['finding_category']).lower()} "
+                f"({_fmt(top_cat['n'])}). These are likely compromised local hosts, candidates for "
+                "ISP and CSIRT remediation.",
                 "category": top_cat["finding_category"],
                 "technique": TECHNIQUE.get(top_cat["finding_category"], ""),
                 "country": "South Africa",
@@ -324,18 +337,16 @@ def build_events(net: pl.DataFrame, feed: dict, vulns: pl.DataFrame, now: dateti
     for s in subnets:
         c = countries[s["country"]]
         score = 58 + 20 * s["attacks"] / top_sub
-        raw = s.get("name") or ""
-        owner = raw.title() if raw.isupper() else raw
-        owner = owner if owner not in ("", "-") else "An unnamed"
+        # Activity is labelled by sector, never by the company that owns the address range.
         events.append(
             {
                 "id": f"subnet-{s['network']}",
                 "kind": "network",
                 "score": round(score, 1),
                 "severity": _severity(score),
-                "title": f"{owner} network scanning hard",
-                "detail": f"SANS ISC sensors logged {_fmt(s['attacks'])} attacks from {s['network']} "
-                f"in {c['name']}, one of the busiest networks on its block list.",
+                "title": f"Reconnaissance surge from hosting infrastructure in {c['name']}",
+                "detail": f"SANS ISC sensors recorded {_fmt(s['attacks'])} hostile connections from "
+                f"{s['network']} in {c['name']}, one of the most active ranges on its block list.",
                 "category": "Scanning",
                 "technique": "T1595",
                 "country": c["name"],
@@ -369,10 +380,10 @@ def build_events(net: pl.DataFrame, feed: dict, vulns: pl.DataFrame, now: dateti
                 "kind": "exploited",
                 "score": round(score, 1),
                 "severity": _severity(score),
-                "title": f"{product} under active attack",
+                "title": f"{product} under active exploitation",
                 "detail": f"{v['cve']}: {v['title']}. CISA added it on {v['date_added']} and set "
-                f"{v['due_date']} as the patch deadline for US federal agencies."
-                + (" Known to be used in ransomware campaigns." if v["ransomware"] else ""),
+                f"{v['due_date']} as the remediation deadline for US federal agencies."
+                + (" Linked to ransomware campaigns." if v["ransomware"] else ""),
                 "category": "Exploited vulnerability",
                 "technique": "T1190",
                 "country": None,

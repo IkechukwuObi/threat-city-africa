@@ -11,11 +11,11 @@ import { hasWebGL } from '@/lib/webgl';
 const GlobeScene = dynamic(() => import('./GlobeScene'), { ssr: false });
 
 const BOOT = [
-  'Pulling threat feeds',
-  'Writing bronze layer',
-  'Cleaning into silver',
-  'Placing addresses on the map',
-  'Serving gold',
+  'Ingesting threat intelligence feeds',
+  'Landing raw telemetry in bronze',
+  'Normalising to OCSF in silver',
+  'Enriching indicators with geolocation',
+  'Publishing the gold analytics layer',
 ];
 
 function Boot({ ready }: { ready: boolean }) {
