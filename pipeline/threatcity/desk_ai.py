@@ -35,7 +35,7 @@ from pathlib import Path
 from . import desk as deskmod
 from . import feedback, verify
 from .roster import BY_ID
-from .writeup import BANNED, CLAIMS, MODEL, MODEL_LABEL, OLLAMA, _numbers
+from .writeup import BANNED, CLAIMS, MODEL, MODEL_LABEL, OLLAMA, _numbers, budget, time_left
 
 PROMPT_VERSION = "2"
 TOP = int(os.environ.get("THREATCITY_DESK_TOP", "6"))
@@ -169,7 +169,7 @@ def _ask(prompt: str, temperature: float = 0.85) -> str:
     req = urllib.request.Request(
         f"{OLLAMA}/api/generate", data=body, headers={"Content-Type": "application/json"}
     )
-    with urllib.request.urlopen(req, timeout=240) as r:
+    with urllib.request.urlopen(req, timeout=budget(240)) as r:
         return json.loads(r.read())["response"]
 
 
@@ -298,6 +298,11 @@ def run(desk_path: Path, cache_path: Path, ask: Callable[..., str] | None = _ask
     recent = [h["text"] for h in cache["history"]]
     if ask is not None:
         for s in missing(desk, cache):
+            # The refresh has a fixed model budget; segments past it keep their checked
+            # template lines and get fresh analysis on a later refresh.
+            if time_left() < 15:
+                print(f"Desk: model time limit reached, {s['id']} and later segments keep the template")
+                break
             prev = [h["text"] for h in cache["history"] if h.get("segment") == s["id"]][-12:]
             got = rewrite(s, prev, ask, notes, recent)
             tried += len(got)

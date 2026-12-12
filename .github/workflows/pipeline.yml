@@ -70,7 +70,8 @@ jobs:
       - name: Write analyst notes and fresh desk analysis with an open model (Qwen2.5 7B, Apache 2.0, via Ollama)
         if: steps.writeup-plan.outputs.needed == 'true' || steps.writeup-plan.outputs.desk_needed == 'true'
         continue-on-error: true
-        timeout-minutes: 25
+        # Five minutes of model writing per refresh (the deadline below); this is only the backstop.
+        timeout-minutes: 9
         env:
           WRITEUP_NEEDED: ${{ steps.writeup-plan.outputs.needed }}
           DESK_NEEDED: ${{ steps.writeup-plan.outputs.desk_needed }}
@@ -81,11 +82,15 @@ jobs:
             for i in $(seq 1 30); do curl -sf http://127.0.0.1:11434/api/tags > /dev/null && break; sleep 1; done
           fi
           ollama pull qwen2.5:7b
-          if [ "$WRITEUP_NEEDED" = "true" ]; then
-            python -m threatcity.writeup web/public/data/events.json web/public/data/writeups.json
-          fi
+          # Five minutes of model time per refresh, so a run ends well inside the 15 minute
+          # timer. The desk goes first because it is spoken; what misses the limit keeps its
+          # checked template wording and is written on a later refresh.
+          export THREATCITY_AI_DEADLINE=$(( $(date +%s) + 300 ))
           if [ "$DESK_NEEDED" = "true" ]; then
             python -m threatcity.desk_ai web/public/data/desk.json web/public/data/desk_ai.json
+          fi
+          if [ "$WRITEUP_NEEDED" = "true" ]; then
+            python -m threatcity.writeup web/public/data/events.json web/public/data/writeups.json
           fi
       - name: Apply this refresh's checked desk lines, then run Qiniso again
         run: python -m threatcity.desk_ai --apply web/public/data/desk.json web/public/data/desk_ai.json

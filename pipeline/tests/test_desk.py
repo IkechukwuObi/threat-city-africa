@@ -427,3 +427,19 @@ def test_dedupe_never_repeats_a_line():
     desk2 = {"segments": [{"title": "X", "lines": lines}]}
     dedupe(desk2, {_norm("Heard before.")})
     assert [ln["text"] for ln in desk2["segments"][0]["lines"]] == ["Top."]
+
+
+def test_model_time_limit_stops_new_calls(monkeypatch):
+    import time
+
+    import pytest
+
+    from threatcity import writeup
+
+    monkeypatch.delenv("THREATCITY_AI_DEADLINE", raising=False)
+    assert writeup.time_left() == float("inf")
+    monkeypatch.setenv("THREATCITY_AI_DEADLINE", str(int(time.time()) + 100))
+    assert 80 < writeup.budget(240) <= 100
+    monkeypatch.setenv("THREATCITY_AI_DEADLINE", str(int(time.time()) + 5))
+    with pytest.raises(OSError):
+        writeup.budget(240)

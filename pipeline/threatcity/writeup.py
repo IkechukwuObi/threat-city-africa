@@ -19,6 +19,7 @@ import json
 import os
 import re
 import sys
+import time
 import urllib.request
 from datetime import UTC, datetime
 from pathlib import Path
@@ -27,6 +28,26 @@ MODEL = os.environ.get("WRITEUP_MODEL", "qwen2.5:7b")
 MODEL_LABEL = "Qwen2.5 7B Instruct (Apache 2.0)"
 PROMPT_VERSION = "2"
 OLLAMA = os.environ.get("OLLAMA_HOST", "http://127.0.0.1:11434")
+
+
+class OutOfTime(TimeoutError):
+    """The refresh's model budget is spent; what is left keeps its checked template wording."""
+
+
+def time_left() -> float:
+    """Seconds left of the model budget (THREATCITY_AI_DEADLINE, Unix time); no deadline means no limit."""
+    deadline = float(os.environ.get("THREATCITY_AI_DEADLINE") or 0)
+    return float("inf") if not deadline else deadline - time.time()
+
+
+def budget(cap: float) -> float:
+    """The timeout for one model call: never past the deadline, and none started in its last 15 s."""
+    left = time_left()
+    if left < 15:
+        raise OutOfTime
+    return min(cap, left)
+
+
 MAX_CHARS = 520
 BANNED = (
     "de" + "mo",
@@ -167,7 +188,7 @@ def _ask(prompt: str) -> str:
     req = urllib.request.Request(
         f"{OLLAMA}/api/generate", data=body, headers={"Content-Type": "application/json"}
     )
-    with urllib.request.urlopen(req, timeout=120) as r:
+    with urllib.request.urlopen(req, timeout=budget(120)) as r:
         return json.loads(r.read())["response"]
 
 
@@ -194,12 +215,15 @@ def run(events_path: Path, out_path: Path, ask=_ask) -> dict:
     events = load(events_path)
     existing = load(out_path)
     old = existing.get("items", {})
-    items, written, dropped = {}, 0, 0
+    items, written, dropped, late = {}, 0, 0, 0
     for e in targets(events):
         f = facts(e)
         k = key(f)
         if old.get(e["id"], {}).get("key") == k:
             items[e["id"]] = old[e["id"]]
+            continue
+        if time_left() < 15:
+            late += 1
             continue
         text = None
         for _ in range(2):
@@ -228,7 +252,10 @@ def run(events_path: Path, out_path: Path, ask=_ask) -> dict:
         else existing.get("stats", {"tried": 0, "passed": 0}),
     }
     out_path.write_text(json.dumps(out, separators=(",", ":")))
-    print(f"write-ups: {written} new, {len(items) - written} reused, {dropped} dropped by checks")
+    print(
+        f"write-ups: {written} new, {len(items) - written} reused, {dropped} dropped by checks, "
+        f"{late} left for the next refresh (model time limit)"
+    )
     return out
 
 
