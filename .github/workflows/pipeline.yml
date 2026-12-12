@@ -37,6 +37,29 @@ jobs:
       - name: Run pipeline on live feeds (DShield reused if under an hour old)
         working-directory: pipeline
         run: python -m threatcity.run --mode live
+      - name: Check for findings that need an analyst write-up (public repo only)
+        id: writeup-plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$(gh api repos/${{ github.repository }} --jq .private)" = "true" ]; then
+            echo "Private repo: write-ups stay off to save Actions minutes"
+            echo "needed=false" >> "$GITHUB_OUTPUT"
+          else
+            python -m threatcity.writeup --plan web/public/data/events.json web/public/data/writeups.json
+          fi
+      - name: Write analyst notes with an open model (Qwen2.5 1.5B, Apache 2.0, via Ollama)
+        if: steps.writeup-plan.outputs.needed == 'true'
+        continue-on-error: true
+        timeout-minutes: 12
+        run: |
+          curl -fsSL https://ollama.com/install.sh | sh
+          if ! curl -sf http://127.0.0.1:11434/api/tags > /dev/null; then
+            (ollama serve > /tmp/ollama.log 2>&1 &)
+            for i in $(seq 1 30); do curl -sf http://127.0.0.1:11434/api/tags > /dev/null && break; sleep 1; done
+          fi
+          ollama pull qwen2.5:1.5b
+          python -m threatcity.writeup web/public/data/events.json web/public/data/writeups.json
       - uses: actions/setup-node@v4
         with:
           node-version: '22'

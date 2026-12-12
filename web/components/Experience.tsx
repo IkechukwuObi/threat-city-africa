@@ -3,7 +3,7 @@
 import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { headlineEvents } from '@/lib/events';
-import type { Events, History, Kev, Latest, Soc } from '@/lib/types';
+import type { Events, History, Kev, Latest, Soc, Writeups } from '@/lib/types';
 import Hud from './Hud';
 import SafeBoundary from './SafeBoundary';
 import { hasWebGL } from '@/lib/webgl';
@@ -53,6 +53,18 @@ function Boot({ ready }: { ready: boolean }) {
   );
 }
 
+/** Attach each open-model analyst note to the finding it was written for. */
+function withNotes(ev: Events, notes: Writeups | null): Events {
+  if (!notes?.items) return ev;
+  return {
+    ...ev,
+    events: ev.events.map((e) => {
+      const n = notes.items[e.id];
+      return n && e.analysis ? { ...e, analysis: { ...e.analysis, note: n.text, noteModel: notes.model } } : e;
+    }),
+  };
+}
+
 export default function Experience() {
   const [data, setData] = useState<Latest | null>(null);
   const [kev, setKev] = useState<Kev | null>(null);
@@ -77,7 +89,9 @@ export default function Experience() {
     get('/data/latest.json').then(setData).catch((e) => setError(String(e)));
     get('/data/kev.json').then(setKev).catch(() => setKev(null));
     get('/data/history.json').then(setHistory).catch(() => setHistory(null));
-    get('/data/events.json').then(setEvents).catch(() => setEvents(null));
+    Promise.all([get('/data/events.json'), get('/data/writeups.json').catch(() => null)])
+      .then(([ev, notes]: [Events, Writeups | null]) => setEvents(withNotes(ev, notes)))
+      .catch(() => setEvents(null));
     get('/data/soc.json').then(setSoc).catch(() => setSoc(null));
   }, []);
 

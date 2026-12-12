@@ -113,6 +113,15 @@ export interface Analysis {
   confidence: 'high' | 'medium' | 'low';
   action: string;
   lines: string[];
+  /** Short analyst note from the open model, only when it passed the number checks. */
+  note?: string;
+  noteModel?: string;
+}
+
+export interface Writeups {
+  model: string;
+  generated_at: string;
+  items: Record<string, { key: string; text: string }>;
 }
 
 export interface SocAgent {

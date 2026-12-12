@@ -12,7 +12,17 @@ export default function AnalysisBlock({ a }: { a?: Analysis }) {
         {a.trend && <span className={`chip trend-${a.trend}`}>{TREND[a.trend]}</span>}
         <span className="chip">Confidence {a.confidence}</span>
       </header>
-      <p className="analysis-assess">{a.assessment}</p>
+      {a.note ? (
+        <figure className="analysis-note">
+          <blockquote>{a.note}</blockquote>
+          <figcaption>
+            Analyst note written by an open model ({a.noteModel}) from the agent findings. Every number is
+            checked against the data.
+          </figcaption>
+        </figure>
+      ) : (
+        <p className="analysis-assess">{a.assessment}</p>
+      )}
       <ul>
         {a.signals.map((s) => (
           <li key={s.agent}>

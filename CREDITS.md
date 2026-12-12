@@ -25,6 +25,8 @@
 | three-globe | MIT |
 | MapLibre GL JS | BSD 3-Clause |
 | Kokoro 82M voice model, via kokoro-onnx | Apache 2.0 (model), MIT (runtime). Narration is pre-rendered in the data pipeline |
+| Qwen2.5 1.5B Instruct by the Qwen team, Alibaba Cloud (analyst notes, run in the pipeline job) | Apache 2.0 |
+| Ollama (local model runtime in the pipeline job) | MIT |
 | Azure AI Speech, en-ZA Leah and Luke neural voices (only when the repository owner sets a key) | Microsoft Online Services Terms; free tier, capped below its monthly limit |
 | GSAP | GSAP Standard No Charge licence |
 | Barlow, Barlow Condensed (via Fontsource) | SIL Open Font License 1.1 |
