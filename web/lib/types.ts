@@ -1,0 +1,62 @@
+export type Country = {
+  iso2: string;
+  name: string;
+  lat: number;
+  lng: number;
+  continent: string;
+  sources: number;
+  attacks: number;
+};
+
+export type Arc = {
+  iso2: string;
+  name: string;
+  startLat: number;
+  startLng: number;
+  endLat: number;
+  endLng: number;
+  attacks: number;
+  sources: number;
+};
+
+export type Latest = {
+  generated_at: string;
+  data_mode: 'live' | 'sample';
+  viewpoint: { name: string; lat: number; lng: number };
+  totals: {
+    sources: number;
+    attacks: number;
+    countries: number;
+    located_pct: number;
+    africa_sources: number;
+    africa_attacks: number;
+    za_sources: number;
+    za_attacks: number;
+  };
+  countries: Country[];
+  africa: Country[];
+  arcs: Arc[];
+  top_sources: { src_ip: string; src_country: string; src_country_name: string; count: number; severity_id: number }[];
+  top_ports: { port: number; records: number; sources: number }[];
+  layers: { bronze: number; silver: number; gold: number };
+  feeds: { id: string; name: string; url: string; rows: number | null; mode?: string; version?: string }[];
+};
+
+export type Kev = {
+  catalog_version: string | null;
+  count: number;
+  added_30d: number;
+  ransomware_known: number;
+  top_vendors_30d: { vendor: string; n: number }[];
+  latest: {
+    cve: string;
+    vendor: string;
+    product: string;
+    title: string;
+    date_added: string;
+    due_date: string;
+    ransomware: boolean;
+  }[];
+};
+
+export type History = { hours: string[]; series: Record<string, number[]>; data_mode: string };

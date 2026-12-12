@@ -1,0 +1,88 @@
+"""Run one pass of the pipeline.
+
+python -m threatcity.run --mode live     # fetch real feeds (GitHub Actions, hourly)
+python -m threatcity.run --mode sample   # offline: KEV from cache if present, sample sources
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+from datetime import UTC, datetime
+from pathlib import Path
+
+import polars as pl
+
+from . import gold
+from .config import CACHE_DIR, LAKE_DIR, WEB_DATA_DIR
+from .feeds import dshield, geoip, kev, sample
+from .lake import Lake
+
+
+def _kev(mode: str) -> dict:
+    cache = CACHE_DIR / "kev.json"
+    if mode == "live" or not cache.exists():
+        data = kev.fetch()
+        CACHE_DIR.mkdir(parents=True, exist_ok=True)
+        cache.write_text(json.dumps(data))
+        return data
+    return json.loads(cache.read_text())
+
+
+def run(
+    mode: str, out_dir: Path = WEB_DATA_DIR, lake_dir: Path = LAKE_DIR, now: datetime | None = None
+) -> dict:
+    now = (now or datetime.now(UTC)).replace(minute=0, second=0, microsecond=0)
+    geo_csv = geoip.ensure_csv()
+    lake = Lake(lake_dir, geo_csv)
+
+    if mode == "live":
+        feed = dshield.fetch()
+    else:
+        feed = sample.generate(geo_csv, seed=int(now.strftime("%Y%m%d%H")))
+    kev_data = _kev(mode)
+
+    b_src = lake.write_bronze("dshield_sources", feed["sources"], now, mode)
+    lake.write_bronze("dshield_ports", feed["topports"], now, mode)
+    b_kev = lake.write_bronze("cisa_kev", kev_data["records"], now, "live")
+
+    net = lake.build_network_activity(b_src)
+    vulns = lake.build_vulnerability_findings(b_kev)
+    lake.write_silver("network_activity", net, now)
+    lake.write_silver("vulnerability_finding", vulns, now)
+
+    countries = gold.country_summary(net)
+    lake.write_gold("country_sources", countries.with_columns(pl.lit(now).alias("hour")))
+
+    kev_out = gold.build_kev(vulns, now, kev_data.get("catalog_version"))
+    latest = gold.build_latest(
+        net,
+        feed["topports"],
+        now,
+        mode,
+        lake.counts(),
+        {"count": kev_out["count"], "catalog_version": kev_out["catalog_version"]},
+    )
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    hist = gold.update_history(out_dir / "history.json", latest)
+    (out_dir / "latest.json").write_text(json.dumps(latest, separators=(",", ":"), default=str))
+    (out_dir / "kev.json").write_text(json.dumps(kev_out, separators=(",", ":"), default=str))
+    (out_dir / "history.json").write_text(json.dumps(hist, separators=(",", ":")))
+    return latest
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--mode", choices=["live", "sample"], default="sample")
+    args = parser.parse_args()
+    latest = run(args.mode)
+    t = latest["totals"]
+    print(
+        f"[{latest['data_mode']}] {t['sources']} sources, {t['countries']} countries, "
+        f"Africa {t['africa_sources']}, South Africa {t['za_sources']}, layers {latest['layers']}"
+    )
+
+
+if __name__ == "__main__":
+    main()

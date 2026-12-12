@@ -1,0 +1,58 @@
+"""End to end: run one sample pass into temporary folders and check the gold contract."""
+
+import json
+from datetime import UTC, datetime
+
+from threatcity import run as runner
+
+
+def test_sample_run_produces_gold_contract(tmp_path, monkeypatch):
+    kev_fixture = {
+        "catalog_version": "test",
+        "released": "2026-12-01",
+        "records": [
+            {
+                "cve": "CVE-2026-0001",
+                "vendor": "Acme",
+                "product": "Router",
+                "name": "Acme bug",
+                "date_added": "2026-12-01",
+                "due_date": "2026-12-22",
+                "ransomware": True,
+                "description": "x",
+                "cwes": [],
+            }
+        ],
+    }
+    monkeypatch.setattr(runner, "_kev", lambda mode: kev_fixture)
+    out = tmp_path / "data"
+    latest = runner.run(
+        "sample", out_dir=out, lake_dir=tmp_path / "lake", now=datetime(2026, 12, 12, 7, tzinfo=UTC)
+    )
+    assert latest["data_mode"] == "sample"
+    assert latest["totals"]["sources"] == 1000
+    assert latest["totals"]["located_pct"] > 95
+    assert all(a["endLat"] == latest["viewpoint"]["lat"] for a in latest["arcs"])
+    assert all(s["src_ip"].endswith(".x") for s in latest["top_sources"])
+    assert latest["layers"]["bronze"] >= latest["layers"]["silver"] > 0
+    hist = json.loads((out / "history.json").read_text())
+    assert hist["hours"] == ["2026-12-12T07"]
+    kev_out = json.loads((out / "kev.json").read_text())
+    assert kev_out["ransomware_known"] == 1
+
+
+def test_history_appends_and_keeps_window(tmp_path):
+    from threatcity import gold
+
+    path = tmp_path / "history.json"
+    for hour in range(3):
+        latest = {
+            "generated_at": f"2026-12-12T0{hour}:00:00+00:00",
+            "data_mode": "sample",
+            "countries": [{"iso2": "ZA", "sources": hour + 1}],
+            "totals": {"sources": 10 + hour, "africa_sources": hour + 1},
+        }
+        path.write_text(json.dumps(gold.update_history(path, latest)))
+    hist = json.loads(path.read_text())
+    assert hist["series"]["ZA"] == [1, 2, 3]
+    assert hist["series"]["_total"] == [10, 11, 12]

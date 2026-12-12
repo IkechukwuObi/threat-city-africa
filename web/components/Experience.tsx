@@ -1,0 +1,79 @@
+'use client';
+
+import dynamic from 'next/dynamic';
+import { useEffect, useState } from 'react';
+import type { History, Kev, Latest } from '@/lib/types';
+import Hud from './Hud';
+
+const GlobeScene = dynamic(() => import('./GlobeScene'), { ssr: false });
+
+const BOOT = [
+  'Pulling threat feeds',
+  'Writing bronze layer',
+  'Cleaning into silver',
+  'Placing addresses on the map',
+  'Serving gold',
+];
+
+function Boot({ ready }: { ready: boolean }) {
+  const [step, setStep] = useState(0);
+  const [gone, setGone] = useState(false);
+  useEffect(() => {
+    const id = setInterval(() => setStep((s) => Math.min(BOOT.length, s + 1)), 380);
+    return () => clearInterval(id);
+  }, []);
+  useEffect(() => {
+    if (ready && step >= BOOT.length) {
+      const t = setTimeout(() => setGone(true), 500);
+      return () => clearTimeout(t);
+    }
+  }, [ready, step]);
+  if (gone) return null;
+  const leaving = ready && step >= BOOT.length;
+  return (
+    <div className={`boot ${leaving ? 'leaving' : ''}`}>
+      <div className="boot-inner">
+        <div className="boot-title">
+          THREAT CITY <span>AFRICA</span>
+        </div>
+        <ul>
+          {BOOT.map((b, i) => (
+            <li key={b} className={i < step ? 'done' : i === step ? 'now' : ''}>
+              <span className="mono">{i < step ? 'OK' : '..'}</span> {b}
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>
+  );
+}
+
+export default function Experience() {
+  const [data, setData] = useState<Latest | null>(null);
+  const [kev, setKev] = useState<Kev | null>(null);
+  const [history, setHistory] = useState<History | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const get = (p: string) =>
+      fetch(p, { cache: 'no-store' }).then((r) => {
+        if (!r.ok) throw new Error(`${p} ${r.status}`);
+        return r.json();
+      });
+    get('/data/latest.json').then(setData).catch((e) => setError(String(e)));
+    get('/data/kev.json').then(setKev).catch(() => setKev(null));
+    get('/data/history.json').then(setHistory).catch(() => setHistory(null));
+  }, []);
+
+  if (error) {
+    return <div className="fatal">The data could not load just now. {error}</div>;
+  }
+
+  return (
+    <main className="stage">
+      {data && <GlobeScene data={data} />}
+      {data && <Hud data={data} kev={kev} history={history} />}
+      <Boot ready={!!data} />
+    </main>
+  );
+}
