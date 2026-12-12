@@ -24,3 +24,15 @@ describe('events', () => {
     expect(safeSourceUrl('javascript:alert(1)')).toBeNull();
   });
 });
+
+import { southAfricanVoice } from './voice';
+
+describe('southAfricanVoice', () => {
+  const v = (name: string, lang: string) => ({ name, lang }) as SpeechSynthesisVoice;
+  it('prefers a male South African voice and ignores other English voices', () => {
+    const list = [v('Microsoft Sonia Online (Natural) - English (United Kingdom)', 'en-GB'), v('Microsoft Leah Online (Natural) - English (South Africa)', 'en-ZA'), v('Microsoft Luke Online (Natural) - English (South Africa)', 'en-ZA')];
+    expect(southAfricanVoice(list)?.name).toContain('Luke');
+    expect(southAfricanVoice(list.slice(0, 2))?.name).toContain('Leah');
+    expect(southAfricanVoice(list.slice(0, 1))).toBeNull();
+  });
+});

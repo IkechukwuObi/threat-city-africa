@@ -113,21 +113,55 @@ export function storyScript(e: ThreatEvent, n: number, now: Date = new Date()): 
 
 export const GREETINGS = ['Good morning', 'Good afternoon', 'Good evening'];
 
-export function introScript(data: Latest, stories: number, now: Date = new Date(), greet: string = greeting(now)): string[] {
+/** Where the briefing says activity is: the South African provinces behind the most events, else the leading countries. */
+export function briefingPlaces(events: ThreatEvent[], max = 3): string[] {
+  const tally = (key: (e: ThreatEvent) => string | null | undefined) => {
+    const n = new Map<string, number>();
+    for (const e of events) {
+      const k = key(e);
+      if (k) n.set(k, (n.get(k) ?? 0) + 1);
+    }
+    return [...n.entries()].sort((a, b) => b[1] - a[1]).map(([k]) => k);
+  };
+  const provinces = tally((e) => (e.iso2 === 'ZA' && e.precision === 'city' ? e.region : null));
+  if (provinces.length) return provinces.slice(0, max).map((r) => (r === 'Western Cape' || r === 'Eastern Cape' || r === 'Northern Cape' || r === 'Free State' || r === 'North West' ? `the ${r}` : r));
+  return tally((e) => (e.global ? null : e.country)).slice(0, max).map(countryPhrase);
+}
+
+function list(xs: string[]): string {
+  if (xs.length < 2) return xs[0] ?? '';
+  return `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`;
+}
+
+const WHEN: Record<string, string> = { 'Good morning': 'This morning', 'Good afternoon': 'This afternoon', 'Good evening': 'Tonight' };
+
+/** The opening, in Ike's words, with the places, the leading activity and the count taken from the live data. */
+export function introScript(
+  data: Latest,
+  stories: number,
+  now: Date = new Date(),
+  greet: string = greeting(now),
+  places: string[] = [],
+): string[] {
   const t = data.totals;
+  const leading = data.categories
+    .slice(0, 2)
+    .map((c) => categoryLabel(c.category).toLowerCase().replace('ssh', 'SSH'));
+  const where = places.length ? ` across ${list(places)}` : '';
   return [
-    `${greet} from Johannesburg.`,
-    "I'm Martin, and this is the Threat City Africa intelligence briefing.",
-    `In the last 24 hours the platform correlated ${spoken(t.sources)} malicious IP addresses across ${t.countries} countries.`,
-    `${cap(spoken(t.za_sources))} of them originate in South Africa.`,
-    `Here are the ${ORDINAL[stories - 1] ?? stories} highest priority threats, ranked by risk score.`,
+    `${greet}, and welcome to Threat City Africa, your live cyber intelligence briefing from Johannesburg.`,
+    "I'm Martin.",
+    `${WHEN[greet] ?? 'Today'} we're tracking suspicious activity${where}${leading.length ? `, with ${list(leading)} still leading the queue` : ''}.`,
+    `In the last 24 hours the platform correlated ${spoken(t.sources)} malicious IP addresses across ${t.countries} countries, ${spoken(t.za_sources)} of them in South Africa.`,
+    `Our analysis has flagged ${ORDINAL[stories - 1] ?? stories} priority threats, ranked by risk, and we'll take you straight to each location.`,
   ];
 }
 
 export function outroScript(): string[] {
   return [
     'That concludes the priority queue.',
-    'Intelligence refreshes every 30 minutes. Select any indicator on the globe for a full briefing.',
+    'Stay sharp, patch early, and remember, in cybersecurity, the quiet nights are the ones we prepare for.',
+    'Intelligence refreshes every 15 minutes. Select any indicator on the globe for a full briefing.',
   ];
 }
 

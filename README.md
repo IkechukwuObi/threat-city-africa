@@ -1,6 +1,6 @@
 # Threat City Africa
 
-An AI driven Cyber Intelligence Centre for Africa, rendered as a live 3D threat map. Open source threat intelligence is ingested every 30 minutes, normalised through a medallion data pipeline, prioritised by risk score and presented as a narrated intelligence briefing, with Johannesburg at the centre of the view.
+An AI driven Cyber Intelligence Centre for Africa, rendered as a live 3D threat map. Open source threat intelligence is ingested every 15 minutes, normalised through a medallion data pipeline, prioritised by risk score and presented as a narrated intelligence briefing, with Johannesburg at the centre of the view.
 
 Engineered by Martin Obi as a capability showpiece across data engineering, security operations, machine learning and generative AI.
 
@@ -30,7 +30,7 @@ Open source intel ──► bronze (raw Parquet) ──► silver (OCSF) ──�
  IP reputation, KEV     immutable, as ingested    normalised, enriched   analytics ready    Next.js, three.js
 ```
 
-* **Pipeline** (`pipeline/`): Python, DuckDB, Polars and Parquet, scheduled every 30 minutes on GitHub Actions. Each run publishes the gold layer to the console.
+* **Pipeline** (`pipeline/`): Python, DuckDB, Polars and Parquet, scheduled every 15 minutes on GitHub Actions (the SANS ISC DShield feed is fetched at most hourly, as SANS asks). Each run publishes the gold layer to the console.
 * **Console** (`web/`): Next.js, React Three Fiber, three-globe and postprocessing. Africa as a dot matrix, South Africa raised, threat flows into a Johannesburg sensor, and every indicator mapped to MITRE ATT&CK.
 * **AI analyst** (`analyst/`): a later milestone.
 

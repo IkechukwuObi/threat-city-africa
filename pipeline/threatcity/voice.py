@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import sys
 from collections.abc import Callable
 from pathlib import Path
@@ -84,7 +85,30 @@ def render(
     return manifest
 
 
+def missing(lines: list[str], out_dir: Path) -> list[str]:
+    """Lines that have no rendered clip yet."""
+    return [
+        t
+        for t in lines
+        if not (out_dir / clip_name(t)).is_file() or not (out_dir / clip_name(t)).stat().st_size
+    ]
+
+
 def main() -> None:
+    if sys.argv[1] == "--check":
+        # Cheap pass for every refresh: if every line already has a clip, refresh the manifest
+        # without loading the model, and tell the workflow it can skip the voice install.
+        lines_path, out_dir = Path(sys.argv[2]), Path(sys.argv[3])
+        lines = json.loads(lines_path.read_text())
+        todo = missing(lines, out_dir)
+        if not todo:
+            render(lines, out_dir)
+        print(f"Voice: {len(todo)} new lines to render")
+        out = os.environ.get("GITHUB_OUTPUT")
+        if out:
+            with open(out, "a") as f:
+                f.write(f"needed={'true' if todo else 'false'}\n")
+        return
     lines_path, out_dir, model_dir = (Path(a) for a in sys.argv[1:4])
     lines = json.loads(lines_path.read_text())
     render(lines, out_dir, model_dir=model_dir)

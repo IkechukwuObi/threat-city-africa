@@ -1,6 +1,6 @@
 """Run one pass of the pipeline.
 
-python -m threatcity.run --mode live     # fetch real feeds (GitHub Actions, every 30 minutes)
+python -m threatcity.run --mode live     # fetch real feeds (GitHub Actions, every 15 minutes)
 python -m threatcity.run --mode sample   # offline: KEV from cache if present, sample sources
 """
 
@@ -51,15 +51,25 @@ def _dshield(now: datetime) -> dict:
     return data
 
 
+def _previous_ids(path: Path) -> set[str] | None:
+    """Event ids from the last published run, so new items can lead the headlines."""
+    try:
+        return {e["id"] for e in json.loads(path.read_text())["events"]}
+    except (OSError, KeyError, TypeError, json.JSONDecodeError):
+        return None
+
+
 def _slot(t: datetime) -> datetime:
-    """Round down to the refresh slot (every 30 minutes)."""
+    """Round down to the refresh slot (every 15 minutes). Used for lake partitions and history only."""
     return t.replace(minute=t.minute - t.minute % REFRESH_MINUTES, second=0, microsecond=0)
 
 
 def run(
     mode: str, out_dir: Path = WEB_DATA_DIR, lake_dir: Path = LAKE_DIR, now: datetime | None = None
 ) -> dict:
-    now = _slot(now or datetime.now(UTC))
+    # Stamp what the visitor reads with the real time of this run; partitions use the slot.
+    real = (now or datetime.now(UTC)).replace(microsecond=0)
+    now = _slot(real)
     geo_csv = geoip.ensure_csv()
     lake = Lake(lake_dir, geo_csv)
 
@@ -89,19 +99,20 @@ def run(
     latest = gold.build_latest(
         net,
         feed,
-        now,
+        real,
         mode,
         lake.counts(),
         {"count": kev_out["count"], "catalog_version": kev_out["catalog_version"]},
     )
 
     out_dir.mkdir(parents=True, exist_ok=True)
-    hist = gold.update_history(out_dir / "history.json", latest)
+    hist = gold.update_history(out_dir / "history.json", latest, now.isoformat()[:16])
+    seen = _previous_ids(out_dir / "events.json")
     (out_dir / "latest.json").write_text(json.dumps(latest, separators=(",", ":"), default=str))
     (out_dir / "kev.json").write_text(json.dumps(kev_out, separators=(",", ":"), default=str))
     # City level only for live data: sample IPs are synthetic, so a city would mean nothing.
     locator = geocity.open_locator() if mode == "live" else None
-    events = gold.build_events(net, feed, vulns, now, locator.locate if locator else None)
+    events = gold.build_events(net, feed, vulns, real, locator.locate if locator else None, seen=seen)
     (out_dir / "events.json").write_text(json.dumps(events, separators=(",", ":"), default=str))
     (out_dir / "history.json").write_text(json.dumps(hist, separators=(",", ":")))
     return latest

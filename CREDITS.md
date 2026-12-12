@@ -29,3 +29,8 @@
 | DuckDB, Polars, PyArrow, Requests, maxminddb | MIT, MIT, Apache 2.0, Apache 2.0, Apache 2.0 |
 
 No code or assets in this repository come from any employer or client.
+
+## Street level photos
+
+* [Panoramax](https://panoramax.fr): open street level imagery, mostly CC BY-SA 4.0. Each photo shows its contributor and licence. Fetched in the visitor's browser, near the city centre only.
+* [Mapillary](https://www.mapillary.com) (optional, off unless `NEXT_PUBLIC_MAPILLARY_TOKEN` holds a free client token): images CC BY-SA 4.0.

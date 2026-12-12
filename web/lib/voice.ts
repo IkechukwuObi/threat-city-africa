@@ -1,7 +1,9 @@
 /**
- * The live desk voice. Lines are pre-rendered by the pipeline with an open voice model and played
- * as audio clips. A line with no clip yet falls back to the browser's own speech engine. Nothing
- * plays until the visitor presses the narration button.
+ * The live desk voice. When the device has a South African English voice (for example Microsoft
+ * Luke or Leah on Windows and Edge), Martin speaks with it, because no open voice model offers a
+ * South African accent yet. Otherwise lines play as clips pre-rendered by the pipeline with an
+ * open voice model, and a line with no clip falls back to the browser's own speech engine.
+ * Nothing plays until the visitor presses the narration button.
  */
 
 let chosen: SpeechSynthesisVoice | null = null;
@@ -55,6 +57,16 @@ export function pickVoice(voices: SpeechSynthesisVoice[]): SpeechSynthesisVoice 
   );
 }
 
+/** The device's South African English voice, a male one first since Martin presents. */
+export function southAfricanVoice(voices: SpeechSynthesisVoice[]): SpeechSynthesisVoice | null {
+  const za = voices.filter((v) => v.lang?.toLowerCase().replace('_', '-') === 'en-za');
+  return za.find((v) => /luke|\bmale|man\b/i.test(v.name) && !/female/i.test(v.name)) ?? za[0] ?? null;
+}
+
+function zaNow(): SpeechSynthesisVoice | null {
+  return speechSupported() ? southAfricanVoice(window.speechSynthesis.getVoices()) : null;
+}
+
 function ensureVoice() {
   if (!speechSupported()) return;
   if (!chosen) chosen = pickVoice(window.speechSynthesis.getVoices());
@@ -82,7 +94,9 @@ export function narrationSupported(): boolean {
 }
 
 function speakOne(line: string, mine: number, onStart: () => void, onEnd: () => void) {
-  const src = clipFor(line);
+  const za = zaNow();
+  if (za) chosen = za;
+  const src = za ? null : clipFor(line);
   if (src) {
     const a = audio();
     a.onended = () => mine === run && onEnd();
@@ -106,7 +120,7 @@ function speakOne(line: string, mine: number, onStart: () => void, onEnd: () => 
   } else {
     u.lang = 'en-ZA';
   }
-  u.pitch = 0.95;
+  u.pitch = za ? 1 : 0.95;
   u.onstart = () => mine === run && onStart();
   u.onend = () => mine === run && onEnd();
   u.onerror = () => mine === run && onEnd();

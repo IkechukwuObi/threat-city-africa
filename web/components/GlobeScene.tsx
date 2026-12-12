@@ -7,7 +7,7 @@ import gsap from 'gsap';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import ThreeGlobe from 'three-globe';
-import { SEVERITY_COLOR, SEVERITY_LABEL, place } from '@/lib/events';
+import { SEVERITY_COLOR, SEVERITY_LABEL, categoryColor, place } from '@/lib/events';
 import { logScale } from '@/lib/format';
 import type { Latest, ThreatEvent } from '@/lib/types';
 
@@ -106,7 +106,7 @@ function Globe({
   }, [geo, globe]);
 
   // Where malicious IPs come from, as a low heat glow on the surface (no pillars), plus the flows
-  // into the Johannesburg sensor as fine arcs.
+  // from the leading source countries towards Johannesburg as fine arcs.
   useEffect(() => {
     const arcs = data.arcs.slice(0, MAX_ARCS);
     const maxAttacks = Math.max(1, ...arcs.map((a) => a.attacks));
@@ -132,17 +132,19 @@ function Globe({
       })
       .heatmapsTransitionDuration(0)
       .arcsData(arcs)
-      .arcColor((a: object) =>
-        africa.has((a as Latest['arcs'][0]).iso2)
-          ? ['rgba(255,154,60,0.0)', 'rgba(255,154,60,0.85)']
-          : ['rgba(255,79,106,0.0)', 'rgba(255,79,106,0.8)'],
-      )
-      .arcStroke((a: object) => logScale((a as Latest['arcs'][0]).attacks, maxAttacks, 0.08, 0.42))
-      .arcAltitudeAutoScale(0.45)
-      .arcDashLength(0.35)
-      .arcDashGap(1.6)
+      // Each arc carries the colour of its country's leading attack type and fades in towards
+      // Johannesburg, so the flows read as converging on South Africa.
+      .arcColor((a: object) => {
+        const n = parseInt(categoryColor((a as Latest['arcs'][0]).category).slice(1), 16);
+        const rgb = `${(n >> 16) & 255},${(n >> 8) & 255},${n & 255}`;
+        return [`rgba(${rgb},0)`, `rgba(${rgb},${africa.has((a as Latest['arcs'][0]).iso2) ? 0.95 : 0.8})`];
+      })
+      .arcStroke((a: object) => logScale((a as Latest['arcs'][0]).attacks, maxAttacks, 0.06, 0.55))
+      .arcAltitudeAutoScale(0.42)
+      .arcDashLength(0.4)
+      .arcDashGap(1.4)
       .arcDashInitialGap(() => Math.random() * 2)
-      .arcDashAnimateTime(() => 2200 + Math.random() * 1200)
+      .arcDashAnimateTime((a: object) => 3200 - logScale((a as Latest['arcs'][0]).attacks, maxAttacks, 0, 1400))
       .arcsTransitionDuration(0);
   }, [data, globe]);
 
@@ -167,7 +169,7 @@ function Globe({
     globe
       .ringsData(rings)
       .ringColor((r: object) => (t: number) => rgba((r as Ring).color, 1 - t))
-      .ringMaxRadius((r: object) => ((r as Ring).big ? 6 : 3))
+      .ringMaxRadius((r: object) => ((r as Ring).color === AMBER && (r as Ring).big ? 8 : (r as Ring).big ? 6 : 3))
       .ringPropagationSpeed((r: object) => ((r as Ring).fast ? 3 : 1.6))
       .ringRepeatPeriod((r: object) => ((r as Ring).fast ? 520 : 1300));
   }, [data, events, selectedId, globe]);
@@ -333,7 +335,7 @@ export default function GlobeScene({
             <span className="tag-dot" />
             <span>
               <b>Threat City</b>
-              <i>Johannesburg sensor</i>
+              <i>Johannesburg vantage point</i>
             </span>
           </div>
         </Pinned>

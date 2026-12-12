@@ -81,9 +81,13 @@ describe('narration', () => {
   });
   it('opens with the totals', () => {
     const data = { totals: { sources: 22345, countries: 165, za_sources: 106 } } as unknown as Latest;
-    const lines = introScript(data, 5, new Date('2026-12-12T08:00:00Z'));
-    expect(lines[0]).toBe('Good morning from Johannesburg.');
+    const d = { ...data, categories: [{ category: 'SSH brute force' }, { category: 'Web attack' }] } as unknown as Latest;
+    const lines = introScript(d, 3, new Date('2026-12-12T18:00:00Z'), undefined, ['Gauteng', 'the Western Cape', 'KwaZulu-Natal']);
+    expect(lines[0]).toBe('Good evening, and welcome to Threat City Africa, your live cyber intelligence briefing from Johannesburg.');
     expect(lines[1]).toContain("I'm Martin");
-    expect(lines.join(' ')).toContain('five highest priority threats');
+    expect(lines[2]).toBe(
+      "Tonight we're tracking suspicious activity across Gauteng, the Western Cape and KwaZulu-Natal, with SSH brute force and web application exploitation still leading the queue.",
+    );
+    expect(lines.join(' ')).toContain('flagged three priority threats, ranked by risk');
   });
 });

@@ -73,3 +73,29 @@ export const CATEGORY_LABEL: Record<string, string> = {
 };
 
 export const categoryLabel = (c: string) => CATEGORY_LABEL[c] ?? c;
+
+/** One colour per attack type, used by the arcs, the inbound panel and the legend. No violet. */
+export const CATEGORY_COLOR: Record<string, string> = {
+  'SSH brute force': '#ffb547',
+  'Login brute force': '#ff7a59',
+  'Web attack': '#4fd8ff',
+  'Mail abuse': '#3ee0a6',
+  'Compromised host': '#ff4f6a',
+};
+export const categoryColor = (c?: string) => (c && CATEGORY_COLOR[c]) || '#9fb0c6';
+
+/** Who is exposed, by the service an attack type goes after. The feeds record behaviour, not victims. */
+const EXPOSED: Record<string, string> = {
+  'SSH brute force': 'Servers and cloud hosts with SSH open to the internet',
+  'Login brute force': 'Login pages such as webmail, VPN portals and admin panels',
+  'Web attack': 'Websites and web applications',
+  'Mail abuse': 'Mail servers',
+  'Compromised host': 'Any network these hosts can reach',
+  Scanning: 'Every internet facing service in range of the scan',
+  'Exploited vulnerability': 'Organisations running the affected product',
+};
+export function exposure(e: ThreatEvent): string {
+  if (e.kind === 'network') return EXPOSED.Scanning;
+  if (e.kind === 'exploited') return EXPOSED['Exploited vulnerability'];
+  return EXPOSED[e.category] ?? 'Internet facing services';
+}

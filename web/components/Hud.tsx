@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import Broadcast from './Broadcast';
 import { CHAPTERS, type Chapter } from '@/lib/chapters';
 import { ago, compact, flag, pct } from '@/lib/format';
-import { KIND_LABEL, SEVERITY_COLOR, SEVERITY_LABEL, categoryLabel, place, precisionNote, safeSourceUrl } from '@/lib/events';
+import { KIND_LABEL, SEVERITY_COLOR, SEVERITY_LABEL, categoryColor, categoryLabel, place, precisionNote, safeSourceUrl } from '@/lib/events';
 import type { Events, History, Kev, Latest, ThreatEvent } from '@/lib/types';
 
 function Clock() {
@@ -22,7 +22,7 @@ function Clock() {
 function Sparkline({ values, color = 'var(--cyan)' }: { values: number[]; color?: string }) {
   const pts = values.slice(-72);
   if (pts.length < 2) {
-    return <div className="spark-empty">History builds up one point every 30 minutes</div>;
+    return <div className="spark-empty">History builds up one point every 15 minutes</div>;
   }
   const max = Math.max(...pts, 1);
   const min = Math.min(...pts);
@@ -113,9 +113,46 @@ function AttackTypes({ data }: { data: Latest }) {
   );
 }
 
+/** Ranked flow towards South Africa: where this cycle's hostile IPs sit, and what they mostly do. */
+function InboundList({ data }: { data: Latest }) {
+  const top = data.arcs.slice(0, 6);
+  const max = Math.max(1, ...top.map((a) => a.sources));
+  const kinds = [...new Set(top.map((a) => a.category).filter((c): c is string => !!c))];
+  return (
+    <section className="inbound" aria-label="Inbound to South Africa">
+      <div className="inbound-head">
+        <b>Inbound to South Africa</b>
+        <small>Hostile IPs on global block lists, by source country. Any of them can reach South African networks.</small>
+      </div>
+      <ol className="countries">
+        {top.map((a) => (
+          <li key={a.iso2} className={data.africa.some((c) => c.iso2 === a.iso2) ? 'is-africa' : ''}>
+            <span className="flag">{flag(a.iso2)}</span>
+            <span className="cname" title={a.category ? categoryLabel(a.category) : undefined}>
+              {a.name}
+            </span>
+            <span className="cbar">
+              <span style={{ width: `${(100 * a.sources) / max}%`, background: categoryColor(a.category) }} />
+            </span>
+            <span className="num">{compact(a.sources)}</span>
+          </li>
+        ))}
+      </ol>
+      {kinds.length > 0 && (
+        <div className="inbound-key">
+          {kinds.map((k) => (
+            <span key={k}>
+              <i style={{ background: categoryColor(k) }} />
+              {categoryLabel(k)}
+            </span>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
 function SourcesPanel({ data, history }: { data: Latest; history: History | null }) {
-  const top = data.countries.slice(0, 7);
-  const max = Math.max(...top.map((c) => c.sources), 1);
   return (
     <Panel title="Threat landscape, last 24 hours" className="panel-right">
       <div className="stats">
@@ -142,20 +179,9 @@ function SourcesPanel({ data, history }: { data: Latest; history: History | null
           <small>originating in South Africa</small>
         </div>
       </div>
-      <ol className="countries">
-        {top.map((c) => (
-          <li key={c.iso2} className={c.continent === 'Africa' ? 'is-africa' : ''}>
-            <span className="flag">{flag(c.iso2)}</span>
-            <span className="cname">{c.name}</span>
-            <span className="cbar">
-              <span style={{ width: `${(100 * c.sources) / max}%` }} />
-            </span>
-            <span className="num">{c.sources}</span>
-          </li>
-        ))}
-      </ol>
+      <InboundList data={data} />
       <div className="spark-wrap">
-        <small>Malicious IPs per 30 minute intelligence cycle</small>
+        <small>Malicious IPs per 15 minute intelligence cycle</small>
         <Sparkline values={history?.series._total ?? []} />
       </div>
     </Panel>
@@ -304,7 +330,7 @@ function Legend() {
         <i className="legend-heat" /> Where malicious IPs originate
       </span>
       <span>
-        <i className="legend-arc" /> Flows into the Johannesburg sensor
+        <i className="legend-arc" /> Hostile sources drawn to Johannesburg, coloured by attack type
       </span>
     </div>
   );
@@ -402,7 +428,7 @@ export default function Hud({
         </div>
       )}
 
-      {selected && !drawer && (
+      {selected && !drawer && !zoomed && (
         <EventCard
           e={selected}
           rank={rank}
@@ -461,7 +487,7 @@ export default function Hud({
         <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap contributors</a>.
         Narration voice: <a href="https://huggingface.co/hexgrad/Kokoro-82M" target="_blank" rel="noreferrer">Kokoro 82M</a>{' '}
         (Apache 2.0). IP addresses are partially masked.
-        {data.data_mode === 'sample' && ' Offline sample data: live intelligence replaces it every 30 minutes once deployed.'}
+        {data.data_mode === 'sample' && ' Offline sample data: live intelligence replaces it every 15 minutes once deployed.'}
       </footer>
     </div>
   );

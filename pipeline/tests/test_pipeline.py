@@ -1,7 +1,7 @@
 """End to end: run one sample pass into temporary folders and check the gold contract."""
 
 import json
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 from threatcity import run as runner
 
@@ -158,3 +158,43 @@ def test_events_pin_to_the_most_common_city_when_located():
     plain = gold.build_events(net, {"subnets": []}, vulns, now)
     assert all(e["precision"] == "country" and e["city"] is None for e in plain["events"])
     assert _clean("Centurion (Highveld)") == "Centurion"
+
+
+def test_headline_leads_with_new_events():
+    import polars as pl
+
+    from threatcity import gold
+
+    net = pl.DataFrame(
+        {
+            "src_ip": ["1.1.1.1", "2.2.2.2", "2.2.2.3"],
+            "src_country": ["ZA", "NG", "NG"],
+            "src_country_name": ["South Africa", "Nigeria", "Nigeria"],
+            "src_lat": [-29.0, 9.0, 9.0],
+            "src_lng": [24.0, 8.0, 8.0],
+            "src_continent": ["Africa"] * 3,
+            "count": [5, 3, 1],
+            "finding_category": ["SSH brute force", "Web attack", "Web attack"],
+            "severity_id": [3] * 3,
+        }
+    )
+    vulns = pl.DataFrame(
+        {
+            "cve": ["CVE-2026-0001"],
+            "vendor": ["Acme"],
+            "product": ["Gateway"],
+            "title": ["Remote code execution"],
+            "date_added": [date(2026, 12, 8)],
+            "due_date": [date(2026, 12, 29)],
+            "ransomware": [True],
+        }
+    )
+    now = datetime(2026, 12, 12, 10, 7, tzinfo=UTC)
+    first = gold.build_events(net, {"subnets": []}, vulns, now)
+    old = {e["id"] for e in first["events"]} - {"wave-za-ssh-brute-force"}
+    out = gold.build_events(net, {"subnets": []}, vulns, now, seen=old)
+    assert out["headline"][0] == "wave-za-ssh-brute-force"
+    assert out["generated_at"] == now.isoformat()
+    assert next(e for e in out["events"] if e["id"] == "wave-za-ssh-brute-force")["new"] is True
+    # A KEV entry from four days ago no longer outranks this cycle's activity.
+    assert out["headline"].index("kev-cve-2026-0001") > out["headline"].index("wave-ng-web-attack")

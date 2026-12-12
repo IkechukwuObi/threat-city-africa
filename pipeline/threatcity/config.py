@@ -21,7 +21,8 @@ DSHIELD_TOPPORTS_URL = "https://isc.sans.edu/api/topports/records/20?json"
 KEV_URL = "https://raw.githubusercontent.com/cisagov/kev-data/main/known_exploited_vulnerabilities.json"
 DBIP_NPM_META = "https://registry.npmjs.org/@ip-location-db/dbip-country/latest"
 
-REFRESH_MINUTES = 30
+# Feeds that allow it refresh every 15 minutes. DShield stays hourly (see below).
+REFRESH_MINUTES = 15
 HISTORY_HOURS = 24 * 30
 # Points kept in history.json: one per refresh, 30 days.
 HISTORY_POINTS = HISTORY_HOURS * 60 // REFRESH_MINUTES

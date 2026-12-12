@@ -1,9 +1,10 @@
 name: pipeline
 
-# Every 30 minutes: pull the live feeds, rebuild bronze, silver and gold, publish gold to the site.
+# Every 15 minutes: pull the live feeds, rebuild bronze, silver and gold, publish gold to the site.
+# DShield is fetched at most once an hour (SANS ISC asks for that); the run reuses it in between.
 on:
   schedule:
-    - cron: '17,47 * * * *'
+    - cron: '7,22,37,52 * * * *'
   workflow_dispatch:
 
 permissions:
@@ -44,20 +45,25 @@ jobs:
       - name: List the briefing lines for the current data
         working-directory: web
         run: npm ci --no-audit --no-fund && npx tsx scripts/briefing.ts
+      - name: Check for new narration lines (skips the voice model when there are none)
+        id: voice-plan
+        run: python -m threatcity.voice --check web/public/audio/lines.json web/public/audio
       - name: Restore the narration voice model
+        if: steps.voice-plan.outputs.needed == 'true'
         id: voice-cache
         uses: actions/cache@v4
         with:
           path: pipeline/.voice
           key: kokoro-onnx-v1.0
       - name: Download the narration voice model (Kokoro 82M, Apache 2.0)
-        if: steps.voice-cache.outputs.cache-hit != 'true'
+        if: steps.voice-plan.outputs.needed == 'true' && steps.voice-cache.outputs.cache-hit != 'true'
         run: |
           mkdir -p pipeline/.voice
           base=https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.1
           curl -fsSL -o pipeline/.voice/kokoro-v1.0.onnx "$base/kokoro-v1.0.onnx"
           curl -fsSL -o pipeline/.voice/voices-v1.0.bin "$base/voices-v1.0.bin"
       - name: Pre-render the narration (reuses unchanged lines)
+        if: steps.voice-plan.outputs.needed == 'true'
         continue-on-error: true
         run: |
           pip install -e 'pipeline[voice]'

@@ -3,18 +3,23 @@
 import * as maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { useEffect, useRef, useState } from 'react';
-import { SEVERITY_COLOR, SEVERITY_LABEL, precisionNote } from '@/lib/events';
+import { SEVERITY_COLOR, SEVERITY_LABEL, exposure, place, precisionNote, safeSourceUrl } from '@/lib/events';
+import { ago } from '@/lib/format';
+import { cardScript } from '@/lib/narration';
+import { speakLines, stopSpeaking } from '@/lib/voice';
 import type { ThreatEvent } from '@/lib/types';
+import StreetView from './StreetView';
 
 /**
- * The drop from the globe into a street map, on free OpenFreeMap vector tiles (OpenStreetMap
- * data, no key, no account). It never zooms past what the data supports: a city when the IPs
- * resolve to one, the country otherwise. IP geolocation has no street address to show.
+ * The drop from the globe into the city, on free OpenFreeMap vector tiles (OpenStreetMap data,
+ * no key, no account), down to street level with 3D buildings. IP geolocation stops at a city,
+ * so the marker is the city the IPs resolve to, never an address, and the brief says so.
  */
 
 const STYLE_DARK = 'https://tiles.openfreemap.org/styles/dark';
 const STYLE_FALLBACK = 'https://tiles.openfreemap.org/styles/positron';
 const CITY_RADIUS_KM = 18;
+const CITY_ZOOM = 15.2;
 
 type Ring = { type: 'Feature'; properties: Record<string, never>; geometry: { type: 'Polygon'; coordinates: [number, number][][] } };
 
@@ -29,21 +34,59 @@ function circle(lng: number, lat: number, km: number, steps = 72): Ring {
   return { type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [coords] } };
 }
 
-/** Make the light fallback style read as a night map, in case the dark style is unavailable. */
-function darken(m: maplibregl.Map) {
+/** One night palette for whichever style loads: deep navy ground, quiet roads, glowing water edges. */
+function nightPaint(m: maplibregl.Map) {
   for (const layer of m.getStyle().layers ?? []) {
+    const id = layer.id;
     try {
-      if (layer.type === 'background') m.setPaintProperty(layer.id, 'background-color', '#070b12');
-      if (layer.type === 'fill') m.setPaintProperty(layer.id, 'fill-color', /water/.test(layer.id) ? '#0b1626' : '#0d121b');
-      if (layer.type === 'line') m.setPaintProperty(layer.id, 'line-color', /water|river/.test(layer.id) ? '#14263d' : '#273244');
-      if (layer.type === 'symbol') {
-        m.setPaintProperty(layer.id, 'text-color', '#9fb0c6');
-        m.setPaintProperty(layer.id, 'text-halo-color', '#070b12');
+      if (layer.type === 'background') m.setPaintProperty(id, 'background-color', '#060a11');
+      if (layer.type === 'fill') {
+        const water = /water|ocean|lake|river/.test(id);
+        const green = /park|wood|forest|grass|landcover/.test(id);
+        m.setPaintProperty(id, 'fill-color', water ? '#081a2c' : green ? '#0a1512' : '#0b1019');
+        if (/building/.test(id)) m.setPaintProperty(id, 'fill-opacity', 0);
       }
+      if (layer.type === 'line') {
+        const water = /water|river|stream/.test(id);
+        const major = /motorway|trunk|primary/.test(id);
+        const road = /road|street|highway|transport|bridge|tunnel|path/.test(id);
+        m.setPaintProperty(id, 'line-color', water ? '#12385a' : major ? '#3a4b63' : road ? '#1c2636' : '#1a2230');
+      }
+      if (layer.type === 'symbol') {
+        m.setPaintProperty(id, 'text-color', /place|city|town|suburb/.test(id) ? '#d6e2f0' : '#7f90a8');
+        m.setPaintProperty(id, 'text-halo-color', '#060a11');
+        m.setPaintProperty(id, 'text-halo-width', 1.2);
+        if (/poi/.test(id)) m.setLayoutProperty(id, 'visibility', 'none');
+      }
+      if (layer.type === 'fill-extrusion' && /building/.test(id)) m.setLayoutProperty(id, 'visibility', 'none');
     } catch {
       /* a layer without that property */
     }
   }
+}
+
+/** 3D buildings from the OpenMapTiles building layer, lit in the severity colour near the marker. */
+function addBuildings(m: maplibregl.Map) {
+  const source = Object.keys(m.getStyle().sources ?? {}).find((s) => /openmaptiles|vector/.test(s));
+  if (!source || m.getLayer('tc-buildings')) return;
+  const firstLabel = (m.getStyle().layers ?? []).find((l) => l.type === 'symbol')?.id;
+  m.addLayer(
+    {
+      id: 'tc-buildings',
+      type: 'fill-extrusion',
+      source,
+      'source-layer': 'building',
+      minzoom: 13,
+      paint: {
+        'fill-extrusion-color': ['interpolate', ['linear'], ['coalesce', ['get', 'render_height'], 6], 0, '#141c2a', 40, '#1d2a3e', 120, '#2a3c57'],
+        'fill-extrusion-height': ['interpolate', ['linear'], ['zoom'], 13, 0, 14.5, ['coalesce', ['get', 'render_height'], 6]],
+        'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
+        'fill-extrusion-opacity': 0.88,
+        'fill-extrusion-vertical-gradient': true,
+      },
+    },
+    firstLabel,
+  );
 }
 
 export default function DeepZoom({ event, onClose }: { event: ThreatEvent; onClose: () => void }) {
@@ -52,9 +95,12 @@ export default function DeepZoom({ event, onClose }: { event: ThreatEvent; onClo
   const markerRef = useRef<maplibregl.Marker | null>(null);
   const [failed, setFailed] = useState(false);
   const [ready, setReady] = useState(false);
+  const [arrived, setArrived] = useState(false);
+  const [speaking, setSpeaking] = useState(false);
   const note = precisionNote(event);
   const color = SEVERITY_COLOR[event.severity];
   const city = event.precision === 'city' && !!event.city;
+  const url = safeSourceUrl(event.source_url);
 
   // Create the map once.
   useEffect(() => {
@@ -66,6 +112,7 @@ export default function DeepZoom({ event, onClose }: { event: ThreatEvent; onClo
         style: STYLE_DARK,
         center: [event.lng as number, event.lat as number],
         zoom: 2.6,
+        maxPitch: 70,
         attributionControl: { compact: true },
         fadeDuration: 200,
       });
@@ -82,20 +129,27 @@ export default function DeepZoom({ event, onClose }: { event: ThreatEvent; onClo
       }
     });
     m.on('style.load', () => {
-      if (fellBack) darken(m);
+      nightPaint(m);
+      addBuildings(m);
       if (!m.getSource('area')) {
         m.addSource('area', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
-        m.addLayer({ id: 'area-fill', type: 'fill', source: 'area', paint: { 'fill-color': color, 'fill-opacity': 0.1 } });
+        m.addLayer({ id: 'area-glow', type: 'line', source: 'area', paint: { 'line-color': color, 'line-width': 10, 'line-blur': 8, 'line-opacity': 0.35 } });
+        m.addLayer({ id: 'area-fill', type: 'fill', source: 'area', paint: { 'fill-color': color, 'fill-opacity': 0.06 } });
         m.addLayer({
           id: 'area-line',
           type: 'line',
           source: 'area',
-          paint: { 'line-color': color, 'line-width': 1.4, 'line-opacity': 0.8, 'line-dasharray': [2, 2] },
+          paint: { 'line-color': color, 'line-width': 1.4, 'line-opacity': 0.85, 'line-dasharray': [2, 2] },
         });
+      }
+      try {
+        m.setSky?.({ 'sky-color': '#060a11', 'horizon-color': '#0d1a2b', 'fog-color': '#060a11', 'horizon-fog-blend': 0.6, 'sky-horizon-blend': 0.5 });
+      } catch {
+        /* older renderer */
       }
       setReady(true);
     });
-    m.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'bottom-right');
+    m.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'bottom-right');
     return () => {
       markerRef.current?.remove();
       m.remove();
@@ -110,10 +164,10 @@ export default function DeepZoom({ event, onClose }: { event: ThreatEvent; onClo
     if (!m || !ready || event.lat == null || event.lng == null) return;
     const lng = event.lng;
     const lat = event.lat;
+    setArrived(false);
     const src = m.getSource('area') as maplibregl.GeoJSONSource | undefined;
     src?.setData({ type: 'FeatureCollection', features: city ? [circle(lng, lat, CITY_RADIUS_KM)] : [] });
-    m.setPaintProperty('area-fill', 'fill-color', color);
-    m.setPaintProperty('area-line', 'line-color', color);
+    for (const id of ['area-fill', 'area-line', 'area-glow']) m.setPaintProperty(id, id === 'area-fill' ? 'fill-color' : 'line-color', color);
 
     markerRef.current?.remove();
     const el = document.createElement('div');
@@ -122,15 +176,38 @@ export default function DeepZoom({ event, onClose }: { event: ThreatEvent; onClo
     markerRef.current = new maplibregl.Marker({ element: el }).setLngLat([lng, lat]).addTo(m);
 
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const done = () => setArrived(true);
+    m.once('moveend', done);
     m.flyTo({
       center: [lng, lat],
-      zoom: city ? 10.4 : 4.6,
-      pitch: city ? 42 : 0,
-      bearing: city ? -14 : 0,
-      duration: reduce ? 0 : 3400,
-      curve: 1.6,
+      zoom: city ? CITY_ZOOM : 5,
+      pitch: city ? 62 : 0,
+      bearing: city ? -24 : 0,
+      duration: reduce ? 0 : 5200,
+      curve: 1.8,
       essential: true,
     });
+    // A slow orbit once there, so the buildings read as 3D. Stops on any touch of the map.
+    let orbit = 0;
+    const spin = () => {
+      if (reduce || !city) return;
+      m.easeTo({ bearing: m.getBearing() + 30, duration: 16000, easing: (t) => t });
+      orbit = window.setTimeout(spin, 16000);
+    };
+    const start = window.setTimeout(spin, reduce ? 0 : 5600);
+    const stop = () => {
+      clearTimeout(start);
+      clearTimeout(orbit);
+      m.stop();
+    };
+    m.once('mousedown', stop);
+    m.once('touchstart', stop);
+    m.once('wheel', stop);
+    return () => {
+      clearTimeout(start);
+      clearTimeout(orbit);
+      m.off('moveend', done);
+    };
   }, [event, ready, city, color]);
 
   useEffect(() => {
@@ -139,26 +216,70 @@ export default function DeepZoom({ event, onClose }: { event: ThreatEvent; onClo
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
 
+  useEffect(() => () => stopSpeaking(), []);
+
+  const playBrief = () => {
+    if (speaking) {
+      stopSpeaking();
+      setSpeaking(false);
+      return;
+    }
+    setSpeaking(true);
+    speakLines(cardScript(event), () => undefined, () => setSpeaking(false));
+  };
+
   const where = city ? `${event.city}${event.region ? `, ${event.region}` : ''}, ${event.country}` : event.country;
 
   return (
-    <section className="zoom" aria-label={`Street map of ${where}`}>
+    <section className="zoom" aria-label={`Map of ${where}`}>
       <div ref={box} className="zoom-map" />
       <div className="zoom-veil" aria-hidden />
-      <header className="zoom-head" style={{ ['--sev' as string]: color }}>
-        <div className="zoom-where">
-          <small>
-            {SEVERITY_LABEL[event.severity]} origin, {note.label.toLowerCase()}
-          </small>
-          <b>{where}</b>
-        </div>
+      <header className="zoom-head">
         <button className="btn btn-ghost" onClick={onClose}>
           Back to the globe
         </button>
       </header>
-      <p className="zoom-note">
-        <b>{note.label}.</b> {note.detail}
-      </p>
+      <aside className={`brief ${arrived ? 'is-in' : ''}`} style={{ ['--sev' as string]: color }} aria-label={`Location brief: ${where}`}>
+        <small className="brief-kicker">
+          {SEVERITY_LABEL[event.severity]} threat, location brief
+        </small>
+        <h3>{where}</h3>
+        <p className="brief-what">{event.title}</p>
+        <dl>
+          <div>
+            <dt>Who is exposed</dt>
+            <dd>{exposure(event)}</dd>
+          </div>
+          <div>
+            <dt>Where</dt>
+            <dd>
+              {place(event)}. <span className="muted">{note.label}: {note.detail}</span>
+            </dd>
+          </div>
+          <div>
+            <dt>Observed</dt>
+            <dd>{ago(event.observed_at)}</dd>
+          </div>
+          <div>
+            <dt>Source</dt>
+            <dd>
+              {url ? (
+                <a href={url} target="_blank" rel="noopener noreferrer">
+                  {event.source_name}
+                </a>
+              ) : (
+                event.source_name
+              )}
+            </dd>
+          </div>
+        </dl>
+        <div className="brief-actions">
+          <button className="btn btn-primary" onClick={playBrief} aria-pressed={speaking}>
+            {speaking ? 'Stop the brief' : 'Play the brief'}
+          </button>
+        </div>
+        {city && <StreetView lat={event.lat as number} lng={event.lng as number} />}
+      </aside>
       {failed && <p className="zoom-failed">The street map needs WebGL, which this browser has turned off.</p>}
     </section>
   );

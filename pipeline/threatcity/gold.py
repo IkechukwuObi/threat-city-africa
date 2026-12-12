@@ -71,9 +71,19 @@ def build_latest(
         .rename({"finding_category": "category"})
         .to_dicts()
     ]
+    # Leading behaviour per source country, so each arc can carry the colour of its attack type.
+    lead = {
+        r["src_country"]: r["finding_category"]
+        for r in net.group_by("src_country", "finding_category")
+        .agg(pl.len().alias("n"))
+        .sort(["src_country", "n"], descending=[False, True])
+        .unique("src_country", keep="first")
+        .to_dicts()
+    }
     arcs = [
         {
             "iso2": r["iso2"],
+            "category": lead.get(r["iso2"], ""),
             "name": r["name"],
             "startLat": r["lat"],
             "startLng": r["lng"],
@@ -163,8 +173,8 @@ def build_kev(vulns: pl.DataFrame, now: datetime, catalog_version: str | None) -
     }
 
 
-def update_history(path: Path, latest: dict) -> dict:
-    """Keep a series of sources per country, one point per 30 minute refresh.
+def update_history(path: Path, latest: dict, slot: str | None = None) -> dict:
+    """Keep a series of sources per country, one point per 15 minute refresh slot.
 
     The list is still called "hours" for compatibility; each entry is a slot like 2026-12-12T07:30.
     This file is also the pipeline's memory.
@@ -177,7 +187,7 @@ def update_history(path: Path, latest: dict) -> dict:
             pass
     # Older points were hourly ("2026-12-12T07"); read them as the top of the hour.
     hist["hours"] = [h if len(h) > 13 else f"{h}:00" for h in hist["hours"]]
-    hour = latest["generated_at"][:16]
+    hour = slot or latest["generated_at"][:16]
     if hour in hist["hours"]:
         idx = hist["hours"].index(hour)
     else:
@@ -256,13 +266,19 @@ def _placed(event: dict, found: dict | None) -> dict:
 
 
 def build_events(
-    net: pl.DataFrame, feed: dict, vulns: pl.DataFrame, now: datetime, locate: Locate | None = None
+    net: pl.DataFrame,
+    feed: dict,
+    vulns: pl.DataFrame,
+    now: datetime,
+    locate: Locate | None = None,
+    seen: set[str] | None = None,
 ) -> dict:
     """Turn the day's data into events a visitor can click: each has a place on the globe
     (or is marked global) and a link to the public record it came from.
 
-    The headline is the five highest scoring events, with no more than two of any kind so
-    one feed cannot crowd out the rest.
+    The headline puts what is new first: events that were not in the last published run,
+    then events seen in this cycle, then the rest, each group by score. No more than two of
+    any kind, so one feed cannot crowd out the rest.
 
     With a city locator, each located event moves to the most common city behind its IPs and
     records how precise that is. IP geolocation never goes finer than a city.
@@ -449,10 +465,17 @@ def build_events(
             )
         )
 
+    def fresh(e: dict) -> int:
+        age = now - datetime.fromisoformat(e["observed_at"])
+        return 2 if age <= timedelta(hours=1) else 1 if age <= timedelta(days=2) else 0
+
+    for e in events:
+        e["new"] = seen is not None and e["id"] not in seen
     events.sort(key=lambda e: e["score"], reverse=True)
+    ranked = sorted(events, key=lambda e: (e["new"], fresh(e), e["score"]), reverse=True)
     headline: list[str] = []
     per_kind: dict[str, int] = {}
-    for e in events:
+    for e in ranked:
         if per_kind.get(e["kind"], 0) >= 2:
             continue
         per_kind[e["kind"]] = per_kind.get(e["kind"], 0) + 1

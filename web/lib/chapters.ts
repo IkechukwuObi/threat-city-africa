@@ -20,7 +20,7 @@ export const CHAPTERS: Chapter[] = [
     skill: 'Data engineering',
     ready: true,
     narration:
-      "I'm Martin. Every 30 minutes this platform ingests open source threat intelligence: IP reputation feeds covering brute force, web application exploitation and mail server abuse, scanner telemetry from the SANS Internet Storm Center, and the CISA catalogue of vulnerabilities being exploited in the wild. Every indicator on the globe began as a raw record in one of those feeds.",
+      "I'm Martin. Every 15 minutes this platform ingests open source threat intelligence: IP reputation feeds covering brute force, web application exploitation and mail server abuse, scanner telemetry from the SANS Internet Storm Center, and the CISA catalogue of vulnerabilities being exploited in the wild. Every indicator on the globe began as a raw record in one of those feeds.",
     points: [
       'Scheduled, serverless ingestion on GitHub Actions',
       'Medallion architecture: bronze for raw and immutable, silver for normalised, gold for analytics ready',

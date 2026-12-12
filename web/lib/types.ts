@@ -17,6 +17,8 @@ export type Arc = {
   endLng: number;
   attacks: number;
   sources: number;
+  /** Leading behaviour from this country (pipeline finding category). */
+  category?: string;
 };
 
 export type Latest = {
@@ -90,6 +92,8 @@ export type ThreatEvent = {
   source_name: string;
   source_url: string;
   observed_at: string;
+  /** Not in the previous published run. */
+  new?: boolean;
 };
 
 export type Events = { generated_at: string; headline: string[]; events: ThreatEvent[] };

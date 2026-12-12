@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { KIND_LABEL, SEVERITY_COLOR, SEVERITY_LABEL, place, safeSourceUrl } from '@/lib/events';
-import { cardScript, introScript, outroScript, storyScript } from '@/lib/narration';
+import { briefingPlaces, cardScript, introScript, outroScript, storyScript } from '@/lib/narration';
 import type { Kev, Latest, ThreatEvent } from '@/lib/types';
 import { loadClips, narrationSupported, playSting, speakLines, stopSpeaking, unlockSpeech } from '@/lib/voice';
 
@@ -47,7 +47,7 @@ function BreakingIntro({ count, onWatch, onDone }: { count: number; onWatch: () 
         <div className="bk-slab">BREAKING</div>
         <div className="bk-copy">
           <b>Top {count} priority threats this intelligence cycle</b>
-          <span>Live from Johannesburg, refreshed every 30 minutes from open threat intelligence.</span>
+          <span>Live from Johannesburg, refreshed every 15 minutes from open threat intelligence.</span>
         </div>
       </div>
       <button className="btn btn-primary bk-watch" onClick={onWatch}>
@@ -155,6 +155,13 @@ export default function Broadcast({ data, kev, events, headline, selected, onSel
   const selfPick = useRef<string | null>(null);
 
   const at = useMemo(() => new Date(data.generated_at), [data.generated_at]);
+  const updatedAt = useMemo(
+    () =>
+      new Intl.DateTimeFormat('en-ZA', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Africa/Johannesburg' }).format(
+        new Date(events.reduce((t, e) => (e.observed_at > t ? e.observed_at : t), data.generated_at)),
+      ),
+    [events, data.generated_at],
+  );
   useEffect(() => {
     setSupported(narrationSupported());
     loadClips();
@@ -208,9 +215,9 @@ export default function Broadcast({ data, kev, events, headline, selected, onSel
     unlockSpeech();
     playSting().then(() => {
       if (!narrateRef.current) return;
-      say(introScript(data, headline.length), () => later(() => readStory(0), 500));
+      say(introScript(data, headline.length, new Date(), undefined, briefingPlaces(events)), () => later(() => readStory(0), 500));
     });
-  }, [data, headline.length, readStory, say]);
+  }, [data, events, headline.length, readStory, say]);
 
   const stopNarration = useCallback(() => {
     narrateRef.current = false;
@@ -307,6 +314,7 @@ export default function Broadcast({ data, kev, events, headline, selected, onSel
           <button key={cur.id} className="lt-story" onClick={() => onSelect(cur.id)} title="Locate on the globe">
             <b>{cur.title}</b>
             <span>
+              {cur.new && <em className="lt-new">New</em>}
               {KIND_LABEL[cur.kind]}, {place(cur)}
             </span>
           </button>
@@ -341,7 +349,7 @@ export default function Broadcast({ data, kev, events, headline, selected, onSel
             </button>
           </div>
         </div>
-        <Crawl feed={feed} onSelect={onSelect} />
+        <Crawl feed={feed} onSelect={onSelect} updated={updatedAt} />
       </section>
     </>
   );
@@ -350,9 +358,11 @@ export default function Broadcast({ data, kev, events, headline, selected, onSel
 function Crawl({
   feed,
   onSelect,
+  updated,
 }: {
   feed: { id: string; sev: string; text: string; where: string }[];
   onSelect: (id: string | null) => void;
+  updated: string;
 }) {
   const [paused, setPaused] = useState(false);
   const row = (k: string, hidden: boolean) =>
@@ -374,6 +384,7 @@ function Crawl({
     <div className="lt-crawl">
       <div className="crawl-label">
         <span className="live-dot" /> Threat feed
+        <time className="crawl-time num">Updated {updated}</time>
       </div>
       <div className="crawl-track">
         <div className={`crawl-move ${paused ? 'paused' : ''}`} style={{ animationDuration: `${Math.max(60, feed.length * 6)}s` }}>
