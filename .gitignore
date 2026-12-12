@@ -17,3 +17,4 @@ pipeline/lake/
 pipeline/.voice/
 web/public/audio/lines.json
 web/public/audio/*.mp3
+web/public/maplibre/
