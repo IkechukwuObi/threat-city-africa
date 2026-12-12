@@ -62,9 +62,18 @@ def parse_topports(payload: Any) -> list[dict]:
 
 
 def fetch() -> dict:
-    sources = get(DSHIELD_SOURCES_URL).json()
+    resp = get(DSHIELD_SOURCES_URL)
+    try:
+        sources = resp.json()
+    except ValueError as exc:
+        raise RuntimeError(f"DShield did not return JSON: {resp.text[:300]!r}") from exc
+    parsed = parse_sources(sources)
+    if not parsed:
+        shape = type(sources).__name__
+        sample = str(sources)[:400]
+        raise RuntimeError(f"DShield returned no usable rows (shape {shape}): {sample}")
     try:
         ports = get(DSHIELD_TOPPORTS_URL).json()
     except RuntimeError:
         ports = []
-    return {"sources": parse_sources(sources), "topports": parse_topports(ports)}
+    return {"sources": parsed, "topports": parse_topports(ports)}
