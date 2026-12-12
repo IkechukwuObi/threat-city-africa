@@ -106,6 +106,17 @@ The design target was a feed that runs around the clock at zero running cost, wi
 
 What would change at production scale: a managed scheduler instead of a free timer, a hosted model behind a cost guard (for example Claude on Amazon Bedrock with a daily budget), and a paid speech tier once the audience outgrows the free allowance. The ops panel's cost lines are where each of those would show up.
 
+## Improvement list
+
+Next round, not built yet. The gap today: nothing keeps history beyond the last week, nothing tests data quality, and nothing checks freshness.
+
+1. **A warehouse that keeps every run.** Default: DuckDB over Parquet in the repository, no account and no cost. Option: a free Postgres (Neon or Supabase), on an account the owner creates.
+2. **Data quality tests on every run.** Schema, nulls, duplicates, valid coordinates, and a source link present on every record; a failing run does not publish.
+3. **A freshness check that fails loudly.** When a feed stops updating, the run says so on the ops panel and in the job, instead of quietly showing old data.
+4. **Trend views over time.** Attacks by country, behaviour and South African network, day on day and week on week, from the warehouse.
+5. **AI-powered attacks, tagged only on the source's word.** An attack is marked as AI-powered only when the advisory or article itself says so, with that source linked.
+6. **Sharper South African imagery.** The national 25 cm aerial photos from NGI, once their terms are confirmed for a public site; Sentinel-2 at 10 m stays the free default until then.
+
 ## Run locally
 
 ```bash
