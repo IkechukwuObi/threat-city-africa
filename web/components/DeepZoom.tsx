@@ -2,6 +2,10 @@
 
 import * as maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
+
+// MapLibre 6 looks for its tile worker next to the bundle chunk, where Next.js never puts it, and then
+// draws an empty map. The prebuild step copies the worker to public/maplibre.
+if (typeof window !== 'undefined') maplibregl.setWorkerUrl('/maplibre/maplibre-gl-worker.mjs');
 import { useEffect, useRef, useState } from 'react';
 import { SEVERITY_COLOR, SEVERITY_LABEL, exposure, place, precisionNote, safeSourceUrl } from '@/lib/events';
 import { ago } from '@/lib/format';
