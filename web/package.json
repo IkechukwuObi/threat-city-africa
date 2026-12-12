@@ -11,6 +11,8 @@
   },
   "dependencies": {
     "@fontsource-variable/space-grotesk": "5.3.1",
+    "@fontsource/barlow": "5.3.1",
+    "@fontsource/barlow-condensed": "5.3.1",
     "@fontsource/jetbrains-mono": "5.3.1",
     "@react-three/drei": "10.7.9",
     "@react-three/fiber": "9.8.2",

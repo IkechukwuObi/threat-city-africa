@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import Broadcast from './Broadcast';
 import { CHAPTERS, type Chapter } from '@/lib/chapters';
 import { ago, compact, flag, pct } from '@/lib/format';
 import { KIND_LABEL, SEVERITY_COLOR, place, safeSourceUrl } from '@/lib/events';
@@ -226,110 +227,6 @@ function SourceLink({ e, label = 'Read source' }: { e: ThreatEvent; label?: stri
   );
 }
 
-/** Top 5: opens as an alert, then settles into a strip that cycles one event at a time. */
-function Headline({
-  items,
-  selected,
-  onSelect,
-}: {
-  items: ThreatEvent[];
-  selected: ThreatEvent | null;
-  onSelect: (id: string) => void;
-}) {
-  const [open, setOpen] = useState(true);
-  const [i, setI] = useState(0);
-  const [paused, setPaused] = useState(false);
-  const touched = useRef(false);
-
-  useEffect(() => {
-    const t = setTimeout(() => {
-      if (!touched.current) setOpen(false);
-    }, 9000);
-    return () => clearTimeout(t);
-  }, []);
-
-  useEffect(() => {
-    if (open || paused || selected || items.length < 2) return;
-    const id = setInterval(() => setI((n) => (n + 1) % items.length), 7000);
-    return () => clearInterval(id);
-  }, [open, paused, selected, items.length]);
-
-  if (!items.length) return null;
-  const pick = (id: string) => {
-    touched.current = true;
-    setOpen(false);
-    onSelect(id);
-  };
-
-  if (open) {
-    return (
-      <section className="alert" role="alertdialog" aria-label="Top 5 threats right now" onMouseEnter={() => (touched.current = true)}>
-        <header className="alert-head">
-          <span className="alert-live" />
-          <b>TOP 5 RIGHT NOW</b>
-          <span className="mono muted">from the latest feeds</span>
-          <button className="x" onClick={() => setOpen(false)} aria-label="Close top 5">
-            ×
-          </button>
-        </header>
-        <ol className="alert-list">
-          {items.map((e, n) => (
-            <li key={e.id} style={{ animationDelay: `${0.15 + n * 0.12}s` }}>
-              <button className="alert-row" onClick={() => pick(e.id)}>
-                <span className="alert-n mono">{n + 1}</span>
-                <span className="alert-text">
-                  <b>{e.title}</b>
-                  <small>
-                    {KIND_LABEL[e.kind]} · {place(e)}
-                  </small>
-                </span>
-                <SeverityTag e={e} />
-              </button>
-            </li>
-          ))}
-        </ol>
-        <p className="alert-foot">Pick one to fly the globe to it.</p>
-      </section>
-    );
-  }
-
-  const cur = items[Math.min(i, items.length - 1)];
-  return (
-    <section
-      className="strip"
-      aria-label="Top 5 threats right now"
-      onMouseEnter={() => setPaused(true)}
-      onMouseLeave={() => setPaused(false)}
-    >
-      <button className="strip-label" onClick={() => setOpen(true)} title="Show all five">
-        <span className="alert-live" /> TOP 5
-      </button>
-      <div className="strip-dots" role="tablist">
-        {items.map((e, n) => (
-          <button
-            key={e.id}
-            role="tab"
-            aria-selected={n === i}
-            className={`dot-n ${n === i ? 'on' : ''}`}
-            onClick={() => setI(n)}
-          >
-            {n + 1}
-          </button>
-        ))}
-      </div>
-      <button key={cur.id} className="strip-item" onClick={() => onSelect(cur.id)}>
-        <SeverityTag e={cur} />
-        <b>{cur.title}</b>
-        <span className="muted">{place(cur)}</span>
-      </button>
-      <button className="strip-go" onClick={() => onSelect(cur.id)}>
-        {cur.global ? 'Show worldwide' : 'Locate'}
-      </button>
-      <SourceLink e={cur} label="Source" />
-    </section>
-  );
-}
-
 function EventCard({
   e,
   rank,
@@ -417,6 +314,7 @@ export default function Hud({
 }) {
   const [drawer, setDrawer] = useState(false);
   const [tour, setTour] = useState(false);
+  const [rundown, setRundown] = useState(false);
   const [active, setActive] = useState<string | null>('ingest');
   const chapter = useMemo(() => CHAPTERS.find((c) => c.id === active) ?? null, [active]);
   const rank = selected ? headline.findIndex((e) => e.id === selected.id) + 1 : 0;
@@ -505,7 +403,18 @@ export default function Hud({
         </div>
       )}
 
-      {!tour && events && <Headline items={headline} selected={selected} onSelect={(id) => onSelect(id)} />}
+      {!tour && events && (
+        <Broadcast
+          data={data}
+          kev={kev}
+          events={events.events}
+          headline={headline}
+          selected={selected}
+          onSelect={onSelect}
+          rundownOpen={rundown}
+          setRundownOpen={setRundown}
+        />
+      )}
 
       <Legend />
 

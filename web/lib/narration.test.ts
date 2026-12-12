@@ -1,0 +1,74 @@
+import { describe, expect, it } from 'vitest';
+import { countryPhrase, flawPhrase, greeting, introScript, spoken, storyScript } from './narration';
+import type { Latest, ThreatEvent } from './types';
+
+const base: ThreatEvent = {
+  id: 'x',
+  kind: 'wave',
+  score: 88,
+  severity: 'critical',
+  title: 'Web attack wave from United States of America',
+  detail: '',
+  category: 'Web attack',
+  technique: 'T1190',
+  country: 'United States of America',
+  iso2: 'US',
+  lat: 1,
+  lng: 2,
+  global: false,
+  metric: 4273,
+  source_name: 'blocklist.de web attack list',
+  source_url: 'https://lists.blocklist.de/lists/apache.txt',
+  observed_at: '2026-12-12T09:00:00+00:00',
+};
+
+describe('narration', () => {
+  it('says countries the way people do', () => {
+    expect(countryPhrase('United States of America')).toBe('the United States');
+    expect(countryPhrase('South Africa')).toBe('South Africa');
+    expect(countryPhrase(null)).toBe('around the world');
+  });
+  it('rounds big numbers', () => {
+    expect(spoken(353)).toBe('353');
+    expect(spoken(22345)).toBe('about 22 thousand');
+    expect(spoken(1_250_000)).toBe('about 1.3 million');
+  });
+  it('greets by Johannesburg time', () => {
+    expect(greeting(new Date('2026-12-12T06:00:00Z'))).toBe('Good morning');
+    expect(greeting(new Date('2026-12-12T17:00:00Z'))).toBe('Good evening');
+  });
+  it('pulls the flaw out of a KEV line', () => {
+    expect(
+      flawPhrase(
+        'CVE-2026-1: JetBrains TeamCity Authorization Bypass Through User-Controlled Key Vulnerability. CISA added it',
+      ),
+    ).toBe('authorization bypass through user-controlled key');
+  });
+  it('leads the first critical story as breaking, with no codes read out', () => {
+    const lines = storyScript(base, 1, new Date('2026-12-12T10:00:00Z'));
+    expect(lines[0]).toBe('Breaking. Story one. Critical.');
+    expect(lines.join(' ')).toContain('the United States');
+    expect(lines.join(' ')).not.toMatch(/T1190|https?:/);
+  });
+  it('reads an exploited flaw with how long ago CISA added it', () => {
+    const e: ThreatEvent = {
+      ...base,
+      kind: 'exploited',
+      title: 'Vite under active attack',
+      detail: 'CVE-2026-2: Vite Improper Encoding or Escaping of Output Vulnerability. CISA added it',
+      global: true,
+      observed_at: '2026-12-11T00:00:00+00:00',
+    };
+    const text = storyScript(e, 2, new Date('2026-12-12T10:00:00Z')).join(' ');
+    expect(text).toContain('Story two.');
+    expect(text).toContain('an improper encoding or escaping of output flaw');
+    expect(text).toContain('yesterday');
+    expect(text).not.toContain('CVE');
+  });
+  it('opens with the totals', () => {
+    const data = { totals: { sources: 22345, countries: 165, za_sources: 106 } } as unknown as Latest;
+    const lines = introScript(data, 5, new Date('2026-12-12T08:00:00Z'));
+    expect(lines[0]).toContain("I'm Martin");
+    expect(lines.join(' ')).toContain('top five stories');
+  });
+});

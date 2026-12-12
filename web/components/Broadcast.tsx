@@ -1,0 +1,383 @@
+'use client';
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { KIND_LABEL, SEVERITY_COLOR, place, safeSourceUrl } from '@/lib/events';
+import { cardScript, introScript, outroScript, storyScript } from '@/lib/narration';
+import type { Kev, Latest, ThreatEvent } from '@/lib/types';
+import { playSting, speakLines, speechSupported, stopSpeaking, unlockSpeech } from '@/lib/voice';
+
+type Props = {
+  data: Latest;
+  kev: Kev | null;
+  events: ThreatEvent[];
+  headline: ThreatEvent[];
+  selected: ThreatEvent | null;
+  onSelect: (id: string | null) => void;
+  rundownOpen: boolean;
+  setRundownOpen: (v: boolean) => void;
+};
+
+function Icon({ name }: { name: 'play' | 'pause' | 'prev' | 'next' | 'sound' | 'mute' | 'list' }) {
+  const p = {
+    play: 'M8 5v14l11-7z',
+    pause: 'M7 5h4v14H7zM13 5h4v14h-4z',
+    prev: 'M6 5h2v14H6zM20 5v14L9 12z',
+    next: 'M16 5h2v14h-2zM4 5v14l11-7z',
+    sound: 'M4 9v6h4l5 5V4L8 9H4zm12.5 3a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z',
+    mute: 'M4 9v6h4l5 5V4L8 9H4zm12.6 3 2.7-2.7-1.4-1.4-2.7 2.7-2.7-2.7-1.4 1.4 2.7 2.7-2.7 2.7 1.4 1.4 2.7-2.7 2.7 2.7 1.4-1.4z',
+    list: 'M4 6h16v2H4zM4 11h16v2H4zM4 16h16v2H4z',
+  }[name];
+  return (
+    <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden focusable="false">
+      <path d={p} fill="currentColor" />
+    </svg>
+  );
+}
+
+/** Full width "breaking news" sweep when the page opens. */
+function BreakingIntro({ count, onWatch, onDone }: { count: number; onWatch: () => void; onDone: () => void }) {
+  useEffect(() => {
+    const t = setTimeout(onDone, 5200);
+    return () => clearTimeout(t);
+  }, [onDone]);
+  return (
+    <section className="bk-intro" aria-label="Breaking news">
+      <div className="bk-band">
+        <div className="bk-slab">BREAKING</div>
+        <div className="bk-copy">
+          <b>{count} live threats you should know about right now</b>
+          <span>Live from Johannesburg · read from public threat feeds every 30 minutes</span>
+        </div>
+      </div>
+      <button className="bk-watch" onClick={onWatch}>
+        <Icon name="sound" /> Play the live report with sound
+      </button>
+    </section>
+  );
+}
+
+function AnchorDesk({
+  on,
+  speaking,
+  caption,
+  supported,
+  onToggle,
+}: {
+  on: boolean;
+  speaking: boolean;
+  caption: string;
+  supported: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <aside className={`anchor ${on ? 'anchor-on' : ''}`} aria-label="Live desk">
+      <div className="anchor-head">
+        <div className={`anchor-mark ${speaking ? 'talking' : ''}`} aria-hidden>
+          M
+        </div>
+        <div className="anchor-who">
+          <b>MARTIN</b>
+          <small>Live desk · Johannesburg</small>
+        </div>
+        <div className={`wave ${speaking ? 'wave-on' : ''}`} aria-hidden>
+          {Array.from({ length: 5 }, (_, i) => (
+            <i key={i} style={{ animationDelay: `${i * 0.11}s` }} />
+          ))}
+        </div>
+      </div>
+      {supported ? (
+        <button className={`anchor-btn ${on ? 'on' : ''}`} onClick={onToggle} aria-pressed={on}>
+          <Icon name={on ? 'mute' : 'sound'} /> {on ? 'Mute narration' : 'Play the live report'}
+        </button>
+      ) : (
+        <p className="anchor-note">This browser has no speech voice, so captions only.</p>
+      )}
+      <p className="caption" aria-live="polite">
+        {caption || (on ? '' : 'Press play and I will read you the headlines as they come in.')}
+      </p>
+    </aside>
+  );
+}
+
+function Rundown({
+  items,
+  current,
+  onPick,
+  onClose,
+}: {
+  items: ThreatEvent[];
+  current: number;
+  onPick: (i: number) => void;
+  onClose: () => void;
+}) {
+  return (
+    <section className="rundown" aria-label="Top 5 rundown">
+      <header>
+        <span className="live-dot" /> <b>TOP 5 RUNDOWN</b>
+        <button className="x" onClick={onClose} aria-label="Close rundown">
+          ×
+        </button>
+      </header>
+      <ol>
+        {items.map((e, i) => (
+          <li key={e.id}>
+            <button className={`rd-row ${i === current ? 'on' : ''}`} onClick={() => onPick(i)}>
+              <span className="rd-n">{i + 1}</span>
+              <span className="rd-text">
+                <b>{e.title}</b>
+                <small>
+                  {KIND_LABEL[e.kind]} · {place(e)}
+                </small>
+              </span>
+              <span className={`sev sev-${e.severity}`} style={{ ['--sev' as string]: SEVERITY_COLOR[e.severity] }}>
+                {e.severity}
+              </span>
+            </button>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+export default function Broadcast({ data, kev, events, headline, selected, onSelect, rundownOpen, setRundownOpen }: Props) {
+  const [intro, setIntro] = useState(true);
+  const [idx, setIdx] = useState(0);
+  const [playing, setPlaying] = useState(true);
+  const [hover, setHover] = useState(false);
+  const [narrate, setNarrate] = useState(false);
+  const [speaking, setSpeaking] = useState(false);
+  const [caption, setCaption] = useState('');
+  const [supported, setSupported] = useState(true);
+  const narrateRef = useRef(false);
+  const timers = useRef<number[]>([]);
+  const selfPick = useRef<string | null>(null);
+
+  useEffect(() => setSupported(speechSupported()), []);
+  useEffect(() => () => stopSpeaking(), []);
+
+  const clearTimers = () => {
+    timers.current.forEach((t) => clearTimeout(t));
+    timers.current = [];
+  };
+  const later = (fn: () => void, ms: number) => {
+    timers.current.push(window.setTimeout(fn, ms));
+  };
+
+  const say = useCallback((lines: string[], done: () => void) => {
+    setSpeaking(true);
+    speakLines(lines, setCaption, () => {
+      setSpeaking(false);
+      done();
+    });
+  }, []);
+
+  const readStory = useCallback(
+    (i: number) => {
+      if (!narrateRef.current || !headline[i]) return;
+      setIdx(i);
+      selfPick.current = headline[i].id;
+      onSelect(headline[i].id);
+      say(storyScript(headline[i], i + 1), () => {
+        if (!narrateRef.current) return;
+        later(() => {
+          if (!narrateRef.current) return;
+          if (i + 1 < headline.length) readStory(i + 1);
+          else
+            say(outroScript(), () => {
+              setCaption('');
+            });
+        }, 900);
+      });
+    },
+    [headline, onSelect, say],
+  );
+
+  const startNarration = useCallback(() => {
+    setIntro(false);
+    narrateRef.current = true;
+    setNarrate(true);
+    setPlaying(false);
+    clearTimers();
+    setCaption('Live in three, two, one…');
+    unlockSpeech();
+    playSting().then(() => {
+      if (!narrateRef.current) return;
+      say(introScript(data, headline.length), () => later(() => readStory(0), 500));
+    });
+  }, [data, headline.length, readStory, say]);
+
+  const stopNarration = useCallback(() => {
+    narrateRef.current = false;
+    setNarrate(false);
+    setSpeaking(false);
+    setCaption('');
+    clearTimers();
+    stopSpeaking();
+    setPlaying(true);
+  }, []);
+
+  // Read the card aloud when the visitor picks something themselves while narration is on.
+  useEffect(() => {
+    if (!selected) return;
+    if (selected.id === selfPick.current) return;
+    selfPick.current = null;
+    if (!narrateRef.current) return;
+    clearTimers();
+    say(cardScript(selected), () => undefined);
+  }, [selected, say]);
+
+  // Silent cycling of the lower third when narration is off.
+  useEffect(() => {
+    if (narrate || !playing || hover || selected || intro || headline.length < 2) return;
+    const t = setInterval(() => setIdx((n) => (n + 1) % headline.length), 9000);
+    return () => clearInterval(t);
+  }, [narrate, playing, hover, selected, intro, headline.length]);
+
+  const go = (i: number) => {
+    const n = (i + headline.length) % headline.length;
+    if (narrateRef.current) {
+      clearTimers();
+      readStory(n);
+    } else setIdx(n);
+  };
+
+  const feed = useMemo(() => {
+    const items = events.map((e) => ({ id: e.id, sev: e.severity, text: e.title, where: place(e) }));
+    const have = new Set(events.map((e) => e.cve).filter(Boolean));
+    for (const v of kev?.latest ?? []) {
+      if (have.has(v.cve)) continue;
+      const name = v.product.toLowerCase().startsWith(v.vendor.toLowerCase()) ? v.product : `${v.vendor} ${v.product}`;
+      items.push({ id: '', sev: v.ransomware ? 'critical' : 'high', text: `${name} added to the CISA exploited list`, where: v.cve });
+    }
+    return items;
+  }, [events, kev]);
+
+  if (!headline.length) return null;
+  const cur = headline[Math.min(idx, headline.length - 1)];
+  const lead = idx === 0 && cur.severity === 'critical' ? 'BREAKING' : cur.severity === 'critical' ? 'ALERT' : 'TOP STORY';
+  const url = safeSourceUrl(cur.source_url);
+
+  return (
+    <>
+      {intro && <BreakingIntro count={headline.length} onWatch={startNarration} onDone={() => setIntro(false)} />}
+
+      <AnchorDesk
+        on={narrate}
+        speaking={speaking}
+        caption={caption}
+        supported={supported}
+        onToggle={narrate ? stopNarration : startNarration}
+      />
+
+      {rundownOpen && (
+        <Rundown
+          items={headline}
+          current={idx}
+          onPick={(i) => {
+            setRundownOpen(false);
+            go(i);
+            if (!narrateRef.current) onSelect(headline[i].id);
+          }}
+          onClose={() => setRundownOpen(false)}
+        />
+      )}
+
+      <section
+        className={`lower ${intro ? 'lower-wait' : ''}`}
+        aria-label="Live headlines"
+        onMouseEnter={() => setHover(true)}
+        onMouseLeave={() => setHover(false)}
+        onFocus={() => setHover(true)}
+        onBlur={() => setHover(false)}
+      >
+        <div className="lt-main" style={{ ['--sev' as string]: SEVERITY_COLOR[cur.severity] }}>
+          <div key={`slab-${cur.id}`} className={`lt-slab lt-${cur.severity}`}>
+            {lead}
+          </div>
+          <div className="lt-count">
+            <b>{idx + 1}</b>/{headline.length}
+          </div>
+          <button key={cur.id} className="lt-story" onClick={() => onSelect(cur.id)} title="Show this on the globe">
+            <b>{cur.title}</b>
+            <span>
+              {KIND_LABEL[cur.kind]} · {place(cur)}
+            </span>
+          </button>
+          <div className="lt-actions">
+            <button className="lt-go" onClick={() => onSelect(cur.id)}>
+              {cur.global ? 'Show worldwide' : 'Locate on globe'}
+            </button>
+            {url && (
+              <a className="lt-src" href={url} target="_blank" rel="noopener noreferrer">
+                Read source ↗
+              </a>
+            )}
+          </div>
+          <div className="lt-ctrl" role="group" aria-label="Headline controls">
+            <button onClick={() => go(idx - 1)} aria-label="Previous story">
+              <Icon name="prev" />
+            </button>
+            {!narrate && (
+              <button onClick={() => setPlaying((p) => !p)} aria-label={playing ? 'Pause headlines' : 'Play headlines'}>
+                <Icon name={playing ? 'pause' : 'play'} />
+              </button>
+            )}
+            <button onClick={() => go(idx + 1)} aria-label="Next story">
+              <Icon name="next" />
+            </button>
+            <button
+              onClick={() => setRundownOpen(!rundownOpen)}
+              aria-label="Show the top 5 rundown"
+              aria-pressed={rundownOpen}
+            >
+              <Icon name="list" />
+            </button>
+          </div>
+        </div>
+        <Crawl feed={feed} onSelect={onSelect} />
+      </section>
+    </>
+  );
+}
+
+function Crawl({
+  feed,
+  onSelect,
+}: {
+  feed: { id: string; sev: string; text: string; where: string }[];
+  onSelect: (id: string | null) => void;
+}) {
+  const [paused, setPaused] = useState(false);
+  const row = (k: string, hidden: boolean) =>
+    feed.map((f, i) => (
+      <button
+        key={`${k}-${i}`}
+        className="crawl-item"
+        tabIndex={hidden || !f.id ? -1 : 0}
+        aria-hidden={hidden || undefined}
+        onClick={() => f.id && onSelect(f.id)}
+        disabled={!f.id}
+      >
+        <i className={`crawl-dot crawl-${f.sev}`} />
+        <b>{f.text}</b>
+        <span>{f.where}</span>
+      </button>
+    ));
+  return (
+    <div className="lt-crawl">
+      <div className="crawl-label">
+        <span className="live-dot" /> LIVE FEED
+      </div>
+      <div className="crawl-track">
+        <div className={`crawl-move ${paused ? 'paused' : ''}`} style={{ animationDuration: `${Math.max(60, feed.length * 6)}s` }}>
+          {row('a', false)}
+          {row('b', true)}
+        </div>
+      </div>
+      <button className="crawl-pause" onClick={() => setPaused((p) => !p)} aria-label={paused ? 'Play the feed' : 'Pause the feed'}>
+        <Icon name={paused ? 'play' : 'pause'} />
+      </button>
+    </div>
+  );
+}
