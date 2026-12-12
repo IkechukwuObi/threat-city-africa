@@ -278,3 +278,18 @@ def test_soc_cases_open_advance_and_close():
         )
     closed = {c["event_id"]: c for c in cases}["kev-x"]
     assert closed["state"] == "Closed" and closed["next_agent"] is None and closed["stage"] == 5
+
+
+def test_items_the_desk_has_carried_for_hours_age_down_and_a_surge_resets_them():
+    from threatcity import gold
+
+    now = datetime(2026, 12, 12, 20, 0, tzinfo=UTC)
+    fresh = {"id": "w", "score": 88.0, "severity": "critical", "metric": 100}
+    gold.age_down(fresh, None, now)
+    assert fresh["severity"] == "critical" and fresh["hours_on_desk"] == 0
+    old = {"id": "w", "score": 88.0, "severity": "critical", "metric": 110}
+    gold.age_down(old, {"first_seen": "2026-12-12T13:00:00+00:00", "metric": 100}, now)
+    assert old["severity"] == "high" and old["score"] == 73.0 and old["aged"] is True
+    surge = {"id": "w", "score": 88.0, "severity": "critical", "metric": 200}
+    gold.age_down(surge, {"first_seen": "2026-12-12T13:00:00+00:00", "metric": 100}, now)
+    assert surge["severity"] == "critical" and surge["first_seen"] == now.isoformat()

@@ -51,10 +51,14 @@ def _dshield(now: datetime) -> dict:
     return data
 
 
-def _previous_ids(path: Path) -> set[str] | None:
-    """Event ids from the last published run, so new items can lead the headlines."""
+def _previous_events(path: Path) -> dict[str, dict] | None:
+    """Events from the last published run by id (when each was first seen and its count), so new
+    items lead the headlines and items the desk has carried for hours age down."""
     try:
-        return {e["id"] for e in json.loads(path.read_text())["events"]}
+        return {
+            e["id"]: {"first_seen": e.get("first_seen") or e.get("observed_at"), "metric": e.get("metric")}
+            for e in json.loads(path.read_text())["events"]
+        }
     except (OSError, KeyError, TypeError, json.JSONDecodeError):
         return None
 
@@ -129,12 +133,12 @@ def run(
 
     out_dir.mkdir(parents=True, exist_ok=True)
     hist = gold.update_history(out_dir / "history.json", latest, now.isoformat()[:16])
-    seen = _previous_ids(out_dir / "events.json")
+    prior = _previous_events(out_dir / "events.json")
     (out_dir / "latest.json").write_text(json.dumps(latest, separators=(",", ":"), default=str))
     (out_dir / "kev.json").write_text(json.dumps(kev_out, separators=(",", ":"), default=str))
     # City level only for live data: sample IPs are synthetic, so a city would mean nothing.
     locator = geocity.open_locator() if mode == "live" else None
-    events = gold.build_events(net, feed, vulns, real, locator.locate if locator else None, seen=seen)
+    events = gold.build_events(net, feed, vulns, real, locator.locate if locator else None, prior=prior)
     # The SOC desk: analyst agents write an analysis per event, then the agent chain logs its
     # work and moves cases along.
     analyst.analyse(events, net, hist, real)

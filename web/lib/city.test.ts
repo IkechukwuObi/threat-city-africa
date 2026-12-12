@@ -102,3 +102,14 @@ describe('city entry points', () => {
     expect(home[0].anchor).toContain('Vanderbijlpark');
   });
 });
+
+describe('city headlines', () => {
+  it('gives every shot a pin and an https source, so no headline goes out without one', () => {
+    const shots = shotsFor(CITIES[0], [arc('US', 'United States', 11000, 'Web attack'), arc('CN', 'China', 3000, 'Scanning')], []);
+    expect(shots.length).toBeGreaterThan(0);
+    for (const s of shots) {
+      expect(s.source?.url.startsWith('https://')).toBe(true);
+      expect(Number.isFinite(s.pin.lng) && Number.isFinite(s.pin.lat)).toBe(true);
+    }
+  });
+});

@@ -156,7 +156,7 @@ export default function Experience() {
     return (
       <main className="stage">
         <SafeBoundary label="The city view" backdrop={<div className="globe-fallback" />}>
-          <CityView arcs={data.arcs} events={events?.events ?? []} techniques={techniques} onGlobe={() => setView('globe')} />
+          <CityView arcs={data.arcs} events={events?.events ?? []} techniques={techniques} onGlobe={() => setView('globe')} soc={soc} desk={desk} />
         </SafeBoundary>
         <Boot ready={!!data} />
       </main>

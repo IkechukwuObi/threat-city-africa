@@ -9,7 +9,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CITIES, CITY_ZOOM, type City, type Land, SAT_STREET_ZOOM, STREET_ZOOM, type Shot, SHIELD_M, footprint, shotPath, shotsFor } from '@/lib/city';
 import { speakLines, stopSpeaking, unlockSpeech } from '@/lib/voice';
 import { safeSourceUrl } from '@/lib/events';
-import type { Arc, ThreatEvent } from '@/lib/types';
+import type { Arc, Desk, Soc, ThreatEvent } from '@/lib/types';
+import AgentRail from './AgentRail';
+import SocPanel from './SocPanel';
 import { STYLE_DARK, STYLE_FALLBACK, addBuildings, addSatellite, nightPaint, showSatellite } from './DeepZoom';
 import ViewSwitch from './ViewSwitch';
 
@@ -26,8 +28,12 @@ const TERRAIN_CREDIT =
 const STAGGER = 650;
 const FLY = 2600;
 const RING = 1500;
-// The briefing moves to the next case this often (or when Izwi finishes speaking).
-const CAPTION_MS = 8000;
+// The headlines move to the next case this often (or when Izwi finishes speaking).
+const CAPTION_MS = 9000;
+// The featured attack: the camera settles first, then one bright line flies in and strikes.
+const SETTLE = 1700;
+const FEATURE_FLY = 2300;
+const PILLAR_M = 1600;
 const CITY_PITCH = 55;
 
 const STOPPED: [number, number, number] = [79, 216, 255];
@@ -43,16 +49,19 @@ const cityZoom = () => CITY_ZOOM - (typeof window !== 'undefined' && window.inne
 const colourOf = (s: Shot): RGB => (s.outcome === 'through' ? THROUGH : STOPPED);
 
 /** Everything the overlay draws at one moment of the volley. */
-function frame(shots: Shot[], paths: [number, number, number][][], t: number, still: boolean) {
+function frame(shots: Shot[], paths: [number, number, number][][], t: number, still: boolean, feat = -1, ft: number | null = null) {
   const trails: { path: [number, number, number][]; color: [number, number, number, number]; width: number }[] = [];
   const heads: { p: [number, number, number]; c: RGB }[] = [];
   const rings: { p: [number, number, number]; r: number; a: number; c: RGB; w: number }[] = [];
   const n = shots.length;
   const period = Math.max(n * STAGGER, FLY + RING + 400);
+  // With one attack featured, the rest of the volley steps back so the eye goes to it.
+  const dim = feat >= 0 ? 0.35 : 1;
   shots.forEach((s, i) => {
     const path = paths[i];
     const c = colourOf(s);
     const end = path[path.length - 1];
+    if (i === feat) return;
     if (still) {
       trails.push({ path, color: [...c, 110], width: 2 });
       rings.push({ p: end, r: s.outcome === 'through' ? 260 : 150, a: 170, c, w: 2 });
@@ -70,18 +79,52 @@ function frame(shots: Shot[], paths: [number, number, number][][], t: number, st
         [head - Math.round(len * 0.2), head, 245, 3.5 + s.weight * 1.5],
       ] as const) {
         const a = Math.max(0, from);
-        if (to - a >= 1) trails.push({ path: path.slice(a, to + 1), color: [...c, alpha], width: w });
+        if (to - a >= 1) trails.push({ path: path.slice(a, to + 1), color: [...c, alpha * dim], width: w });
       }
       heads.push({ p: path[head], c });
     } else if (phase < FLY + RING) {
       const r = (phase - FLY) / RING;
       const big = s.outcome === 'through';
-      rings.push({ p: end, r: 30 + r * (big ? 720 : 420) * (0.6 + s.weight * 0.4), a: 255 * (1 - r), c, w: big ? 4 : 2.5 });
-      if (big && r > 0.25) rings.push({ p: end, r: 30 + (r - 0.25) * 900, a: 200 * (1 - r), c, w: 2 });
-      if (r < 0.3) heads.push({ p: end, c: [255, 255, 255] });
+      rings.push({ p: end, r: 30 + r * (big ? 720 : 420) * (0.6 + s.weight * 0.4), a: 255 * (1 - r) * dim, c, w: big ? 4 : 2.5 });
+      if (big && r > 0.25) rings.push({ p: end, r: 30 + (r - 0.25) * 900, a: 200 * (1 - r) * dim, c, w: 2 });
     }
   });
-  return { trails, heads, rings };
+  // The featured attack: a wide glowing line that runs in once, strikes, and leaves a beam of light
+  // standing over the place it hit, with a shockwave that keeps pulsing until the next headline.
+  const glow: { path: [number, number, number][]; color: [number, number, number, number]; width: number }[] = [];
+  if (feat >= 0 && shots[feat]) {
+    const s = shots[feat];
+    const path = paths[feat];
+    const c = colourOf(s);
+    const end = path[path.length - 1];
+    const pillar: [number, number, number][] = [
+      [end[0], end[1], 0],
+      [end[0], end[1], PILLAR_M],
+    ];
+    if (still || ft == null) {
+      glow.push({ path, color: [...c, 200], width: 4 });
+      glow.push({ path: pillar, color: [...c, 150], width: 5 });
+    } else if (ft >= 0 && ft < FEATURE_FLY) {
+      const f = 1 - Math.pow(1 - ft / FEATURE_FLY, 2);
+      const head = Math.max(1, Math.round((path.length - 1) * f));
+      glow.push({ path: path.slice(0, head + 1), color: [...c, 45], width: 16 });
+      glow.push({ path: path.slice(Math.max(0, head - Math.round(path.length * 0.5)), head + 1), color: [...c, 255], width: 5 });
+      heads.push({ p: path[head], c: [255, 255, 255] });
+    } else if (ft >= FEATURE_FLY) {
+      const since = ft - FEATURE_FLY;
+      glow.push({ path, color: [...c, 70], width: 3 });
+      const rise = Math.min(1, since / 500);
+      const top: [number, number, number] = [end[0], end[1], PILLAR_M * rise];
+      glow.push({ path: [pillar[0], top], color: [...c, 60], width: 22 });
+      glow.push({ path: [pillar[0], top], color: [255, 255, 255, 230], width: 3 });
+      if (since < 260) heads.push({ p: end, c: [255, 255, 255] });
+      for (const lag of [0, 550, 1100]) {
+        const r = (((since - lag) % 1650) + 1650) % 1650 / 1650;
+        if (since >= lag) rings.push({ p: [end[0], end[1], 0], r: 40 + r * 900, a: 230 * (1 - r), c, w: 3 });
+      }
+    }
+  }
+  return { trails: [...trails, ...glow], heads, rings };
 }
 
 function towers(city: City, hit: Record<string, Shot['outcome']>) {
@@ -100,11 +143,15 @@ export default function CityView({
   events,
   techniques,
   onGlobe,
+  soc = null,
+  desk = null,
 }: {
   arcs: Arc[];
   events: ThreatEvent[];
   techniques?: Record<string, string>;
   onGlobe: () => void;
+  soc?: Soc | null;
+  desk?: Desk | null;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
@@ -139,6 +186,12 @@ export default function CityView({
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
   const [sat, setSat] = useState(false);
+  // Headlines by default; the full briefing opens from the pin (or the Briefing button).
+  const [brief, setBrief] = useState(false);
+  const [deskOpen, setDeskOpen] = useState(false);
+  const [casesOpen, setCasesOpen] = useState(false);
+  const [agentFocus, setAgentFocus] = useState<string | null>(null);
+  const featStart = useRef<number | null>(null);
   const satRef = useRef(false);
   satRef.current = sat;
   const focused = focus ? shots.find((s) => s.id === focus) : undefined;
@@ -163,14 +216,20 @@ export default function CityView({
     for (const s of shots) if (s.outcome === 'through') out[s.target.id] = 'through';
     return out;
   }, [shots]);
-  const ticker = useMemo(
-    () =>
-      events
-        .filter((e) => e.severity === 'critical' || e.severity === 'high')
-        .slice(0, 12)
-        .map((e) => ({ id: e.id, sev: e.severity, text: e.title, src: e.source_name })),
-    [events],
-  );
+  // Headlines only, each with its source: South African stories first, then the desk's critical and high findings.
+  const ticker = useMemo(() => {
+    const news = (desk?.segments ?? [])
+      .filter((g) => g.kind === 'news' && g.url && safeSourceUrl(g.url))
+      .sort((a, b) => Number(!!b.sa) - Number(!!a.sa))
+      .slice(0, 6)
+      .map((g) => ({ id: g.id, sev: g.sa ? 'sa' : 'news', text: g.title, src: g.outlet ?? 'Source', url: safeSourceUrl(g.url!) }));
+    const finds = events
+      .filter((e) => e.severity === 'critical' || e.severity === 'high')
+      .slice(0, 8)
+      .map((e) => ({ id: e.id, sev: e.severity as string, text: e.title, src: e.source_name, url: safeSourceUrl(e.source_url) }));
+    return [...news, ...finds];
+  }, [events, desk]);
+  const kase = shot?.eventId ? (soc?.cases.find((c) => c.event_id === shot.eventId) ?? null) : null;
 
   useEffect(() => setStill(reducedMotion()), []);
 
@@ -318,19 +377,35 @@ export default function CityView({
   );
   const flyInRef = useRef(flyIn);
   flyInRef.current = flyIn;
+  const openBrief = useCallback(() => setBrief(true), []);
+  const openBriefRef = useRef(openBrief);
+  openBriefRef.current = openBrief;
+
+  // Each headline takes the camera to where it is happening: the real South African place when the
+  // source gives one, else the spot in the city it hit. Then the attack flies in and strikes.
+  useEffect(() => {
+    const m = mapRef.current;
+    if (!m || !ready || !shot || focus) return;
+    const land = paths[shots.indexOf(shot)]?.at(-1);
+    const centre: [number, number] = shot.domestic && land ? [(shot.pin.lng + land[0]) / 2, (shot.pin.lat + land[1]) / 2] : [shot.pin.lng, shot.pin.lat];
+    m.stop();
+    m.flyTo({ center: centre, zoom: shot.domestic ? 9.6 : cityZoom() + 1.1, pitch: 58, bearing: m.getBearing(), duration: still ? 0 : SETTLE, essential: true });
+    featStart.current = performance.now() + (still ? 0 : SETTLE);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shot?.id, ready]);
 
   // The briefing walks through tonight's cases; with Izwi on, it waits for her to finish.
   useEffect(() => {
-    if (!shots.length || !ready || !playing || focus || listen) return;
+    if (!shots.length || !ready || !playing || focus || listen || brief) return;
     const id = window.setTimeout(() => setFi((i) => (i + 1) % shots.length), CAPTION_MS);
     return () => clearTimeout(id);
-  }, [fi, shots.length, ready, playing, focus, listen]);
+  }, [fi, shots.length, ready, playing, focus, listen, brief]);
   const run = useRef<number | undefined>(undefined);
   useEffect(() => {
     if (!listen || !shot) return;
     const mine = speakLines([{ text: shot.anchor, voice: 'anchor', agent: 'Izwi' }], () => undefined, () => {
       if (run.current !== mine) return;
-      if (playing && !focus) window.setTimeout(() => setFi((i) => (i + 1) % Math.max(1, shots.length)), 1200);
+      if (playing && !focus && !brief) window.setTimeout(() => setFi((i) => (i + 1) % Math.max(1, shots.length)), 1200);
     });
     run.current = mine;
     return () => stopSpeaking(mine);
@@ -363,9 +438,17 @@ export default function CityView({
       return true;
     };
     const featured = shot;
+    const featIdx = featured ? shots.indexOf(featured) : -1;
+    const openPin = () => {
+      openBriefRef.current();
+      return true;
+    };
     const lands = shots.map((s) => ({ shot: s, p: [s.land.lng, s.land.lat, s.land.z] as [number, number, number] }));
     const draw = () => {
-      const { trails, heads, rings } = frame(shots, paths, now(), still);
+      const ft = featStart.current == null ? null : performance.now() - featStart.current;
+      const { trails, heads, rings } = frame(shots, paths, now(), still, featIdx, playing ? ft : null);
+      const pulse = still ? 0 : (performance.now() % 1600) / 1600;
+      const pinC: RGB = featured ? colourOf(featured) : STOPPED;
       overlay.setProps({
         layers: [
           new ScatterplotLayer({
@@ -394,18 +477,6 @@ export default function CityView({
             pickable: true,
             onClick: pick,
             getFillColor: (d: { shot: Shot }) => [...colourOf(d.shot), 170] as [number, number, number, number],
-          }),
-          new ScatterplotLayer({
-            id: 'featured',
-            data: featured ? [featured] : [],
-            getPosition: (d) => [d.land.lng, d.land.lat, d.land.z],
-            getRadius: 16,
-            radiusUnits: 'pixels',
-            stroked: true,
-            filled: false,
-            getLineColor: [255, 255, 255, 230],
-            getLineWidth: 2,
-            lineWidthUnits: 'pixels',
           }),
           new PathLayer({
             id: 'trails',
@@ -451,6 +522,51 @@ export default function CityView({
             characterSet: 'auto',
             pickable: true,
             onClick: pick,
+          }),
+          new ScatterplotLayer({
+            id: 'pin-halo',
+            data: featured ? [featured] : [],
+            getPosition: (d) => [d.pin.lng, d.pin.lat, 0],
+            getRadius: 12 + pulse * 26,
+            radiusUnits: 'pixels',
+            stroked: true,
+            filled: false,
+            getLineColor: [...pinC, Math.round(220 * (1 - pulse))] as [number, number, number, number],
+            getLineWidth: 2.5,
+            lineWidthUnits: 'pixels',
+            updateTriggers: { getRadius: [pulse], getLineColor: [pulse] },
+          }),
+          new ScatterplotLayer({
+            id: 'pin',
+            data: featured ? [featured] : [],
+            getPosition: (d) => [d.pin.lng, d.pin.lat, 0],
+            getRadius: 11,
+            radiusUnits: 'pixels',
+            stroked: true,
+            filled: true,
+            getFillColor: [...pinC, 255] as [number, number, number, number],
+            getLineColor: [255, 255, 255, 255],
+            getLineWidth: 3,
+            lineWidthUnits: 'pixels',
+            pickable: true,
+            onClick: openPin,
+          }),
+          new TextLayer({
+            id: 'pin-label',
+            data: featured ? [featured] : [],
+            getPosition: (d) => [d.pin.lng, d.pin.lat, 0],
+            getText: (d) => `${d.pin.label}  ·  tap for the briefing`,
+            getSize: 14,
+            getPixelOffset: [0, -30],
+            getColor: [255, 255, 255, 255],
+            background: true,
+            getBackgroundColor: [6, 10, 17, 225],
+            backgroundPadding: [8, 5],
+            fontFamily: 'Inter, system-ui, sans-serif',
+            fontWeight: 600,
+            characterSet: 'auto',
+            pickable: true,
+            onClick: openPin,
           }),
         ],
       });
@@ -508,87 +624,169 @@ export default function CityView({
         </div>
       </div>
 
-      <div className={`city-brief ${through ? 'through' : ''}`}>
-        {shot ? (
-          <>
-            <p className="city-anchor" aria-live="polite">
-              {through && <span className="chip-breaking">BREAKING</span>}
-              {shot.anchor}
-            </p>
-            <dl className="soc-card" aria-label="Alert card">
-              <div>
-                <dt>Severity</dt>
-                <dd>
-                  <span className={`sev-chip sev-${shot.severity ?? 'blocked'}`}>
-                    {shot.severity ? shot.severity[0].toUpperCase() + shot.severity.slice(1) : 'Blocked at the edge'}
-                  </span>
-                </dd>
-              </div>
-              <div>
-                <dt>Technique</dt>
-                <dd>{shot.technique}</dd>
-              </div>
-              <div>
-                <dt>Confidence</dt>
-                <dd>
-                  {shot.confidence}
-                  {url && (
-                    <>
-                      {' '}
-                      <a href={url} target="_blank" rel="noopener noreferrer">
-                        {shot.source?.label}
-                      </a>
-                    </>
-                  )}
-                </dd>
-              </div>
-              <div>
-                <dt>Recommended action</dt>
-                <dd>{shot.action}</dd>
-              </div>
-            </dl>
-          </>
-        ) : (
-          <p className="city-anchor">No attack traffic in tonight&apos;s feed for this city yet.</p>
+      <div className={`city-desk ${deskOpen ? 'open' : ''}`}>
+        <button className="city-desk-pill" onClick={() => setDeskOpen((v) => !v)} aria-expanded={deskOpen}>
+          <span className="rail-live" aria-hidden />
+          <span>
+            <b>SOC desk</b>
+            <small>
+              {soc ? `${soc.agents.length} agents on shift, ${soc.counts.open ?? 0} open cases` : 'Agents on shift'}
+              {kase?.owner ? `. ${kase.owner.replace(/ agent$/, '')} owns this case` : ''}
+            </small>
+          </span>
+          <span className="city-desk-toggle">{deskOpen ? 'Hide' : 'Open'}</span>
+        </button>
+        {deskOpen && soc && (
+          <div className="city-desk-body">
+            <AgentRail soc={soc} speaking={listen ? 'Izwi' : null} owner={kase?.owner ?? null} onPick={(a) => setAgentFocus(a)} />
+            <button className="btn btn-ghost" onClick={() => setCasesOpen(true)}>
+              All cases
+            </button>
+          </div>
         )}
-        <div className="city-controls">
-          {!still && (
-            <button className="btn btn-ghost" onClick={() => setPlaying((p) => !p)} aria-pressed={!playing}>
-              {playing ? 'Pause' : 'Play'}
-            </button>
+      </div>
+
+      {casesOpen && soc && (
+        <SocPanel
+          soc={soc}
+          focus={agentFocus}
+          onFocus={setAgentFocus}
+          onClose={() => setCasesOpen(false)}
+          onOpen={(id) => {
+            setCasesOpen(false);
+            const k = shots.findIndex((x) => x.eventId === id);
+            if (k >= 0) {
+              setFocus(null);
+              setFi(k);
+              setBrief(true);
+            }
+          }}
+        />
+      )}
+
+      {shot && !brief && (
+        <div className={`city-headline ${through ? 'through' : ''}`}>
+          <p className="city-hl-text" aria-live="polite">
+            {through && <span className="chip-breaking">BREAKING</span>}
+            <span className={`sev-dot sev-${shot.severity ?? 'blocked'}`} aria-hidden />
+            {shot.caption}
+          </p>
+          {url && (
+            <a className="city-source" href={url} target="_blank" rel="noopener noreferrer">
+              Source: {shot.source?.label}
+            </a>
           )}
-          <button
-            className="btn btn-ghost"
-            aria-pressed={listen}
-            onClick={() => {
-              if (!listen) unlockSpeech();
-              setListen((v) => !v);
-            }}
-          >
-            {listen ? 'Stop Izwi' : 'Listen'}
-          </button>
-          {focus ? (
-            <button className="btn btn-ghost" onClick={backToCity}>
-              Back to the city
+          <div className="city-controls">
+            <button className="btn btn-primary" onClick={() => setBrief(true)}>
+              Briefing
             </button>
-          ) : (
-            <>
-              <button className="btn btn-ghost" onClick={() => setFi((i) => (i + 1) % Math.max(1, shots.length))} disabled={!shots.length}>
-                Next case
+            {!still && (
+              <button className="btn btn-ghost" onClick={() => setPlaying((p) => !p)} aria-pressed={!playing}>
+                {playing ? 'Pause' : 'Play'}
               </button>
-              <button className="btn btn-ghost" onClick={() => shot && flyIn(shot)} disabled={!shot}>
+            )}
+            <button
+              className="btn btn-ghost"
+              aria-pressed={listen}
+              onClick={() => {
+                if (!listen) unlockSpeech();
+                setListen((v) => !v);
+              }}
+            >
+              {listen ? 'Stop Izwi' : 'Listen'}
+            </button>
+            <button className="btn btn-ghost" onClick={() => setFi((i) => (i + 1) % Math.max(1, shots.length))} disabled={!shots.length}>
+              Next
+            </button>
+            <button className="btn btn-ghost" onClick={() => setSat((v) => !v)} aria-pressed={sat}>
+              {sat ? 'Night map' : 'Satellite'}
+            </button>
+          </div>
+        </div>
+      )}
+      {!shot && (
+        <div className="city-headline">
+          <p className="city-hl-text">No attack traffic in tonight&apos;s feed for this city yet.</p>
+        </div>
+      )}
+
+      {shot && brief && (
+        <div className={`city-brief ${through ? 'through' : ''}`} role="dialog" aria-label="Briefing">
+          <p className="city-anchor">
+            {through && <span className="chip-breaking">BREAKING</span>}
+            {shot.anchor}
+          </p>
+          <p className="city-why">{shot.why}</p>
+          <dl className="soc-card" aria-label="Alert card">
+            <div>
+              <dt>Severity</dt>
+              <dd>
+                <span className={`sev-chip sev-${shot.severity ?? 'blocked'}`}>
+                  {shot.severity ? shot.severity[0].toUpperCase() + shot.severity.slice(1) : 'Blocked at the edge'}
+                </span>
+              </dd>
+            </div>
+            <div>
+              <dt>Technique</dt>
+              <dd>{shot.technique}</dd>
+            </div>
+            <div>
+              <dt>Confidence</dt>
+              <dd>{shot.confidence}</dd>
+            </div>
+            <div>
+              <dt>Recommended action</dt>
+              <dd>{shot.action}</dd>
+            </div>
+            {kase && (
+              <div>
+                <dt>Case</dt>
+                <dd>
+                  {kase.id}, {kase.state}
+                  {kase.owner ? `, ${kase.owner.replace(/ agent$/, '')} accountable` : ''}
+                </dd>
+              </div>
+            )}
+            {url && (
+              <div>
+                <dt>Source</dt>
+                <dd>
+                  <a href={url} target="_blank" rel="noopener noreferrer">
+                    {shot.source?.label}
+                  </a>
+                </dd>
+              </div>
+            )}
+          </dl>
+          <div className="city-controls">
+            <button className="btn btn-primary" onClick={() => setBrief(false)}>
+              Back to headlines
+            </button>
+            {focus ? (
+              <button className="btn btn-ghost" onClick={backToCity}>
+                Back to the city
+              </button>
+            ) : (
+              <button className="btn btn-ghost" onClick={() => flyIn(shot)}>
                 Fly in
               </button>
-            </>
-          )}
-          <button className="btn btn-ghost" onClick={() => setSat((v) => !v)} aria-pressed={sat}>
-            {sat ? 'Night map' : 'Satellite'}
-          </button>
-          <button className="btn btn-primary" onClick={onGlobe}>
-            Open the SOC desk
-          </button>
+            )}
+            <button
+              className="btn btn-ghost"
+              aria-pressed={listen}
+              onClick={() => {
+                if (!listen) unlockSpeech();
+                setListen((v) => !v);
+              }}
+            >
+              {listen ? 'Stop Izwi' : 'Listen'}
+            </button>
+            <button className="btn btn-ghost" onClick={() => setSat((v) => !v)} aria-pressed={sat}>
+              {sat ? 'Night map' : 'Satellite'}
+            </button>
+          </div>
         </div>
-      </div>
+      )}
 
       {ticker.length > 0 && (
         <div className={`city-ticker ${playing && !still ? '' : 'paused'}`} aria-label="Latest headlines">
@@ -597,7 +795,14 @@ export default function CityView({
               <span key={`${t.id}-${i}`} className="ticker-item" aria-hidden={i >= ticker.length}>
                 <span className={`sev-dot sev-${t.sev}`} />
                 {t.text}
-                <small> · {t.src}</small>
+                {t.url ? (
+                  <a href={t.url} target="_blank" rel="noopener noreferrer" tabIndex={i >= ticker.length ? -1 : 0}>
+                    {' '}
+                    Source: {t.src}
+                  </a>
+                ) : (
+                  <small> · {t.src}</small>
+                )}
               </span>
             ))}
           </div>

@@ -248,6 +248,35 @@ def _severity(score: float) -> str:
     return "critical" if score >= 85 else "high" if score >= 70 else "medium"
 
 
+# How long an item may lead the board before it ages down: an alert the desk has carried for
+# hours is triaged and known, so new findings take the top. A surge (the count up by half or
+# more since the last refresh) counts as a new sighting and starts the clock again.
+FRESH_HOURS = 2
+AGE_STEP_HOURS = 2
+AGE_STEP_POINTS = 5
+AGE_MAX_POINTS = 35
+
+
+def age_down(event: dict, before: dict | None, now: datetime) -> None:
+    first = now
+    if before and before.get("first_seen"):
+        old, new = before.get("metric"), event.get("metric")
+        surged = (
+            isinstance(old, (int, float)) and isinstance(new, (int, float)) and old > 0 and new >= 1.5 * old
+        )
+        if not surged:
+            first = datetime.fromisoformat(before["first_seen"])
+    hours = max(0.0, (now - first).total_seconds() / 3600)
+    steps = max(0, int((hours - FRESH_HOURS) // AGE_STEP_HOURS) + (1 if hours > FRESH_HOURS else 0))
+    penalty = min(AGE_MAX_POINTS, steps * AGE_STEP_POINTS)
+    event["first_seen"] = first.isoformat()
+    event["hours_on_desk"] = round(hours, 1)
+    if penalty:
+        event["score"] = round(max(40.0, event["score"] - penalty), 1)
+        event["severity"] = _severity(event["score"])
+        event["aged"] = True
+
+
 def _fmt(n: int) -> str:
     return f"{n:,}"
 
@@ -272,6 +301,7 @@ def build_events(
     now: datetime,
     locate: Locate | None = None,
     seen: set[str] | None = None,
+    prior: dict[str, dict] | None = None,
 ) -> dict:
     """Turn the day's data into events a visitor can click: each has a place on the globe
     (or is marked global) and a link to the public record it came from.
@@ -431,7 +461,7 @@ def build_events(
     )
     for v in recent.head(6).to_dicts():
         age = max(0, (now.date() - v["date_added"]).days)
-        score = (95 if v["ransomware"] else 90) - 2 * age
+        score = (95 if v["ransomware"] else 88) - 4 * age
         product = (
             v["product"]
             if v["product"].lower().startswith(v["vendor"].lower())
@@ -469,8 +499,11 @@ def build_events(
         age = now - datetime.fromisoformat(e["observed_at"])
         return 2 if age <= timedelta(hours=1) else 1 if age <= timedelta(days=2) else 0
 
+    if prior is not None and seen is None:
+        seen = set(prior)
     for e in events:
         e["new"] = seen is not None and e["id"] not in seen
+        age_down(e, (prior or {}).get(e["id"]), now)
     sev = {"critical": 2, "high": 1, "medium": 0}
     events.sort(key=lambda e: e["score"], reverse=True)
     ranked = sorted(events, key=lambda e: (sev[e["severity"]], e["new"], fresh(e), e["score"]), reverse=True)

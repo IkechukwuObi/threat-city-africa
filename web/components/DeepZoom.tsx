@@ -34,7 +34,7 @@ export function addSatellite(m: maplibregl.Map) {
   m.addSource('tc-sat', { type: 'raster', tiles: [SAT_TILES], tileSize: 256, maxzoom: 15, attribution: SAT_CREDIT });
   const below = (m.getStyle().layers ?? []).find((l) => l.type !== 'background')?.id;
   m.addLayer(
-    { id: 'tc-sat', type: 'raster', source: 'tc-sat', paint: { 'raster-opacity': 1, 'raster-resampling': 'linear', 'raster-fade-duration': 200 } },
+    { id: 'tc-sat', type: 'raster', source: 'tc-sat', paint: { 'raster-opacity': 1, 'raster-resampling': 'linear', 'raster-fade-duration': 200, 'raster-contrast': 0.14, 'raster-saturation': 0.18, 'raster-brightness-min': 0.03 } },
     below,
   );
 }

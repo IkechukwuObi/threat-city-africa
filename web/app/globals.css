@@ -767,3 +767,30 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--cyan); outline-
   .city-top .viewswitch { order: -1; }
 }
 @media (prefers-reduced-motion: reduce) { .bk-intro { animation: none; } }
+
+/* City view, round 4: headlines first, the full briefing from the pin, the SOC desk on the map. */
+.sev-dot.sev-blocked { background: var(--cyan); }
+.sev-dot.sev-sa { background: var(--green); }
+.sev-dot.sev-news { background: var(--muted); }
+.ticker-item a { color: var(--cyan); font-size: 12px; text-decoration: none; }
+.ticker-item a:hover, .ticker-item a:focus-visible { text-decoration: underline; }
+.city-headline { position: absolute; left: 12px; bottom: 48px; width: min(560px, calc(100% - 24px)); display: grid; gap: 6px; padding: 10px 14px; border-radius: var(--r-sm); background: var(--glass-strong); backdrop-filter: var(--blur); border: 1px solid var(--edge); border-left: 3px solid var(--cyan); }
+.city-headline.through { border-left-color: var(--critical); }
+.city-hl-text { margin: 0; font-size: 17px; line-height: 1.35; font-weight: 600; color: var(--text); }
+.city-source { justify-self: start; font-size: 13px; color: var(--cyan); text-decoration: none; min-height: 24px; }
+.city-source:hover, .city-source:focus-visible { text-decoration: underline; }
+.city-why { margin: 0; font-size: 14px; line-height: 1.4; color: var(--text-2); }
+.city-brief { max-height: calc(100vh - 160px); overflow-y: auto; }
+.city-desk { position: absolute; top: 72px; left: 12px; width: min(380px, calc(100% - 24px)); display: grid; gap: 8px; }
+.city-desk-pill { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 12px; border-radius: var(--r-sm); background: var(--glass-strong); backdrop-filter: var(--blur); border: 1px solid var(--edge); color: var(--text); text-align: left; cursor: pointer; font: inherit; }
+.city-desk-pill b { display: block; font-size: 14px; }
+.city-desk-pill small { display: block; font-size: 12.5px; color: var(--text-2); }
+.city-desk-toggle { margin-left: auto; font-size: 13px; color: var(--cyan); }
+.city-desk-body { display: grid; gap: 8px; padding: 10px; border-radius: var(--r-sm); background: var(--glass-strong); backdrop-filter: var(--blur); border: 1px solid var(--edge); max-height: 46vh; overflow-y: auto; }
+.city-desk-body .btn { min-height: 44px; justify-self: start; }
+@media (max-width: 720px) {
+  .city-headline { left: 8px; right: 8px; width: auto; bottom: 40px; padding: 8px 10px; }
+  .city-hl-text { font-size: 15px; }
+  .city-desk { top: 104px; left: 8px; width: calc(100% - 16px); }
+  .city-desk-pill small { display: none; }
+}

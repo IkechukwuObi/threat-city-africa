@@ -135,7 +135,20 @@ export type Shot = {
   anchor: string;
   /** Line weight, from the attack count. */
   weight: number;
+  /** The finding behind it on the desk, so its case and owner can be shown. */
+  eventId?: string;
+  /** Where the pin goes: a real South African place when the source gives one, else where it landed. */
+  pin: { lng: number; lat: number; label: string };
 };
+
+/** The public list behind each kind of traffic, so every line links to its source. */
+const CATEGORY_SOURCE: Record<string, { label: string; url: string }> = {
+  'SSH brute force': { label: 'blocklist.de SSH list', url: 'https://lists.blocklist.de/lists/ssh.txt' },
+  'Login brute force': { label: 'blocklist.de login list', url: 'https://lists.blocklist.de/lists/bruteforcelogin.txt' },
+  'Web attack': { label: 'blocklist.de web attack list', url: 'https://lists.blocklist.de/lists/apache.txt' },
+  'Mail abuse': { label: 'blocklist.de mail list', url: 'https://lists.blocklist.de/lists/mail.txt' },
+};
+const FALLBACK_SOURCE = { label: 'blocklist.de', url: 'https://www.blocklist.de' };
 
 const h32 = (s: string) => {
   let x = 2166136261;
@@ -205,6 +218,11 @@ export function shotsFor(
     const weight = Math.max(0.25, Math.sqrt(a.attacks / most));
     // Bigger sources throw more lines: one at the tower they go for, more at streets across the city.
     const volleys = 1 + Math.min(3, Math.round(weight * 3));
+    // The finding on the desk for the same country and behaviour gives the city and the exact list.
+    const wave = events.find((e) => e.kind === 'wave' && e.iso2 === a.iso2 && e.category === cat);
+    const whence = wave?.city && wave.precision === 'city' ? `addresses around ${wave.city}, ${a.name}` : a.name;
+    const url = wave?.source_url?.startsWith('https://') ? wave.source_url : null;
+    const source = url ? { label: wave?.source_name || 'blocklist.de', url } : (CATEGORY_SOURCE[cat] ?? FALLBACK_SOURCE);
     return Array.from({ length: volleys }, (_, k) => {
       const atTower = k === 0;
       const [lng, lat] = atTower ? [target.lng, target.lat] : districtPoint(city, `${a.iso2}-${k}`);
@@ -214,15 +232,17 @@ export function shotsFor(
         from: { name: a.name, lng: a.startLng, lat: a.startLat },
         target,
         outcome: 'stopped' as const,
-        caption: `${PLAIN[cat] ?? cat} from ${a.name} hit ${where}.`,
+        caption: `${PLAIN[cat] ?? cat} from ${whence} hit ${where}.`,
         why: `Stopped. Every one of the ${n(a.attacks)} attacks from ${a.name} in tonight's feed comes from an address on a blocklist.`,
-        source: null,
+        source,
+        eventId: wave?.id,
+        pin: { lng, lat, label: where },
         land: { lng, lat, z: atTower ? target.height * 0.8 : 0, label: where },
         severity: null,
         technique: tech(techniques[cat]),
         confidence: `High: ${n(a.sources)} listed addresses in tonight's feeds`,
         action: STOP_ACTION[cat] ?? STOP_ACTION.Scanning,
-        anchor: `${PLAIN[cat] ?? cat} from ${a.name} reached ${where} in ${city.name} tonight, and the blocklist stopped all ${n(a.attacks)} of them.`,
+        anchor: `${PLAIN[cat] ?? cat} from ${whence} reached ${where} in ${city.name} tonight, and the blocklist stopped all ${n(a.attacks)} of them.`,
         weight,
       };
     });
@@ -248,7 +268,10 @@ export function shotsFor(
           outcome: 'stopped' as const,
           caption: `${PLAIN[cat] ?? cat} from ${place} hit ${where}.`,
           why: 'Stopped. These addresses are on a blocklist in tonight\'s feed, so the edge drops them.',
-          source: url ? { label: e.source_name || 'blocklist.de', url } : null,
+          source: url ? { label: e.source_name || 'blocklist.de', url } : (CATEGORY_SOURCE[cat] ?? FALLBACK_SOURCE),
+          eventId: e.id,
+          // The pin goes where the addresses are: a real South African place from the feed's geolocation.
+          pin: { lng: e.lng as number, lat: e.lat as number, label: e.city ?? 'South Africa' },
           land: { lng, lat, z: atTower ? target.height * 0.8 : 0, label: where },
           severity: null,
           technique: tech(techniques[cat] || e.technique),
@@ -277,6 +300,8 @@ export function shotsFor(
         ? `Got through. ${target.name} runs ${hit.run!.label} and has not patched yet, so this needs a person now.`
         : `Stopped. Nobody in this city runs ${product}, so the attack finds nothing to break.`,
       source: url ? { label, url } : null,
+      eventId: e.id,
+      pin: { lng: target.lng, lat: target.lat, label: target.name },
       land: { lng: target.lng, lat: target.lat, z: target.height * 0.7, label: target.name },
       severity: e.severity === 'critical' || e.severity === 'high' ? e.severity : 'medium',
       technique: tech(e.technique),
