@@ -415,6 +415,7 @@ export default function Broadcast({ data, kev, events, headline, selected, onSel
     <>
       {intro && <BreakingIntro count={queue.length} onWatch={startNarration} onDone={() => setIntro(false)} />}
 
+      <div className="desk-col">
       <AnchorDesk
         on={narrate}
         speaking={speaking}
@@ -440,6 +441,7 @@ export default function Broadcast({ data, kev, events, headline, selected, onSel
           onClose={() => setRundownOpen(false)}
         />
       )}
+      </div>
 
       <section
         className={`lower ${intro ? 'lower-wait' : ''}`}

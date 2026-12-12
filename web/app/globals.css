@@ -562,3 +562,56 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--cyan); outline-
   .ops { left: 12px; right: 12px; width: auto; top: 150px; max-height: calc(100vh - 340px); }
 }
 @media (prefers-reduced-motion: reduce) { .ops { animation: none; } }
+
+/* ---------- layout fixes from the visual check ---------- */
+:root { --muted: #95a1b5; }
+* { scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.2) transparent; }
+*::-webkit-scrollbar { width: 8px; height: 8px; }
+*::-webkit-scrollbar-track { background: transparent; }
+*::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.2); border-radius: 8px; }
+.btn { min-height: 44px; }
+
+/* Desk card and queue share one left column, so the queue never sits over the desk. */
+.desk-col { position: absolute; top: 94px; left: 24px; bottom: 172px; width: min(430px, calc(100vw - 48px)); display: flex; flex-direction: column;
+  align-items: flex-start; gap: 10px; pointer-events: none; z-index: 4; }
+.desk-col > * { pointer-events: auto; }
+.desk-col > .anchor, .desk-col > .rundown { position: relative; top: auto; left: auto; bottom: auto; }
+.desk-col > .anchor { flex: none; max-height: 100%; overflow-y: auto; }
+.desk-col > .rundown { flex: 0 1 auto; min-height: 0; overflow-y: auto; width: 100%; }
+
+/* Map controls sit below the toolbar, the location brief on the free right side. */
+.zoom-head { top: 140px; display: flex; gap: 8px; }
+.brief { left: auto; right: 24px; top: 196px; max-height: calc(100vh - 380px); }
+
+/* Two lines for a long lower third headline. */
+.lt-story b { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+
+/* Credits: one line with DB-IP, the rest opens on request. */
+.credits { font-size: 11.5px; color: var(--muted); z-index: 7; }
+.credits-short { display: inline-flex; align-items: center; gap: 12px; }
+.credits-toggle { min-height: 32px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--edge); background: rgba(255, 255, 255, 0.04);
+  color: var(--text-2); font: inherit; cursor: pointer; }
+.credits-full { display: none; }
+.credits.is-open { left: 50%; right: auto; transform: translateX(-50%); bottom: 150px; width: min(720px, calc(100vw - 24px)); padding: 14px 16px;
+  background: var(--solid); border: 1px solid var(--edge-strong); border-radius: var(--r); text-align: left; line-height: 1.55; }
+.credits.is-open .credits-short { margin-bottom: 8px; }
+.credits.is-open .credits-full { display: block; color: var(--text-2); }
+.lower { bottom: 46px; }
+.zoom .maplibregl-ctrl-bottom-right { bottom: 172px; }
+
+@media (max-width: 900px) {
+  .no-3d { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .desk-col { top: 104px; left: 12px; right: 12px; bottom: 236px; width: auto; }
+  .desk-col > .anchor, .desk-col > .rundown { width: 100%; }
+  .anchor .rail ul { display: none; }
+  .zoom-head { top: 104px; right: 12px; left: 12px; justify-content: flex-end; z-index: 5; }
+  .brief { left: 12px; right: 12px; top: auto; bottom: 236px; width: auto; max-height: 36vh; }
+  .lower { bottom: 40px; }
+  .lt-story b { font-size: 19px; }
+  .credits { left: 12px; right: 12px; bottom: 4px; font-size: 12px; }
+  .credits.is-open { bottom: 210px; max-height: 50vh; overflow-y: auto; }
+  .cap-cite { min-height: 44px; }
+  .tools .btn { min-height: 44px; padding: 0 12px; }
+  .soc, .ops { top: 104px; left: 12px; right: 12px; width: auto; bottom: 24px; max-height: none; z-index: 6; }
+  .has-panel .desk-col, .has-panel .lower, .has-panel .credits { display: none; }
+}

@@ -137,17 +137,26 @@ export function lineBudgetMs(line: string): number {
   return 4000 + words * 650;
 }
 
-function speakOne(cue: Cue, mine: number, onStart: () => void, onEnd: () => void) {
+function speakOne(cue: Cue, mine: number, begin: () => void, onEnd: () => void) {
   const line = cueText(cue);
   const voice = cueVoice(cue);
   let finished = false;
+  let started = false;
+  // A voice that fails before it starts still shows its caption.
+  const onStart = () => {
+    if (started) return;
+    started = true;
+    begin();
+  };
   // Some browsers drop the end event (long Web Speech lines in Chrome, a stalled clip); move on anyway.
   const guard = window.setTimeout(() => finish(), lineBudgetMs(line));
   function finish() {
     if (finished) return;
     finished = true;
     clearTimeout(guard);
-    if (mine === run) onEnd();
+    if (mine !== run) return;
+    onStart();
+    onEnd();
   }
   const clip = clipFor(line, voice);
   // Recorded South African clips (or a mix) always play; British only clips give way to a South
@@ -212,7 +221,19 @@ export function speakLines(
       // warm the next clip so there is no gap between lines
       const after = queue[i] && clipFor(cueText(queue[i]), cueVoice(queue[i]));
       if (after) fetch(after).catch(() => undefined);
-      speakOne(cue, mine, () => onLine(cueText(cue), cueVoice(cue), cueAgent(cue), cue), () => setTimeout(next, 260));
+      // If the voice fails or ends at once, hold the caption long enough to read (about 180 words a minute).
+      let shown = Date.now();
+      const words = cueText(cue).split(/\s+/).length;
+      const hold = Math.max(1800, words * 330);
+      speakOne(
+        cue,
+        mine,
+        () => {
+          shown = Date.now();
+          onLine(cueText(cue), cueVoice(cue), cueAgent(cue), cue);
+        },
+        () => setTimeout(next, Math.max(260, hold - (Date.now() - shown))),
+      );
     };
     next();
   });

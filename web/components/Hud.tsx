@@ -388,6 +388,7 @@ export default function Hud({
   const [rundown, setRundown] = useState(false);
   const [socOpen, setSocOpen] = useState(false);
   const [opsOpen, setOpsOpen] = useState(false);
+  const [creditsOpen, setCreditsOpen] = useState(false);
   const [socFocus, setSocFocus] = useState<string | null>(null);
   const [voiceCredit, setVoiceCredit] = useState<string | null>(null);
   useEffect(() => {
@@ -412,7 +413,7 @@ export default function Hud({
   }, [onSelect]);
 
   return (
-    <div className="hud">
+    <div className={`hud ${(socOpen && soc) || (opsOpen && ops) ? 'has-panel' : ''}`}>
       <header className="topbar">
         <div className="brand">
           <div className="logo" aria-hidden>
@@ -561,7 +562,14 @@ export default function Hud({
 
       {!drawer && !zoomed && !socOpen && !opsOpen && <Legend />}
 
-      <footer className="credits">
+      <footer className={`credits ${creditsOpen ? 'is-open' : ''}`}>
+        <span className="credits-short">
+          <a href="https://db-ip.com" target="_blank" rel="noreferrer">IP Geolocation by DB-IP</a>
+          <button type="button" className="credits-toggle" aria-expanded={creditsOpen} onClick={() => setCreditsOpen((v) => !v)}>
+            {creditsOpen ? 'Hide sources' : 'Sources and credits'}
+          </button>
+        </span>
+        <span className="credits-full">
         Data: <a href="https://www.blocklist.de" target="_blank" rel="noreferrer">blocklist.de</a>,{' '}
         <a href="https://rules.emergingthreats.net" target="_blank" rel="noreferrer">Emerging Threats</a>,{' '}
         <a href="https://iplists.firehol.org" target="_blank" rel="noreferrer">FireHOL</a>,{' '}
@@ -585,6 +593,7 @@ export default function Hud({
           </>
         )} IP addresses are partially masked.
         {data.data_mode === 'sample' && ' Offline sample data: live intelligence replaces it every 15 minutes once deployed.'}
+        </span>
       </footer>
     </div>
   );
