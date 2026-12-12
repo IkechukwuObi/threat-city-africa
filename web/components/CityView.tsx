@@ -6,11 +6,12 @@ import { MapboxOverlay } from '@deck.gl/mapbox';
 import { PathLayer, ScatterplotLayer, TextLayer } from '@deck.gl/layers';
 import type { PickingInfo } from '@deck.gl/core';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CITIES, CITY_ZOOM, type City, STREET_ZOOM, type Shot, SHIELD_M, footprint, shotPath, shotsFor } from '@/lib/city';
+import { CITIES, CITY_ZOOM, type City, type Land, SAT_STREET_ZOOM, STREET_ZOOM, type Shot, SHIELD_M, footprint, shotPath, shotsFor } from '@/lib/city';
 import { speakLines, stopSpeaking, unlockSpeech } from '@/lib/voice';
 import { safeSourceUrl } from '@/lib/events';
 import type { Arc, ThreatEvent } from '@/lib/types';
 import { STYLE_DARK, STYLE_FALLBACK, addBuildings, addSatellite, nightPaint, showSatellite } from './DeepZoom';
+import ViewSwitch from './ViewSwitch';
 
 /**
  * The city screen. Real streets, terrain and buildings from open data; a made-up bank, hospital and
@@ -37,6 +38,8 @@ function reducedMotion() {
 }
 
 type RGB = [number, number, number];
+/** A phone screen gets a little more of the city at once. */
+const cityZoom = () => CITY_ZOOM - (typeof window !== 'undefined' && window.innerWidth < 720 ? 0.6 : 0);
 const colourOf = (s: Shot): RGB => (s.outcome === 'through' ? THROUGH : STOPPED);
 
 /** Everything the overlay draws at one moment of the volley. */
@@ -109,7 +112,25 @@ export default function CityView({
   const [cityId, setCityId] = useState(CITIES[0].id);
   const city = CITIES.find((c) => c.id === cityId) ?? CITIES[0];
   const shots = useMemo(() => shotsFor(city, arcs, events, techniques), [city, arcs, events, techniques]);
-  const paths = useMemo(() => shots.map((s) => shotPath(s)), [shots]);
+  // South Africa's outline (with Lesotho inside it), so lines from abroad enter at the real border or coast.
+  const [land, setLand] = useState<Land | null>(null);
+  useEffect(() => {
+    fetch('/geo/africa.json')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((fc: { features: { properties: { iso2: string }; geometry: { type: string; coordinates: unknown } }[] } | null) => {
+        if (!fc) return;
+        const out: Land = [];
+        for (const f of fc.features) {
+          if (f.properties.iso2 !== 'ZA' && f.properties.iso2 !== 'LS') continue;
+          const g = f.geometry;
+          if (g.type === 'Polygon') out.push(g.coordinates as Land[number]);
+          else if (g.type === 'MultiPolygon') out.push(...(g.coordinates as Land));
+        }
+        if (out.length) setLand(out);
+      })
+      .catch(() => undefined);
+  }, []);
+  const paths = useMemo(() => shots.map((s) => shotPath(s, land)), [shots, land]);
   const [fi, setFi] = useState(0);
   const [focus, setFocus] = useState<string | null>(null);
   const [playing, setPlaying] = useState(true);
@@ -118,6 +139,8 @@ export default function CityView({
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
   const [sat, setSat] = useState(false);
+  const satRef = useRef(false);
+  satRef.current = sat;
   const focused = focus ? shots.find((s) => s.id === focus) : undefined;
   const shot: Shot | undefined = focused ?? shots[fi % Math.max(1, shots.length)];
 
@@ -183,7 +206,7 @@ export default function CityView({
         container: box.current,
         style: STYLE_DARK,
         center: city.center,
-        zoom: CITY_ZOOM,
+        zoom: cityZoom(),
         pitch: CITY_PITCH,
         bearing: city.bearing,
         maxPitch: 78,
@@ -264,7 +287,7 @@ export default function CityView({
 
   const backToCity = useCallback(() => {
     setFocus(null);
-    mapRef.current?.flyTo({ center: city.center, zoom: CITY_ZOOM, pitch: CITY_PITCH, bearing: city.bearing, duration: still ? 0 : 2200 });
+    mapRef.current?.flyTo({ center: city.center, zoom: cityZoom(), pitch: CITY_PITCH, bearing: city.bearing, duration: still ? 0 : 2200 });
   }, [city, still]);
 
   // A new city: fly there and refresh the towers.
@@ -273,7 +296,7 @@ export default function CityView({
     if (!m || !ready) return;
     (m.getSource('tc-targets') as maplibregl.GeoJSONSource | undefined)?.setData(towers(city, hit));
     setFocus(null);
-    m.flyTo({ center: city.center, zoom: CITY_ZOOM, bearing: city.bearing, pitch: CITY_PITCH, duration: still ? 0 : 2400 });
+    m.flyTo({ center: city.center, zoom: cityZoom(), bearing: city.bearing, pitch: CITY_PITCH, duration: still ? 0 : 2400 });
     setFi(0);
   }, [city, hit, ready, still]);
 
@@ -289,7 +312,7 @@ export default function CityView({
       const m = mapRef.current;
       if (!m) return;
       m.stop();
-      m.flyTo({ center: [s.land.lng, s.land.lat], zoom: STREET_ZOOM, pitch: 72, bearing: m.getBearing() + 25, duration: still ? 0 : 3200, essential: true });
+      m.flyTo({ center: [s.land.lng, s.land.lat], zoom: satRef.current ? SAT_STREET_ZOOM : STREET_ZOOM, pitch: 72, bearing: m.getBearing() + 25, duration: still ? 0 : 3200, essential: true });
     },
     [still],
   );
@@ -467,6 +490,7 @@ export default function CityView({
           <b>Threat City Africa</b>
           <small>Tonight&apos;s real attack traffic against a made-up city</small>
         </div>
+        <ViewSwitch view="city" onGlobe={onGlobe} />
         <div className="city-tabs" role="tablist" aria-label="Cities">
           {CITIES.map((c) => (
             <button key={c.id} role="tab" aria-selected={c.id === cityId} className={`city-tab ${c.id === cityId ? 'on' : ''}`} onClick={() => setCityId(c.id)}>

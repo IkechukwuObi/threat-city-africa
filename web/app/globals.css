@@ -246,20 +246,9 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--cyan); outline-
 .rd-text small { color: var(--muted); font-size: 12.5px; }
 
 /* ---------- breaking band and lower third: glass, part of the console ---------- */
-.bk-intro { position: absolute; left: 0; right: 0; top: 42%; transform: translateY(-50%); display: grid; justify-items: center; gap: 16px; z-index: 6;
-  animation: bkOut 0.5s ease-in 4.7s forwards; }
-.bk-band { display: flex; align-items: stretch; width: min(960px, calc(100vw - 48px)); border-radius: var(--r); overflow: hidden;
-  background: var(--glass); border: 1px solid var(--edge-strong); backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur);
-  box-shadow: var(--sheen), var(--lift); clip-path: inset(0 100% 0 0 round var(--r)); animation: wipe 0.8s cubic-bezier(.7,0,.2,1) 0.2s forwards; }
-.bk-slab { position: relative; background: rgba(229, 36, 59, 0.78); color: #fff; font-family: var(--cond); font-weight: 700; font-size: 38px;
-  letter-spacing: 0.06em; padding: 12px 26px; display: grid; place-items: center; overflow: hidden; }
-.bk-slab::after, .lt-slab.is-breaking::after { content: ''; position: absolute; inset: 0;
+.lt-slab.is-breaking::after { content: ''; position: absolute; inset: 0;
   background: linear-gradient(105deg, transparent 30%, rgba(255, 255, 255, 0.28) 50%, transparent 70%);
   transform: translateX(-120%); animation: sheen 1.4s var(--ease) 0.9s 1 forwards; }
-.bk-copy { flex: 1; padding: 14px 24px; display: grid; align-content: center; }
-.bk-copy b { font-family: var(--cond); font-size: 32px; font-weight: 600; line-height: 1.08; }
-.bk-copy span { font-size: 14.5px; color: var(--text-2); margin-top: 4px; }
-.bk-watch { min-height: 46px; padding: 0 20px; font-size: 15px; border-radius: 999px; opacity: 0; animation: rise 0.5s var(--ease) 1s forwards; }
 
 .lower { position: absolute; left: 24px; right: 24px; bottom: 26px; display: grid; grid-template-columns: minmax(0, 1fr); border-radius: var(--r); overflow: hidden;
   background: var(--glass); border: 1px solid var(--edge-strong); backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur);
@@ -369,9 +358,6 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--cyan); outline-
   .anchor .caption { min-height: 0; font-size: 14px; }
   .event-card { top: auto; bottom: 200px; right: 12px; left: 12px; width: auto; transform: none; max-height: 50vh; animation: rise 0.4s both; }
   .drawer { top: 100px; right: 12px; left: 12px; width: auto; bottom: 120px; z-index: 4; }
-  .bk-band { flex-direction: column; }
-  .bk-slab { font-size: 26px; padding: 6px 16px; }
-  .bk-copy b { font-size: 22px; }
   .lower { left: 8px; right: 8px; bottom: 18px; }
   .lt-main { flex-wrap: wrap; }
   .lt-story { flex-basis: calc(100% - 140px); order: 2; }
@@ -744,3 +730,40 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--cyan); outline-
 }
 
 .city-loading { position: fixed; inset: 0; display: grid; place-items: center; background: var(--bg); color: var(--text-2); z-index: 40; }
+
+
+/* ---------- map first: slim breaking strip, desk as a bar until opened, one view switch ---------- */
+.bk-intro { position: absolute; top: 140px; left: 0; right: 0; margin: 0 auto; width: fit-content; z-index: 6; display: flex; align-items: center; gap: 10px;
+  max-width: calc(100vw - 24px); padding: 4px 4px 4px 4px; border-radius: 999px; background: var(--glass-strong); backdrop-filter: var(--blur);
+  border: 1px solid var(--edge); animation: rise 0.4s var(--ease) both; }
+.bk-intro .bk-slab { padding: 6px 12px; border-radius: 999px; background: rgba(229, 36, 59, 0.85); color: #fff; font-family: var(--cond); font-weight: 700; font-size: 14px; letter-spacing: 0.08em; }
+.bk-intro .bk-copy { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bk-intro .bk-watch { min-height: 44px; padding: 0 16px; border-radius: 999px; font-size: 14px; }
+.bk-close, .anchor-hide { min-width: 44px; min-height: 44px; display: grid; place-items: center; border: 0; border-radius: 999px; background: transparent; color: var(--text-2); cursor: pointer; }
+.bk-close:hover, .anchor-hide:hover { color: var(--text); background: rgba(255, 255, 255, 0.06); }
+.anchor-head .anchor-hide { margin-left: 4px; }
+.anchor.anchor-pill { display: flex; align-items: center; gap: 10px; padding: 6px 6px 6px 8px; border-radius: 999px; }
+.anchor-pill .anchor-mark { width: 36px; height: 36px; font-size: 15px; flex: none; }
+.pill-open { flex: 1; min-width: 0; min-height: 44px; display: grid; text-align: left; border: 0; background: transparent; color: var(--text); font: inherit; cursor: pointer; padding: 0; }
+.pill-open b { font-size: 14.5px; }
+.pill-open small { font-size: 12.5px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pill-listen { min-height: 44px; padding: 0 16px; border-radius: 999px; flex: none; }
+.desk-col:has(> .anchor-pill) { bottom: auto; }
+.viewswitch { display: inline-flex; padding: 3px; gap: 2px; border-radius: 999px; background: var(--glass-strong); backdrop-filter: var(--blur); border: 1px solid var(--edge); pointer-events: auto; flex: none; }
+.viewswitch button { min-height: 44px; min-width: 64px; padding: 0 16px; border: 0; border-radius: 999px; background: transparent; color: var(--text-2); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.viewswitch button[aria-pressed='true'] { background: var(--text); color: var(--bg); cursor: default; }
+.viewswitch button:not([aria-pressed='true']):hover { color: var(--text); background: rgba(255, 255, 255, 0.08); }
+@media (max-width: 900px) {
+  .tools { left: 12px; right: 12px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+  .tools::-webkit-scrollbar { display: none; }
+  .tools > * { flex: none; }
+  .bk-intro { top: 116px; }
+}
+@media (max-width: 720px) {
+  .bk-intro { display: none; }
+  .lt-case, .lt-story span:not(.lt-case) { display: none; }
+  .lt-story b { font-size: 16px; line-height: 1.2; }
+  .lt-actions .btn { min-height: 44px; padding: 0 12px; font-size: 13.5px; }
+  .city-top .viewswitch { order: -1; }
+}
+@media (prefers-reduced-motion: reduce) { .bk-intro { animation: none; } }
