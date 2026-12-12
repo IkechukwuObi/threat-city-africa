@@ -368,9 +368,7 @@ export default function Hud({
   soc,
   desk,
   ops,
-  onCity,
 }: {
-  onCity?: () => void;
   soc: Soc | null;
   desk: Desk | null;
   ops: Ops | null;
@@ -445,11 +443,6 @@ export default function Hud({
       </header>
 
       <nav className="tools" aria-label="Views">
-        {onCity && (
-          <button className="tool" onClick={onCity}>
-            City view
-          </button>
-        )}
         {soc && (
           <button
             className={`tool ${socOpen ? 'on' : ''}`}
