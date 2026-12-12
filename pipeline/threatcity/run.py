@@ -1,6 +1,6 @@
 """Run one pass of the pipeline.
 
-python -m threatcity.run --mode live     # fetch real feeds (GitHub Actions, hourly)
+python -m threatcity.run --mode live     # fetch real feeds (GitHub Actions, every 30 minutes)
 python -m threatcity.run --mode sample   # offline: KEV from cache if present, sample sources
 """
 
@@ -14,7 +14,7 @@ from pathlib import Path
 import polars as pl
 
 from . import gold
-from .config import CACHE_DIR, LAKE_DIR, WEB_DATA_DIR
+from .config import CACHE_DIR, DSHIELD_MIN_AGE_MINUTES, LAKE_DIR, REFRESH_MINUTES, WEB_DATA_DIR
 from .feeds import blocklists, dshield, geoip, kev, sample
 from .lake import Lake
 
@@ -29,17 +29,45 @@ def _kev(mode: str) -> dict:
     return json.loads(cache.read_text())
 
 
+def _dshield(now: datetime) -> dict:
+    """Top ports and networks from DShield, fetched at most once an hour as SANS ISC asks."""
+    cache = CACHE_DIR / "dshield.json"
+    if cache.exists():
+        try:
+            cached = json.loads(cache.read_text())
+            age = now - datetime.fromisoformat(cached["fetched_at"])
+            if age.total_seconds() < DSHIELD_MIN_AGE_MINUTES * 60:
+                return cached
+        except (KeyError, ValueError, json.JSONDecodeError):
+            pass
+    data = {
+        "fetched_at": now.isoformat(),
+        "topports": dshield.fetch_topports(),
+        "subnets": dshield.fetch_block(),
+    }
+    if data["topports"] or data["subnets"]:
+        CACHE_DIR.mkdir(parents=True, exist_ok=True)
+        cache.write_text(json.dumps(data))
+    return data
+
+
+def _slot(t: datetime) -> datetime:
+    """Round down to the refresh slot (every 30 minutes)."""
+    return t.replace(minute=t.minute - t.minute % REFRESH_MINUTES, second=0, microsecond=0)
+
+
 def run(
     mode: str, out_dir: Path = WEB_DATA_DIR, lake_dir: Path = LAKE_DIR, now: datetime | None = None
 ) -> dict:
-    now = (now or datetime.now(UTC)).replace(minute=0, second=0, microsecond=0)
+    now = _slot(now or datetime.now(UTC))
     geo_csv = geoip.ensure_csv()
     lake = Lake(lake_dir, geo_csv)
 
     if mode == "live":
         feed = blocklists.fetch()
-        feed["topports"] = dshield.fetch_topports()
-        feed["subnets"] = dshield.fetch_block()
+        ds = _dshield(datetime.now(UTC))
+        feed["topports"] = ds["topports"]
+        feed["subnets"] = ds["subnets"]
     else:
         feed = sample.generate(geo_csv, seed=int(now.strftime("%Y%m%d%H")))
     kev_data = _kev(mode)

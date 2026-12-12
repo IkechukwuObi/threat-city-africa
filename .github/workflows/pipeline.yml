@@ -1,9 +1,9 @@
 name: pipeline
 
-# Hourly: pull the live feeds, rebuild bronze, silver and gold, publish gold to the site.
+# Every 30 minutes: pull the live feeds, rebuild bronze, silver and gold, publish gold to the site.
 on:
   schedule:
-    - cron: '17 * * * *'
+    - cron: '17,47 * * * *'
   workflow_dispatch:
 
 permissions:
@@ -33,7 +33,7 @@ jobs:
           key: lake-${{ github.run_id }}
           restore-keys: lake-
       - run: pip install -e pipeline
-      - name: Run pipeline on live feeds
+      - name: Run pipeline on live feeds (DShield reused if under an hour old)
         working-directory: pipeline
         run: python -m threatcity.run --mode live
       - name: Keep the last 7 days of bronze and silver
@@ -51,5 +51,5 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add web/public/data
           if git diff --cached --quiet; then echo "No change"; exit 0; fi
-          git commit -m "data: hourly refresh"
+          git commit -m "data: refresh"
           git push

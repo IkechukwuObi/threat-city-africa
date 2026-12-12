@@ -43,7 +43,7 @@ def test_sample_run_produces_gold_contract(tmp_path, monkeypatch):
     assert all(s["src_ip"].endswith(".x") for s in latest["top_sources"])
     assert latest["layers"]["bronze"] >= latest["layers"]["silver"] > 0
     hist = json.loads((out / "history.json").read_text())
-    assert hist["hours"] == ["2026-12-12T07"]
+    assert hist["hours"] == ["2026-12-12T07:00"]
     kev_out = json.loads((out / "kev.json").read_text())
     assert kev_out["ransomware_known"] == 1
 
@@ -63,3 +63,36 @@ def test_history_appends_and_keeps_window(tmp_path):
     hist = json.loads(path.read_text())
     assert hist["series"]["ZA"] == [1, 2, 3]
     assert hist["series"]["_total"] == [10, 11, 12]
+
+
+def test_old_hourly_points_read_as_top_of_hour(tmp_path):
+    from threatcity import gold
+
+    path = tmp_path / "history.json"
+    path.write_text(json.dumps({"hours": ["2026-12-12T06"], "series": {"_total": [5]}}))
+    latest = {
+        "generated_at": "2026-12-12T06:30:00+00:00",
+        "data_mode": "live",
+        "countries": [],
+        "totals": {"sources": 7, "africa_sources": 1},
+    }
+    hist = gold.update_history(path, latest)
+    assert hist["hours"] == ["2026-12-12T06:00", "2026-12-12T06:30"]
+    assert hist["series"]["_total"] == [5, 7]
+
+
+def test_dshield_reused_within_the_hour(tmp_path, monkeypatch):
+    from datetime import UTC, datetime, timedelta
+
+    from threatcity import run as run_mod
+
+    monkeypatch.setattr(run_mod, "CACHE_DIR", tmp_path)
+    calls = []
+    monkeypatch.setattr(run_mod.dshield, "fetch_topports", lambda: calls.append(1) or [{"port": 22}])
+    monkeypatch.setattr(run_mod.dshield, "fetch_block", lambda: [])
+    t0 = datetime(2026, 12, 12, 7, 17, tzinfo=UTC)
+    run_mod._dshield(t0)
+    run_mod._dshield(t0 + timedelta(minutes=30))
+    assert len(calls) == 1
+    run_mod._dshield(t0 + timedelta(minutes=60))
+    assert len(calls) == 2

@@ -20,7 +20,7 @@ function Clock() {
 function Sparkline({ values, color = 'var(--cyan)' }: { values: number[]; color?: string }) {
   const pts = values.slice(-72);
   if (pts.length < 2) {
-    return <div className="spark-empty">History builds up one point every hour</div>;
+    return <div className="spark-empty">History builds up one point every 30 minutes</div>;
   }
   const max = Math.max(...pts, 1);
   const min = Math.min(...pts);
@@ -153,7 +153,7 @@ function SourcesPanel({ data, history }: { data: Latest; history: History | null
         ))}
       </ol>
       <div className="spark-wrap">
-        <small>Sources seen, hourly</small>
+        <small>Sources seen, every 30 minutes</small>
         <Sparkline values={history?.series._total ?? []} />
       </div>
     </Panel>
@@ -267,7 +267,7 @@ export default function Hud({ data, kev, history }: { data: Latest; kev: Kev | n
         </a>{' '}
         · <a href="https://db-ip.com" target="_blank" rel="noreferrer">IP Geolocation by DB-IP</a> · NASA Black
         Marble · Natural Earth · Addresses shown with the last part hidden.
-        {data.data_mode === 'sample' && ' Offline sample data: the live feed replaces it every hour once deployed.'}
+        {data.data_mode === 'sample' && ' Offline sample data: the live feed replaces it every 30 minutes once deployed.'}
       </footer>
     </div>
   );

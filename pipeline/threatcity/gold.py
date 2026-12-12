@@ -8,7 +8,7 @@ from pathlib import Path
 
 import polars as pl
 
-from .config import HISTORY_HOURS, JOHANNESBURG, TOP_ARCS
+from .config import HISTORY_POINTS, JOHANNESBURG, TOP_ARCS
 
 
 def mask_ip(ip: str) -> str:
@@ -163,14 +163,20 @@ def build_kev(vulns: pl.DataFrame, now: datetime, catalog_version: str | None) -
 
 
 def update_history(path: Path, latest: dict) -> dict:
-    """Keep an hourly series of sources per country. This file is also the pipeline's memory."""
+    """Keep a series of sources per country, one point per 30 minute refresh.
+
+    The list is still called "hours" for compatibility; each entry is a slot like 2026-12-12T07:30.
+    This file is also the pipeline's memory.
+    """
     hist = {"hours": [], "series": {}}
     if path.exists():
         try:
             hist = json.loads(path.read_text())
         except json.JSONDecodeError:
             pass
-    hour = latest["generated_at"][:13]
+    # Older points were hourly ("2026-12-12T07"); read them as the top of the hour.
+    hist["hours"] = [h if len(h) > 13 else f"{h}:00" for h in hist["hours"]]
+    hour = latest["generated_at"][:16]
     if hour in hist["hours"]:
         idx = hist["hours"].index(hour)
     else:
@@ -187,8 +193,8 @@ def update_history(path: Path, latest: dict) -> dict:
             series.append(0)
         series[idx] = value
     # trim to window
-    if len(hist["hours"]) > HISTORY_HOURS:
-        drop = len(hist["hours"]) - HISTORY_HOURS
+    if len(hist["hours"]) > HISTORY_POINTS:
+        drop = len(hist["hours"]) - HISTORY_POINTS
         hist["hours"] = hist["hours"][drop:]
         for iso in hist["series"]:
             hist["series"][iso] = hist["series"][iso][drop:]

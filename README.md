@@ -8,7 +8,7 @@ Built by Martin Obi as a portfolio piece across data engineering, machine learni
 
 | Chapter | Skill | Status |
 |---|---|---|
-| 01 Ingest | Data engineering: hourly pipeline, bronze, silver and gold layers | Built |
+| 01 Ingest | Data engineering: 30 minute pipeline, bronze, silver and gold layers | Built |
 | 02 Refine | Data quality: IP to country enrichment, OCSF schema, tests | Built |
 | 03 Detect | Machine learning: spike detection with measured precision | In progress |
 | 04 Behave | Behavioural analytics on a fictional Johannesburg company | Planned |
@@ -24,7 +24,7 @@ Open feeds   ──► bronze (raw Parquet) ──► silver (OCSF shaped) ─�
  blocklists, KEV    as fetched              cleaned, enriched         small, served      Next.js, three.js
 ```
 
-* **Pipeline** (`pipeline/`): Python, DuckDB, Polars and Parquet. Runs every hour on GitHub Actions and publishes the gold layer to the site.
+* **Pipeline** (`pipeline/`): Python, DuckDB, Polars and Parquet. Runs every 30 minutes on GitHub Actions and publishes the gold layer to the site.
 * **View** (`web/`): Next.js, React Three Fiber, three-globe and postprocessing. Night lights Earth, Africa as a dot matrix, South Africa raised, attack arcs into a Johannesburg sensor.
 * **Analyst** (`analyst/`): coming in a later milestone.
 

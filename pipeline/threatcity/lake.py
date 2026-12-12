@@ -33,7 +33,7 @@ class Lake:
 
     # ---------- bronze ----------
     def write_bronze(self, feed: str, rows: list[dict], fetched_at: datetime, mode: str) -> Path:
-        hour = fetched_at.strftime("%Y%m%d%H")
+        hour = fetched_at.strftime("%Y%m%d%H%M")
         path = self.root / "bronze" / feed / f"ingest_hour={hour}" / "part.parquet"
         path.parent.mkdir(parents=True, exist_ok=True)
         df = pl.DataFrame(rows) if rows else pl.DataFrame({"_empty": []})
@@ -84,7 +84,7 @@ class Lake:
         return pl.from_arrow(self.con.sql(sql, params=[str(bronze_path)]).to_arrow_table())
 
     def write_silver(self, name: str, df: pl.DataFrame, fetched_at: datetime) -> Path:
-        hour = fetched_at.strftime("%Y%m%d%H")
+        hour = fetched_at.strftime("%Y%m%d%H%M")
         path = self.root / "silver" / name / f"ingest_hour={hour}" / "part.parquet"
         path.parent.mkdir(parents=True, exist_ok=True)
         df.write_parquet(path)
