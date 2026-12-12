@@ -332,7 +332,17 @@ def build_events(net: pl.DataFrame, feed: dict, vulns: pl.DataFrame, now: dateti
         )
 
     # 3. The networks SANS ISC sees scanning hardest.
-    subnets = [s for s in feed.get("subnets", []) if s.get("country") in countries][:3]
+    # Ranges are grouped by country, so each country gets one event.
+    grouped: dict[str, dict] = {}
+    for s in feed.get("subnets", []):
+        if s.get("country") not in countries:
+            continue
+        g = grouped.setdefault(
+            s["country"], {"country": s["country"], "attacks": 0, "ranges": 0, "network": s["network"]}
+        )
+        g["attacks"] += s["attacks"]
+        g["ranges"] += 1
+    subnets = sorted(grouped.values(), key=lambda g: g["attacks"], reverse=True)[:3]
     top_sub = max([s["attacks"] for s in subnets] or [1])
     for s in subnets:
         c = countries[s["country"]]
@@ -340,13 +350,13 @@ def build_events(net: pl.DataFrame, feed: dict, vulns: pl.DataFrame, now: dateti
         # Activity is labelled by sector, never by the company that owns the address range.
         events.append(
             {
-                "id": f"subnet-{s['network']}",
+                "id": f"subnet-{s['country']}".lower(),
                 "kind": "network",
                 "score": round(score, 1),
                 "severity": _severity(score),
                 "title": f"Reconnaissance surge from hosting infrastructure in {c['name']}",
                 "detail": f"SANS ISC sensors recorded {_fmt(s['attacks'])} hostile connections from "
-                f"{s['network']} in {c['name']}, one of the most active ranges on its block list.",
+                f"{s['ranges']} of the most active address ranges on its block list, all in {c['name']}.",
                 "category": "Scanning",
                 "technique": "T1595",
                 "country": c["name"],

@@ -139,7 +139,7 @@ a { color: inherit; }
 .boot { position: absolute; inset: 0; background: radial-gradient(circle at 50% 55%, #071425, var(--ink) 70%); display: grid; place-items: center;
   z-index: 50; transition: opacity 0.6s; }
 .boot.leaving { opacity: 0; pointer-events: none; }
-.boot-title { font-size: 28px; letter-spacing: 0.3em; font-weight: 700; margin-bottom: 18px; }
+.boot-title { font-family: var(--cond); font-size: 40px; font-weight: 700; margin-bottom: 18px; }
 .boot-title span { color: var(--amber); font-weight: 500; }
 .boot ul { list-style: none; padding: 0; margin: 0; font-size: 13px; color: var(--muted); display: grid; gap: 6px; }
 .boot li.done { color: var(--text); }

@@ -83,7 +83,7 @@ export function storyBody(e: ThreatEvent, now: Date = new Date()): string[] {
     case 'network': {
       return [
         `Reconnaissance activity from hosting infrastructure in ${where}.`,
-        `SANS Internet Storm Center sensors recorded ${spoken(e.metric ?? 0)} hostile connections from one address range in ${where}.`,
+        `SANS Internet Storm Center sensors recorded ${spoken(e.metric ?? 0)} hostile connections from address ranges in ${where}.`,
       ];
     }
     case 'exploited': {

@@ -37,7 +37,7 @@ function Boot({ ready }: { ready: boolean }) {
     <div className={`boot ${leaving ? 'leaving' : ''}`}>
       <div className="boot-inner">
         <div className="boot-title">
-          THREAT CITY <span>AFRICA</span>
+          Threat City Africa
         </div>
         <ul>
           {BOOT.map((b, i) => (
