@@ -36,3 +36,19 @@ describe('southAfricanVoice', () => {
     expect(southAfricanVoice(list.slice(0, 1))).toBeNull();
   });
 });
+
+describe('briefing order', () => {
+  it('always opens with the most critical finding', async () => {
+    const { headlineEvents } = await import('./events');
+    const mk = (id: string, severity: string, score: number) => ({ id, severity, score }) as unknown as import('./types').ThreatEvent;
+    const ev = { generated_at: '', headline: ['a', 'b', 'c'], events: [mk('a', 'high', 78), mk('b', 'critical', 86), mk('c', 'critical', 95)] };
+    expect(headlineEvents(ev).map((e) => e.id)).toEqual(['c', 'b', 'a']);
+  });
+});
+
+describe('line timeout', () => {
+  it('gives longer lines more time but never stalls', async () => {
+    const { lineBudgetMs } = await import('./voice');
+    expect(lineBudgetMs('Short line.')).toBeLessThan(lineBudgetMs('A much longer line with many more words in it to read aloud.'));
+  });
+});

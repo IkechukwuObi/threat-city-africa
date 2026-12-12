@@ -2,9 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { KIND_LABEL, SEVERITY_COLOR, SEVERITY_LABEL, place, safeSourceUrl } from '@/lib/events';
-import { briefingPlaces, cardScript, introScript, outroScript, storyScript } from '@/lib/narration';
+import { briefingPlaces, cardScript, introScript, outroScript, segmentCues } from '@/lib/narration';
 import type { Kev, Latest, ThreatEvent } from '@/lib/types';
-import { loadClips, narrationSupported, playSting, speakLines, stopSpeaking, unlockSpeech } from '@/lib/voice';
+import { type Cue, loadClips, narrationSupported, playSting, speakLines, stopSpeaking, unlockSpeech } from '@/lib/voice';
 
 type Props = {
   data: Latest;
@@ -153,6 +153,8 @@ export default function Broadcast({ data, kev, events, headline, selected, onSel
   const narrateRef = useRef(false);
   const timers = useRef<number[]>([]);
   const selfPick = useRef<string | null>(null);
+  const current = useRef(0);
+  const lastCard = useRef<string | null>(null);
 
   const at = useMemo(() => new Date(data.generated_at), [data.generated_at]);
   const updatedAt = useMemo(
@@ -176,9 +178,9 @@ export default function Broadcast({ data, kev, events, headline, selected, onSel
     timers.current.push(window.setTimeout(fn, ms));
   };
 
-  const say = useCallback((lines: string[], done: () => void) => {
+  const say = useCallback((lines: Cue[], done: () => void) => {
     setSpeaking(true);
-    speakLines(lines, setCaption, () => {
+    speakLines(lines, (line, voice) => setCaption(voice === 'analyst' ? `Martin: ${line}` : line), () => {
       setSpeaking(false);
       done();
     });
@@ -187,10 +189,15 @@ export default function Broadcast({ data, kev, events, headline, selected, onSel
   const readStory = useCallback(
     (i: number) => {
       if (!narrateRef.current || !headline[i]) return;
+      const e = headline[i];
       setIdx(i);
-      selfPick.current = headline[i].id;
-      onSelect(headline[i].id);
-      say(storyScript(headline[i], i + 1, at), () => {
+      current.current = i;
+      selfPick.current = e.id;
+      lastCard.current = null;
+      // "We'll take you straight to each location": city events drop into the street map.
+      if (!e.global && e.lat != null && e.lng != null) onZoom(e.id);
+      else onSelect(e.id);
+      say(segmentCues(e, i + 1, at), () => {
         if (!narrateRef.current) return;
         later(() => {
           if (!narrateRef.current) return;
@@ -202,7 +209,7 @@ export default function Broadcast({ data, kev, events, headline, selected, onSel
         }, 900);
       });
     },
-    [headline, onSelect, say, at],
+    [headline, onSelect, onZoom, say, at],
   );
 
   const startNarration = useCallback(() => {
@@ -232,12 +239,22 @@ export default function Broadcast({ data, kev, events, headline, selected, onSel
   // Read the card aloud when the visitor picks something themselves while narration is on.
   useEffect(() => {
     if (!selected) return;
-    if (selected.id === selfPick.current) return;
+    if (selected.id === selfPick.current || selected.id === lastCard.current) return;
     selfPick.current = null;
+    lastCard.current = selected.id;
     if (!narrateRef.current) return;
     clearTimers();
-    say(cardScript(selected, at), () => undefined);
-  }, [selected, say, at]);
+    // Read the visitor's pick, then carry on with the rest of the queue.
+    say(cardScript(selected, at), () => {
+      if (!narrateRef.current) return;
+      later(() => {
+        if (!narrateRef.current) return;
+        const n = current.current + 1;
+        if (n < headline.length) readStory(n);
+        else say(outroScript(), () => setCaption(''));
+      }, 900);
+    });
+  }, [selected, say, at, headline.length, readStory]);
 
   // Silent cycling of the lower third when narration is off.
   useEffect(() => {

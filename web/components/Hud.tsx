@@ -2,10 +2,12 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import Broadcast from './Broadcast';
+import AnalysisBlock from './AnalysisBlock';
+import SocPanel from './SocPanel';
 import { CHAPTERS, type Chapter } from '@/lib/chapters';
 import { ago, compact, flag, pct } from '@/lib/format';
 import { KIND_LABEL, SEVERITY_COLOR, SEVERITY_LABEL, categoryColor, categoryLabel, place, precisionNote, safeSourceUrl } from '@/lib/events';
-import type { Events, History, Kev, Latest, ThreatEvent } from '@/lib/types';
+import type { Events, History, Kev, Latest, Soc, ThreatEvent } from '@/lib/types';
 
 function Clock() {
   const [now, setNow] = useState<Date | null>(null);
@@ -300,6 +302,7 @@ function EventCard({
           <dd>{e.source_name}</dd>
         </div>
       </dl>
+      <AnalysisBlock a={e.analysis} />
       <div className="event-actions">
         {!e.global && !zoomed && (
           <button className="btn btn-primary" onClick={onFly}>
@@ -347,7 +350,9 @@ export default function Hud({
   onZoom,
   zoomed,
   globe,
+  soc,
 }: {
+  soc: Soc | null;
   data: Latest;
   kev: Kev | null;
   history: History | null;
@@ -362,6 +367,14 @@ export default function Hud({
   const [drawer, setDrawer] = useState(false);
   const [tour, setTour] = useState(false);
   const [rundown, setRundown] = useState(false);
+  const [socOpen, setSocOpen] = useState(false);
+  const [voiceCredit, setVoiceCredit] = useState<string | null>(null);
+  useEffect(() => {
+    fetch('/audio/manifest.json', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((m: { engine?: string } | null) => setVoiceCredit(m?.engine ?? null))
+      .catch(() => undefined);
+  }, []);
   const [active, setActive] = useState<string | null>('ingest');
   const chapter = useMemo(() => CHAPTERS.find((c) => c.id === active) ?? null, [active]);
   const rank = selected ? headline.findIndex((e) => e.id === selected.id) + 1 : 0;
@@ -388,7 +401,7 @@ export default function Hud({
             <h1>
               Threat City Africa
             </h1>
-            <p>An AI driven Cyber Intelligence Centre for Africa, engineered in Johannesburg by Martin Obi</p>
+            <p>An agent-run security operations centre for South Africa, engineered in Johannesburg by Martin Obi</p>
           </div>
         </div>
         <div className="status">
@@ -408,6 +421,11 @@ export default function Hud({
       </header>
 
       <nav className="tools" aria-label="Views">
+        {soc && (
+          <button className={`tool ${socOpen ? 'on' : ''}`} onClick={() => setSocOpen((o) => !o)}>
+            {socOpen ? 'Close SOC agents' : `SOC agents, ${soc.counts.open ?? 0} open cases`}
+          </button>
+        )}
         <button className={`tool ${tour ? 'on' : ''}`} onClick={() => setTour((t) => !t)}>
           {tour ? 'Close capability tour' : 'Capability tour'}
         </button>
@@ -428,7 +446,18 @@ export default function Hud({
         </div>
       )}
 
-      {selected && !drawer && !zoomed && (
+      {soc && socOpen && !drawer && (
+        <SocPanel
+          soc={soc}
+          onClose={() => setSocOpen(false)}
+          onOpen={(id) => {
+            setSocOpen(false);
+            onSelect(id);
+          }}
+        />
+      )}
+
+      {selected && !drawer && !zoomed && !socOpen && (
         <EventCard
           e={selected}
           rank={rank}
@@ -482,11 +511,19 @@ export default function Hud({
         </a>
         , <a href="https://nvd.nist.gov" target="_blank" rel="noreferrer">NIST NVD</a>,{' '}
         <a href="https://db-ip.com" target="_blank" rel="noreferrer">IP Geolocation by DB-IP</a>, NASA Black Marble,
-        Natural Earth. Street map:{' '}
+        Natural Earth. Satellite:{' '}
+        <a href="https://cloudless.eox.at" target="_blank" rel="noreferrer">EOxCloudless</a> by EOX IT Services GmbH (Contains
+        modified Copernicus Sentinel data 2024). Street map:{' '}
         <a href="https://openfreemap.org" target="_blank" rel="noreferrer">OpenFreeMap</a>, OpenMapTiles,{' '}
         <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap contributors</a>.
-        Narration voice: <a href="https://huggingface.co/hexgrad/Kokoro-82M" target="_blank" rel="noreferrer">Kokoro 82M</a>{' '}
-        (Apache 2.0). IP addresses are partially masked.
+        {voiceCredit === 'azure' ? (
+          <>Narration voices: Azure AI Speech, South African English.</>
+        ) : (
+          <>
+            Narration voices: <a href="https://huggingface.co/hexgrad/Kokoro-82M" target="_blank" rel="noreferrer">Kokoro 82M</a>{' '}
+            (Apache 2.0).
+          </>
+        )} IP addresses are partially masked.
         {data.data_mode === 'sample' && ' Offline sample data: live intelligence replaces it every 15 minutes once deployed.'}
       </footer>
     </div>

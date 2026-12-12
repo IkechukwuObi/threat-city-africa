@@ -13,7 +13,7 @@ from pathlib import Path
 
 import polars as pl
 
-from . import gold
+from . import analyst, gold, soc
 from .config import CACHE_DIR, DSHIELD_MIN_AGE_MINUTES, LAKE_DIR, REFRESH_MINUTES, WEB_DATA_DIR
 from .feeds import blocklists, dshield, geocity, geoip, kev, sample
 from .lake import Lake
@@ -113,6 +113,10 @@ def run(
     # City level only for live data: sample IPs are synthetic, so a city would mean nothing.
     locator = geocity.open_locator() if mode == "live" else None
     events = gold.build_events(net, feed, vulns, real, locator.locate if locator else None, seen=seen)
+    # The SOC desk: analyst agents write an analysis per event, then the agent chain logs its
+    # work and moves cases along.
+    analyst.analyse(events, net, hist, real)
+    soc.build(out_dir / "soc.json", events, net, vulns, hist, latest, real)
     (out_dir / "events.json").write_text(json.dumps(events, separators=(",", ":"), default=str))
     (out_dir / "history.json").write_text(json.dumps(hist, separators=(",", ":")))
     return latest

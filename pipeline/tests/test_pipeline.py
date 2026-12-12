@@ -1,7 +1,7 @@
 """End to end: run one sample pass into temporary folders and check the gold contract."""
 
 import json
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 
 from threatcity import run as runner
 
@@ -160,7 +160,7 @@ def test_events_pin_to_the_most_common_city_when_located():
     assert _clean("Centurion (Highveld)") == "Centurion"
 
 
-def test_headline_leads_with_new_events():
+def test_headline_opens_with_most_critical():
     import polars as pl
 
     from threatcity import gold
@@ -193,8 +193,81 @@ def test_headline_leads_with_new_events():
     first = gold.build_events(net, {"subnets": []}, vulns, now)
     old = {e["id"] for e in first["events"]} - {"wave-za-ssh-brute-force"}
     out = gold.build_events(net, {"subnets": []}, vulns, now, seen=old)
-    assert out["headline"][0] == "wave-za-ssh-brute-force"
+    by_id = {e["id"]: e for e in out["events"]}
+    rank = {"critical": 2, "high": 1, "medium": 0}
+    sevs = [rank[by_id[i]["severity"]] for i in out["headline"]]
+    assert sevs == sorted(sevs, reverse=True)
+    assert by_id[out["headline"][0]]["severity"] == "critical"
     assert out["generated_at"] == now.isoformat()
-    assert next(e for e in out["events"] if e["id"] == "wave-za-ssh-brute-force")["new"] is True
-    # A KEV entry from four days ago no longer outranks this cycle's activity.
-    assert out["headline"].index("kev-cve-2026-0001") > out["headline"].index("wave-ng-web-attack")
+    assert by_id["wave-za-ssh-brute-force"]["new"] is True
+
+
+def test_analyst_agents_flag_a_spike_and_recommend_action():
+    import polars as pl
+
+    from threatcity import analyst
+
+    assert analyst.robust_z([100, 102, 99, 101, 100, 180])["state"] == "spike"
+    assert analyst.robust_z([100, 102, 99, 101, 100, 101])["state"] == "steady"
+    assert analyst.robust_z([0, 0, 100, 101]) is None  # baseline still building
+    net = pl.DataFrame(
+        {
+            "src_ip": ["1.1.1.1", "1.1.1.1", "1.1.1.2"],
+            "src_country": ["NG"] * 3,
+            "finding_category": ["Web attack", "SSH brute force", "Web attack"],
+            "count": [3, 1, 1],
+        }
+    )
+    events = {
+        "events": [
+            {
+                "id": "wave-ng-web-attack",
+                "kind": "wave",
+                "score": 88.0,
+                "severity": "critical",
+                "category": "Web attack",
+                "country": "Nigeria",
+                "iso2": "NG",
+                "metric": 2,
+                "detail": "",
+                "observed_at": "2026-12-12T10:00:00+00:00",
+            }
+        ]
+    }
+    hist = {"series": {"NG": [100, 102, 99, 101, 100, 180]}}
+    out = analyst.analyse(events, net, hist, datetime(2026, 12, 12, 10, 7, tzinfo=UTC))
+    a = out["events"][0]["analysis"]
+    assert a["trend"] == "spike"
+    agents = [s["agent"] for s in a["signals"]]
+    assert agents == ["Triage agent", "Anomaly agent", "Behaviour agent"]
+    assert "1 active in more than one attack type" in a["signals"][2]["finding"]
+    assert a["action"].startswith("Put virtual patches")
+    assert any("genuine spike" in line for line in a["lines"])
+
+
+def test_soc_cases_open_advance_and_close():
+    from threatcity import soc
+
+    t0 = datetime(2026, 12, 12, 10, 0, tzinfo=UTC)
+    ev = {
+        "id": "wave-ng-web-attack",
+        "title": "Web surge",
+        "severity": "high",
+        "score": 75.0,
+        "country": "Nigeria",
+    }
+    crit = {"id": "kev-x", "title": "Gateway exploited", "severity": "critical", "score": 95.0}
+    cases, seq, tally = soc.update_cases({}, [ev, crit], t0)
+    by = {c["event_id"]: c for c in cases}
+    assert by["wave-ng-web-attack"]["state"] == "Triaged"
+    assert by["kev-x"]["state"] == "Response recommended"
+    assert tally["opened"] == 2 and by["kev-x"]["id"] == "TC-20261212-002"
+    t1 = t0 + timedelta(minutes=15)
+    cases, seq, _ = soc.update_cases({"cases": cases, "seq": seq}, [ev], t1)
+    by = {c["event_id"]: c for c in cases}
+    assert by["wave-ng-web-attack"]["state"] == "Investigating"
+    for k in range(2):
+        cases, seq, tally = soc.update_cases(
+            {"cases": cases, "seq": seq}, [ev], t1 + timedelta(minutes=15 * (k + 1))
+        )
+    assert {c["event_id"]: c for c in cases}["kev-x"]["state"] == "Closed"

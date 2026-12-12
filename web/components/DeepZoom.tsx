@@ -9,17 +9,48 @@ import { cardScript } from '@/lib/narration';
 import { speakLines, stopSpeaking } from '@/lib/voice';
 import type { ThreatEvent } from '@/lib/types';
 import StreetView from './StreetView';
+import AnalysisBlock from './AnalysisBlock';
 
 /**
  * The drop from the globe into the city, on free OpenFreeMap vector tiles (OpenStreetMap data,
  * no key, no account), down to street level with 3D buildings. IP geolocation stops at a city,
  * so the marker is the city the IPs resolve to, never an address, and the brief says so.
+ *
+ * Under the roads and labels sits real satellite imagery: EOxCloudless (Sentinel-2, 10 metre
+ * resolution, free for non-commercial use with attribution, no key). It shows the actual city.
  */
+
+const SAT_YEAR = 2024;
+const SAT_TILES = `https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-${SAT_YEAR}_3857/default/g/{z}/{y}/{x}.jpg`;
+const SAT_CREDIT = `<a href="https://cloudless.eox.at" target="_blank" rel="noopener">EOxCloudless</a> by EOX IT Services GmbH (Contains modified Copernicus Sentinel data ${SAT_YEAR})`;
+
+/** Satellite imagery under every vector layer, so roads, labels and buildings sit on the real ground. */
+function addSatellite(m: maplibregl.Map) {
+  if (m.getSource('tc-sat')) return;
+  m.addSource('tc-sat', { type: 'raster', tiles: [SAT_TILES], tileSize: 256, maxzoom: 15, attribution: SAT_CREDIT });
+  const below = (m.getStyle().layers ?? []).find((l) => l.type !== 'background')?.id;
+  m.addLayer(
+    { id: 'tc-sat', type: 'raster', source: 'tc-sat', paint: { 'raster-opacity': 0.92, 'raster-saturation': -0.15, 'raster-contrast': 0.08 } },
+    below,
+  );
+}
+
+/** Satellite on: hide the flat ground fills so the imagery shows through. Off: the night street map. */
+function showSatellite(m: maplibregl.Map, on: boolean) {
+  for (const layer of m.getStyle().layers ?? []) {
+    try {
+      if (layer.id === 'tc-sat') m.setLayoutProperty('tc-sat', 'visibility', on ? 'visible' : 'none');
+      else if (layer.type === 'fill' && !layer.id.startsWith('area')) m.setLayoutProperty(layer.id, 'visibility', on ? 'none' : 'visible');
+    } catch {
+      /* layer gone */
+    }
+  }
+}
 
 const STYLE_DARK = 'https://tiles.openfreemap.org/styles/dark';
 const STYLE_FALLBACK = 'https://tiles.openfreemap.org/styles/positron';
 const CITY_RADIUS_KM = 18;
-const CITY_ZOOM = 15.2;
+const CITY_ZOOM = 14.8;
 
 type Ring = { type: 'Feature'; properties: Record<string, never>; geometry: { type: 'Polygon'; coordinates: [number, number][][] } };
 
@@ -97,6 +128,8 @@ export default function DeepZoom({ event, onClose }: { event: ThreatEvent; onClo
   const [ready, setReady] = useState(false);
   const [arrived, setArrived] = useState(false);
   const [speaking, setSpeaking] = useState(false);
+  const [sat, setSat] = useState(true);
+  const satRef = useRef(true);
   const note = precisionNote(event);
   const color = SEVERITY_COLOR[event.severity];
   const city = event.precision === 'city' && !!event.city;
@@ -130,7 +163,9 @@ export default function DeepZoom({ event, onClose }: { event: ThreatEvent; onClo
     });
     m.on('style.load', () => {
       nightPaint(m);
+      addSatellite(m);
       addBuildings(m);
+      showSatellite(m, satRef.current);
       if (!m.getSource('area')) {
         m.addSource('area', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
         m.addLayer({ id: 'area-glow', type: 'line', source: 'area', paint: { 'line-color': color, 'line-width': 10, 'line-blur': 8, 'line-opacity': 0.35 } });
@@ -157,6 +192,12 @@ export default function DeepZoom({ event, onClose }: { event: ThreatEvent; onClo
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    satRef.current = sat;
+    const m = mapRef.current;
+    if (m && ready) showSatellite(m, sat);
+  }, [sat, ready]);
 
   // Fly to the event, and redraw the area and marker, whenever it changes.
   useEffect(() => {
@@ -216,16 +257,18 @@ export default function DeepZoom({ event, onClose }: { event: ThreatEvent; onClo
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
 
-  useEffect(() => () => stopSpeaking(), []);
+  // Only stop the brief this map started, never the briefing that flew us here.
+  const briefRun = useRef<number | undefined>(undefined);
+  useEffect(() => () => stopSpeaking(briefRun.current ?? -1), []);
 
   const playBrief = () => {
     if (speaking) {
-      stopSpeaking();
+      stopSpeaking(briefRun.current ?? -1);
       setSpeaking(false);
       return;
     }
     setSpeaking(true);
-    speakLines(cardScript(event), () => undefined, () => setSpeaking(false));
+    briefRun.current = speakLines(cardScript(event), () => undefined, () => setSpeaking(false));
   };
 
   const where = city ? `${event.city}${event.region ? `, ${event.region}` : ''}, ${event.country}` : event.country;
@@ -237,6 +280,9 @@ export default function DeepZoom({ event, onClose }: { event: ThreatEvent; onClo
       <header className="zoom-head">
         <button className="btn btn-ghost" onClick={onClose}>
           Back to the globe
+        </button>
+        <button className="btn btn-ghost" aria-pressed={sat} onClick={() => setSat((v) => !v)}>
+          {sat ? 'Street map' : 'Satellite'}
         </button>
       </header>
       <aside className={`brief ${arrived ? 'is-in' : ''}`} style={{ ['--sev' as string]: color }} aria-label={`Location brief: ${where}`}>
@@ -273,6 +319,7 @@ export default function DeepZoom({ event, onClose }: { event: ThreatEvent; onClo
             </dd>
           </div>
         </dl>
+        <AnalysisBlock a={event.analysis} />
         <div className="brief-actions">
           <button className="btn btn-primary" onClick={playBrief} aria-pressed={speaking}>
             {speaking ? 'Stop the brief' : 'Play the brief'}

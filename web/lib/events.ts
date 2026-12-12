@@ -17,7 +17,12 @@ export const KIND_LABEL: Record<ThreatEvent['kind'], string> = {
 export function headlineEvents(ev: Events | null): ThreatEvent[] {
   if (!ev) return [];
   const byId = new Map(ev.events.map((e) => [e.id, e]));
-  return ev.headline.map((id) => byId.get(id)).filter((e): e is ThreatEvent => !!e);
+  const rank = { critical: 0, high: 1, medium: 2 } as const;
+  // Always open with the most critical finding, then by score.
+  return ev.headline
+    .map((id) => byId.get(id))
+    .filter((e): e is ThreatEvent => !!e)
+    .sort((a, b) => rank[a.severity] - rank[b.severity] || b.score - a.score);
 }
 
 export function place(e: ThreatEvent): string {
@@ -34,8 +39,8 @@ export function precisionNote(e: ThreatEvent): { label: string; detail: string }
   if (e.precision === 'city' && e.city) {
     const share = e.city_share ? `${Math.round(e.city_share * 100)}% of the flagged ${e.kind === 'network' ? 'address ranges' : 'addresses'}` : 'the flagged addresses';
     return {
-      label: 'City level',
-      detail: `${e.city}${e.region ? `, ${e.region}` : ''} is the most common location of ${share}. IP geolocation goes no finer than a city, and hosting ranges resolve to the data centre, so no street address is shown.`,
+      label: 'Closest area: city centre',
+      detail: `No exact pinpoint exists for these sources. ${e.city}${e.region ? `, ${e.region}` : ''} is the most common location of ${share}, so the map takes you to its centre. IP geolocation goes no finer than a city, and hosting ranges resolve to the data centre.`,
     };
   }
   return { label: 'Country level', detail: 'These addresses could not be placed more precisely than the country, so the map shows the country.' };

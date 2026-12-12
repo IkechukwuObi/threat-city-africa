@@ -94,6 +94,59 @@ export type ThreatEvent = {
   observed_at: string;
   /** Not in the previous published run. */
   new?: boolean;
+  analysis?: Analysis;
 };
 
 export type Events = { generated_at: string; headline: string[]; events: ThreatEvent[] };
+
+export interface AgentSignal {
+  agent: string;
+  finding: string;
+}
+
+/** What the analyst agents wrote for an event. */
+export interface Analysis {
+  signals: AgentSignal[];
+  trend: 'spike' | 'rising' | 'steady' | 'falling' | null;
+  z: number | null;
+  assessment: string;
+  confidence: 'high' | 'medium' | 'low';
+  action: string;
+  lines: string[];
+}
+
+export interface SocAgent {
+  name: string;
+  role: string;
+  action: string;
+  at: string;
+  handoff: string | null;
+}
+
+export interface SocCaseStep {
+  at: string;
+  state: string;
+  agent: string;
+  note: string;
+}
+
+export interface SocCase {
+  id: string;
+  event_id: string;
+  title: string;
+  severity: Severity;
+  place: string;
+  state: string;
+  opened_at: string;
+  updated_at: string;
+  trend?: string;
+  history: SocCaseStep[];
+}
+
+/** The agent-run SOC desk, written by the pipeline on every refresh. */
+export interface Soc {
+  generated_at: string;
+  agents: SocAgent[];
+  cases: SocCase[];
+  counts: Record<string, number>;
+}

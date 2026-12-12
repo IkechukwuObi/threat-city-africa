@@ -276,8 +276,8 @@ def build_events(
     """Turn the day's data into events a visitor can click: each has a place on the globe
     (or is marked global) and a link to the public record it came from.
 
-    The headline puts what is new first: events that were not in the last published run,
-    then events seen in this cycle, then the rest, each group by score. No more than two of
+    The headline is chosen by severity first, then what is new (not in the last published run),
+    then what was seen this cycle, then score, and it is read most critical first. No more than two of
     any kind, so one feed cannot crowd out the rest.
 
     With a city locator, each located event moves to the most common city behind its IPs and
@@ -471,8 +471,9 @@ def build_events(
 
     for e in events:
         e["new"] = seen is not None and e["id"] not in seen
+    sev = {"critical": 2, "high": 1, "medium": 0}
     events.sort(key=lambda e: e["score"], reverse=True)
-    ranked = sorted(events, key=lambda e: (e["new"], fresh(e), e["score"]), reverse=True)
+    ranked = sorted(events, key=lambda e: (sev[e["severity"]], e["new"], fresh(e), e["score"]), reverse=True)
     headline: list[str] = []
     per_kind: dict[str, int] = {}
     for e in ranked:
@@ -482,4 +483,7 @@ def build_events(
         headline.append(e["id"])
         if len(headline) == 5:
             break
+    # The briefing always opens with the most critical finding.
+    by_id = {e["id"]: e for e in events}
+    headline.sort(key=lambda i: (sev[by_id[i]["severity"]], by_id[i]["score"]), reverse=True)
     return {"generated_at": observed, "headline": headline, "events": events}

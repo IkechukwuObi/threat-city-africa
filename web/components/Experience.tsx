@@ -1,9 +1,9 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { headlineEvents } from '@/lib/events';
-import type { Events, History, Kev, Latest } from '@/lib/types';
+import type { Events, History, Kev, Latest, Soc } from '@/lib/types';
 import Hud from './Hud';
 import SafeBoundary from './SafeBoundary';
 import { hasWebGL } from '@/lib/webgl';
@@ -17,6 +17,7 @@ const BOOT = [
   'Normalising to OCSF in silver',
   'Enriching indicators with geolocation',
   'Publishing the gold analytics layer',
+  'Running the SOC agents',
 ];
 
 function Boot({ ready }: { ready: boolean }) {
@@ -59,6 +60,7 @@ export default function Experience() {
   const [error, setError] = useState<string | null>(null);
   const [gl, setGl] = useState<boolean | null>(null);
   const [events, setEvents] = useState<Events | null>(null);
+  const [soc, setSoc] = useState<Soc | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [flyKey, setFlyKey] = useState(0);
   const [zoomId, setZoomId] = useState<string | null>(null);
@@ -76,8 +78,10 @@ export default function Experience() {
     get('/data/kev.json').then(setKev).catch(() => setKev(null));
     get('/data/history.json').then(setHistory).catch(() => setHistory(null));
     get('/data/events.json').then(setEvents).catch(() => setEvents(null));
+    get('/data/soc.json').then(setSoc).catch(() => setSoc(null));
   }, []);
 
+  const headline = useMemo(() => headlineEvents(events), [events]);
   const selected = events?.events.find((e) => e.id === selectedId) ?? null;
   const focus = selected
     ? selected.global || selected.lat == null || selected.lng == null
@@ -113,7 +117,7 @@ export default function Experience() {
           <GlobeScene
             data={data}
             events={events?.events ?? []}
-            headline={events?.headline ?? []}
+            headline={headline.map((e) => e.id)}
             selectedId={selectedId}
             focus={focus}
             onSelect={zoomTo}
@@ -133,12 +137,13 @@ export default function Experience() {
             kev={kev}
             history={history}
             events={events}
-            headline={headlineEvents(events)}
+            headline={headline}
             selected={selected}
             onSelect={select}
             onZoom={zoomTo}
             zoomed={!!zoomed}
             globe={!!gl}
+            soc={soc}
           />
         </SafeBoundary>
       )}

@@ -47,6 +47,8 @@ jobs:
         run: npm ci --no-audit --no-fund && npx tsx scripts/briefing.ts
       - name: Check for new narration lines (skips the voice model when there are none)
         id: voice-plan
+        env:
+          AZURE_SPEECH_KEY: ${{ secrets.AZURE_SPEECH_KEY }}
         run: python -m threatcity.voice --check web/public/audio/lines.json web/public/audio
       - name: Restore the narration voice model
         if: steps.voice-plan.outputs.needed == 'true'
@@ -65,6 +67,10 @@ jobs:
       - name: Pre-render the narration (reuses unchanged lines)
         if: steps.voice-plan.outputs.needed == 'true'
         continue-on-error: true
+        # South African voices when the Azure free tier key is set; Kokoro otherwise.
+        env:
+          AZURE_SPEECH_KEY: ${{ secrets.AZURE_SPEECH_KEY }}
+          AZURE_SPEECH_REGION: ${{ vars.AZURE_SPEECH_REGION }}
         run: |
           pip install -e 'pipeline[voice]'
           python -m threatcity.voice web/public/audio/lines.json web/public/audio pipeline/.voice

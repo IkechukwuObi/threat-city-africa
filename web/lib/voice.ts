@@ -1,14 +1,21 @@
 /**
- * The live desk voice. When the device has a South African English voice (for example Microsoft
- * Luke or Leah on Windows and Edge), Martin speaks with it, because no open voice model offers a
- * South African accent yet. Otherwise lines play as clips pre-rendered by the pipeline with an
- * open voice model, and a line with no clip falls back to the browser's own speech engine.
- * Nothing plays until the visitor presses the narration button.
+ * The live desk voices. Two narrators: the anchor reads the headlines and Martin, on the analysis
+ * desk, reads what the analyst agents found. Lines play as clips pre-rendered by the pipeline.
+ * When those clips are not South African English and the device has a South African voice (for
+ * example Microsoft Leah or Luke in Edge), the device voice is used instead. A line with no clip
+ * falls back to the browser's own speech engine. Nothing plays until the visitor presses play.
  */
+
+export type Voice = 'anchor' | 'analyst';
+export type Cue = string | { text: string; voice: Voice };
+
+const cueText = (c: Cue) => (typeof c === 'string' ? c : c.text);
+const cueVoice = (c: Cue): Voice => (typeof c === 'string' ? 'anchor' : c.voice);
 
 let chosen: SpeechSynthesisVoice | null = null;
 let run = 0;
 let clips: Map<string, string> | null = null;
+let clipAccent = 'en-gb';
 let clipsLoading: Promise<void> | null = null;
 let player: HTMLAudioElement | null = null;
 
@@ -17,8 +24,14 @@ export function loadClips(): Promise<void> {
   if (clipsLoading) return clipsLoading;
   clipsLoading = fetch('/audio/manifest.json', { cache: 'no-store' })
     .then((r) => (r.ok ? r.json() : null))
-    .then((m: { clips?: Record<string, string> } | null) => {
-      clips = new Map(Object.entries(m?.clips ?? {}));
+    .then((m: { clips?: Record<string, string | Record<string, string>>; accent?: string } | null) => {
+      clips = new Map();
+      clipAccent = (m?.accent ?? 'en-gb').toLowerCase();
+      for (const [k, v] of Object.entries(m?.clips ?? {})) {
+        // new manifests group clips by voice; older ones were a flat list for one voice
+        if (typeof v === 'string') clips.set(`anchor|${k}`, v);
+        else for (const [text, name] of Object.entries(v)) clips.set(`${k}|${text}`, name);
+      }
     })
     .catch(() => {
       clips = new Map();
@@ -26,8 +39,8 @@ export function loadClips(): Promise<void> {
   return clipsLoading;
 }
 
-export function clipFor(line: string): string | null {
-  const name = clips?.get(line.trim());
+export function clipFor(line: string, voice: Voice = 'anchor'): string | null {
+  const name = clips?.get(`${voice}|${line.trim()}`) ?? clips?.get(`anchor|${line.trim()}`);
   return name && /^[a-f0-9]{16}\.mp3$/.test(name) ? `/audio/${name}` : null;
 }
 
@@ -57,14 +70,16 @@ export function pickVoice(voices: SpeechSynthesisVoice[]): SpeechSynthesisVoice 
   );
 }
 
-/** The device's South African English voice, a male one first since Martin presents. */
-export function southAfricanVoice(voices: SpeechSynthesisVoice[]): SpeechSynthesisVoice | null {
+/** The device's South African English voice: a male one for Martin, a female one for the anchor. */
+export function southAfricanVoice(voices: SpeechSynthesisVoice[], voice: Voice = 'analyst'): SpeechSynthesisVoice | null {
   const za = voices.filter((v) => v.lang?.toLowerCase().replace('_', '-') === 'en-za');
-  return za.find((v) => /luke|\bmale|man\b/i.test(v.name) && !/female/i.test(v.name)) ?? za[0] ?? null;
+  const male = za.find((v) => /luke|\bmale|man\b/i.test(v.name) && !/female/i.test(v.name));
+  const female = za.find((v) => /leah|female|woman/i.test(v.name));
+  return (voice === 'analyst' ? male : female) ?? za[0] ?? null;
 }
 
-function zaNow(): SpeechSynthesisVoice | null {
-  return speechSupported() ? southAfricanVoice(window.speechSynthesis.getVoices()) : null;
+function zaNow(voice: Voice): SpeechSynthesisVoice | null {
+  return speechSupported() ? southAfricanVoice(window.speechSynthesis.getVoices(), voice) : null;
 }
 
 function ensureVoice() {
@@ -78,7 +93,10 @@ if (typeof window !== 'undefined' && speechSupported()) {
   };
 }
 
-export function stopSpeaking() {
+/** Stop the narration. With a token, only stop if that run is still the one playing, so one
+ * part of the page cannot cut off narration that another part started. */
+export function stopSpeaking(token?: number) {
+  if (token !== undefined && token !== run) return;
   run++;
   if (speechSupported()) window.speechSynthesis.cancel();
   if (player) {
@@ -93,48 +111,67 @@ export function narrationSupported(): boolean {
   return typeof window !== 'undefined' && ('Audio' in window || speechSupported());
 }
 
-function speakOne(line: string, mine: number, onStart: () => void, onEnd: () => void) {
-  const za = zaNow();
-  if (za) chosen = za;
-  const src = za ? null : clipFor(line);
+/** Longest a line should take, so a browser that never reports the end cannot stall the briefing. */
+export function lineBudgetMs(line: string): number {
+  const words = line.trim().split(/\s+/).length;
+  return 4000 + words * 650;
+}
+
+function speakOne(cue: Cue, mine: number, onStart: () => void, onEnd: () => void) {
+  const line = cueText(cue);
+  const voice = cueVoice(cue);
+  let finished = false;
+  // Some browsers drop the end event (long Web Speech lines in Chrome, a stalled clip); move on anyway.
+  const guard = window.setTimeout(() => finish(), lineBudgetMs(line));
+  function finish() {
+    if (finished) return;
+    finished = true;
+    clearTimeout(guard);
+    if (mine === run) onEnd();
+  }
+  const clip = clipFor(line, voice);
+  const za = clipAccent === 'en-za' && clip ? null : zaNow(voice);
+  const src = za ? null : clip;
   if (src) {
     const a = audio();
-    a.onended = () => mine === run && onEnd();
-    a.onerror = () => mine === run && onEnd();
+    a.onended = finish;
+    a.onerror = finish;
     a.src = src;
     a.currentTime = 0;
     onStart();
-    a.play().catch(() => mine === run && onEnd());
+    a.play().catch(finish);
     return;
   }
   if (!speechSupported()) {
     onStart();
-    setTimeout(() => mine === run && onEnd(), 2400);
+    setTimeout(finish, 2400);
     return;
   }
   ensureVoice();
   const u = new SpeechSynthesisUtterance(line);
-  if (chosen) {
-    u.voice = chosen;
-    u.lang = chosen.lang;
+  const v = za ?? chosen;
+  if (v) {
+    u.voice = v;
+    u.lang = v.lang;
   } else {
     u.lang = 'en-ZA';
   }
-  u.pitch = za ? 1 : 0.95;
+  u.pitch = za ? 1 : voice === 'analyst' ? 0.9 : 1.02;
   u.onstart = () => mine === run && onStart();
-  u.onend = () => mine === run && onEnd();
-  u.onerror = () => mine === run && onEnd();
+  u.onend = finish;
+  u.onerror = finish;
   window.speechSynthesis.speak(u);
 }
 
-/** Play lines one after another, recorded clip first, browser voice as the fallback. */
-export function speakLines(lines: string[], onLine: (line: string) => void, onDone: () => void) {
+/** Play lines one after another, recorded clip first, browser voice as the fallback.
+ * Returns a token that stopSpeaking(token) can use to stop only this run. */
+export function speakLines(lines: Cue[], onLine: (line: string, voice: Voice) => void, onDone: () => void): number {
   stopSpeaking();
   const mine = ++run;
-  const queue = lines.filter((l) => l.trim());
+  const queue = lines.filter((l) => cueText(l).trim());
   if (!queue.length) {
     onDone();
-    return;
+    return mine;
   }
   loadClips().then(() => {
     let i = 0;
@@ -144,14 +181,15 @@ export function speakLines(lines: string[], onLine: (line: string) => void, onDo
         onDone();
         return;
       }
-      const line = queue[i++];
+      const cue = queue[i++];
       // warm the next clip so there is no gap between lines
-      const after = queue[i] && clipFor(queue[i]);
+      const after = queue[i] && clipFor(cueText(queue[i]), cueVoice(queue[i]));
       if (after) fetch(after).catch(() => undefined);
-      speakOne(line, mine, () => onLine(line), () => setTimeout(next, 260));
+      speakOne(cue, mine, () => onLine(cueText(cue), cueVoice(cue)), () => setTimeout(next, 260));
     };
     next();
   });
+  return mine;
 }
 
 /** Call inside the click that turns narration on: some phones only allow speech that starts from a tap. */

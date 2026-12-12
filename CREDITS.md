@@ -12,6 +12,7 @@
 | [DB-IP IP to Country Lite](https://db-ip.com), via [@ip-location-db/dbip-country](https://www.npmjs.com/package/@ip-location-db/dbip-country) | IP address to country | CC BY 4.0. IP Geolocation by DB-IP |
 | [DB-IP IP to City Lite](https://db-ip.com), via [@ip-location-db/dbip-city-mmdb](https://www.npmjs.com/package/@ip-location-db/dbip-city-mmdb) | IP address to city, for the street map fly in (city level at best) | CC BY 4.0. IP Geolocation by DB-IP |
 | [OpenFreeMap](https://openfreemap.org), [OpenMapTiles](https://openmaptiles.org), [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors | Street map tiles and styles | Free with attribution; map data ODbL |
+| [EOxCloudless](https://cloudless.eox.at) by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2024) | Satellite imagery under the street map | CC BY-NC-SA 4.0, non commercial use with attribution |
 | [Natural Earth](https://www.naturalearthdata.com) | Country shapes and label points | Public domain |
 | NASA Earth Observatory, Black Marble night lights, through the [three-globe](https://github.com/vasturiano/three-globe) example assets | Globe texture, topology and sky | NASA imagery is not copyrighted; three-globe is MIT |
 
@@ -24,6 +25,7 @@
 | three-globe | MIT |
 | MapLibre GL JS | BSD 3-Clause |
 | Kokoro 82M voice model, via kokoro-onnx | Apache 2.0 (model), MIT (runtime). Narration is pre-rendered in the data pipeline |
+| Azure AI Speech, en-ZA Leah and Luke neural voices (only when the repository owner sets a key) | Microsoft Online Services Terms; free tier, capped below its monthly limit |
 | GSAP | GSAP Standard No Charge licence |
 | Barlow, Barlow Condensed (via Fontsource) | SIL Open Font License 1.1 |
 | DuckDB, Polars, PyArrow, Requests, maxminddb | MIT, MIT, Apache 2.0, Apache 2.0, Apache 2.0 |
