@@ -396,3 +396,63 @@ def build(events: dict, news: list[dict], soc: dict, now: datetime) -> dict:
 
 def write(path: Path, desk: dict) -> None:
     path.write_text(json.dumps(desk, separators=(",", ":")))
+
+
+# Callbacks for a line the desk has already said: same agent, fresh words, no new claim.
+CALLBACKS: dict[str, list[str]] = {
+    "marshal": [
+        "On {t}, my advice is the one I gave earlier, so act on it today.",
+        "For {t}, the same response applies as before. Do not wait on it.",
+        "{t}: the steps I set out earlier cover this one too.",
+        "Same playbook for {t}, and the clock is running.",
+    ],
+    "tracker": [
+        "For South Africa, {t} carries the same lesson as the earlier case.",
+        "The local angle on {t} matches what I said before.",
+        "{t}: same message for South African teams as earlier.",
+    ],
+    "custodian": [
+        "{t} is logged and tracked like the others.",
+        "I have {t} on the case board.",
+    ],
+}
+
+
+def _norm(text: str) -> str:
+    return re.sub(r"[^a-z0-9]+", " ", text.lower()).strip()
+
+
+def _topic(seg: dict) -> str:
+    words = re.sub(r" under active exploitation$", "", seg.get("title") or "").split()
+    if seg.get("kind") == "news" or not words or len(words) > 7:
+        return "this story" if seg.get("kind") == "news" else "this one"
+    return " ".join(words).rstrip(".,:;")
+
+
+def dedupe(desk: dict, heard: set[str]) -> int:
+    """No line is spoken twice: not within this running order, and not one already aired on an
+    earlier refresh. A repeat gets a callback in the same agent's voice, or is left out. Each
+    segment keeps its opening line, which carries the headline facts. Clips are made from the
+    final text, so this covers the spoken audio too. Returns how many lines changed."""
+    seen = set(heard)
+    changed = 0
+    for seg in desk.get("segments", []):
+        kept = []
+        for i, line in enumerate(seg["lines"]):
+            key = _norm(line["text"])
+            if key not in seen or i == 0:
+                seen.add(key)
+                kept.append(line)
+                continue
+            changed += 1
+            options = CALLBACKS.get(line["agent"], [])
+            start = _h(seg.get("id") or seg.get("title") or "") % max(1, len(options))
+            for c in options[start:] + options[:start]:
+                alt = c.format(t=_topic(seg))
+                alt = alt[0].upper() + alt[1:]
+                if _norm(alt) not in seen:
+                    seen.add(_norm(alt))
+                    kept.append({**line, "text": alt, "notes": [], "was": line["text"]})
+                    break
+        seg["lines"] = kept
+    return changed

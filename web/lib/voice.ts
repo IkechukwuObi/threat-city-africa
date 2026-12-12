@@ -3,7 +3,9 @@
  * pre-rendered by the pipeline.
  * When those clips are not South African English and the device has a South African voice (for
  * example Microsoft Leah or Luke in Edge), the device voice is used instead. A line with no clip
- * falls back to the browser's own speech engine. Nothing plays until the visitor presses play.
+ * uses the device's South African voice if it has one; otherwise the caption shows and nothing
+ * plays, so the desk never speaks with an American or British voice. Nothing plays until the
+ * visitor presses play.
  */
 
 /** An agent id from the desk roster, such as 'anchor' or 'sentinel'. */
@@ -37,6 +39,8 @@ const cueAgent = (c: Cue): string | undefined => (typeof c === 'string' ? undefi
 let chosen: SpeechSynthesisVoice | null = null;
 let run = 0;
 let clips: Map<string, string> | null = null;
+// Same text, any agent's clip: a recorded South African line beats the device's own voice.
+let anyClip: Map<string, string> = new Map();
 let clipAccent = 'en-gb';
 let clipsLoading: Promise<void> | null = null;
 let player: HTMLAudioElement | null = null;
@@ -52,7 +56,11 @@ export function loadClips(): Promise<void> {
       for (const [k, v] of Object.entries(m?.clips ?? {})) {
         // new manifests group clips by voice; older ones were a flat list for one voice
         if (typeof v === 'string') clips.set(`anchor|${k}`, v);
-        else for (const [text, name] of Object.entries(v)) clips.set(`${k}|${text}`, name);
+        else
+          for (const [text, name] of Object.entries(v)) {
+            clips.set(`${k}|${text}`, name);
+            if (!anyClip.has(text)) anyClip.set(text, name);
+          }
       }
     })
     .catch(() => {
@@ -62,7 +70,8 @@ export function loadClips(): Promise<void> {
 }
 
 export function clipFor(line: string, voice: Voice = 'anchor'): string | null {
-  const name = clips?.get(`${voice}|${line.trim()}`) ?? clips?.get(`anchor|${line.trim()}`);
+  const name =
+    clips?.get(`${voice}|${line.trim()}`) ?? clips?.get(`anchor|${line.trim()}`) ?? anyClip.get(line.trim());
   return name && /^[a-f0-9]{16}\.mp3$/.test(name) ? `/audio/${name}` : null;
 }
 
@@ -175,9 +184,11 @@ function speakOne(cue: Cue, mine: number, begin: () => void, onEnd: () => void) 
     a.play().catch(finish);
     return;
   }
-  if (!speechSupported()) {
+  // No recorded clip and no South African voice on this device: show the line and stay quiet,
+  // never an American or British voice.
+  if (!za || !speechSupported()) {
     onStart();
-    setTimeout(finish, 2400);
+    setTimeout(finish, Math.max(1800, line.split(/\s+/).length * 330));
     return;
   }
   ensureVoice();

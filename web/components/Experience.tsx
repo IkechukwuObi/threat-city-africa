@@ -159,7 +159,7 @@ export default function Experience() {
       {data && gl === false && <div className="globe-fallback" />}
       {zoomed && (
         <SafeBoundary label="The street map">
-          <DeepZoom event={zoomed} onClose={() => setZoomId(null)} />
+          <DeepZoom event={zoomed} at={events?.generated_at} onClose={() => setZoomId(null)} />
         </SafeBoundary>
       )}
       {data && (

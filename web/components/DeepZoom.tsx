@@ -120,7 +120,16 @@ export function addBuildings(m: maplibregl.Map) {
   );
 }
 
-export default function DeepZoom({ event, onClose }: { event: ThreatEvent; onClose: () => void }) {
+export default function DeepZoom({
+  event,
+  onClose,
+  at,
+}: {
+  event: ThreatEvent;
+  onClose: () => void;
+  /** When the data was published: the clips were rendered for that moment, so the words match. */
+  at?: string;
+}) {
   const box = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const markerRef = useRef<maplibregl.Marker | null>(null);
@@ -269,7 +278,9 @@ export default function DeepZoom({ event, onClose }: { event: ThreatEvent; onClo
       return;
     }
     setSpeaking(true);
-    briefRun.current = speakLines(cardScript(event), () => undefined, () => setSpeaking(false));
+    briefRun.current = speakLines(
+      cardScript(event, at ? new Date(at) : new Date()).map((text) => ({ text, voice: 'sentinel' as const })),
+      () => undefined, () => setSpeaking(false));
   };
 
   const where = city ? `${event.city}${event.region ? `, ${event.region}` : ''}, ${event.country}` : event.country;
