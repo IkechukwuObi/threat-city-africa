@@ -13,6 +13,7 @@
 | [DB-IP IP to City Lite](https://db-ip.com), via [@ip-location-db/dbip-city-mmdb](https://www.npmjs.com/package/@ip-location-db/dbip-city-mmdb) | IP address to city, for the street map fly in (city level at best) | CC BY 4.0. IP Geolocation by DB-IP |
 | [OpenFreeMap](https://openfreemap.org), [OpenMapTiles](https://openmaptiles.org), [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors | Street map tiles and styles | Free with attribution; map data ODbL |
 | [EOxCloudless](https://cloudless.eox.at) by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2024) | Satellite imagery under the street map | CC BY-NC-SA 4.0, non commercial use with attribution |
+| [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) by Mapzen, on AWS Open Data ([attribution](https://github.com/tilezen/joerd/blob/master/docs/attribution.md)) | Hillshade under the city view | Open data; credit Mapzen and the underlying sources (SRTM, USGS, ETOPO1 and others) |
 | [Natural Earth](https://www.naturalearthdata.com) | Country shapes and label points | Public domain |
 | NASA Earth Observatory, Black Marble night lights, through the [three-globe](https://github.com/vasturiano/three-globe) example assets | Globe texture, topology and sky | NASA imagery is not copyrighted; three-globe is MIT |
 
@@ -24,6 +25,8 @@
 | three.js, React Three Fiber, drei, postprocessing, @react-three/postprocessing | MIT |
 | three-globe | MIT |
 | MapLibre GL JS | BSD 3-Clause |
+| deck.gl, luma.gl, math.gl (attack lines, shields and labels in the city view) | MIT |
+| edge-tts (pre-renders the South African English narration in the pipeline) | LGPL 3.0 |
 | Kokoro 82M voice model, via kokoro-onnx | Apache 2.0 (model), MIT (runtime). Narration is pre-rendered in the data pipeline |
 | Qwen2.5 7B Instruct by the Qwen team, Alibaba Cloud (analyst notes, run in the pipeline job) | Apache 2.0 |
 | Ollama (local model runtime in the pipeline job) | MIT |

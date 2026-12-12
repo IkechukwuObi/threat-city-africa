@@ -10,6 +10,7 @@ import { hasWebGL } from '@/lib/webgl';
 
 const GlobeScene = dynamic(() => import('./GlobeScene'), { ssr: false });
 const DeepZoom = dynamic(() => import('./DeepZoom'), { ssr: false });
+const CityView = dynamic(() => import('./CityView'), { ssr: false });
 
 const BOOT = [
   'Ingesting threat intelligence feeds',
@@ -80,6 +81,8 @@ export default function Experience() {
   const [flyKey, setFlyKey] = useState(0);
   const [zoomId, setZoomId] = useState<string | null>(null);
   const zoomTimer = useRef<number | null>(null);
+  // The city is the main screen; the globe and the SOC desk are one press away.
+  const [view, setView] = useState<'city' | 'globe'>('city');
 
   useEffect(() => setGl(hasWebGL()), []);
 
@@ -142,6 +145,17 @@ export default function Experience() {
     return <div className="fatal">The data could not load just now. {error}</div>;
   }
 
+  if (data && gl && view === 'city') {
+    return (
+      <main className="stage">
+        <SafeBoundary label="The city view" backdrop={<div className="globe-fallback" />}>
+          <CityView arcs={data.arcs} events={events?.events ?? []} onGlobe={() => setView('globe')} />
+        </SafeBoundary>
+        <Boot ready={!!data} />
+      </main>
+    );
+  }
+
   return (
     <main className="stage">
       {data && gl && (
@@ -178,6 +192,7 @@ export default function Experience() {
             soc={soc}
             desk={desk}
             ops={ops}
+            onCity={gl ? () => setView('city') : undefined}
           />
         </SafeBoundary>
       )}

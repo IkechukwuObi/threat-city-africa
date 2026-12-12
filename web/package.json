@@ -11,10 +11,15 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@deck.gl/core": "9.4.2",
+    "@deck.gl/layers": "9.4.2",
+    "@deck.gl/mapbox": "9.4.2",
     "@fontsource-variable/space-grotesk": "5.3.1",
     "@fontsource/barlow": "5.3.1",
     "@fontsource/barlow-condensed": "5.3.1",
     "@fontsource/jetbrains-mono": "5.3.1",
+    "@luma.gl/core": "9.4.3",
+    "@math.gl/web-mercator": "4.1.1",
     "@react-three/drei": "10.7.9",
     "@react-three/fiber": "9.8.2",
     "@react-three/postprocessing": "3.2.2",
