@@ -1,9 +1,10 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { KIND_LABEL, SEVERITY_COLOR, SEVERITY_LABEL, place, safeSourceUrl } from '@/lib/events';
-import { briefingPlaces, cardScript, introScript, outroScript, segmentCues } from '@/lib/narration';
-import type { Kev, Latest, ThreatEvent } from '@/lib/types';
+import { asAgent, briefingPlaces, cardScript, introScript, outroScript, segmentCues } from '@/lib/narration';
+import type { Kev, Latest, Soc, ThreatEvent } from '@/lib/types';
+import AgentRail from './AgentRail';
 import { type Cue, loadClips, narrationSupported, playSting, speakLines, stopSpeaking, unlockSpeech } from '@/lib/voice';
 
 type Props = {
@@ -16,6 +17,8 @@ type Props = {
   onZoom: (id: string) => void;
   rundownOpen: boolean;
   setRundownOpen: (v: boolean) => void;
+  soc: Soc | null;
+  onAgent: (agent: string) => void;
 };
 
 function Icon({ name }: { name: 'play' | 'pause' | 'prev' | 'next' | 'sound' | 'mute' | 'list' }) {
@@ -61,14 +64,18 @@ function AnchorDesk({
   on,
   speaking,
   caption,
+  who,
   supported,
   onToggle,
+  rail,
 }: {
   on: boolean;
   speaking: boolean;
   caption: string;
+  who: string;
   supported: boolean;
   onToggle: () => void;
+  rail: ReactNode;
 }) {
   return (
     <aside className={`anchor ${on ? 'anchor-on' : ''}`} aria-label="Briefing desk">
@@ -94,8 +101,10 @@ function AnchorDesk({
         <p className="anchor-note">This browser cannot play audio. Captions only.</p>
       )}
       <p className="caption" aria-live="polite">
+        {caption && who && <b className="cap-who">{who}</b>}
         {caption || (on ? '' : 'Press play for a narrated briefing on the priority threats as they come in.')}
       </p>
+      {rail}
     </aside>
   );
 }
@@ -141,7 +150,7 @@ function Rundown({
   );
 }
 
-export default function Broadcast({ data, kev, events, headline, selected, onSelect, onZoom, rundownOpen, setRundownOpen }: Props) {
+export default function Broadcast({ data, kev, events, headline, selected, onSelect, onZoom, rundownOpen, setRundownOpen, soc, onAgent }: Props) {
   const [intro, setIntro] = useState(true);
   const [idx, setIdx] = useState(0);
   const [playing, setPlaying] = useState(true);
@@ -149,6 +158,8 @@ export default function Broadcast({ data, kev, events, headline, selected, onSel
   const [narrate, setNarrate] = useState(false);
   const [speaking, setSpeaking] = useState(false);
   const [caption, setCaption] = useState('');
+  const [speaker, setSpeaker] = useState<string | null>(null);
+  const [who, setWho] = useState('');
   const [supported, setSupported] = useState(true);
   const narrateRef = useRef(false);
   const timers = useRef<number[]>([]);
@@ -180,10 +191,19 @@ export default function Broadcast({ data, kev, events, headline, selected, onSel
 
   const say = useCallback((lines: Cue[], done: () => void) => {
     setSpeaking(true);
-    speakLines(lines, (line, voice) => setCaption(voice === 'analyst' ? `Martin: ${line}` : line), () => {
-      setSpeaking(false);
-      done();
-    });
+    speakLines(
+      lines,
+      (line, voice, agent) => {
+        setSpeaker(agent ?? null);
+        setWho(agent ? (voice === 'analyst' ? `${agent}, read by Martin` : agent) : voice === 'analyst' ? 'Martin' : '');
+        setCaption(line);
+      },
+      () => {
+        setSpeaking(false);
+        setSpeaker(null);
+        done();
+      },
+    );
   }, []);
 
   const readStory = useCallback(
@@ -203,7 +223,7 @@ export default function Broadcast({ data, kev, events, headline, selected, onSel
           if (!narrateRef.current) return;
           if (i + 1 < headline.length) readStory(i + 1);
           else
-            say(outroScript(), () => {
+            say(asAgent(outroScript()), () => {
               setCaption('');
             });
         }, 900);
@@ -222,7 +242,7 @@ export default function Broadcast({ data, kev, events, headline, selected, onSel
     unlockSpeech();
     playSting().then(() => {
       if (!narrateRef.current) return;
-      say(introScript(data, headline.length, new Date(), undefined, briefingPlaces(events)), () => later(() => readStory(0), 500));
+      say(asAgent(introScript(data, headline.length, new Date(), undefined, briefingPlaces(events))), () => later(() => readStory(0), 500));
     });
   }, [data, events, headline.length, readStory, say]);
 
@@ -230,6 +250,7 @@ export default function Broadcast({ data, kev, events, headline, selected, onSel
     narrateRef.current = false;
     setNarrate(false);
     setSpeaking(false);
+    setSpeaker(null);
     setCaption('');
     clearTimers();
     stopSpeaking();
@@ -245,13 +266,13 @@ export default function Broadcast({ data, kev, events, headline, selected, onSel
     if (!narrateRef.current) return;
     clearTimers();
     // Read the visitor's pick, then carry on with the rest of the queue.
-    say(cardScript(selected, at), () => {
+    say(asAgent(cardScript(selected, at), 'Triage agent'), () => {
       if (!narrateRef.current) return;
       later(() => {
         if (!narrateRef.current) return;
         const n = current.current + 1;
         if (n < headline.length) readStory(n);
-        else say(outroScript(), () => setCaption(''));
+        else say(asAgent(outroScript()), () => setCaption(''));
       }, 900);
     });
   }, [selected, say, at, headline.length, readStory]);
@@ -287,6 +308,7 @@ export default function Broadcast({ data, kev, events, headline, selected, onSel
   const lead = idx === 0 && cur.severity === 'critical' ? 'BREAKING' : cur.severity === 'critical' ? 'Critical' : cur.severity === 'high' ? 'High priority' : 'Advisory';
   const target = cur.precision === 'city' && cur.city ? cur.city : cur.country;
   const url = safeSourceUrl(cur.source_url);
+  const kase = soc?.cases.find((c) => c.event_id === cur.id && c.state !== 'Closed') ?? null;
 
   return (
     <>
@@ -296,8 +318,10 @@ export default function Broadcast({ data, kev, events, headline, selected, onSel
         on={narrate}
         speaking={speaking}
         caption={caption}
+        who={who}
         supported={supported}
         onToggle={narrate ? stopNarration : startNarration}
+        rail={soc && <AgentRail soc={soc} speaking={speaker} owner={kase?.owner ?? null} onPick={onAgent} />}
       />
 
       {rundownOpen && (
@@ -334,6 +358,11 @@ export default function Broadcast({ data, kev, events, headline, selected, onSel
               {cur.new && <em className="lt-new">New</em>}
               {KIND_LABEL[cur.kind]}, {place(cur)}
             </span>
+            {kase && (
+              <span className="lt-case">
+                {kase.id}: {kase.owner} accountable, {kase.state.toLowerCase()}
+              </span>
+            )}
           </button>
           <div className="lt-actions">
             <button className="btn btn-primary" onClick={() => (cur.global ? onSelect(cur.id) : onZoom(cur.id))}>

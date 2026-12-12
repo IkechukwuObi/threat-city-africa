@@ -119,10 +119,20 @@ export function analysisScript(e: ThreatEvent): string[] {
 
 /** One item of the briefing: the anchor reads the headline, then Martin gives the analysis. */
 export function segmentCues(e: ThreatEvent, n: number, now: Date = new Date()): Cue[] {
+  const who = e.analysis?.speakers ?? [];
+  const lines = e.analysis?.lines ?? [];
   return [
-    ...storyScript(e, n, now).map((text) => ({ text, voice: 'anchor' as const })),
-    ...analysisScript(e).map((text) => ({ text, voice: 'analyst' as const })),
+    ...storyScript(e, n, now).map((text) => ({ text, voice: 'anchor' as const, agent: BRIEFING_AGENT })),
+    ...analysisScript(e).map((text) => ({ text, voice: 'analyst' as const, agent: who[lines.indexOf(text)] ?? 'Triage agent' })),
   ];
+}
+
+/** The agent behind the anchor's lines: it builds the priority queue the anchor reads. */
+export const BRIEFING_AGENT = 'Briefing agent';
+
+/** Tag plain script lines with the agent behind them. */
+export function asAgent(lines: string[], agent: string = BRIEFING_AGENT): Cue[] {
+  return lines.map((text) => ({ text, voice: 'anchor' as const, agent }));
 }
 
 export const GREETINGS = ['Good morning', 'Good afternoon', 'Good evening'];

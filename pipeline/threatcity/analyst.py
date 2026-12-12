@@ -242,6 +242,18 @@ def _spoken(e: dict, a: dict | None, b: dict | None) -> list[str]:
     return lines
 
 
+def speaker(line: str) -> str:
+    """The SOC agent accountable for one spoken analysis line, shown on screen while it plays."""
+    low = line.lower()
+    if low.startswith("my recommendation"):
+        return "Response agent"
+    if "behaviour agent" in low:
+        return "Behaviour agent"
+    if "anomaly agent" in low or "baseline" in low:
+        return "Anomaly agent"
+    return "Triage agent"
+
+
 def analyse(events: dict, net: pl.DataFrame, history: dict | None, now: datetime) -> dict:
     """Write an analysis into every event. Returns the same dict for convenience."""
     series = (history or {}).get("series", {})
@@ -266,6 +278,7 @@ def analyse(events: dict, net: pl.DataFrame, history: dict | None, now: datetime
             "assessment": _assessment(e, a, b),
             "confidence": _confidence(e, a, b),
             "action": ACTION.get(e.get("category") or "", "Review and block the listed sources."),
-            "lines": _spoken(e, a, b),
+            "lines": (lines := _spoken(e, a, b)),
+            "speakers": [speaker(x) for x in lines],
         }
     return events

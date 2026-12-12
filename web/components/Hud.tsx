@@ -7,7 +7,8 @@ import SocPanel from './SocPanel';
 import { CHAPTERS, type Chapter } from '@/lib/chapters';
 import { ago, compact, flag, pct } from '@/lib/format';
 import { KIND_LABEL, SEVERITY_COLOR, SEVERITY_LABEL, categoryColor, categoryLabel, place, precisionNote, safeSourceUrl } from '@/lib/events';
-import type { Events, History, Kev, Latest, Soc, ThreatEvent } from '@/lib/types';
+import type { Events, History, Kev, Latest, Soc, SocCase, ThreatEvent } from '@/lib/types';
+import { CaseOwner, CaseStepper } from './CaseProgress';
 
 function Clock() {
   const [now, setNow] = useState<Date | null>(null);
@@ -257,12 +258,16 @@ function SourceLink({ e, label = 'View intel source' }: { e: ThreatEvent; label?
 
 function EventCard({
   e,
+  kase,
+  onCase,
   rank,
   zoomed,
   onClose,
   onFly,
 }: {
   e: ThreatEvent;
+  kase: SocCase | null;
+  onCase: () => void;
   rank: number;
   zoomed: boolean;
   onClose: () => void;
@@ -302,6 +307,15 @@ function EventCard({
           <dd>{e.source_name}</dd>
         </div>
       </dl>
+      {kase && (
+        <section className="event-case" aria-label="Case tracking">
+          <CaseOwner c={kase} />
+          <CaseStepper c={kase} />
+          <button className="btn btn-ghost" onClick={onCase}>
+            Track the case
+          </button>
+        </section>
+      )}
       <AnalysisBlock a={e.analysis} />
       <div className="event-actions">
         {!e.global && !zoomed && (
@@ -368,6 +382,7 @@ export default function Hud({
   const [tour, setTour] = useState(false);
   const [rundown, setRundown] = useState(false);
   const [socOpen, setSocOpen] = useState(false);
+  const [socFocus, setSocFocus] = useState<string | null>(null);
   const [voiceCredit, setVoiceCredit] = useState<string | null>(null);
   useEffect(() => {
     fetch('/audio/manifest.json', { cache: 'no-store' })
@@ -449,6 +464,8 @@ export default function Hud({
       {soc && socOpen && !drawer && (
         <SocPanel
           soc={soc}
+          focus={socFocus}
+          onFocus={setSocFocus}
           onClose={() => setSocOpen(false)}
           onOpen={(id) => {
             setSocOpen(false);
@@ -459,6 +476,11 @@ export default function Hud({
 
       {selected && !drawer && !zoomed && !socOpen && (
         <EventCard
+          kase={soc?.cases.find((c) => c.event_id === selected.id) ?? null}
+          onCase={() => {
+            setSocFocus(null);
+            setSocOpen(true);
+          }}
           e={selected}
           rank={rank}
           zoomed={zoomed}
@@ -496,6 +518,11 @@ export default function Hud({
           onZoom={onZoom}
           rundownOpen={rundown}
           setRundownOpen={setRundown}
+          soc={soc}
+          onAgent={(name) => {
+            setSocFocus(name);
+            setSocOpen(true);
+          }}
         />
       )}
 

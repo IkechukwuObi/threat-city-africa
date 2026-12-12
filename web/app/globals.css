@@ -472,3 +472,52 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--cyan); outline-
 .analysis-note { margin: 8px 0 10px; }
 .analysis-note blockquote { margin: 0; padding: 8px 12px; border-left: 2px solid var(--cyan); color: var(--text); line-height: 1.5; }
 .analysis-note figcaption { margin-top: 6px; font-size: 11.5px; color: var(--muted); }
+
+/* agent accountability: the rail on the briefing desk, case owners and the case tracker */
+.cap-who { display: block; font-size: 12.5px; font-weight: 600; color: var(--cyan); margin-bottom: 2px; }
+.rail { display: grid; gap: 6px; border-top: 1px solid var(--edge); padding-top: 10px; }
+.rail-head { margin: 0; font-size: 12.5px; color: var(--muted); display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
+.rail-head b { color: var(--text); font-weight: 600; }
+.rail-live { width: 8px; height: 8px; border-radius: 50%; background: var(--cyan); box-shadow: 0 0 10px rgba(79, 216, 255, 0.8); animation: railPulse 1.2s ease-in-out infinite; }
+.rail ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.rail-chip { min-height: 44px; display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; border-radius: 999px; background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--edge); color: var(--text-2); font: inherit; font-size: 12.5px; cursor: pointer; transition: border-color 0.2s, color 0.2s, box-shadow 0.2s, background 0.2s; }
+.rail-chip em { font-style: normal; font-size: 11.5px; color: var(--muted); }
+.rail-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); flex: none; transition: background 0.2s, box-shadow 0.2s; }
+.rail-chip.is-owner { border-color: rgba(255, 181, 71, 0.6); color: var(--amber); }
+.rail-chip.is-on { border-color: rgba(79, 216, 255, 0.8); color: var(--text); background: rgba(79, 216, 255, 0.1); box-shadow: 0 0 18px rgba(79, 216, 255, 0.25); }
+.rail-chip.is-on .rail-dot { background: var(--cyan); box-shadow: 0 0 8px rgba(79, 216, 255, 0.9); }
+.lt-case { display: block; margin-top: 2px; font-size: 12px; color: var(--amber); }
+.event-case { display: grid; gap: 8px; margin: 12px 0; padding: 10px 12px; border: 1px solid var(--edge); border-radius: var(--r-sm); background: rgba(255, 255, 255, 0.02); }
+.event-case .btn { justify-self: start; }
+.case-owner p { margin: 0; font-size: 13px; line-height: 1.45; }
+.case-owner small { color: var(--muted); font-size: 12px; }
+.owner-tag { font-size: 11.5px; color: var(--amber); border: 1px solid rgba(255, 181, 71, 0.5); border-radius: 999px; padding: 1px 7px; }
+.case-next { margin-top: 4px !important; color: var(--text-2); }
+.case-steps { list-style: none; margin: 4px 0 8px; padding: 0; display: grid; grid-template-columns: repeat(6, 1fr); gap: 2px; }
+.cs { display: grid; justify-items: center; gap: 3px; position: relative; font-size: 11.5px; color: var(--muted); text-align: center; }
+.cs::before { content: ''; position: absolute; top: 5px; left: -50%; right: 50%; height: 2px; background: var(--edge-strong); z-index: 0; }
+.cs:first-child::before { display: none; }
+.cs-dot { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--edge-strong); background: var(--bg, #070b12); z-index: 1; }
+.cs-when { font-size: 11px; min-height: 13px; }
+.cs-done .cs-dot { background: var(--green); border-color: var(--green); }
+.cs-done::before, .cs-now::before { background: var(--green); }
+.cs-done { color: var(--text-2); }
+.cs-now { color: var(--text); font-weight: 600; }
+.cs-now .cs-dot { background: var(--cyan); border-color: var(--cyan); box-shadow: 0 0 10px rgba(79, 216, 255, 0.8); }
+.cs-skipped .cs-dot { border-style: dashed; }
+.cs-skipped { opacity: 0.6; }
+.soc-bar { display: block; height: 3px; margin-top: 5px; background: var(--edge); border-radius: 2px; overflow: hidden; }
+.soc-bar i { display: block; height: 100%; background: var(--cyan); }
+.soc-owns { margin-top: 6px; min-height: 44px; font-size: 12.5px; }
+.soc-agents li.is-focus .soc-name b { color: var(--amber); }
+.soc-filter { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 8px; font-size: 13px; color: var(--text-2); }
+.soc-filter .btn { margin-left: auto; min-height: 44px; }
+.soc-empty { color: var(--muted); font-size: 13px; }
+.soc-trail .trail { list-style: none; padding: 0; margin: 0 0 8px; display: grid; gap: 6px; }
+.soc-trail .trail li { display: grid; grid-template-columns: 44px 1fr; gap: 8px; }
+.soc-trail .trail time { color: var(--muted); }
+@media (prefers-reduced-motion: reduce) {
+  .rail-live { animation: none; }
+}
+@keyframes railPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }

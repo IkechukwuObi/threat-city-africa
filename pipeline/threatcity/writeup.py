@@ -26,7 +26,7 @@ from pathlib import Path
 MODEL = os.environ.get("WRITEUP_MODEL", "qwen2.5:1.5b")
 MODEL_LABEL = "Qwen2.5 1.5B Instruct (Apache 2.0)"
 OLLAMA = os.environ.get("OLLAMA_HOST", "http://127.0.0.1:11434")
-MAX_CHARS = 480
+MAX_CHARS = 520
 BANNED = (
     "de" + "mo",
     "http",  # first entry is the project's banned word
@@ -70,22 +70,40 @@ def _numbers(text: str) -> set[str]:
     return {n.replace(",", "") for n in re.findall(r"\d[\d,]*(?:\.\d+)?", text)}
 
 
-def validate(text: str, f: dict) -> str | None:
+LABEL = re.compile(r"^(?:\*\*|__)?\s*(?:analyst\s+note|note|summary)\s*:?\s*(?:\*\*|__)?\s*:?\s*", re.I)
+
+
+def tidy(text: str) -> str:
+    """Strip the label and bold markers small models like to add, and keep whole sentences only."""
     text = " ".join(text.split()).strip().strip('"')
-    if not text or len(text) > MAX_CHARS:
-        return None
+    text = LABEL.sub("", text).replace("**", "").replace("__", "").strip().strip('"')
+    sentences = [x for x in re.split(r"(?<=[.!?])\s+", text) if x]
+    if sentences and sentences[-1][-1] not in ".!?":
+        sentences = sentences[:-1]  # cut off by the token limit
+    kept: list[str] = []
+    for x in sentences[:3]:
+        if len(" ".join([*kept, x])) > MAX_CHARS:
+            break
+        kept.append(x)
+    return " ".join(kept)
+
+
+def check(text: str, f: dict) -> tuple[str | None, str]:
+    """Return (note, reason). The note is None when any check fails."""
+    text = tidy(text)
+    if not text:
+        return None, "empty or no complete sentence"
     low = text.lower()
-    if any(b in low for b in BANNED) or "\n" in text or text.startswith(("-", "*", "#")):
-        return None
-    sentences = [s for s in re.split(r"(?<=[.!?])\s+", text) if s]
-    if not 1 <= len(sentences) <= 4:
-        return None
-    allowed = _numbers(json.dumps(f))
-    if not _numbers(text) <= allowed:
-        return None
-    if text[-1] not in ".!?":
-        return None
-    return text
+    if any(b in low for b in BANNED) or text.startswith(("-", "*", "#")):
+        return None, "banned word, link or list"
+    extra = _numbers(text) - _numbers(json.dumps(f))
+    if extra:
+        return None, f"numbers not in the findings: {', '.join(sorted(extra))}"
+    return text, "ok"
+
+
+def validate(text: str, f: dict) -> str | None:
+    return check(text, f)[0]
 
 
 def _ask(prompt: str) -> str:
@@ -138,12 +156,14 @@ def run(events_path: Path, out_path: Path, ask=_ask) -> dict:
         text = None
         for _ in range(2):
             try:
-                text = validate(ask(prompt_for(f)), f)
+                raw = ask(prompt_for(f))
             except Exception as exc:  # the model is optional; never fail the pipeline
                 print(f"write-up skipped for {e['id']}: {exc}", file=sys.stderr)
                 break
+            text, why = check(raw, f)
             if text:
                 break
+            print(f"write-up dropped for {e['id']}: {why}", file=sys.stderr)
         if text:
             items[e["id"]] = {"key": k, "text": text}
             written += 1

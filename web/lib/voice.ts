@@ -7,10 +7,11 @@
  */
 
 export type Voice = 'anchor' | 'analyst';
-export type Cue = string | { text: string; voice: Voice };
+export type Cue = string | { text: string; voice: Voice; agent?: string };
 
 const cueText = (c: Cue) => (typeof c === 'string' ? c : c.text);
 const cueVoice = (c: Cue): Voice => (typeof c === 'string' ? 'anchor' : c.voice);
+const cueAgent = (c: Cue): string | undefined => (typeof c === 'string' ? undefined : c.agent);
 
 let chosen: SpeechSynthesisVoice | null = null;
 let run = 0;
@@ -165,7 +166,11 @@ function speakOne(cue: Cue, mine: number, onStart: () => void, onEnd: () => void
 
 /** Play lines one after another, recorded clip first, browser voice as the fallback.
  * Returns a token that stopSpeaking(token) can use to stop only this run. */
-export function speakLines(lines: Cue[], onLine: (line: string, voice: Voice) => void, onDone: () => void): number {
+export function speakLines(
+  lines: Cue[],
+  onLine: (line: string, voice: Voice, agent?: string) => void,
+  onDone: () => void,
+): number {
   stopSpeaking();
   const mine = ++run;
   const queue = lines.filter((l) => cueText(l).trim());
@@ -185,7 +190,7 @@ export function speakLines(lines: Cue[], onLine: (line: string, voice: Voice) =>
       // warm the next clip so there is no gap between lines
       const after = queue[i] && clipFor(cueText(queue[i]), cueVoice(queue[i]));
       if (after) fetch(after).catch(() => undefined);
-      speakOne(cue, mine, () => onLine(cueText(cue), cueVoice(cue)), () => setTimeout(next, 260));
+      speakOne(cue, mine, () => onLine(cueText(cue), cueVoice(cue), cueAgent(cue)), () => setTimeout(next, 260));
     };
     next();
   });

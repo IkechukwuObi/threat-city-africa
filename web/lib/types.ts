@@ -113,6 +113,8 @@ export interface Analysis {
   confidence: 'high' | 'medium' | 'low';
   action: string;
   lines: string[];
+  /** The SOC agent accountable for each spoken line, in the same order. */
+  speakers?: string[];
   /** Short analyst note from the open model, only when it passed the number checks. */
   note?: string;
   noteModel?: string;
@@ -130,6 +132,8 @@ export interface SocAgent {
   action: string;
   at: string;
   handoff: string | null;
+  /** Open cases this agent is accountable for. */
+  owns?: number;
 }
 
 export interface SocCaseStep {
@@ -150,6 +154,13 @@ export interface SocCase {
   updated_at: string;
   trend?: string;
   history: SocCaseStep[];
+  /** The agent accountable for the case in its current state. */
+  owner?: string;
+  next_agent?: string | null;
+  next_step?: string;
+  /** Position in New, Triaged, Investigating, Response recommended, Monitoring, Closed. */
+  stage?: number;
+  handoffs?: number;
 }
 
 /** The agent-run SOC desk, written by the pipeline on every refresh. */

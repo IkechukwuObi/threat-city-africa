@@ -51,3 +51,12 @@ def test_run_reuses_notes_and_drops_failures(tmp_path):
     out.unlink()
     dropped = writeup.run(ev, out, ask=lambda p: "There were 99,999 attacks.")
     assert dropped["items"] == {}
+
+
+def test_tidy_strips_labels_and_keeps_whole_sentences():
+    f = writeup.facts(_events()["events"][0])
+    keep = "China is pushing 1,609 sources at us. This is sustained pressure. Block the listed addresses."
+    raw = f"**Analyst Note:** {keep} Watch for more and"
+    assert writeup.validate(raw, f) == keep
+    note, why = writeup.check("There were 7 waves. Block them.", f)
+    assert note is None and "7" in why

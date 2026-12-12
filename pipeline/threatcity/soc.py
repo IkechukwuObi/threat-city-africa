@@ -2,7 +2,7 @@
 logs what it did, and hands off to the next agent. Cases persist between refreshes in soc.json and
 move through states as the evidence changes.
 
-Ingestion > Normalisation > Enrichment > Detection > Behaviour > Triage > Case manager > Hunt >
+Ingestion > Normalisation > Enrichment > Anomaly > Behaviour > Triage > Case manager > Hunt >
 Response > Briefing.
 
 All of it is deterministic: rules, statistics and the analyst agents in analyst.py. The log says
@@ -20,6 +20,45 @@ import polars as pl
 from .analyst import _types, robust_z
 
 STATES = ["New", "Triaged", "Investigating", "Response recommended", "Monitoring"]
+STAGES = [*STATES, "Closed"]
+
+# Who is accountable for a case in each state, and what happens next.
+OWNER = {
+    "New": "Case manager",
+    "Triaged": "Triage agent",
+    "Investigating": "Hunt agent",
+    "Response recommended": "Response agent",
+    "Monitoring": "Case manager",
+    "Closed": "Case manager",
+}
+NEXT = {
+    "New": ("Triage agent", "Score and rank the finding."),
+    "Triaged": ("Hunt agent", "Widen the hunt to related sources if it is still on the feeds next refresh."),
+    "Investigating": (
+        "Response agent",
+        "Issue a containment recommendation if it is still on the feeds next refresh.",
+    ),
+    "Response recommended": ("Case manager", "Move to monitoring and watch for change."),
+    "Monitoring": (
+        "Case manager",
+        "Close after two refreshes off the feeds; reopen as a new case if it returns.",
+    ),
+    "Closed": (None, "No further action."),
+}
+
+
+def accountable(c: dict) -> dict:
+    """Add the owning agent, the next step, how far along the case is, and the hand-off count."""
+    nxt_agent, nxt = NEXT.get(c["state"], (None, ""))
+    agents = [h["agent"] for h in c["history"]]
+    c["owner"] = OWNER.get(c["state"], "Case manager")
+    c["next_agent"] = nxt_agent
+    c["next_step"] = nxt
+    c["stage"] = STAGES.index(c["state"]) if c["state"] in STAGES else 0
+    c["handoffs"] = sum(1 for a, b in zip(agents, agents[1:], strict=False) if a != b)
+    return c
+
+
 CLOSE_AFTER_MISSES = 2
 KEEP_CLOSED = timedelta(hours=24)
 MAX_CASES = 60
@@ -147,6 +186,7 @@ def update_cases(prev: dict, events: list[dict], now: datetime) -> tuple[list[di
     ]
     for c in keep:
         c["history"] = c["history"][-8:]
+        accountable(c)
     order = {"critical": 0, "high": 1, "medium": 2}
     keep.sort(key=lambda c: (c["state"] == "Closed", order.get(c["severity"], 3), c["opened_at"]))
     return keep[:MAX_CASES], seq, tally
@@ -187,8 +227,20 @@ def build(
     actions = sum(1 for e in evs if (e.get("analysis") or {}).get("action"))
     open_cases = sum(1 for c in cases if c["state"] != "Closed")
 
+    owns: dict[str, int] = {}
+    for c in cases:
+        if c["state"] != "Closed":
+            owns[c["owner"]] = owns.get(c["owner"], 0) + 1
+
     def agent(name: str, role: str, action: str, handoff: str | None) -> dict:
-        return {"name": name, "role": role, "action": action, "at": at, "handoff": handoff}
+        return {
+            "name": name,
+            "role": role,
+            "action": action,
+            "at": at,
+            "handoff": handoff,
+            "owns": owns.get(name, 0),
+        }
 
     baseline = (
         f"{len(spikes)} spikes and {len(rising)} rising trends across {scored} countries with a baseline"
@@ -212,10 +264,10 @@ def build(
             "Enrichment agent",
             "Adds geolocation and context",
             f"Geolocated {round(100 * located / max(net.height, 1))} percent of sources with DB-IP; {city} findings pinned to a city.",
-            "Detection agent",
+            "Anomaly agent",
         ),
         agent(
-            "Detection agent",
+            "Anomaly agent",
             "Statistical spike detection",
             baseline + (f": spikes in {', '.join(spikes[:4])}." if spikes else "."),
             "Behaviour agent",
