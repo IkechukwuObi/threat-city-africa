@@ -1,17 +1,20 @@
-"""Pre-render the briefing narration as audio clips, in two voices.
+"""Pre-render the desk's narration as audio clips, one voice per agent.
 
-The anchor reads the headlines; Martin, on the analysis desk, reads what the analyst agents found.
+Every agent on the desk has its own voice (see roster.py), so a listener can tell the Anchor from
+the Sentinel or the Tracker without looking.
 
-Engines, in order of preference:
-1. Azure AI Speech, South African English neural voices (en-ZA Leah for the anchor, en-ZA Luke
-   for Martin). Used only when the AZURE_SPEECH_KEY secret is set, and only while this month's
-   characters stay under the free tier budget below; otherwise the run falls back to engine 2.
-2. Kokoro 82M (Apache 2.0) through kokoro-onnx (MIT). No openly licensed South African English
-   voice model exists yet, so this uses British English voices, and the site then prefers a
-   South African voice built into the visitor's device when there is one.
+Engines:
+1. Azure AI Speech, South African English neural voices (en-ZA Leah and Luke, each agent at its
+   own pitch). Used only when the AZURE_SPEECH_KEY secret is set, and kept inside the free tier:
+   the month's allowance is spread over the days left in the month, the lead of the queue is
+   voiced first, and whatever is over today's share falls back to engine 2. The free tier cannot
+   bill, and this keeps it from running out early in the month.
+2. Kokoro 82M (Apache 2.0) through kokoro-onnx (MIT), a distinct English voice per agent. No
+   openly licensed South African English voice model exists yet.
 
 Each line becomes one clip named by a hash of the engine, voice and text, so unchanged lines are
-reused between refreshes and stale clips are removed.
+reused between refreshes and stale clips are removed. The clips live on the repository's audio
+branch, which keeps one commit only, so the main branch never fills up with audio.
 
 Usage: python -m threatcity.voice LINES_JSON OUT_DIR MODEL_DIR
        python -m threatcity.voice --check LINES_JSON OUT_DIR
@@ -19,31 +22,44 @@ Usage: python -m threatcity.voice LINES_JSON OUT_DIR MODEL_DIR
 
 from __future__ import annotations
 
+import calendar
 import hashlib
 import json
 import os
 import sys
 from collections.abc import Callable
+from datetime import UTC, datetime
 from pathlib import Path
 
+from .roster import ROSTER
+
 SPEED = 0.94
-KOKORO = {"anchor": ("bf_emma", "en-gb"), "analyst": ("bm_george", "en-gb")}
-AZURE = {"anchor": "en-ZA-LeahNeural", "analyst": "en-ZA-LukeNeural"}
-# The free tier gives 500,000 characters a month; stop short of it so the account never bills.
+KOKORO = {r[0]: (r[4], r[5]) for r in ROSTER}
+AZURE = {r[0]: (r[6], r[7]) for r in ROSTER}
+# Lines files written before the desk had a voice per agent.
+ALIAS = {"analyst": "sentinel"}
+# The free tier gives 500,000 characters a month; stop short of it so it never runs dry.
 AZURE_MONTHLY_BUDGET = 450_000
 CREDITS = {
     "azure": "Narration voices: Azure AI Speech, South African English (Leah and Luke), pre-rendered.",
-    "kokoro": "Narration voices: Kokoro 82M (Apache 2.0), British English, pre-rendered.",
+    "kokoro": "Narration voices: Kokoro 82M (Apache 2.0), English, pre-rendered.",
+    "mixed": "Narration voices: Azure AI Speech, South African English, for the lead of the queue; Kokoro 82M (Apache 2.0) for the rest.",
 }
 
-Line = dict  # {"text": str, "voice": "anchor" | "analyst"}
+Line = dict  # {"text": str, "voice": agent id}
 Synth = Callable[[str, str], tuple[object, int] | bytes]
 Writer = Callable[[Path, object, int], None]
 
 
 def normalise(raw: list) -> list[Line]:
-    """Older lines files were a flat list of strings for one voice."""
-    return [{"text": x, "voice": "anchor"} if isinstance(x, str) else x for x in raw]
+    """Older lines files were a flat list of strings, or used the old two voice names."""
+    out = []
+    for x in raw:
+        x = {"text": x, "voice": "anchor"} if isinstance(x, str) else dict(x)
+        v = ALIAS.get(x["voice"], x["voice"])
+        x["voice"] = v if v in KOKORO else "anchor"
+        out.append(x)
+    return out
 
 
 def engine() -> str:
@@ -51,7 +67,10 @@ def engine() -> str:
 
 
 def voice_id(eng: str, voice: str) -> str:
-    return AZURE[voice] if eng == "azure" else KOKORO[voice][0]
+    if eng == "azure":
+        name, pitch = AZURE[voice]
+        return f"{name}@{pitch}"
+    return KOKORO[voice][0]
 
 
 def clip_name(text: str, voice: str = "anchor", eng: str = "kokoro") -> str:
@@ -80,9 +99,10 @@ def _azure() -> Synth:
     url = f"https://{region}.tts.speech.microsoft.com/cognitiveservices/v1"
 
     def synth(text: str, voice: str) -> bytes:
+        name, pitch = AZURE[voice]
         ssml = (
             "<speak version='1.0' xml:lang='en-ZA'>"
-            f"<voice name='{AZURE[voice]}'><prosody rate='-4%'>{escape(text)}</prosody></voice></speak>"
+            f"<voice name='{name}'><prosody rate='-4%' pitch='{pitch}'>{escape(text)}</prosody></voice></speak>"
         )
         req = urllib.request.Request(
             url,
@@ -100,13 +120,23 @@ def _azure() -> Synth:
     return synth
 
 
-def _usage(out_dir: Path, month: str) -> int:
-    p = out_dir / "usage.json"
+def _usage(out_dir: Path, month: str, day: str) -> tuple[int, int]:
+    """(characters used this month, characters used today)."""
     try:
-        u = json.loads(p.read_text())
-        return int(u.get("chars", 0)) if u.get("month") == month else 0
+        u = json.loads((out_dir / "usage.json").read_text())
     except (OSError, ValueError):
-        return 0
+        return 0, 0
+    if u.get("month") != month:
+        return 0, 0
+    return int(u.get("chars", 0)), int(u.get("day_chars", 0)) if u.get("day") == day else 0
+
+
+def allowance(used_month: int, used_today: int, now: datetime) -> int:
+    """Today's share of what is left of the month's free characters."""
+    days = calendar.monthrange(now.year, now.month)[1]
+    left_days = days - now.day + 1
+    left = max(0, AZURE_MONTHLY_BUDGET - used_month + used_today)
+    return max(0, left // left_days - used_today)
 
 
 def _write_mp3(path: Path, samples: object, rate: int) -> None:
@@ -118,6 +148,10 @@ def _write_mp3(path: Path, samples: object, rate: int) -> None:
         sf.write(path, samples, rate, format="MP3")
 
 
+def _has(p: Path) -> bool:
+    return p.is_file() and p.stat().st_size > 0
+
+
 def render(
     lines: list[Line],
     out_dir: Path,
@@ -126,71 +160,85 @@ def render(
     model_dir: Path | None = None,
     eng: str | None = None,
     month: str | None = None,
+    now: datetime | None = None,
+    azure_synth: Synth | None = None,
 ) -> dict:
-    from datetime import UTC, datetime
-
+    """Lines come in playing order, so the lead of the queue gets the South African voices first."""
     eng = eng or engine()
-    month = month or datetime.now(UTC).strftime("%Y-%m")
+    now = now or datetime.now(UTC)
+    month = month or now.strftime("%Y-%m")
+    day = now.strftime("%Y-%m-%d")
     out_dir.mkdir(parents=True, exist_ok=True)
-    used = _usage(out_dir, month)
-    if eng == "azure":
-        need = sum(len(x["text"]) for x in missing(lines, out_dir, "azure"))
-        if used + need > AZURE_MONTHLY_BUDGET:
-            print(f"Voice: Azure budget reached ({used:,} used, {need:,} needed); using Kokoro")
-            eng = "kokoro"
-    clips: dict[str, dict[str, str]] = {"anchor": {}, "analyst": {}}
-    made = 0
+    used, today = _usage(out_dir, month, day)
+    room = allowance(used, today, now) if eng == "azure" else 0
+    clips: dict[str, dict[str, str]] = {}
+    made, engines = 0, set()
+    kokoro_synth = synth if (eng == "kokoro" or azure_synth is not None) else None
+    az = azure_synth or (synth if eng == "azure" else None)
     for line in lines:
         text, voice = line["text"], line["voice"]
-        name = clip_name(text, voice, eng)
-        clips[voice][text] = name
-        target = out_dir / name
-        if target.exists() and target.stat().st_size > 0:
-            continue
-        if synth is None:
-            if eng == "azure":
-                synth = _azure()
-            else:
-                assert model_dir is not None, "model_dir is needed to load the voice"
-                synth = _kokoro(model_dir)
-        out = synth(text, voice)
-        if isinstance(out, bytes):
-            target.write_bytes(out)
-        else:
-            samples, rate = out
-            (write or _write_mp3)(target, samples, rate)
+        use = "kokoro"
         if eng == "azure":
-            used += len(text)
-        made += 1
+            if _has(out_dir / clip_name(text, voice, "azure")):
+                use = "azure"
+            elif len(text) <= room:
+                use = "azure"
+        name = clip_name(text, voice, use)
+        target = out_dir / name
+        if not _has(target):
+            if use == "azure":
+                az = az or _azure()
+                try:
+                    target.write_bytes(az(text, voice))  # type: ignore[arg-type]
+                    room -= len(text)
+                    used += len(text)
+                    today += len(text)
+                except OSError as exc:
+                    print(f"Voice: Azure failed ({type(exc).__name__}); Kokoro for the rest")
+                    room, use = 0, "kokoro"
+                    name = clip_name(text, voice, use)
+                    target = out_dir / name
+            if use == "kokoro" and not _has(target):
+                if kokoro_synth is None:
+                    assert model_dir is not None, "model_dir is needed to load the voice"
+                    kokoro_synth = _kokoro(model_dir)
+                out = kokoro_synth(text, voice)
+                if isinstance(out, bytes):
+                    target.write_bytes(out)
+                else:
+                    samples, rate = out
+                    (write or _write_mp3)(target, samples, rate)
+            made += 1
+        engines.add(use)
+        clips.setdefault(voice, {})[text] = name
     keep = {n for v in clips.values() for n in v.values()}
     removed = 0
     for old in out_dir.glob("*.mp3"):
         if old.name not in keep:
             old.unlink()
             removed += 1
+    used_eng = "mixed" if len(engines) > 1 else (engines.pop() if engines else eng)
     manifest = {
-        "engine": eng,
-        "accent": "en-za" if eng == "azure" else "en-gb",
-        "voices": {v: voice_id(eng, v) for v in ("anchor", "analyst")},
-        "credit": CREDITS[eng],
+        "engine": used_eng,
+        "accent": "en-za" if used_eng == "azure" else "en-gb" if used_eng == "kokoro" else "mixed",
+        "voices": {v: voice_id(used_eng if used_eng != "mixed" else "azure", v) for v in KOKORO},
+        "credit": CREDITS[used_eng],
         "clips": clips,
     }
     (out_dir / "manifest.json").write_text(json.dumps(manifest, separators=(",", ":")))
     if eng == "azure":
-        (out_dir / "usage.json").write_text(json.dumps({"month": month, "chars": used}))
-    print(f"Voice [{eng}]: {len(lines)} lines, {made} rendered, {removed} removed")
+        (out_dir / "usage.json").write_text(
+            json.dumps({"month": month, "chars": used, "day": day, "day_chars": today})
+        )
+    print(f"Voice [{used_eng}]: {len(lines)} lines, {made} rendered, {removed} removed")
     return manifest
 
 
 def missing(lines: list[Line], out_dir: Path, eng: str | None = None) -> list[Line]:
-    """Lines that have no rendered clip yet."""
+    """Lines that have no rendered clip yet, in any engine."""
     eng = eng or engine()
-    out = []
-    for x in lines:
-        p = out_dir / clip_name(x["text"], x["voice"], eng)
-        if not p.is_file() or not p.stat().st_size:
-            out.append(x)
-    return out
+    engs = ("azure", "kokoro") if eng == "azure" else ("kokoro",)
+    return [x for x in lines if not any(_has(out_dir / clip_name(x["text"], x["voice"], e)) for e in engs)]
 
 
 def main() -> None:

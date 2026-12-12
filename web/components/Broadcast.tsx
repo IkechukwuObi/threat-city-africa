@@ -2,8 +2,9 @@
 
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { KIND_LABEL, SEVERITY_COLOR, SEVERITY_LABEL, place, safeSourceUrl } from '@/lib/events';
-import { asAgent, briefingPlaces, cardScript, introScript, outroScript, segmentCues } from '@/lib/narration';
-import type { Kev, Latest, Soc, ThreatEvent } from '@/lib/types';
+import { cardScript, storyScript } from '@/lib/narration';
+import { type DeskCue, LOOP_AGAIN, LOOP_END, LOOP_FRESH, agentOf, anchorCues, deskIntro, segmentCues } from '@/lib/desk';
+import type { Desk, DeskSegment, Kev, Latest, Soc, ThreatEvent } from '@/lib/types';
 import AgentRail from './AgentRail';
 import { type Cue, loadClips, narrationSupported, playSting, speakLines, stopSpeaking, unlockSpeech } from '@/lib/voice';
 
@@ -18,6 +19,7 @@ type Props = {
   rundownOpen: boolean;
   setRundownOpen: (v: boolean) => void;
   soc: Soc | null;
+  desk: Desk | null;
   onAgent: (agent: string) => void;
 };
 
@@ -49,15 +51,56 @@ function BreakingIntro({ count, onWatch, onDone }: { count: number; onWatch: () 
       <div className="bk-band">
         <div className="bk-slab">BREAKING</div>
         <div className="bk-copy">
-          <b>Top {count} priority threats this intelligence cycle</b>
-          <span>Live from Johannesburg, refreshed every 15 minutes from open threat intelligence.</span>
+          <b>{count} items on the live desk right now</b>
+          <span>A 24/7 SOC intelligence feed from Johannesburg, South Africa first, every claim linked to its source.</span>
         </div>
       </div>
       <button className="btn btn-primary bk-watch" onClick={onWatch}>
-        <Icon name="sound" /> Play the live briefing with sound
+        <Icon name="sound" /> Listen to the live desk
       </button>
     </section>
   );
+}
+
+type Item = {
+  seg: DeskSegment;
+  event: ThreatEvent | null;
+};
+
+/** The running order: the pipeline's desk when it has loaded, else the headline findings. */
+function buildQueue(desk: Desk | null, events: ThreatEvent[], headline: ThreatEvent[], at: Date): Item[] {
+  const byId = new Map(events.map((e) => [e.id, e]));
+  if (desk?.segments.length) {
+    return desk.segments.map((seg) => ({ seg, event: seg.event_id ? (byId.get(seg.event_id) ?? null) : null }));
+  }
+  return headline.map((e, i) => ({
+    event: e,
+    seg: {
+      id: e.id,
+      kind: 'finding',
+      event_id: e.id,
+      severity: e.severity === 'critical' || e.severity === 'high' ? e.severity : 'medium',
+      title: e.title,
+      place: place(e),
+      lines: storyScript(e, i + 1, at).map((text) => ({
+        agent: 'anchor',
+        text,
+        cite: safeSourceUrl(e.source_url) ? { label: e.source_name, url: e.source_url } : undefined,
+      })),
+    },
+  }));
+}
+
+/** How sure the Lookout is that a story is South African, in plain words. */
+const SA_TAG: Record<string, string> = {
+  certain: 'South African authority',
+  high: 'Names South Africa',
+  low: 'South African outlet, South Africa not named',
+  none: 'International',
+};
+
+function newsLine(seg: DeskSegment): string {
+  return `${seg.outlet}, ${SA_TAG[seg.sa_confidence ?? (seg.sa ? 'high' : 'none')]}`;
 }
 
 function AnchorDesk({
@@ -65,6 +108,8 @@ function AnchorDesk({
   speaking,
   caption,
   who,
+  role,
+  cite,
   supported,
   onToggle,
   rail,
@@ -73,19 +118,22 @@ function AnchorDesk({
   speaking: boolean;
   caption: string;
   who: string;
+  role: string;
+  cite: { label: string; url: string } | null;
   supported: boolean;
   onToggle: () => void;
   rail: ReactNode;
 }) {
+  const link = cite && safeSourceUrl(cite.url);
   return (
-    <aside className={`anchor ${on ? 'anchor-on' : ''}`} aria-label="Briefing desk">
+    <aside className={`anchor ${on ? 'anchor-on' : ''}`} aria-label="Live desk">
       <div className="anchor-head">
         <div className={`anchor-mark ${speaking ? 'talking' : ''}`} aria-hidden>
-          M
+          {(who || 'Threat City')[0]}
         </div>
         <div className="anchor-who">
-          <b>Martin Obi</b>
-          <small>Threat intelligence briefing</small>
+          <b>{who || 'Threat City desk'}</b>
+          <small>{role || 'Live SOC intelligence feed, 24/7'}</small>
         </div>
         <div className={`wave ${speaking ? 'wave-on' : ''}`} aria-hidden>
           {Array.from({ length: 5 }, (_, i) => (
@@ -95,15 +143,19 @@ function AnchorDesk({
       </div>
       {supported ? (
         <button className={`btn ${on ? 'btn-ghost' : 'btn-primary'} anchor-btn`} onClick={onToggle} aria-pressed={on}>
-          <Icon name={on ? 'mute' : 'sound'} /> {on ? 'Mute briefing' : 'Play the live briefing'}
+          <Icon name={on ? 'pause' : 'sound'} /> {on ? 'Pause the desk' : 'Listen to the live desk'}
         </button>
       ) : (
         <p className="anchor-note">This browser cannot play audio. Captions only.</p>
       )}
       <p className="caption" aria-live="polite">
-        {caption && who && <b className="cap-who">{who}</b>}
-        {caption || (on ? '' : 'Press play for a narrated briefing on the priority threats as they come in.')}
+        {caption || (on ? '' : 'Press listen for the live desk: each agent speaks to its own evidence, around the clock.')}
       </p>
+      {caption && link && (
+        <a className="cap-cite" href={link} target="_blank" rel="noopener noreferrer">
+          Evidence: {cite.label}
+        </a>
+      )}
       {rail}
     </aside>
   );
@@ -115,32 +167,32 @@ function Rundown({
   onPick,
   onClose,
 }: {
-  items: ThreatEvent[];
+  items: Item[];
   current: number;
   onPick: (i: number) => void;
   onClose: () => void;
 }) {
   return (
-    <section className="rundown" aria-label="Priority queue">
+    <section className="rundown" aria-label="Desk queue">
       <header>
-        <span className="live-dot" /> <b>Priority queue</b>
-        <button className="x" onClick={onClose} aria-label="Close priority queue">
+        <span className="live-dot" /> <b>Desk queue</b>
+        <button className="x" onClick={onClose} aria-label="Close the desk queue">
           ×
         </button>
       </header>
       <ol>
-        {items.map((e, i) => (
-          <li key={e.id}>
+        {items.map(({ seg, event }, i) => (
+          <li key={seg.id}>
             <button className={`rd-row ${i === current ? 'on' : ''}`} onClick={() => onPick(i)}>
               <span className="rd-n">{i + 1}</span>
               <span className="rd-text">
-                <b>{e.title}</b>
+                <b>{seg.title}</b>
                 <small>
-                  {KIND_LABEL[e.kind]}, {place(e)}
+                  {seg.kind === 'news' ? newsLine(seg) : `${event ? KIND_LABEL[event.kind] : 'Finding'}, ${seg.place}`}
                 </small>
               </span>
-              <span className={`sev sev-${e.severity}`} style={{ ['--sev' as string]: SEVERITY_COLOR[e.severity] }}>
-                {SEVERITY_LABEL[e.severity]}
+              <span className={`sev sev-${seg.severity}`} style={{ ['--sev' as string]: SEVERITY_COLOR[seg.severity] }}>
+                {seg.kind === 'news' ? (seg.sa ? 'South Africa' : 'News') : SEVERITY_LABEL[seg.severity]}
               </span>
             </button>
           </li>
@@ -150,7 +202,9 @@ function Rundown({
   );
 }
 
-export default function Broadcast({ data, kev, events, headline, selected, onSelect, onZoom, rundownOpen, setRundownOpen, soc, onAgent }: Props) {
+export default function Broadcast({ data, kev, events, headline, selected, onSelect, onZoom, rundownOpen, setRundownOpen, soc, desk, onAgent }: Props) {
+  const at = useMemo(() => new Date(data.generated_at), [data.generated_at]);
+  const queue = useMemo(() => buildQueue(desk, events, headline, at), [desk, events, headline, at]);
   const [intro, setIntro] = useState(true);
   const [idx, setIdx] = useState(0);
   const [playing, setPlaying] = useState(true);
@@ -160,20 +214,31 @@ export default function Broadcast({ data, kev, events, headline, selected, onSel
   const [caption, setCaption] = useState('');
   const [speaker, setSpeaker] = useState<string | null>(null);
   const [who, setWho] = useState('');
+  const [role, setRole] = useState('');
+  const [cite, setCite] = useState<{ label: string; url: string } | null>(null);
   const [supported, setSupported] = useState(true);
   const narrateRef = useRef(false);
   const timers = useRef<number[]>([]);
   const selfPick = useRef<string | null>(null);
   const current = useRef(0);
   const lastCard = useRef<string | null>(null);
+  // The loop reads the newest queue when it comes round, so fresh data joins without a restart.
+  const queueRef = useRef(queue);
+  const playedStamp = useRef<string | null>(null);
+  useEffect(() => {
+    queueRef.current = queue;
+  }, [queue]);
+  const deskRef = useRef(desk);
+  useEffect(() => {
+    deskRef.current = desk;
+  }, [desk]);
 
-  const at = useMemo(() => new Date(data.generated_at), [data.generated_at]);
   const updatedAt = useMemo(
     () =>
       new Intl.DateTimeFormat('en-ZA', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Africa/Johannesburg' }).format(
-        new Date(events.reduce((t, e) => (e.observed_at > t ? e.observed_at : t), data.generated_at)),
+        new Date(desk?.generated_at ?? data.generated_at),
       ),
-    [events, data.generated_at],
+    [desk, data.generated_at],
   );
   useEffect(() => {
     setSupported(narrationSupported());
@@ -193,9 +258,12 @@ export default function Broadcast({ data, kev, events, headline, selected, onSel
     setSpeaking(true);
     speakLines(
       lines,
-      (line, voice, agent) => {
-        setSpeaker(agent ?? null);
-        setWho(agent ? (voice === 'analyst' ? `${agent}, read by Martin` : agent) : voice === 'analyst' ? 'Martin' : '');
+      (line, voice, agent, cue) => {
+        const a = agentOf(voice, deskRef.current);
+        setSpeaker(agent ?? a.name);
+        setWho(agent ?? a.name);
+        setRole(a.role);
+        setCite(cue && typeof cue !== 'string' && cue.cite ? cue.cite : null);
         setCaption(line);
       },
       () => {
@@ -206,30 +274,40 @@ export default function Broadcast({ data, kev, events, headline, selected, onSel
     );
   }, []);
 
-  const readStory = useCallback(
+  const readItem = useCallback(
     (i: number) => {
-      if (!narrateRef.current || !headline[i]) return;
-      const e = headline[i];
+      const q = queueRef.current;
+      if (!narrateRef.current || !q[i]) return;
+      const { seg, event } = q[i];
       setIdx(i);
       current.current = i;
-      selfPick.current = e.id;
       lastCard.current = null;
-      // "We'll take you straight to each location": city events drop into the street map.
-      if (!e.global && e.lat != null && e.lng != null) onZoom(e.id);
-      else onSelect(e.id);
-      say(segmentCues(e, i + 1, at), () => {
+      if (event) {
+        selfPick.current = event.id;
+        // Located findings fly in; the rest show the global view.
+        if (!event.global && event.lat != null && event.lng != null) onZoom(event.id);
+        else onSelect(event.id);
+      }
+      say(segmentCues(seg, deskRef.current), () => {
         if (!narrateRef.current) return;
         later(() => {
           if (!narrateRef.current) return;
-          if (i + 1 < headline.length) readStory(i + 1);
-          else
-            say(asAgent(outroScript()), () => {
-              setCaption('');
-            });
-        }, 900);
+          if (i + 1 < queueRef.current.length) {
+            readItem(i + 1);
+            return;
+          }
+          // End of the queue: sign off, then go round again with whatever is newest.
+          const stamp = deskRef.current?.generated_at ?? null;
+          const fresh = stamp !== playedStamp.current;
+          playedStamp.current = stamp;
+          // The Auditor reports what it checked before air, then the anchor goes round again.
+          const audit = deskRef.current?.audit?.line;
+          const tally: DeskCue[] = audit ? [{ text: audit.text, voice: 'auditor', agent: agentOf('auditor', deskRef.current).name }] : [];
+          say([...tally, ...anchorCues([LOOP_END, fresh ? LOOP_FRESH : LOOP_AGAIN])], () => later(() => readItem(0), 700));
+        }, 700);
       });
     },
-    [headline, onSelect, onZoom, say, at],
+    [onSelect, onZoom, say],
   );
 
   const startNarration = useCallback(() => {
@@ -240,11 +318,13 @@ export default function Broadcast({ data, kev, events, headline, selected, onSel
     clearTimers();
     setCaption('Going live from Johannesburg.');
     unlockSpeech();
+    playedStamp.current = deskRef.current?.generated_at ?? null;
     playSting().then(() => {
       if (!narrateRef.current) return;
-      say(asAgent(introScript(data, headline.length, new Date(), undefined, briefingPlaces(events))), () => later(() => readStory(0), 500));
+      const opening = deskRef.current ? deskIntro(data, deskRef.current) : [];
+      say(anchorCues(opening), () => later(() => readItem(0), 500));
     });
-  }, [data, events, headline.length, readStory, say]);
+  }, [data, readItem, say]);
 
   const stopNarration = useCallback(() => {
     narrateRef.current = false;
@@ -252,12 +332,14 @@ export default function Broadcast({ data, kev, events, headline, selected, onSel
     setSpeaking(false);
     setSpeaker(null);
     setCaption('');
+    setCite(null);
     clearTimers();
     stopSpeaking();
     setPlaying(true);
   }, []);
 
-  // Read the card aloud when the visitor picks something themselves while narration is on.
+  // When the visitor picks something themselves while the desk is on, the Sentinel reads its card,
+  // then the desk carries on from where it was.
   useEffect(() => {
     if (!selected) return;
     if (selected.id === selfPick.current || selected.id === lastCard.current) return;
@@ -265,60 +347,81 @@ export default function Broadcast({ data, kev, events, headline, selected, onSel
     lastCard.current = selected.id;
     if (!narrateRef.current) return;
     clearTimers();
-    // Read the visitor's pick, then carry on with the rest of the queue.
-    say(asAgent(cardScript(selected, at), 'Triage agent'), () => {
+    const url = safeSourceUrl(selected.source_url);
+    const cues: DeskCue[] = cardScript(selected, at).map((text) => ({
+      text,
+      voice: 'sentinel',
+      agent: 'Sentinel',
+      cite: url ? { label: selected.source_name, url } : undefined,
+    }));
+    say(cues, () => {
       if (!narrateRef.current) return;
-      later(() => {
-        if (!narrateRef.current) return;
-        const n = current.current + 1;
-        if (n < headline.length) readStory(n);
-        else say(asAgent(outroScript()), () => setCaption(''));
-      }, 900);
+      later(() => narrateRef.current && readItem((current.current + 1) % Math.max(1, queueRef.current.length)), 700);
     });
-  }, [selected, say, at, headline.length, readStory]);
+  }, [selected, say, at, readItem]);
 
-  // Silent cycling of the lower third when narration is off.
+  // Silent cycling of the lower third when the desk is not speaking.
   useEffect(() => {
-    if (narrate || !playing || hover || selected || intro || headline.length < 2) return;
-    const t = setInterval(() => setIdx((n) => (n + 1) % headline.length), 9000);
+    if (narrate || !playing || hover || selected || intro || queue.length < 2) return;
+    const t = setInterval(() => setIdx((n) => (n + 1) % queue.length), 9000);
     return () => clearInterval(t);
-  }, [narrate, playing, hover, selected, intro, headline.length]);
+  }, [narrate, playing, hover, selected, intro, queue.length]);
 
   const go = (i: number) => {
-    const n = (i + headline.length) % headline.length;
+    const n = (i + queue.length) % queue.length;
     if (narrateRef.current) {
       clearTimers();
-      readStory(n);
+      readItem(n);
     } else setIdx(n);
   };
 
   const feed = useMemo(() => {
-    const items = events.map((e) => ({ id: e.id, sev: e.severity, text: e.title, where: place(e) }));
+    const items = events.map((e) => ({ id: e.id, sev: e.severity as string, text: e.title, where: place(e), href: '' }));
+    for (const s of desk?.segments ?? []) {
+      if (s.kind === 'news' && s.url) items.push({ id: '', sev: s.sa ? 'high' : 'medium', text: s.title, where: s.outlet ?? '', href: s.url });
+    }
     const have = new Set(events.map((e) => e.cve).filter(Boolean));
     for (const v of kev?.latest ?? []) {
       if (have.has(v.cve)) continue;
       const name = v.product.toLowerCase().startsWith(v.vendor.toLowerCase()) ? v.product : `${v.vendor} ${v.product}`;
-      items.push({ id: '', sev: v.ransomware ? 'critical' : 'high', text: `${name} added to CISA known exploited catalogue`, where: v.cve });
+      items.push({ id: '', sev: v.ransomware ? 'critical' : 'high', text: `${name} added to CISA known exploited catalogue`, where: v.cve, href: '' });
     }
     return items;
-  }, [events, kev]);
+  }, [events, kev, desk]);
 
-  if (!headline.length) return null;
-  const cur = headline[Math.min(idx, headline.length - 1)];
-  const lead = idx === 0 && cur.severity === 'critical' ? 'BREAKING' : cur.severity === 'critical' ? 'Critical' : cur.severity === 'high' ? 'High priority' : 'Advisory';
-  const target = cur.precision === 'city' && cur.city ? cur.city : cur.country;
-  const url = safeSourceUrl(cur.source_url);
-  const kase = soc?.cases.find((c) => c.event_id === cur.id && c.state !== 'Closed') ?? null;
+  if (!queue.length) return null;
+  const cur = queue[Math.min(idx, queue.length - 1)];
+  const { seg, event } = cur;
+  const news = seg.kind === 'news';
+  const lead = news
+    ? seg.official
+      ? 'Official notice'
+      : seg.sa
+        ? 'South Africa'
+        : 'Cyber news'
+    : idx === 0 && seg.severity === 'critical'
+      ? 'BREAKING'
+      : seg.severity === 'critical'
+        ? 'Critical'
+        : seg.severity === 'high'
+          ? 'High priority'
+          : 'Advisory';
+  const target = event ? (event.precision === 'city' && event.city ? event.city : event.country) : null;
+  const url = safeSourceUrl(news ? (seg.url ?? '') : (event?.source_url ?? seg.lines.find((l) => l.cite)?.cite?.url ?? ''));
+  const kase = event ? (soc?.cases.find((c) => c.event_id === event.id && c.state !== 'Closed') ?? null) : null;
+  const sevColor = news ? SEVERITY_COLOR[seg.sa ? 'high' : 'medium'] : SEVERITY_COLOR[seg.severity];
 
   return (
     <>
-      {intro && <BreakingIntro count={headline.length} onWatch={startNarration} onDone={() => setIntro(false)} />}
+      {intro && <BreakingIntro count={queue.length} onWatch={startNarration} onDone={() => setIntro(false)} />}
 
       <AnchorDesk
         on={narrate}
         speaking={speaking}
         caption={caption}
         who={who}
+        role={role}
+        cite={cite}
         supported={supported}
         onToggle={narrate ? stopNarration : startNarration}
         rail={soc && <AgentRail soc={soc} speaking={speaker} owner={kase?.owner ?? null} onPick={onAgent} />}
@@ -326,12 +429,13 @@ export default function Broadcast({ data, kev, events, headline, selected, onSel
 
       {rundownOpen && (
         <Rundown
-          items={headline}
+          items={queue}
           current={idx}
           onPick={(i) => {
             setRundownOpen(false);
             go(i);
-            if (!narrateRef.current) onSelect(headline[i].id);
+            const ev = queue[i].event;
+            if (!narrateRef.current && ev) onSelect(ev.id);
           }}
           onClose={() => setRundownOpen(false)}
         />
@@ -339,24 +443,24 @@ export default function Broadcast({ data, kev, events, headline, selected, onSel
 
       <section
         className={`lower ${intro ? 'lower-wait' : ''}`}
-        aria-label="Live threat headlines"
+        aria-label="Live desk headlines"
         onMouseEnter={() => setHover(true)}
         onMouseLeave={() => setHover(false)}
         onFocus={() => setHover(true)}
         onBlur={() => setHover(false)}
       >
-        <div className="lt-main" style={{ ['--sev' as string]: SEVERITY_COLOR[cur.severity] }}>
-          <div key={`slab-${cur.id}`} className={`lt-slab lt-${cur.severity}${lead === 'BREAKING' ? ' is-breaking' : ''}`}>
+        <div className="lt-main" style={{ ['--sev' as string]: sevColor }}>
+          <div key={`slab-${seg.id}`} className={`lt-slab lt-${news ? 'news' : seg.severity}${lead === 'BREAKING' ? ' is-breaking' : ''}`}>
             {lead}
           </div>
           <div className="lt-count">
-            <b>{idx + 1}</b>/{headline.length}
+            <b>{idx + 1}</b>/{queue.length}
           </div>
-          <button key={cur.id} className="lt-story" onClick={() => onSelect(cur.id)} title="Locate on the globe">
-            <b>{cur.title}</b>
+          <button key={seg.id} className="lt-story" onClick={() => event && onSelect(event.id)} title={event ? 'Locate on the globe' : seg.title}>
+            <b>{seg.title}</b>
             <span>
-              {cur.new && <em className="lt-new">New</em>}
-              {KIND_LABEL[cur.kind]}, {place(cur)}
+              {event?.new && <em className="lt-new">New</em>}
+              {news ? newsLine(seg) : `${event ? KIND_LABEL[event.kind] : 'Finding'}, ${seg.place}`}
             </span>
             {kase && (
               <span className="lt-case">
@@ -365,17 +469,20 @@ export default function Broadcast({ data, kev, events, headline, selected, onSel
             )}
           </button>
           <div className="lt-actions">
-            <button className="btn btn-primary" onClick={() => (cur.global ? onSelect(cur.id) : onZoom(cur.id))}>
-              {cur.global ? 'Show global view' : `Fly in to ${target}`}
-            </button>
+            {event && (
+              <button className="btn btn-primary" onClick={() => (event.global ? onSelect(event.id) : onZoom(event.id))}>
+                {event.global ? 'Show global view' : `Fly in to ${target}`}
+              </button>
+            )}
             {url && (
-              <a className="btn btn-ghost" href={url} target="_blank" rel="noopener noreferrer">
-                View intel source <svg className="ext" viewBox="0 0 12 12" width="11" height="11" aria-hidden="true"><path d="M4.5 2.5h5v5M9.5 2.5 3 9" fill="none" stroke="currentColor" strokeWidth="1.4" /></svg>
+              <a className={`btn ${event ? 'btn-ghost' : 'btn-primary'}`} href={url} target="_blank" rel="noopener noreferrer">
+                {news ? 'Read the report' : 'View intel source'}{' '}
+                <svg className="ext" viewBox="0 0 12 12" width="11" height="11" aria-hidden="true"><path d="M4.5 2.5h5v5M9.5 2.5 3 9" fill="none" stroke="currentColor" strokeWidth="1.4" /></svg>
               </a>
             )}
           </div>
-          <div className="lt-ctrl" role="group" aria-label="Headline controls">
-            <button onClick={() => go(idx - 1)} aria-label="Previous threat">
+          <div className="lt-ctrl" role="group" aria-label="Desk controls">
+            <button onClick={() => go(idx - 1)} aria-label="Previous item">
               <Icon name="prev" />
             </button>
             {!narrate && (
@@ -383,14 +490,10 @@ export default function Broadcast({ data, kev, events, headline, selected, onSel
                 <Icon name={playing ? 'pause' : 'play'} />
               </button>
             )}
-            <button onClick={() => go(idx + 1)} aria-label="Next threat">
+            <button onClick={() => go(idx + 1)} aria-label="Next item">
               <Icon name="next" />
             </button>
-            <button
-              onClick={() => setRundownOpen(!rundownOpen)}
-              aria-label="Show the priority queue"
-              aria-pressed={rundownOpen}
-            >
+            <button onClick={() => setRundownOpen(!rundownOpen)} aria-label="Show the desk queue" aria-pressed={rundownOpen}>
               <Icon name="list" />
             </button>
           </div>
@@ -406,26 +509,38 @@ function Crawl({
   onSelect,
   updated,
 }: {
-  feed: { id: string; sev: string; text: string; where: string }[];
+  feed: { id: string; sev: string; text: string; where: string; href: string }[];
   onSelect: (id: string | null) => void;
   updated: string;
 }) {
   const [paused, setPaused] = useState(false);
   const row = (k: string, hidden: boolean) =>
-    feed.map((f, i) => (
-      <button
-        key={`${k}-${i}`}
-        className="crawl-item"
-        tabIndex={hidden || !f.id ? -1 : 0}
-        aria-hidden={hidden || undefined}
-        onClick={() => f.id && onSelect(f.id)}
-        disabled={!f.id}
-      >
-        <i className={`crawl-dot crawl-${f.sev}`} />
-        <b>{f.text}</b>
-        <span>{f.where}</span>
-      </button>
-    ));
+    feed.map((f, i) => {
+      const href = f.href && safeSourceUrl(f.href);
+      const inner = (
+        <>
+          <i className={`crawl-dot crawl-${f.sev}`} />
+          <b>{f.text}</b>
+          <span>{f.where}</span>
+        </>
+      );
+      return href ? (
+        <a key={`${k}-${i}`} className="crawl-item" href={href} target="_blank" rel="noopener noreferrer" tabIndex={hidden ? -1 : 0} aria-hidden={hidden || undefined}>
+          {inner}
+        </a>
+      ) : (
+        <button
+          key={`${k}-${i}`}
+          className="crawl-item"
+          tabIndex={hidden || !f.id ? -1 : 0}
+          aria-hidden={hidden || undefined}
+          onClick={() => f.id && onSelect(f.id)}
+          disabled={!f.id}
+        >
+          {inner}
+        </button>
+      );
+    });
   return (
     <div className="lt-crawl">
       <div className="crawl-label">

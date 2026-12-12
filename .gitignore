@@ -16,3 +16,4 @@ pipeline/lake/
 .DS_Store
 pipeline/.voice/
 web/public/audio/lines.json
+web/public/audio/*.mp3

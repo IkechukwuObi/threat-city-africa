@@ -3,7 +3,7 @@
 import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { headlineEvents } from '@/lib/events';
-import type { Events, History, Kev, Latest, Soc, Writeups } from '@/lib/types';
+import type { Desk, Events, History, Kev, Latest, Ops, Soc, Writeups } from '@/lib/types';
 import Hud from './Hud';
 import SafeBoundary from './SafeBoundary';
 import { hasWebGL } from '@/lib/webgl';
@@ -73,6 +73,9 @@ export default function Experience() {
   const [gl, setGl] = useState<boolean | null>(null);
   const [events, setEvents] = useState<Events | null>(null);
   const [soc, setSoc] = useState<Soc | null>(null);
+  const [desk, setDesk] = useState<Desk | null>(null);
+  const [ops, setOps] = useState<Ops | null>(null);
+  const stamp = useRef<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [flyKey, setFlyKey] = useState(0);
   const [zoomId, setZoomId] = useState<string | null>(null);
@@ -86,13 +89,28 @@ export default function Experience() {
         if (!r.ok) throw new Error(`${p} ${r.status}`);
         return r.json();
       });
-    get('/data/latest.json').then(setData).catch((e) => setError(String(e)));
-    get('/data/kev.json').then(setKev).catch(() => setKev(null));
-    get('/data/history.json').then(setHistory).catch(() => setHistory(null));
-    Promise.all([get('/data/events.json'), get('/data/writeups.json').catch(() => null)])
-      .then(([ev, notes]: [Events, Writeups | null]) => setEvents(withNotes(ev, notes)))
-      .catch(() => setEvents(null));
-    get('/data/soc.json').then(setSoc).catch(() => setSoc(null));
+    const loadAll = (first: boolean) => {
+      get('/data/latest.json')
+        .then((l: Latest) => {
+          // Only reload the rest when the pipeline has published a new refresh.
+          if (!first && l.generated_at === stamp.current) return;
+          stamp.current = l.generated_at;
+          setData(l);
+          get('/data/kev.json').then(setKev).catch(() => setKev(null));
+          get('/data/history.json').then(setHistory).catch(() => setHistory(null));
+          Promise.all([get('/data/events.json'), get('/data/writeups.json').catch(() => null)])
+            .then(([ev, notes]: [Events, Writeups | null]) => setEvents(withNotes(ev, notes)))
+            .catch(() => setEvents(null));
+          get('/data/soc.json').then(setSoc).catch(() => setSoc(null));
+          get('/data/desk.json').then(setDesk).catch(() => setDesk(null));
+          get('/data/ops.json').then(setOps).catch(() => setOps(null));
+        })
+        .catch((e) => first && setError(String(e)));
+    };
+    loadAll(true);
+    // The desk runs 24/7: look for a new refresh every few minutes while the page is open.
+    const id = window.setInterval(() => document.visibilityState === 'visible' && loadAll(false), 180_000);
+    return () => clearInterval(id);
   }, []);
 
   const headline = useMemo(() => headlineEvents(events), [events]);
@@ -158,6 +176,8 @@ export default function Experience() {
             zoomed={!!zoomed}
             globe={!!gl}
             soc={soc}
+            desk={desk}
+            ops={ops}
           />
         </SafeBoundary>
       )}

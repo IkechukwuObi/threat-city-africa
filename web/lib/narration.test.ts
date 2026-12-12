@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { countryPhrase, flawPhrase, greeting, introScript, spoken, segmentCues, storyScript } from './narration';
-import type { Latest, ThreatEvent } from './types';
+import { countryPhrase, flawPhrase, greeting, spoken, storyScript } from './narration';
+import type { ThreatEvent } from './types';
 
 const base: ThreatEvent = {
   id: 'x',
@@ -78,27 +78,5 @@ describe('narration', () => {
     const text = storyScript(e, 3, new Date('2026-12-12T10:00:00Z')).join(' ');
     expect(text).toContain('hosting infrastructure in Brazil');
     expect(text).toContain('Priority three.');
-  });
-  it('opens with the totals', () => {
-    const data = { totals: { sources: 22345, countries: 165, za_sources: 106 } } as unknown as Latest;
-    const d = { ...data, categories: [{ category: 'SSH brute force' }, { category: 'Web attack' }] } as unknown as Latest;
-    const lines = introScript(d, 3, new Date('2026-12-12T18:00:00Z'), undefined, ['Gauteng', 'the Western Cape', 'KwaZulu-Natal']);
-    expect(lines[0]).toBe('Good evening, and welcome to Threat City Africa, your live cyber intelligence briefing from Johannesburg.');
-    expect(lines[1]).toContain('Martin');
-    expect(lines[2]).toBe(
-      "Tonight we're tracking suspicious activity across Gauteng, the Western Cape and KwaZulu-Natal, with SSH brute force and web application exploitation still leading the queue.",
-    );
-    expect(lines.join(' ')).toContain('flagged three priority threats, most critical first');
-  });
-
-  it('gives the anchor the headline and Martin the analysis, each line tagged with its agent', () => {
-    const e = {
-      id: 'wave-ng-web-attack', kind: 'wave', severity: 'critical', score: 88, category: 'Web attack', country: 'Nigeria', metric: 120,
-      observed_at: '2026-12-12T10:00:00Z', title: 't', detail: '', global: false,
-      analysis: { signals: [], trend: 'spike', z: 4, assessment: '', confidence: 'medium', action: '', lines: ['My read: a genuine spike.'], speakers: ['Anomaly agent'] },
-    } as unknown as ThreatEvent;
-    const cues = segmentCues(e, 1, new Date('2026-12-12T10:05:00Z'));
-    expect(cues[0]).toEqual({ text: 'Breaking. Priority one. Critical.', voice: 'anchor', agent: 'Briefing agent' });
-    expect(cues[cues.length - 1]).toEqual({ text: 'My read: a genuine spike.', voice: 'analyst', agent: 'Anomaly agent' });
   });
 });

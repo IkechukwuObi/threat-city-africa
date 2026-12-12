@@ -4,10 +4,11 @@ import { useEffect, useMemo, useState } from 'react';
 import Broadcast from './Broadcast';
 import AnalysisBlock from './AnalysisBlock';
 import SocPanel from './SocPanel';
+import OpsPanel from './OpsPanel';
 import { CHAPTERS, type Chapter } from '@/lib/chapters';
 import { ago, compact, flag, pct } from '@/lib/format';
 import { KIND_LABEL, SEVERITY_COLOR, SEVERITY_LABEL, categoryColor, categoryLabel, place, precisionNote, safeSourceUrl } from '@/lib/events';
-import type { Events, History, Kev, Latest, Soc, SocCase, ThreatEvent } from '@/lib/types';
+import type { Desk, Events, History, Kev, Latest, Ops, Soc, SocCase, ThreatEvent } from '@/lib/types';
 import { CaseOwner, CaseStepper } from './CaseProgress';
 
 function Clock() {
@@ -365,8 +366,12 @@ export default function Hud({
   zoomed,
   globe,
   soc,
+  desk,
+  ops,
 }: {
   soc: Soc | null;
+  desk: Desk | null;
+  ops: Ops | null;
   data: Latest;
   kev: Kev | null;
   history: History | null;
@@ -382,6 +387,7 @@ export default function Hud({
   const [tour, setTour] = useState(false);
   const [rundown, setRundown] = useState(false);
   const [socOpen, setSocOpen] = useState(false);
+  const [opsOpen, setOpsOpen] = useState(false);
   const [socFocus, setSocFocus] = useState<string | null>(null);
   const [voiceCredit, setVoiceCredit] = useState<string | null>(null);
   useEffect(() => {
@@ -437,14 +443,38 @@ export default function Hud({
 
       <nav className="tools" aria-label="Views">
         {soc && (
-          <button className={`tool ${socOpen ? 'on' : ''}`} onClick={() => setSocOpen((o) => !o)}>
+          <button
+            className={`tool ${socOpen ? 'on' : ''}`}
+            onClick={() => {
+              setSocOpen((o) => !o);
+              setOpsOpen(false);
+            }}
+          >
             {socOpen ? 'Close SOC agents' : `SOC agents, ${soc.counts.open ?? 0} open cases`}
+          </button>
+        )}
+        {ops && (
+          <button
+            className={`tool ${opsOpen ? 'on' : ''}`}
+            onClick={() => {
+              setOpsOpen((o) => !o);
+              setSocOpen(false);
+              setDrawer(false);
+            }}
+          >
+            {opsOpen ? 'Close ops' : 'Ops'}
           </button>
         )}
         <button className={`tool ${tour ? 'on' : ''}`} onClick={() => setTour((t) => !t)}>
           {tour ? 'Close capability tour' : 'Capability tour'}
         </button>
-        <button className={`tool ${drawer ? 'on' : ''}`} onClick={() => setDrawer((d) => !d)}>
+        <button
+          className={`tool ${drawer ? 'on' : ''}`}
+          onClick={() => {
+            setDrawer((d) => !d);
+            setOpsOpen(false);
+          }}
+        >
           {drawer ? 'Close architecture' : 'Architecture'}
         </button>
       </nav>
@@ -461,6 +491,8 @@ export default function Hud({
         </div>
       )}
 
+      {ops && opsOpen && !drawer && !socOpen && <OpsPanel ops={ops} onClose={() => setOpsOpen(false)} />}
+
       {soc && socOpen && !drawer && (
         <SocPanel
           soc={soc}
@@ -474,7 +506,7 @@ export default function Hud({
         />
       )}
 
-      {selected && !drawer && !zoomed && !socOpen && (
+      {selected && !drawer && !zoomed && !socOpen && !opsOpen && (
         <EventCard
           kase={soc?.cases.find((c) => c.event_id === selected.id) ?? null}
           onCase={() => {
@@ -519,6 +551,7 @@ export default function Hud({
           rundownOpen={rundown}
           setRundownOpen={setRundown}
           soc={soc}
+          desk={desk}
           onAgent={(name) => {
             setSocFocus(name);
             setSocOpen(true);
@@ -526,7 +559,7 @@ export default function Hud({
         />
       )}
 
-      {!drawer && !zoomed && !socOpen && <Legend />}
+      {!drawer && !zoomed && !socOpen && !opsOpen && <Legend />}
 
       <footer className="credits">
         Data: <a href="https://www.blocklist.de" target="_blank" rel="noreferrer">blocklist.de</a>,{' '}

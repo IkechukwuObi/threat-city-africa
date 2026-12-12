@@ -33,3 +33,8 @@ select = ["E", "F", "I", "B", "UP"]
 # These modules are mostly the sentences the agents write; keeping each sentence whole reads better.
 "threatcity/analyst.py" = ["E501"]
 "threatcity/soc.py" = ["E501"]
+"threatcity/desk.py" = ["E501"]
+"threatcity/roster.py" = ["E501"]
+"tests/test_desk.py" = ["E501"]
+"threatcity/voice.py" = ["E501"]
+"threatcity/ops.py" = ["E501"]

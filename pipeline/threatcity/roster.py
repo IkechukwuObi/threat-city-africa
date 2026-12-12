@@ -1,0 +1,154 @@
+"""The SOC desk roster: each agent's call sign, its job, its manner on air and its voice.
+
+Call signs replace the old role names ("Triage agent" and so on). Cases saved before the rename
+are migrated with RENAMED, so a case history reads the same from end to end.
+"""
+
+from __future__ import annotations
+
+# id, call sign, SOC role, how it speaks, Kokoro voice, Kokoro language, Azure en-ZA voice, Azure pitch
+ROSTER = [
+    (
+        "anchor",
+        "Anchor",
+        "Presents the briefing",
+        "Calm and measured. Sets the scene, never speculates.",
+        "bf_emma",
+        "en-gb",
+        "en-ZA-LeahNeural",
+        "+0%",
+    ),
+    (
+        "lookout",
+        "Lookout",
+        "Scouts the news and advisories, South Africa first",
+        "Quick and curious. Brings in what the press and the advisories report, and always names the outlet.",
+        "af_bella",
+        "en-us",
+        "en-ZA-LeahNeural",
+        "+6%",
+    ),
+    (
+        "harvester",
+        "Harvester",
+        "Collects threat intelligence",
+        "Steady and plain spoken. Counts what came in and from where.",
+        "am_echo",
+        "en-us",
+        "en-ZA-LukeNeural",
+        "+4%",
+    ),
+    (
+        "translator",
+        "Translator",
+        "Maps data to OCSF",
+        "Precise. Talks schemas and records, nothing else.",
+        "bf_lily",
+        "en-gb",
+        "en-ZA-LeahNeural",
+        "-4%",
+    ),
+    (
+        "cartographer",
+        "Cartographer",
+        "Adds geolocation and context",
+        "Thinks in places. Says where, and how sure it is.",
+        "bm_daniel",
+        "en-gb",
+        "en-ZA-LukeNeural",
+        "-6%",
+    ),
+    (
+        "seismograph",
+        "Seismograph",
+        "Statistical spike detection",
+        "Dry and numbers first. Only calls a spike when the baseline says so.",
+        "bm_lewis",
+        "en-gb",
+        "en-ZA-LukeNeural",
+        "-10%",
+    ),
+    (
+        "profiler",
+        "Profiler",
+        "Behavioural analytics",
+        "Methodical. Looks for the same addresses doing more than one thing.",
+        "bf_isabella",
+        "en-gb",
+        "en-ZA-LeahNeural",
+        "-8%",
+    ),
+    (
+        "sentinel",
+        "Sentinel",
+        "Scores and ranks risk",
+        "Blunt and decisive. Gives the verdict and the reason in one breath.",
+        "am_michael",
+        "en-us",
+        "en-ZA-LukeNeural",
+        "+0%",
+    ),
+    (
+        "custodian",
+        "Custodian",
+        "Opens and tracks cases",
+        "Orderly. Knows where every case stands and who holds it.",
+        "bf_alice",
+        "en-gb",
+        "en-ZA-LeahNeural",
+        "+2%",
+    ),
+    (
+        "tracker",
+        "Tracker",
+        "Hunts South African address space",
+        "Local. Always asks what this means at home, for businesses and for ordinary people.",
+        "bm_george",
+        "en-gb",
+        "en-ZA-LukeNeural",
+        "+6%",
+    ),
+    (
+        "marshal",
+        "Marshal",
+        "Recommends containment",
+        "Practical. Says what to do now, in order.",
+        "am_adam",
+        "en-us",
+        "en-ZA-LukeNeural",
+        "-3%",
+    ),
+    (
+        "auditor",
+        "Auditor",
+        "Verifies every line against the fetched sources before it is spoken",
+        "Dry and exact. Trusts nothing it cannot trace to a source, and says what it struck out.",
+        "af_nicole",
+        "en-us",
+        "en-ZA-LeahNeural",
+        "-2%",
+    ),
+]
+
+ROLE = {r[1]: r[2] for r in ROSTER}
+BY_ID = {r[0]: r for r in ROSTER}
+ID_OF = {r[1]: r[0] for r in ROSTER}
+
+RENAMED = {
+    "Ingestion agent": "Harvester",
+    "Normalisation agent": "Translator",
+    "Enrichment agent": "Cartographer",
+    "Anomaly agent": "Seismograph",
+    "Detection agent": "Seismograph",
+    "Behaviour agent": "Profiler",
+    "Triage agent": "Sentinel",
+    "Case manager": "Custodian",
+    "Hunt agent": "Tracker",
+    "Response agent": "Marshal",
+    "Briefing agent": "Anchor",
+}
+
+
+def roster() -> list[dict]:
+    """The roster as published to the site."""
+    return [{"id": i, "name": n, "role": role, "persona": p} for i, n, role, p, *_ in ROSTER]

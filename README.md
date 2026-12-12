@@ -1,50 +1,104 @@
 # Threat City Africa
 
-An agent-run security operations centre for general threats to South Africa, rendered as a live 3D threat map. On every refresh, open source threat intelligence flows through a medallion data pipeline and a chain of ten SOC agents: ingestion, normalisation, enrichment, statistical spike detection, behavioural analytics, triage, case management, threat hunting, response and briefing. The result is presented as a narrated briefing with two voices, an anchor for the headlines and Martin on the analysis desk, with Johannesburg at the centre of the view.
+A 24/7 agent-run security operations centre for South Africa, published as a live intelligence feed on a 3D globe. Every 15 minutes, open source threat intelligence and the cyber news of the day flow through a medallion data pipeline and a desk of twelve SOC agents. Each agent speaks to its own evidence in its own voice, with the source on screen, and a verifier agent checks every line against the fetched records before it goes on air. South Africa comes first.
 
 Engineered by Martin Obi as a capability showpiece across data engineering, security operations, machine learning and generative AI.
 
-## Capabilities
-
-| # | Capability | Discipline | Status |
-|---|---|---|---|
-| 01 | Threat intelligence ingestion on a medallion architecture (bronze, silver, gold) | Data engineering | Live |
-| 02 | Normalisation to OCSF, multi source correlation and geolocation enrichment | Data quality, threat intel fusion | Live |
-| 03 | Spike detection per country: robust z score (median and MAD) against each country's rolling baseline | Machine learning | Live |
-| 04 | Behavioural analytics on source addresses: multi vector sources, repeat offenders, city concentration | Behavioural analytics | Live |
-| 05 | Risk based triage, most critical first, with an assessment, confidence and recommended action per finding | SOC operations | Live |
-| 06 | Case management: cases open, move through triage, investigation, response and monitoring, and close on their own | Incident response | Live |
-| 07 | AI assisted SOC analyst, retrieval grounded, on a local model or Claude on Amazon Bedrock | Generative AI | Planned |
-| 08 | Securing the AI: prompt injection red teaming, guardrails and observability | AI security | Planned |
-
-## Intelligence briefing
-
-The console opens as a live briefing desk: a priority queue of the five highest risk threats, most critical first, a lower third that tracks the current item, a scrolling threat feed and a narrated briefing. The anchor reads each headline, the map flies into the city, then Martin reads what the analyst agents found. The narration is built from the live data by rules and statistics. On each finding card, an open language model (Qwen2.5 7B, run inside the pipeline job with Ollama) turns the agents' findings into a short analyst note; every number and every claim word in the note is checked against the agent findings and a note that fails is dropped, so the agents' own wording shows instead. Narration is pre-rendered in the pipeline: South African English neural voices (Azure AI Speech free tier) when a key is configured, otherwise Kokoro 82M, with the visitor's own South African device voice preferred over a non South African clip. It starts only when the visitor presses play, and captions are always shown.
-
-The **SOC agents** panel shows what each agent did on the latest refresh, who it handed to, and the case queue with each case's history.
-
-Activity is labelled by country, behaviour and sector. No company is named unless the incident is publicly confirmed, and every item links to its intelligence source.
-
 ## Architecture
 
-```
-Open source intel ──► bronze (raw Parquet) ──► silver (OCSF) ──► gold (JSON) ──► 3D console
- IP reputation, KEV     immutable, as ingested    normalised, enriched   analytics ready    Next.js, three.js
+```mermaid
+flowchart LR
+  subgraph Sources["Public sources"]
+    IP["IP reputation lists<br/>blocklist.de, FireHOL, ET"]
+    DS["SANS ISC DShield"]
+    KEV["CISA KEV"]
+    NEWS["Cyber news and notices<br/>Information Regulator, SABRIC, gov.za,<br/>MyBroadband, TechCentral, ITWeb, world outlets"]
+  end
+
+  subgraph Runner["GitHub Actions, every 15 minutes"]
+    B["Bronze<br/>raw Parquet"] --> S["Silver<br/>OCSF, geolocated"] --> G["Gold<br/>JSON for the site"]
+    G --> A["Analytics agents<br/>Seismograph: robust z score<br/>Profiler: behaviour<br/>Sentinel: risk score"]
+    A --> C["Custodian: cases"]
+    NEWS --> L["Lookout: news,<br/>South Africa confidence tag"]
+    A --> D["Desk running order"]
+    L --> D
+    C --> D
+    D --> M["Open model rewrite<br/>Qwen2.5 7B on the runner (Ollama)"]
+    M --> V["Auditor: every line checked<br/>against the fetched records"]
+    V --> T["Voices<br/>Azure en-ZA free tier, Kokoro fallback"]
+    T --> O["Ops record<br/>latency, cost, evals, failures"]
+  end
+
+  IP --> B
+  DS --> B
+  KEV --> B
+  O -->|"gold JSON on main,<br/>clips on the audio branch"| W["Vercel: static Next.js site<br/>3D globe, live desk, SOC and ops panels"]
 ```
 
-* **Pipeline** (`pipeline/`): Python, DuckDB, Polars and Parquet, scheduled every 15 minutes on GitHub Actions (the SANS ISC DShield feed is fetched at most hourly, as SANS asks). Each run publishes the gold layer to the console.
-* **Console** (`web/`): Next.js, React Three Fiber, three-globe and postprocessing. Africa as a dot matrix, South Africa raised, threat flows into a Johannesburg sensor, and every indicator mapped to MITRE ATT&CK.
-* **SOC agents** (`pipeline/threatcity/analyst.py`, `soc.py`): deterministic agents that run inside every pipeline refresh and write `events.json` analysis and `soc.json` (agent log and cases).
+* **Pipeline** (`pipeline/`): Python 3.12, DuckDB, Polars and Parquet. Bronze keeps feeds exactly as ingested, silver normalises them to OCSF and adds geolocation, gold is the JSON the site reads. DShield is fetched at most hourly, as SANS asks.
+* **Agents** (`pipeline/threatcity/`): `analyst.py`, `soc.py`, `desk.py`, `verify.py` and `feeds/news.py`. Deterministic code produces the numbers; the open model only rewords them, and its output is checked.
+* **Site** (`web/`): Next.js static export, React Three Fiber and three-globe, MapLibre for street level. The desk player loops the running order continuously and picks up new data without a reload.
+* **Schedule**: an outside timer (cron-job.org) calls GitHub's `workflow_dispatch` API every 15 minutes, because GitHub's own schedule can lag or skip on busy hours. The GitHub schedule stays on as a backup.
 
-Full design: [docs/architecture.md](docs/architecture.md).
+## The desk
+
+| Call sign | Job |
+|---|---|
+| Anchor | Presents the desk and the headline of each item |
+| Lookout | Scouts the news and official notices, South Africa first |
+| Harvester | Collects the threat intelligence |
+| Translator | Maps raw records to OCSF |
+| Cartographer | Adds geolocation and context |
+| Seismograph | Spike detection: robust z score against each country's rolling baseline |
+| Profiler | Behavioural analytics on source addresses |
+| Sentinel | Scores and ranks risk |
+| Custodian | Opens and tracks cases |
+| Tracker | Hunts South African address space and gives the home angle |
+| Marshal | Recommends containment |
+| Auditor | Verifies every line against the fetched sources before it is spoken |
+
+The queue holds critical and high findings; medium ones join only when there are too few, so the loop never replays the same handful. News stories sit between findings, two findings then one story.
+
+## Trust rules
+
+* **Every claim cites a fetched source.** Each spoken line carries the link it rests on, shown on screen as it is read.
+* **The Auditor checks before air.** A line passes only if every number is in the records (or is a rounding or simple calculation of them), every name is in the records, its link is the item's own source, and it adds no trend or certainty word the records do not support. A failing line is struck; a failing open model line falls back to the checked template wording. The Auditor reports its tally on air at the end of each loop.
+* **Organisations are named only from a confirmed source:** the organisation's own statement, a regulator such as the Information Regulator, or a credible outlet, with the report linked. Otherwise the desk says "an unnamed organisation" or "reported". Nothing is ever named from IP or network data.
+* **South Africa confidence tag on every story:** *South African authority* (published by an SA public body), *Names South Africa* (the report names SA or an SA place or body), *South African outlet, South Africa not named*, or *International*.
+* Activity is labelled by country, behaviour and sector. IP addresses are partially masked.
+
+The national Cybersecurity Hub publishes no public feed, so government cyber statements come in through the gov.za news feed.
+
+## Ops
+
+The **Ops** button opens a side panel that stays closed until asked for:
+
+* **Latency**: each step's time in the current run, from GitHub's own job record, and the median per step over the last 96 runs.
+* **Failures and retries**: runs, failures and re-runs in the last 24 hours, with links to failed runs.
+* **Eval scores**: the Auditor's pass rate, the share of open model lines that passed their fact checks, and the share of analyst write-ups that passed their number checks.
+* **Cost per refresh**, line by line.
+
+## Cost reasoning
+
+The design target was a feed that runs around the clock at zero running cost, without giving up the parts a real SOC would have.
+
+| Part | Choice | Cost per refresh | Why |
+|---|---|---|---|
+| Compute | GitHub Actions on a public repo | $0 | Standard runners are free for public repositories. A refresh takes a few minutes of runner time. |
+| Analysis model | Qwen2.5 7B (Apache 2.0) on the runner through Ollama | $0 | A hosted model would bill per token on every refresh. A local 7B model is enough to reword checked facts, and the Auditor catches what it gets wrong. It runs only when the top of the queue changes, at most once an hour, and its weights are cached between runs. |
+| Voices | Azure AI Speech free tier (F0), South African English; Kokoro 82M (Apache 2.0) on the runner as the fallback | $0 | F0 cannot bill. Its monthly character allowance is spread evenly across the days left in the month; lines over the day's share are voiced by Kokoro. Unchanged lines reuse their clip. |
+| Audio storage | One orphan commit on the `audio` branch, replaced each refresh | $0 | Keeps clips out of the main branch history, so the repo stays small at 96 refreshes a day. |
+| Hosting | Static site on Vercel | $0 per refresh | No servers or functions run per visit; the browser reads static JSON. |
+
+What would change at production scale: a managed scheduler instead of a free timer, a hosted model behind a cost guard (for example Claude on Amazon Bedrock with a daily budget), and a paid speech tier once the audience outgrows the free allowance. The ops panel's cost lines are where each of those would show up.
 
 ## Run locally
 
 ```bash
-# pipeline: offline sample data, no internet needed after the first geolocation download
+# pipeline: offline sample data, then the tests
 cd pipeline && pip install -e '.[dev]' && python -m threatcity.run --mode sample && pytest -q
 
-# console
+# site
 cd web && npm install && npm run dev
 ```
 
@@ -54,4 +108,4 @@ Every push runs pipeline lint and tests, web type checks, unit tests and a produ
 
 ## Data and credits
 
-See [CREDITS.md](CREDITS.md). IP addresses are partially masked.
+See [CREDITS.md](CREDITS.md). IP Geolocation by [DB-IP](https://db-ip.com). IP addresses are partially masked.

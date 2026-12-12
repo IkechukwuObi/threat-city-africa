@@ -38,3 +38,7 @@ No code or assets in this repository come from any employer or client.
 
 * [Panoramax](https://panoramax.fr): open street level imagery, mostly CC BY-SA 4.0. Each photo shows its contributor and licence. Fetched in the visitor's browser, near the city centre only.
 * [Mapillary](https://www.mapillary.com) (optional, off unless `NEXT_PUBLIC_MAPILLARY_TOKEN` holds a free client token): images CC BY-SA 4.0.
+
+## News and official notices
+
+The Lookout reads public RSS feeds and keeps only the headline, a short summary, the outlet, the time and the link; the desk always links back to the original report. Sources: Information Regulator (South Africa), SABRIC, South African Government news (gov.za), MyBroadband, TechCentral, ITWeb, BusinessTech, News24, BBC News, CISA advisories, BleepingComputer, The Hacker News, The Record and SecurityWeek. Organisations are named only as the source names them.

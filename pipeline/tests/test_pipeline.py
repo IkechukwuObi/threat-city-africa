@@ -240,12 +240,12 @@ def test_analyst_agents_flag_a_spike_and_recommend_action():
     a = out["events"][0]["analysis"]
     assert a["trend"] == "spike"
     agents = [s["agent"] for s in a["signals"]]
-    assert agents == ["Triage agent", "Anomaly agent", "Behaviour agent"]
+    assert agents == ["Sentinel", "Seismograph", "Profiler"]
     assert "1 on more than one attack list" in a["signals"][2]["finding"]
     assert a["action"].startswith("Put virtual patches")
     assert any("genuine spike" in line for line in a["lines"])
     assert len(a["speakers"]) == len(a["lines"])
-    assert a["speakers"][0] == "Anomaly agent" and a["speakers"][-1] == "Response agent"
+    assert a["speakers"][0] == "Seismograph" and a["speakers"][-1] == "Marshal"
 
 
 def test_soc_cases_open_advance_and_close():
@@ -264,8 +264,8 @@ def test_soc_cases_open_advance_and_close():
     by = {c["event_id"]: c for c in cases}
     assert by["wave-ng-web-attack"]["state"] == "Triaged"
     assert by["kev-x"]["state"] == "Response recommended"
-    assert by["kev-x"]["owner"] == "Response agent" and by["kev-x"]["next_agent"] == "Case manager"
-    assert by["wave-ng-web-attack"]["owner"] == "Triage agent" and by["wave-ng-web-attack"]["stage"] == 1
+    assert by["kev-x"]["owner"] == "Marshal" and by["kev-x"]["next_agent"] == "Custodian"
+    assert by["wave-ng-web-attack"]["owner"] == "Sentinel" and by["wave-ng-web-attack"]["stage"] == 1
     assert by["kev-x"]["handoffs"] == 2
     assert tally["opened"] == 2 and by["kev-x"]["id"] == "TC-20261212-002"
     t1 = t0 + timedelta(minutes=15)

@@ -1,49 +1,78 @@
 import json
+from datetime import UTC, datetime
 
 from threatcity import voice
 
-A = {"text": "Good morning from Johannesburg.", "voice": "anchor"}
-M = {"text": "My read: this is a genuine spike.", "voice": "analyst"}
+A = {"text": "Good evening from Johannesburg.", "voice": "anchor"}
+S = {"text": "My verdict is critical.", "voice": "sentinel"}
+NOW = datetime(2026, 12, 12, 17, 0, tzinfo=UTC)
 
 
-def test_render_two_voices_reuses_clips_and_drops_stale_ones(tmp_path):
-    made: list[tuple[str, str]] = []
-
+def _kokoro(made):
     def synth(text, v):
         made.append((text, v))
         return [0.0] * 10, 24000
 
-    def write(path, samples, rate):
-        path.write_bytes(b"x")
+    return synth
 
+
+def _write(path, samples, rate):
+    path.write_bytes(b"x")
+
+
+def test_each_agent_has_its_own_voice_and_clips_are_reused(tmp_path):
+    made: list[tuple[str, str]] = []
     out = tmp_path / "audio"
-    m = voice.render([A, M], out, synth, write, eng="kokoro")
+    m = voice.render([A, S], out, _kokoro(made), _write, eng="kokoro", now=NOW)
     assert m["clips"]["anchor"] == {A["text"]: voice.clip_name(A["text"], "anchor")}
-    assert m["clips"]["analyst"] == {M["text"]: voice.clip_name(M["text"], "analyst")}
-    assert m["accent"] == "en-gb"
+    assert m["clips"]["sentinel"] == {S["text"]: voice.clip_name(S["text"], "sentinel")}
+    assert len(set(voice.KOKORO[a][0] for a in voice.KOKORO)) == len(voice.KOKORO)
     two = {"text": "Priority two.", "voice": "anchor"}
-    voice.render([A, two], out, synth, write, eng="kokoro")
-    assert made == [(A["text"], "anchor"), (M["text"], "analyst"), (two["text"], "anchor")]
+    voice.render([A, two], out, _kokoro(made), _write, eng="kokoro", now=NOW)
+    assert made == [(A["text"], "anchor"), (S["text"], "sentinel"), (two["text"], "anchor")]
     assert {p.name for p in out.glob("*.mp3")} == {voice.clip_name(A["text"]), voice.clip_name(two["text"])}
 
 
-def test_azure_clips_are_south_african_and_stay_in_budget(tmp_path, monkeypatch):
+def test_azure_voices_the_lead_within_todays_share(tmp_path):
     out = tmp_path / "audio"
-    m = voice.render([A, M], out, lambda t, v: b"mp3", eng="azure", month="2026-12")
-    assert m["accent"] == "en-za" and m["voices"]["analyst"] == "en-ZA-LukeNeural"
-    assert json.loads((out / "usage.json").read_text())["chars"] == len(A["text"]) + len(M["text"])
-    (out / "usage.json").write_text(json.dumps({"month": "2026-12", "chars": voice.AZURE_MONTHLY_BUDGET}))
-    new = {"text": "Something new.", "voice": "anchor"}
+    az: list[str] = []
     m = voice.render(
-        [new],
+        [A, S],
         out,
-        lambda t, v: ([0.0], 24000),
-        lambda p, s, r: p.write_bytes(b"x"),
+        _kokoro([]),
+        _write,
         eng="azure",
-        month="2026-12",
+        now=NOW,
+        azure_synth=lambda t, v: az.append(t) or b"mp3",
     )
-    assert m["engine"] == "kokoro"
+    assert m["engine"] == "azure" and m["accent"] == "en-za"
+    u = json.loads((out / "usage.json").read_text())
+    assert u["chars"] == len(A["text"]) + len(S["text"]) == u["day_chars"]
+    # Today's share used up: new lines fall back to Kokoro, old Azure clips are kept.
+    room = voice.allowance(u["chars"], u["day_chars"], NOW)
+    (out / "usage.json").write_text(
+        json.dumps(
+            {
+                "month": "2026-12",
+                "chars": u["chars"] + room,
+                "day": "2026-12-12",
+                "day_chars": u["day_chars"] + room,
+            }
+        )
+    )
+    new = {"text": "Something new.", "voice": "tracker"}
+    m = voice.render([A, new], out, _kokoro([]), _write, eng="azure", now=NOW, azure_synth=lambda t, v: b"no")
+    assert m["engine"] == "mixed"
+    assert m["clips"]["anchor"][A["text"]] == voice.clip_name(A["text"], "anchor", "azure")
+    assert m["clips"]["tracker"][new["text"]] == voice.clip_name(new["text"], "tracker", "kokoro")
 
 
-def test_old_flat_lines_still_load():
+def test_allowance_spreads_the_month():
+    first = voice.allowance(0, 0, datetime(2026, 12, 1, tzinfo=UTC))
+    assert first == voice.AZURE_MONTHLY_BUDGET // 31
+    assert voice.allowance(voice.AZURE_MONTHLY_BUDGET, 0, NOW) == 0
+
+
+def test_old_lines_still_load():
     assert voice.normalise(["Hello."]) == [{"text": "Hello.", "voice": "anchor"}]
+    assert voice.normalise([{"text": "x", "voice": "analyst"}])[0]["voice"] == "sentinel"

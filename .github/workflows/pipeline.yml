@@ -9,6 +9,7 @@ on:
 
 permissions:
   contents: write
+  actions: read  # the ops panel reads this run's step timings and recent runs
 
 concurrency:
   group: pipeline
@@ -47,17 +48,21 @@ jobs:
             echo "needed=false" >> "$GITHUB_OUTPUT"
           else
             python -m threatcity.writeup --plan web/public/data/events.json web/public/data/writeups.json
+            python -m threatcity.desk_ai --plan web/public/data/desk.json web/public/data/desk_ai.json
           fi
       - name: Restore the analyst model (Qwen2.5 7B)
-        if: steps.writeup-plan.outputs.needed == 'true'
+        if: steps.writeup-plan.outputs.needed == 'true' || steps.writeup-plan.outputs.desk_needed == 'true'
         uses: actions/cache@v4
         with:
           path: ~/.ollama/models
           key: ollama-qwen2.5-7b-v1  # gitleaks:allow (cache name, not a secret)
-      - name: Write analyst notes with an open model (Qwen2.5 7B, Apache 2.0, via Ollama)
-        if: steps.writeup-plan.outputs.needed == 'true'
+      - name: Write analyst notes and fresh desk analysis with an open model (Qwen2.5 7B, Apache 2.0, via Ollama)
+        if: steps.writeup-plan.outputs.needed == 'true' || steps.writeup-plan.outputs.desk_needed == 'true'
         continue-on-error: true
         timeout-minutes: 20
+        env:
+          WRITEUP_NEEDED: ${{ steps.writeup-plan.outputs.needed }}
+          DESK_NEEDED: ${{ steps.writeup-plan.outputs.desk_needed }}
         run: |
           curl -fsSL https://ollama.com/install.sh | sh
           if ! curl -sf http://127.0.0.1:11434/api/tags > /dev/null; then
@@ -65,7 +70,14 @@ jobs:
             for i in $(seq 1 30); do curl -sf http://127.0.0.1:11434/api/tags > /dev/null && break; sleep 1; done
           fi
           ollama pull qwen2.5:7b
-          python -m threatcity.writeup web/public/data/events.json web/public/data/writeups.json
+          if [ "$WRITEUP_NEEDED" = "true" ]; then
+            python -m threatcity.writeup web/public/data/events.json web/public/data/writeups.json
+          fi
+          if [ "$DESK_NEEDED" = "true" ]; then
+            python -m threatcity.desk_ai web/public/data/desk.json web/public/data/desk_ai.json
+          fi
+      - name: Apply this hour's checked desk analysis, then run the Auditor again
+        run: python -m threatcity.desk_ai --apply web/public/data/desk.json web/public/data/desk_ai.json
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -74,6 +86,14 @@ jobs:
       - name: List the briefing lines for the current data
         working-directory: web
         run: npm ci --no-audit --no-fund && npx tsx scripts/briefing.ts
+      - name: Restore the voice clips from the audio branch (kept off main so the repo stays small)
+        run: |
+          mkdir -p web/public/audio
+          if git fetch --depth=1 origin audio 2>/dev/null; then
+            sha=$(git rev-parse FETCH_HEAD)
+            git archive "$sha" | tar -x -C web/public/audio
+            echo "AUDIO_OLD=$sha" >> "$GITHUB_ENV"
+          fi
       - name: Check for new narration lines (skips the voice model when there are none)
         id: voice-plan
         env:
@@ -103,6 +123,36 @@ jobs:
         run: |
           pip install -e 'pipeline[voice]'
           python -m threatcity.voice web/public/audio/lines.json web/public/audio pipeline/.voice
+      - name: Publish the voice clips to the audio branch (one commit, replaced each time)
+        if: steps.voice-plan.outputs.needed == 'true'
+        continue-on-error: true
+        run: |
+          cd web/public/audio
+          ls ./*.mp3 > /dev/null 2>&1 || exit 0
+          git config user.name "threat-city-pipeline"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          export GIT_INDEX_FILE="$RUNNER_TEMP/audio.index"
+          rm -f "$GIT_INDEX_FILE"
+          git --work-tree=. add -f -- ./*.mp3
+          tree=$(git write-tree)
+          if [ -n "$AUDIO_OLD" ] && [ "$tree" = "$(git rev-parse "$AUDIO_OLD^{tree}")" ]; then
+            sha=$AUDIO_OLD
+          else
+            sha=$(git commit-tree "$tree" -m "audio: narration clips")
+            git push -f origin "$sha:refs/heads/audio"
+          fi
+          python - "$sha" <<'PY'
+          import json, sys
+          m = json.load(open("manifest.json"))
+          m["audio_ref"] = sys.argv[1]
+          json.dump(m, open("manifest.json", "w"), separators=(",", ":"))
+          PY
+      - name: Record ops (step timings, cost, eval scores, failed runs and retries)
+        continue-on-error: true
+        working-directory: pipeline
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python -m threatcity.ops ../web/public/data
       - name: Keep the last 7 days of bronze and silver
         run: find pipeline/lake -type d -name 'ingest_hour=*' -mtime +7 -prune -exec rm -rf {} + || true
       - name: Save lake

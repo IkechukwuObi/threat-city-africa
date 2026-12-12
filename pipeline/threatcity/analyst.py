@@ -242,16 +242,27 @@ def _spoken(e: dict, a: dict | None, b: dict | None) -> list[str]:
     return lines
 
 
+def _za(net: pl.DataFrame, e: dict) -> int | None:
+    """South African addresses on the same attack list as this finding: the home angle."""
+    if e["kind"] == "exploited" or net.height == 0 or "src_country" not in net.columns:
+        return None
+    here = net.filter(pl.col("src_country") == "ZA")
+    cat = e.get("category")
+    if cat and cat not in ("Scanning", "Compromised host") and "finding_category" in net.columns:
+        here = here.filter(pl.col("finding_category") == cat)
+    return here.select(pl.col("src_ip").n_unique()).item() if here.height else 0
+
+
 def speaker(line: str) -> str:
     """The SOC agent accountable for one spoken analysis line, shown on screen while it plays."""
     low = line.lower()
     if low.startswith("my recommendation"):
-        return "Response agent"
+        return "Marshal"
     if "behaviour agent" in low:
-        return "Behaviour agent"
+        return "Profiler"
     if "anomaly agent" in low or "baseline" in low:
-        return "Anomaly agent"
-    return "Triage agent"
+        return "Seismograph"
+    return "Sentinel"
 
 
 def analyse(events: dict, net: pl.DataFrame, history: dict | None, now: datetime) -> dict:
@@ -263,15 +274,18 @@ def analyse(events: dict, net: pl.DataFrame, history: dict | None, now: datetime
         iso = e.get("iso2")
         a = robust_z(series[iso]) if iso and iso in series and e["kind"] != "exploited" else None
         b = None if e["kind"] == "exploited" else _behaviour(net, iso, e.get("category"))
-        signals = [{"agent": "Triage agent", "finding": _triage(e, rank[e["id"]], len(ranked), now)}]
+        signals = [{"agent": "Sentinel", "finding": _triage(e, rank[e["id"]], len(ranked), now)}]
         if e["kind"] != "exploited":
             signals.append(
-                {"agent": "Anomaly agent", "finding": _anomaly_text(a, e.get("country") or "Worldwide")}
+                {"agent": "Seismograph", "finding": _anomaly_text(a, e.get("country") or "Worldwide")}
             )
         bt = _behaviour_text(b, e)
         if bt:
-            signals.append({"agent": "Behaviour agent", "finding": bt})
+            signals.append({"agent": "Profiler", "finding": bt})
         e["analysis"] = {
+            "za_sources": _za(net, e),
+            "anomaly": a,
+            "behaviour": b,
             "signals": signals,
             "trend": a["state"] if a else None,
             "z": a["z"] if a else None,

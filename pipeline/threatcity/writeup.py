@@ -222,6 +222,10 @@ def run(events_path: Path, out_path: Path, ask=_ask) -> dict:
         "generated_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "checks": "Every number is checked against the agent findings; failing notes are dropped.",
         "items": items,
+        # This run's checks, for the ops panel; a run with nothing new keeps the last result.
+        "stats": {"tried": written + dropped, "passed": written}
+        if written + dropped
+        else existing.get("stats", {"tried": 0, "passed": 0}),
     }
     out_path.write_text(json.dumps(out, separators=(",", ":")))
     print(f"write-ups: {written} new, {len(items) - written} reused, {dropped} dropped by checks")

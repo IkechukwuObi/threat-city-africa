@@ -13,9 +13,9 @@ from pathlib import Path
 
 import polars as pl
 
-from . import analyst, gold, soc
+from . import analyst, desk, gold, soc, verify
 from .config import CACHE_DIR, DSHIELD_MIN_AGE_MINUTES, LAKE_DIR, REFRESH_MINUTES, WEB_DATA_DIR
-from .feeds import blocklists, dshield, geocity, geoip, kev, sample
+from .feeds import blocklists, dshield, geocity, geoip, kev, news, sample
 from .lake import Lake
 
 
@@ -57,6 +57,28 @@ def _previous_ids(path: Path) -> set[str] | None:
         return {e["id"] for e in json.loads(path.read_text())["events"]}
     except (OSError, KeyError, TypeError, json.JSONDecodeError):
         return None
+
+
+def _news(mode: str, out: Path, now: datetime) -> dict:
+    """The Lookout's stories. When no feed answers, keep the last set rather than go blank."""
+    prev = {"fetched_at": None, "items": [], "feeds": []}
+    try:
+        prev = json.loads(out.read_text())
+    except (OSError, json.JSONDecodeError):
+        pass
+    if mode != "live":
+        return prev
+    got = news.fetch(now)
+    for f in got["feeds"]:
+        print(f"  news {f['outlet']}: {'ok ' + str(f['items']) if f['ok'] else 'failed ' + f['error']}")
+    if not got["items"]:
+        got["items"] = [
+            n
+            for n in prev.get("items", [])
+            if (now - datetime.fromisoformat(n["published"])).total_seconds() < news.KEEP_HOURS * 3600
+        ]
+        got["stale"] = True
+    return got
 
 
 def _slot(t: datetime) -> datetime:
@@ -116,7 +138,13 @@ def run(
     # The SOC desk: analyst agents write an analysis per event, then the agent chain logs its
     # work and moves cases along.
     analyst.analyse(events, net, hist, real)
-    soc.build(out_dir / "soc.json", events, net, vulns, hist, latest, real)
+    stories = _news(mode, out_dir / "news.json", real)
+    soc_out = soc.build(out_dir / "soc.json", events, net, vulns, hist, latest, real, stories["items"])
+    # The 24/7 desk: the running order the site loops, with every line tied to its evidence.
+    on_air = desk.build(events, stories["items"], soc_out, real)
+    verify.run(on_air, events, stories["items"], soc_out, real)
+    desk.write(out_dir / "desk.json", on_air)
+    (out_dir / "news.json").write_text(json.dumps(stories, separators=(",", ":")))
     (out_dir / "events.json").write_text(json.dumps(events, separators=(",", ":"), default=str))
     (out_dir / "history.json").write_text(json.dumps(hist, separators=(",", ":")))
     return latest

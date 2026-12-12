@@ -1,13 +1,32 @@
 /**
- * The live desk voices. Two narrators: the anchor reads the headlines and Martin, on the analysis
- * desk, reads what the analyst agents found. Lines play as clips pre-rendered by the pipeline.
+ * The live desk voices: every agent on the desk has its own voice. Lines play as clips
+ * pre-rendered by the pipeline.
  * When those clips are not South African English and the device has a South African voice (for
  * example Microsoft Leah or Luke in Edge), the device voice is used instead. A line with no clip
  * falls back to the browser's own speech engine. Nothing plays until the visitor presses play.
  */
 
-export type Voice = 'anchor' | 'analyst';
-export type Cue = string | { text: string; voice: Voice; agent?: string };
+/** An agent id from the desk roster, such as 'anchor' or 'sentinel'. */
+export type Voice = string;
+export type Cue = string | { text: string; voice: Voice; agent?: string; cite?: { label: string; url: string } };
+
+/** For the device voice fallback: which South African voice suits each agent, and its pitch. */
+const PROFILE: Record<string, { za: 'female' | 'male'; pitch: number; rate: number }> = {
+  anchor: { za: 'female', pitch: 1.02, rate: 1 },
+  lookout: { za: 'female', pitch: 1.12, rate: 1.06 },
+  harvester: { za: 'male', pitch: 1.06, rate: 1 },
+  translator: { za: 'female', pitch: 0.94, rate: 0.98 },
+  cartographer: { za: 'male', pitch: 0.9, rate: 0.96 },
+  seismograph: { za: 'male', pitch: 0.82, rate: 0.95 },
+  profiler: { za: 'female', pitch: 0.86, rate: 0.97 },
+  sentinel: { za: 'male', pitch: 1, rate: 1.04 },
+  custodian: { za: 'female', pitch: 1.04, rate: 0.98 },
+  tracker: { za: 'male', pitch: 1.1, rate: 1.02 },
+  marshal: { za: 'male', pitch: 0.94, rate: 1 },
+  auditor: { za: 'female', pitch: 0.97, rate: 0.98 },
+  analyst: { za: 'male', pitch: 0.9, rate: 1 },
+};
+const profile = (v: Voice) => PROFILE[v] ?? PROFILE.anchor;
 
 const cueText = (c: Cue) => (typeof c === 'string' ? c : c.text);
 const cueVoice = (c: Cue): Voice => (typeof c === 'string' ? 'anchor' : c.voice);
@@ -71,12 +90,12 @@ export function pickVoice(voices: SpeechSynthesisVoice[]): SpeechSynthesisVoice 
   );
 }
 
-/** The device's South African English voice: a male one for Martin, a female one for the anchor. */
-export function southAfricanVoice(voices: SpeechSynthesisVoice[], voice: Voice = 'analyst'): SpeechSynthesisVoice | null {
+/** The device's South African English voice that suits the agent (Luke or Leah in Edge, for example). */
+export function southAfricanVoice(voices: SpeechSynthesisVoice[], voice: Voice = 'sentinel'): SpeechSynthesisVoice | null {
   const za = voices.filter((v) => v.lang?.toLowerCase().replace('_', '-') === 'en-za');
   const male = za.find((v) => /luke|\bmale|man\b/i.test(v.name) && !/female/i.test(v.name));
   const female = za.find((v) => /leah|female|woman/i.test(v.name));
-  return (voice === 'analyst' ? male : female) ?? za[0] ?? null;
+  return (profile(voice).za === 'male' ? male : female) ?? za[0] ?? null;
 }
 
 function zaNow(voice: Voice): SpeechSynthesisVoice | null {
@@ -131,7 +150,9 @@ function speakOne(cue: Cue, mine: number, onStart: () => void, onEnd: () => void
     if (mine === run) onEnd();
   }
   const clip = clipFor(line, voice);
-  const za = clipAccent === 'en-za' && clip ? null : zaNow(voice);
+  // Recorded South African clips (or a mix) always play; British only clips give way to a South
+  // African device voice when there is one.
+  const za = clip && clipAccent !== 'en-gb' ? null : zaNow(voice);
   const src = za ? null : clip;
   if (src) {
     const a = audio();
@@ -157,7 +178,8 @@ function speakOne(cue: Cue, mine: number, onStart: () => void, onEnd: () => void
   } else {
     u.lang = 'en-ZA';
   }
-  u.pitch = za ? 1 : voice === 'analyst' ? 0.9 : 1.02;
+  u.pitch = profile(voice).pitch;
+  u.rate = profile(voice).rate;
   u.onstart = () => mine === run && onStart();
   u.onend = finish;
   u.onerror = finish;
@@ -168,7 +190,7 @@ function speakOne(cue: Cue, mine: number, onStart: () => void, onEnd: () => void
  * Returns a token that stopSpeaking(token) can use to stop only this run. */
 export function speakLines(
   lines: Cue[],
-  onLine: (line: string, voice: Voice, agent?: string) => void,
+  onLine: (line: string, voice: Voice, agent?: string, cue?: Cue) => void,
   onDone: () => void,
 ): number {
   stopSpeaking();
@@ -190,7 +212,7 @@ export function speakLines(
       // warm the next clip so there is no gap between lines
       const after = queue[i] && clipFor(cueText(queue[i]), cueVoice(queue[i]));
       if (after) fetch(after).catch(() => undefined);
-      speakOne(cue, mine, () => onLine(cueText(cue), cueVoice(cue), cueAgent(cue)), () => setTimeout(next, 260));
+      speakOne(cue, mine, () => onLine(cueText(cue), cueVoice(cue), cueAgent(cue), cue), () => setTimeout(next, 260));
     };
     next();
   });

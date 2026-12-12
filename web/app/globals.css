@@ -8,6 +8,8 @@
   --bg: #05070b;
   --glass: rgba(13, 18, 28, 0.5);
   --glass-strong: rgba(9, 13, 21, 0.78);
+  /* Surfaces that carry reading text: near opaque, so nothing behind shows through the words. */
+  --solid: rgba(8, 11, 18, 0.94);
   --edge: rgba(255, 255, 255, 0.09);
   --edge-strong: rgba(255, 255, 255, 0.18);
   --sheen: inset 0 1px 0 rgba(255, 255, 255, 0.07);
@@ -521,3 +523,42 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--cyan); outline-
   .rail-live { animation: none; }
 }
 @keyframes railPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+
+/* ---------- readable surfaces: anything with sentences on it sits on a near-solid panel ---------- */
+.anchor, .rundown, .lower, .event-card, .soc, .brief, .chapter-card, .drawer .panel, .ops { background: var(--solid); }
+.lt-crawl { background: rgba(0, 0, 0, 0.35); }
+.caption { text-shadow: none; }
+.cap-cite { justify-self: start; display: inline-flex; align-items: center; min-height: 32px; margin-top: -4px; padding: 0 10px; border-radius: 999px;
+  font-size: 12.5px; color: var(--cyan); background: rgba(79, 216, 255, 0.08); border: 1px solid rgba(79, 216, 255, 0.28); text-decoration: none;
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cap-cite:hover { background: rgba(79, 216, 255, 0.16); }
+.lt-slab.lt-news { color: #d9f6ff; background: rgba(79, 216, 255, 0.14); }
+
+/* ---------- pipeline ops: tucked away until asked for ---------- */
+.ops { position: absolute; right: 24px; top: 128px; width: min(380px, calc(100vw - 48px)); max-height: calc(100vh - 300px); overflow-y: auto;
+  padding: 16px 18px; z-index: 4; border: 1px solid var(--edge); border-radius: var(--r); box-shadow: var(--sheen), var(--lift);
+  animation: cardIn 0.45s var(--ease) both; }
+.ops-head { display: flex; align-items: flex-start; gap: 12px; }
+.ops-head > div { flex: 1; }
+.ops-head b { display: block; font-family: var(--cond); font-size: 22px; font-weight: 600; }
+.ops-head small { color: var(--muted); font-size: 12.5px; }
+.ops-kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 12px 0 4px; font-size: 12px; color: var(--muted); }
+.ops-kpis span { display: flex; flex-direction: column; }
+.ops-kpis b { font-family: var(--cond); font-size: 22px; font-weight: 600; color: var(--text); }
+.ops-kpis b.warn { color: var(--high); }
+.ops h3 { margin: 16px 0 8px; font-family: var(--cond); font-size: 16px; font-weight: 600; color: var(--text-2); }
+.ops-bars { display: flex; align-items: flex-end; gap: 3px; height: 44px; margin-bottom: 8px; }
+.ops-bars span { flex: 1; min-width: 3px; border-radius: 2px 2px 0 0; background: rgba(79, 216, 255, 0.55); }
+.ops-bars span.retry { background: var(--high); }
+.ops-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 13px; }
+.ops-list li { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; padding: 6px 0; border-bottom: 1px solid var(--edge); }
+.ops-list li:last-child { border-bottom: 0; }
+.ops-list li > span:first-child { color: var(--text-2); }
+.ops-list a { color: var(--cyan); }
+.ops-cost b { display: block; color: var(--text); font-weight: 600; }
+.ops-cost small { display: block; color: var(--muted); font-size: 12px; line-height: 1.4; margin-top: 2px; }
+.ops-note { margin: 0 0 8px; color: var(--text-2); font-size: 13px; line-height: 1.5; }
+@media (max-width: 900px) {
+  .ops { left: 12px; right: 12px; width: auto; top: 150px; max-height: calc(100vh - 340px); }
+}
+@media (prefers-reduced-motion: reduce) { .ops { animation: none; } }

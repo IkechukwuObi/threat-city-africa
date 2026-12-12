@@ -2,8 +2,9 @@
 logs what it did, and hands off to the next agent. Cases persist between refreshes in soc.json and
 move through states as the evidence changes.
 
-Ingestion > Normalisation > Enrichment > Anomaly > Behaviour > Triage > Case manager > Hunt >
-Response > Briefing.
+Lookout (news and advisories) > Harvester (ingestion) > Translator (normalisation) > Cartographer
+(enrichment) > Seismograph (anomaly) > Profiler (behaviour) > Sentinel (triage) > Custodian (cases) >
+Tracker (hunt) > Marshal (response) > Anchor (briefing). Call signs and roles are in roster.py.
 
 All of it is deterministic: rules, statistics and the analyst agents in analyst.py. The log says
 exactly what each agent did with this refresh's data.
@@ -18,29 +19,30 @@ from pathlib import Path
 import polars as pl
 
 from .analyst import _types, robust_z
+from .roster import RENAMED
 
 STATES = ["New", "Triaged", "Investigating", "Response recommended", "Monitoring"]
 STAGES = [*STATES, "Closed"]
 
 # Who is accountable for a case in each state, and what happens next.
 OWNER = {
-    "New": "Case manager",
-    "Triaged": "Triage agent",
-    "Investigating": "Hunt agent",
-    "Response recommended": "Response agent",
-    "Monitoring": "Case manager",
-    "Closed": "Case manager",
+    "New": "Custodian",
+    "Triaged": "Sentinel",
+    "Investigating": "Tracker",
+    "Response recommended": "Marshal",
+    "Monitoring": "Custodian",
+    "Closed": "Custodian",
 }
 NEXT = {
-    "New": ("Triage agent", "Score and rank the finding."),
-    "Triaged": ("Hunt agent", "Widen the hunt to related sources if it is still on the feeds next refresh."),
+    "New": ("Sentinel", "Score and rank the finding."),
+    "Triaged": ("Tracker", "Widen the hunt to related sources if it is still on the feeds next refresh."),
     "Investigating": (
-        "Response agent",
+        "Marshal",
         "Issue a containment recommendation if it is still on the feeds next refresh.",
     ),
-    "Response recommended": ("Case manager", "Move to monitoring and watch for change."),
+    "Response recommended": ("Custodian", "Move to monitoring and watch for change."),
     "Monitoring": (
-        "Case manager",
+        "Custodian",
         "Close after two refreshes off the feeds; reopen as a new case if it returns.",
     ),
     "Closed": (None, "No further action."),
@@ -51,7 +53,7 @@ def accountable(c: dict) -> dict:
     """Add the owning agent, the next step, how far along the case is, and the hand-off count."""
     nxt_agent, nxt = NEXT.get(c["state"], (None, ""))
     agents = [h["agent"] for h in c["history"]]
-    c["owner"] = OWNER.get(c["state"], "Case manager")
+    c["owner"] = OWNER.get(c["state"], "Custodian")
     c["next_agent"] = nxt_agent
     c["next_step"] = nxt
     c["stage"] = STAGES.index(c["state"]) if c["state"] in STAGES else 0
@@ -67,9 +69,15 @@ MAX_CASES = 60
 def _load(path: Path) -> dict:
     if path.exists():
         try:
-            return json.loads(path.read_text())
+            data = json.loads(path.read_text())
         except json.JSONDecodeError:
-            pass
+            data = None
+        if data:
+            # Cases saved before the agents got call signs keep reading the same.
+            for c in data.get("cases", []):
+                for h in c.get("history", []):
+                    h["agent"] = RENAMED.get(h.get("agent"), h.get("agent"))
+            return data
     return {"cases": [], "seq": {}}
 
 
@@ -102,7 +110,7 @@ def update_cases(prev: dict, events: list[dict], now: datetime) -> tuple[list[di
                     {
                         "at": at,
                         "state": "New",
-                        "agent": "Case manager",
+                        "agent": "Custodian",
                         "note": "Case opened from a new finding.",
                     }
                 ],
@@ -114,7 +122,7 @@ def update_cases(prev: dict, events: list[dict], now: datetime) -> tuple[list[di
                 {
                     "at": at,
                     "state": "Triaged",
-                    "agent": "Triage agent",
+                    "agent": "Sentinel",
                     "note": f"Scored {e['score']:.0f}, {e['severity']}.",
                 }
             )
@@ -124,7 +132,7 @@ def update_cases(prev: dict, events: list[dict], now: datetime) -> tuple[list[di
                     {
                         "at": at,
                         "state": "Response recommended",
-                        "agent": "Response agent",
+                        "agent": "Marshal",
                         "note": "Critical, so escalated straight to response.",
                     }
                 )
@@ -134,9 +142,9 @@ def update_cases(prev: dict, events: list[dict], now: datetime) -> tuple[list[di
             if i < len(STATES) - 1:
                 nxt = STATES[i + 1]
                 agent = {
-                    "Investigating": "Hunt agent",
-                    "Response recommended": "Response agent",
-                    "Monitoring": "Case manager",
+                    "Investigating": "Tracker",
+                    "Response recommended": "Marshal",
+                    "Monitoring": "Custodian",
                 }[nxt]
                 note = {
                     "Investigating": "Still on the feeds; widened the hunt to related sources.",
@@ -151,7 +159,7 @@ def update_cases(prev: dict, events: list[dict], now: datetime) -> tuple[list[di
                     {
                         "at": at,
                         "state": c["state"],
-                        "agent": "Triage agent",
+                        "agent": "Sentinel",
                         "note": f"Severity changed from {c['severity']} to {e['severity']}.",
                     }
                 )
@@ -173,7 +181,7 @@ def update_cases(prev: dict, events: list[dict], now: datetime) -> tuple[list[di
                 {
                     "at": at,
                     "state": "Closed",
-                    "agent": "Case manager",
+                    "agent": "Custodian",
                     "note": "Off the feeds for two refreshes, so closed.",
                 }
             )
@@ -200,8 +208,12 @@ def build(
     history: dict,
     latest: dict,
     now: datetime,
+    news: list[dict] | None = None,
 ) -> dict:
     prev = _load(path)
+    news = news or []
+    za_news = sum(1 for n in news if n.get("sa"))
+    outlets = len({n.get("outlet") for n in news})
     evs = events["events"]
     cases, seq, tally = update_cases(prev, evs, now)
     at = now.isoformat()
@@ -249,63 +261,74 @@ def build(
     )
     agents = [
         agent(
-            "Ingestion agent",
+            "Lookout",
+            "Scouts the news and advisories, South Africa first",
+            (
+                f"Read {len(news)} recent cyber stories and advisories from {outlets} public outlet"
+                f"{'' if outlets == 1 else 's'}; {za_news} concern South Africa."
+                if news
+                else "No public news feed answered this refresh."
+            ),
+            "Harvester",
+        ),
+        agent(
+            "Harvester",
             "Collects threat intelligence",
             f"Pulled {net.height:,} indicators from {len(feeds) or 'the'} open feed{'' if len(feeds) == 1 else 's'} and {vulns.height:,} CISA KEV entries.",
-            "Normalisation agent",
+            "Translator",
         ),
         agent(
-            "Normalisation agent",
+            "Translator",
             "Maps data to OCSF",
             f"Wrote {net.height:,} Network Activity and {vulns.height:,} Vulnerability Finding records to the silver layer.",
-            "Enrichment agent",
+            "Cartographer",
         ),
         agent(
-            "Enrichment agent",
+            "Cartographer",
             "Adds geolocation and context",
             f"Geolocated {round(100 * located / max(net.height, 1))} percent of sources with DB-IP; {city} findings pinned to a city.",
-            "Anomaly agent",
+            "Seismograph",
         ),
         agent(
-            "Anomaly agent",
+            "Seismograph",
             "Statistical spike detection",
             baseline + (f": spikes in {', '.join(spikes[:4])}." if spikes else "."),
-            "Behaviour agent",
+            "Profiler",
         ),
         agent(
-            "Behaviour agent",
+            "Profiler",
             "Behavioural analytics",
             f"Found {multi:,} addresses on more than one attack list this refresh.",
-            "Triage agent",
+            "Sentinel",
         ),
         agent(
-            "Triage agent",
+            "Sentinel",
             "Scores and ranks risk",
             f"Scored {len(evs)} findings: {sev['critical']} critical, {sev['high']} high, {sev['medium']} medium.",
-            "Case manager",
+            "Custodian",
         ),
         agent(
-            "Case manager",
+            "Custodian",
             "Opens and tracks cases",
             f"Opened {tally['opened']}, advanced {tally['advanced']}, closed {tally['closed']}; {open_cases} cases open.",
-            "Hunt agent",
+            "Tracker",
         ),
         agent(
-            "Hunt agent",
+            "Tracker",
             "Hunts South African address space",
             f"Swept every feed for South African addresses: {za.height:,} listed, {za_multi:,} on more than one list.",
-            "Response agent",
+            "Marshal",
         ),
         agent(
-            "Response agent",
+            "Marshal",
             "Recommends containment",
             f"Issued {actions} response recommendations, critical cases first.",
-            "Briefing agent",
+            "Anchor",
         ),
         agent(
-            "Briefing agent",
+            "Anchor",
             "Writes the briefing",
-            f"Built the priority queue of {len(events['headline'])} findings, most critical first, for the anchor and Martin.",
+            f"Built the priority queue of {len(events['headline'])} findings, most critical first, for the Anchor and the desk.",
             None,
         ),
     ]

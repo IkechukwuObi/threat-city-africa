@@ -170,3 +170,81 @@ export interface Soc {
   cases: SocCase[];
   counts: Record<string, number>;
 }
+
+/** One line on the 24/7 desk: an agent speaking to one piece of evidence. */
+export type DeskLine = { agent: string; text: string; cite?: { label: string; url: string } };
+
+export type DeskSegment = {
+  id: string;
+  kind: 'finding' | 'news';
+  event_id?: string;
+  severity: 'critical' | 'high' | 'medium';
+  title: string;
+  place: string;
+  outlet?: string;
+  url?: string;
+  published?: string;
+  sa?: boolean;
+  /** How sure the Lookout is that a story is South African. */
+  sa_confidence?: 'certain' | 'high' | 'low' | 'none';
+  official?: boolean;
+  fresh?: boolean;
+  verified?: boolean;
+  lines: DeskLine[];
+};
+
+export type DeskAgent = { id: string; name: string; role: string; persona: string };
+
+export type Desk = {
+  generated_at: string;
+  cycle: number;
+  roster: DeskAgent[];
+  counts: { findings: number; critical: number; high: number; news: number; sa_news: number };
+  segments: DeskSegment[];
+  ai?: { model: string; segments: number } | null;
+  audit?: {
+    checked: number;
+    sources: number;
+    struck: number;
+    restored: number;
+    passed: number;
+    pass_rate: number;
+    reasons: string[];
+    line: DeskLine;
+  };
+};
+
+export type OpsStep = { name: string; seconds: number; ok?: boolean };
+
+export type OpsRun = {
+  at: string;
+  run_id: number | null;
+  attempt: number;
+  seconds: number | null;
+  steps: OpsStep[];
+  auditor: number | null;
+  model_lines: number | null;
+  writeups: number | null;
+};
+
+export type OpsEval = { tried?: number; passed?: number; pass_rate: number | null };
+
+export type Ops = {
+  generated_at: string;
+  current: OpsRun;
+  latency: { median_seconds: number | null; steps: { name: string; median_seconds: number; last_seconds: number }[] };
+  reliability: {
+    runs_24h: number;
+    failed_24h: number;
+    retried_24h: number;
+    failed: { id: number; attempt: number; started: string | null; conclusion: string | null; url: string | null }[];
+  };
+  cost: { per_refresh_usd: number; azure_chars_month: number; lines: { item: string; detail: string; usd: number }[] };
+  evals: {
+    auditor: { pass_rate: number | null; checked?: number; struck?: number; restored?: number; reasons: string[] };
+    model_lines: OpsEval;
+    writeups: OpsEval;
+  };
+  feeds: { name: string; ok: boolean; rows: number | null; error?: string }[];
+  runs: OpsRun[];
+};

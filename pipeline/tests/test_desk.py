@@ -1,0 +1,340 @@
+import json
+from datetime import UTC, datetime, timedelta
+
+from threatcity import desk, roster, run
+from threatcity.feeds import news
+
+NOW = datetime(2026, 12, 12, 17, 0, tzinfo=UTC)
+
+RSS = f"""<?xml version="1.0"?><rss><channel>
+<item><title>Ransomware hits a Gauteng municipality</title><link>https://example.co.za/a</link>
+<pubDate>{(NOW - timedelta(hours=2)).strftime("%a, %d %b %Y %H:%M:%S +0000")}</pubDate>
+<description>&lt;p&gt;Systems were encrypted.&lt;/p&gt;</description></item>
+<item><title>New phone launched</title><link>https://example.co.za/b</link>
+<pubDate>{(NOW - timedelta(hours=1)).strftime("%a, %d %b %Y %H:%M:%S +0000")}</pubDate></item>
+<item><title>Old breach story</title><link>https://example.co.za/c</link>
+<pubDate>{(NOW - timedelta(days=5)).strftime("%a, %d %b %Y %H:%M:%S +0000")}</pubDate></item>
+<item><title>Insecure link breach</title><link>http://example.co.za/d</link>
+<pubDate>{NOW.strftime("%a, %d %b %Y %H:%M:%S +0000")}</pubDate></item>
+</channel></rss>"""
+
+
+def test_news_keeps_recent_security_stories_with_safe_links():
+    items = news.parse(RSS, "Local outlet", "local", True, NOW)
+    # The general news item and the old one drop out; general feeds keep security stories only.
+    assert [i["title"] for i in items] == ["Ransomware hits a Gauteng municipality"]
+    it = items[0]
+    assert it["sa"] and it["topic"] == "Ransomware" and it["summary"] == "Systems were encrypted."
+    assert it["url"].startswith("https://")
+    assert it["sa_confidence"] == "high" and not it["official"]
+
+
+def test_news_tags_how_sure_it_is_south_african():
+    assert news.sa_confidence("official", "Notice on security compromises") == "certain"
+    assert news.sa_confidence("local", "Breach at a Cape Town firm") == "high"
+    assert news.sa_confidence("local", "Global chip shortage hits phones") == "low"
+    assert news.sa_confidence("world", "Ransomware gang hits US hospital") == "none"
+    # Official notices stay longer than wire stories.
+    old = RSS.replace("Old breach story", "Old breach notice")
+    kept = news.parse(old, "SABRIC", "official", True, NOW, keep_hours=24 * 45)
+    assert "Old breach notice" in [i["title"] for i in kept]
+    assert all(i["sa_confidence"] == "certain" and i["official"] for i in kept)
+
+
+def test_news_rank_puts_south_africa_first_and_dedupes():
+    mk = lambda t, sa, h: {"title": t, "sa": sa, "published": (NOW - timedelta(hours=h)).isoformat()}  # noqa: E731
+    out = news.rank([mk("World A", False, 1), mk("Local B", True, 5), mk("World A", False, 2)], NOW)
+    assert [o["title"] for o in out] == ["Local B", "World A"]
+
+
+def test_desk_loops_critical_and_high_with_cited_lines(tmp_path):
+    run.run("sample", out_dir=tmp_path / "data", lake_dir=tmp_path / "lake", now=NOW)
+    d = json.loads((tmp_path / "data" / "desk.json").read_text())
+    ids = {r["id"] for r in d["roster"]}
+    assert ids == set(roster.BY_ID)
+    findings = [s for s in d["segments"] if s["kind"] == "finding"]
+    assert findings and len(findings) <= desk.MAX_FINDINGS
+    sev = [s["severity"] for s in findings]
+    assert sev == sorted(sev, key=["critical", "high", "medium"].index)
+    if sum(1 for x in sev if x in ("critical", "high")) >= desk.MIN_SEGMENTS:
+        assert set(sev) <= {"critical", "high"}
+    for s in findings:
+        assert s["lines"][0]["agent"] == "anchor"
+        for line in s["lines"]:
+            assert line["agent"] in ids and line["text"].strip()
+            assert "cite" not in line or line["cite"]["url"].startswith("https://")
+        assert any("cite" in line for line in s["lines"])
+
+
+def test_desk_wording_rotates_between_refreshes():
+    e = {
+        "id": "wave-cn-mail",
+        "kind": "wave",
+        "severity": "high",
+        "score": 70,
+        "title": "Mail abuse from China",
+        "country": "China",
+        "iso2": "CN",
+        "category": "Mail abuse",
+        "metric": 60,
+        "source_name": "List",
+        "source_url": "https://example.org/list",
+        "observed_at": NOW.isoformat(),
+        "analysis": {},
+    }
+    texts = {desk.finding_lines(e, None, c, False, NOW)[1]["text"] for c in range(6)}
+    assert len(texts) > 1
+    assert "China, China" not in desk.finding_lines(e, None, 0, False, NOW)[0]["text"]
+
+
+def test_news_segments_interleave_and_cite_the_report():
+    n = {
+        "id": "news-1",
+        "title": "Bank warns of SIM swap scam",
+        "outlet": "Local",
+        "url": "https://x.co.za/1",
+        "published": (NOW - timedelta(hours=3)).isoformat(),
+        "sa": True,
+        "topic": "Scam and fraud",
+    }
+    events = {
+        "events": [
+            {
+                "id": f"e{i}",
+                "kind": "wave",
+                "severity": "critical",
+                "score": 90 - i,
+                "title": f"T{i}",
+                "country": "Brazil",
+                "iso2": "BR",
+                "category": "Scanning",
+                "metric": 10,
+                "source_name": "L",
+                "source_url": "https://l.org",
+                "observed_at": NOW.isoformat(),
+                "analysis": {},
+            }
+            for i in range(6)
+        ]
+    }
+    d = desk.build(events, [n], {"cases": []}, NOW)
+    kinds = [s["kind"] for s in d["segments"]]
+    assert kinds[:3] == ["finding", "finding", "news"]
+    story = d["segments"][2]
+    assert story["lines"][0]["agent"] == "lookout" and story["lines"][0]["cite"]["url"] == n["url"]
+    assert "3 hours ago" in story["lines"][0]["text"]
+
+
+def test_desk_ai_keeps_only_checked_lines(tmp_path):
+    from threatcity import desk_ai
+
+    seg = {
+        "id": "e1",
+        "kind": "finding",
+        "severity": "critical",
+        "title": "Mail abuse from China",
+        "place": "China",
+        "lines": [
+            {
+                "agent": "anchor",
+                "text": "Breaking. Mail abuse from China.",
+                "cite": {"label": "L", "url": "https://l.org"},
+            },
+            {
+                "agent": "sentinel",
+                "text": "Critical: 60 malicious addresses from China.",
+                "cite": {"label": "L", "url": "https://l.org"},
+            },
+            {"agent": "marshal", "text": "Block these senders at the gateway."},
+        ],
+    }
+    seg["facts_key"] = desk.facts_key(seg)
+    d = {"generated_at": NOW.isoformat(), "segments": [seg]}
+    p, c = tmp_path / "desk.json", tmp_path / "cache.json"
+    p.write_text(json.dumps(d))
+    event = {
+        "id": "e1",
+        "kind": "wave",
+        "severity": "critical",
+        "score": 90,
+        "title": "Mail abuse from China",
+        "category": "Mail abuse",
+        "country": "China",
+        "metric": 60,
+        "source_url": "https://l.org",
+        "observed_at": NOW.isoformat(),
+    }
+    (tmp_path / "events.json").write_text(json.dumps({"events": [event]}))
+    answer = {
+        "lines": [
+            {"agent": "anchor", "text": "We open on China, where mail abuse is the story right now."},
+            {
+                "agent": "sentinel",
+                "text": "I count 75 addresses, so it stays critical.",
+            },  # number not in the facts
+            {
+                "agent": "marshal",
+                "text": "Acme Bank should block these senders at the gateway.",
+            },  # invented name
+        ]
+    }
+    out = desk_ai.run(p, c, ask=lambda _prompt: json.dumps(answer))
+    lines = out["segments"][0]["lines"]
+    assert lines[0]["text"].startswith("We open on China") and lines[0]["cite"]["url"] == "https://l.org"
+    assert lines[1]["text"] == "Critical: 60 malicious addresses from China."
+    assert lines[2]["text"] == "Block these senders at the gateway."
+    assert out["segments"][0]["fresh"] and out["ai"]["segments"] == 1
+    # Cached for the hour: no second model call, same result.
+    again = desk_ai.run(p, c, ask=lambda _prompt: (_ for _ in ()).throw(AssertionError("called")))
+    assert again["segments"][0]["lines"][0]["text"] == lines[0]["text"]
+
+
+def _event(**kw):
+    e = {
+        "id": "wave-cn-mail",
+        "kind": "wave",
+        "severity": "high",
+        "score": 71.0,
+        "title": "Mail abuse surge from China",
+        "category": "Mail abuse",
+        "country": "China",
+        "metric": 1234,
+        "source_name": "blocklist.de mail list",
+        "source_url": "https://lists.blocklist.de/lists/mail.txt",
+        "observed_at": NOW.isoformat(),
+        "analysis": {
+            "anomaly": {"value": 1500, "median": 1000, "points": 10, "z": 2.4, "state": "spike"},
+            "behaviour": {"sources": 1234, "multi_vector": 600},
+            "za_sources": 12,
+        },
+    }
+    e.update(kw)
+    return e
+
+
+def test_auditor_passes_every_template_line(tmp_path):
+    run.run("sample", out_dir=tmp_path / "data", lake_dir=tmp_path / "lake", now=NOW)
+    d = json.loads((tmp_path / "data" / "desk.json").read_text())
+    a = d["audit"]
+    assert a["struck"] == 0, a["reasons"]
+    assert a["checked"] == sum(len(s["lines"]) for s in d["segments"]) and a["sources"] >= 1
+    assert all(s["verified"] for s in d["segments"])
+    assert a["line"]["agent"] == "auditor" and "Every one traced back" in a["line"]["text"]
+
+
+def test_auditor_strikes_untraceable_lines():
+    from threatcity import verify
+
+    e = _event()
+    seg = {
+        "id": e["id"],
+        "kind": "finding",
+        "event_id": e["id"],
+        "severity": "high",
+        "title": e["title"],
+        "place": "China",
+        "lines": desk.finding_lines(e, None, 1, True, NOW),
+    }
+    url = e["source_url"]
+    seg["lines"] += [
+        {"agent": "sentinel", "text": "I count 9,999 addresses.", "cite": {"label": "x", "url": url}},
+        {"agent": "profiler", "text": "This looks like Lazarus Group at work."},
+        {"agent": "seismograph", "text": "It is clearly declining.", "cite": {"label": "x", "url": url}},
+        {"agent": "marshal", "text": "Block them.", "cite": {"label": "x", "url": "https://evil.example"}},
+    ]
+    story = {
+        "id": "news-1",
+        "title": "Capitec warns of SMS scam",
+        "summary": "Customers in Gauteng targeted.",
+        "outlet": "MyBroadband",
+        "url": "https://mybroadband.co.za/x",
+        "published": (NOW - timedelta(hours=3)).isoformat(),
+        "topic": "Scam and fraud",
+        "sa": True,
+        "sa_confidence": "high",
+    }
+    nseg = {"id": "news-1", "kind": "news", "title": story["title"], "lines": desk.news_lines(story, 1, NOW)}
+    ghost = {"id": "news-ghost", "kind": "news", "title": "x", "lines": [{"agent": "lookout", "text": "Hi."}]}
+    d = {"segments": [seg, nseg, ghost]}
+    a = verify.run(d, {"events": [e]}, [story], {}, NOW)
+    reasons = " ".join(a["reasons"])
+    assert a["struck"] == 5
+    assert "9999" in reasons and "Lazarus" in reasons and "declining" in reasons
+    assert "not this item's source" in reasons and "no fetched record" in reasons
+    assert [s["id"] for s in d["segments"]] == [e["id"], "news-1"]
+    assert "I struck 5" in a["line"]["text"]
+
+
+def test_auditor_restores_template_when_model_line_fails():
+    from threatcity import verify
+
+    e = _event()
+    line = {"agent": "sentinel", "text": "Rated high on 1,234 addresses.", "was": "My call is high."}
+    bad = {"agent": "marshal", "text": "Acme Bank must act.", "was": "Block these senders at the gateway."}
+    seg = {
+        "id": e["id"],
+        "kind": "finding",
+        "event_id": e["id"],
+        "title": e["title"],
+        "fresh": True,
+        "lines": [{"agent": "anchor", "text": "Mail abuse surge from China."}, line, bad],
+    }
+    d = {"segments": [seg]}
+    a = verify.run(d, {"events": [e]}, [], {}, NOW)
+    texts = [x["text"] for x in d["segments"][0]["lines"]]
+    assert texts[1] == "Rated high on 1,234 addresses." and texts[2] == "Block these senders at the gateway."
+    assert a["restored"] == 1 and a["struck"] == 0 and d["segments"][0]["fresh"]
+    assert not any("was" in x for x in d["segments"][0]["lines"])
+
+
+def test_ops_panel_records_latency_cost_evals_and_failures(tmp_path, monkeypatch):
+    from threatcity import ops
+
+    run.run("sample", out_dir=tmp_path / "data", lake_dir=tmp_path / "lake", now=NOW)
+    monkeypatch.setenv("GITHUB_RUN_ID", "42")
+    monkeypatch.setenv("GITHUB_RUN_ATTEMPT", "2")
+    t = lambda m: (NOW - timedelta(minutes=m)).isoformat().replace("+00:00", "Z")  # noqa: E731
+    fake = {
+        "actions/runs/42": {"run_started_at": t(6)},
+        "actions/runs/42/attempts/2/jobs": {
+            "jobs": [
+                {
+                    "steps": [
+                        {
+                            "name": "Set up job",
+                            "started_at": t(6),
+                            "completed_at": t(6),
+                            "conclusion": "success",
+                        },
+                        {
+                            "name": "Run pipeline",
+                            "started_at": t(5),
+                            "completed_at": t(3),
+                            "conclusion": "success",
+                        },
+                    ]
+                }
+            ]
+        },
+        "actions/workflows/pipeline.yml/runs?per_page=40": {
+            "workflow_runs": [
+                {
+                    "id": 41,
+                    "run_attempt": 1,
+                    "run_started_at": t(30),
+                    "updated_at": t(25),
+                    "conclusion": "failure",
+                },
+                {"id": 42, "run_attempt": 2, "run_started_at": t(6), "updated_at": t(1), "conclusion": None},
+            ]
+        },
+    }
+    monkeypatch.setattr(ops, "_api", lambda path: fake.get(path))
+    out = ops.build(tmp_path / "data", now=NOW)
+    assert out["current"]["seconds"] == 360.0 and out["current"]["attempt"] == 2
+    assert [s["name"] for s in out["current"]["steps"]] == ["Run pipeline"]
+    assert out["latency"]["steps"][0]["median_seconds"] == 120.0
+    assert out["reliability"] == {**out["reliability"], "runs_24h": 2, "failed_24h": 1, "retried_24h": 1}
+    assert out["cost"]["per_refresh_usd"] == 0 and all(x["usd"] == 0 for x in out["cost"]["lines"])
+    assert out["evals"]["auditor"]["pass_rate"] == 1.0
+    assert json.loads((tmp_path / "data" / "ops.json").read_text())["runs"][-1]["run_id"] == 42
