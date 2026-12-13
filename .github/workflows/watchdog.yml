@@ -1,0 +1,43 @@
+name: watchdog
+
+# Opens a GitHub issue (GitHub emails the repo owner) when the data pipeline has not finished a
+# successful refresh for 45 minutes, and closes it again once data is flowing. It reads only
+# GitHub's own run history, so it needs no secrets.
+on:
+  schedule:
+    - cron: '7,27,47 * * * *'
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  issues: write
+  contents: read
+
+jobs:
+  stale-data:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      LIMIT_MIN: '45'
+    steps:
+      - name: Check the last successful refresh
+        run: |
+          set -euo pipefail
+          last=$(gh api "repos/$REPO/actions/workflows/pipeline.yml/runs?status=success&per_page=1" --jq '.workflow_runs[0].updated_at // empty')
+          recent=$(gh api "repos/$REPO/actions/workflows/pipeline.yml/runs?per_page=6" --jq '[.workflow_runs[] | select(.status=="completed") | .conclusion] | join(", ")')
+          if [ -z "$last" ]; then age=99999; else age=$(( ( $(date +%s) - $(date -d "$last" +%s) ) / 60 )); fi
+          echo "Last successful refresh: ${last:-none} (${age} min ago). Recent runs: $recent"
+          gh label create data-stale --color d93f0b --description "Pipeline has not refreshed recently" 2>/dev/null || true
+          open=$(gh issue list --repo "$REPO" --label data-stale --state open --json number --jq '.[0].number // empty')
+          if [ "$age" -gt "$LIMIT_MIN" ]; then
+            body="The pipeline has not finished a successful refresh for ${age} minutes (limit ${LIMIT_MIN}). Last success: ${last:-never}. Recent runs, newest first: ${recent}. Open the Actions tab, pipeline workflow, to see why."
+            if [ -z "$open" ]; then
+              gh issue create --repo "$REPO" --label data-stale --title "Data is stale: no successful refresh for ${age} minutes" --body "$body"
+            else
+              gh issue comment "$open" --repo "$REPO" --body "Still stale at $(date -u +%H:%M) UTC: ${age} minutes since the last success. Recent runs: ${recent}."
+            fi
+          elif [ -n "$open" ]; then
+            gh issue close "$open" --repo "$REPO" --comment "Data is flowing again: last success ${age} minutes ago."
+          fi
