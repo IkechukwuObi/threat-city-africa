@@ -179,7 +179,25 @@ const CASE_CSS = `
 .cf-time time { display: block; font-size: 12px; color: var(--muted); }
 .cf-time .tag { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; border: 1px solid var(--text-2); border-radius: 999px; padding: 0 7px; margin-left: 6px; }
 @media (max-width: 760px) { .cf-stages { grid-template-columns: repeat(3, 1fr); } }
+:root { --medium: #f4d35e; }
+.sd-tiles { margin: 12px 0 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+.sd-tiles .tile { text-align: left; cursor: pointer; display: grid; gap: 2px; align-content: start; background: var(--solid); color: var(--text); border: 1px solid var(--edge); border-top: 3px solid var(--text-2); border-radius: var(--r-sm); padding: 8px 12px; font: inherit; }
+.sd-tiles .tile:hover, .sd-tiles .tile:focus-visible { border-color: var(--text-2); }
+.sd-tiles .tile.on { background: rgba(255,255,255,0.06); border-top-color: var(--text); }
+.sd-tiles .t-l { color: var(--muted); font-size: 12.5px; }
+.sd-tiles .t-v { font-family: var(--cond); font-size: 24px; font-weight: 600; line-height: 1.15; }
+.sd-tiles small { color: var(--muted); font-size: 12px; }
+.sd-tiles .t-more { margin-top: 4px; font-size: 11.5px; color: var(--text-2); text-decoration: underline; }
+.tile-panel { margin: 8px 0 0; padding: 12px 14px; background: var(--solid); border: 1px solid var(--edge); border-radius: var(--r-sm); font-size: 13.5px; }
+.tile-panel h3 { margin: 0 0 6px; font-family: var(--cond); font-size: 17px; }
+.tile-panel h4 { margin: 10px 0 4px; font-size: 13px; color: var(--text-2); }
+.tile-panel p { margin: 0 0 6px; }
+.tile-panel ul { margin: 0; padding-left: 18px; display: grid; gap: 3px; }
+.tile-panel .linkish { background: none; border: 0; padding: 0; color: var(--text); font: inherit; text-decoration: underline; cursor: pointer; text-align: left; }
+@media (max-width: 1180px) { .sd-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 760px) { .sd-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 `;
+
 
 function CaseFile({ kase, today }: { kase: SocCase; today: string }) {
   const closed = kase.state === "Closed" || kase.queue_state === "Closed";
@@ -189,7 +207,6 @@ function CaseFile({ kase, today }: { kase: SocCase; today: string }) {
   const v = kase.verdict;
   return (
     <div className="cf">
-      <style>{CASE_CSS}</style>
       <div className="cf-status" role="status">
         <span className={`cf-badge ${closed ? "closed" : ""}`}>
           {closed ? "CLOSED" : "OPEN"}
@@ -300,6 +317,7 @@ export default function SocDesk({
     [cases],
   );
   const [pick, setPick] = useState<string | null>(null);
+  const [tile, setTile] = useState<string | null>(null);
   const kase = cases.find((c) => c.id === pick) ?? open[0] ?? closed[0] ?? null;
   const ev = events.find((e) => e.id === kase?.event_id) ?? null;
   const [playing, setPlaying] = useState(false);
@@ -429,6 +447,7 @@ export default function SocDesk({
 
   return (
     <div className="socdesk">
+      <style>{CASE_CSS}</style>
       <header className="sd-head">
         <div className="sd-brand">
           <h1>Threat City Africa</h1>
@@ -463,39 +482,173 @@ export default function SocDesk({
         </div>
       </header>
 
-      <dl className="sd-stats">
-        <div title="Open cases rated critical or high. These need attention first.">
-          <dt>Critical and high, open now</dt>
-          <dd className="num">
-            {urgentCount} <small>of {open.length} open cases</small>
-          </dd>
+      <div className="sd-tiles" role="group" aria-label="Summary, select a tile to see what is behind it">
+        {[
+          {
+            id: "urgent",
+            label: "Critical and high cases open",
+            value: String(urgentCount),
+            note: `of ${open.length} open cases`,
+          },
+          {
+            id: "today",
+            label: "Cases today",
+            value: `${newToday} new`,
+            note: `${closedToday} resolved`,
+          },
+          {
+            id: "buza",
+            label: "Fact-checked by Buza",
+            value: `${buzaChecked - buzaHeld} of ${buzaChecked}`,
+            note: buzaHeld ? `${buzaHeld} held back` : "none held back",
+          },
+          {
+            id: "human",
+            label: "Waiting on a human",
+            value: String(waiting.length),
+            note: waiting.length ? "needs analyst approval" : "nothing waiting",
+          },
+          {
+            id: "age",
+            label: "Data last pulled",
+            value: `${ageMin} min ago`,
+            note: nextText,
+          },
+        ].map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            className={`tile ${tile === t.id ? "on" : ""}`}
+            aria-expanded={tile === t.id}
+            onClick={() => setTile(tile === t.id ? null : t.id)}
+          >
+            <span className="t-l">{t.label}</span>
+            <span className="t-v num">{t.value}</span>
+            <small>{t.note}</small>
+            <span className="t-more" aria-hidden>
+              {tile === t.id ? "Hide details" : "Details"}
+            </span>
+          </button>
+        ))}
+      </div>
+      {tile && (
+        <div className="tile-panel" role="region" aria-label="Tile details">
+          {tile === "urgent" && (
+            <>
+              <h3>Critical and high cases open now</h3>
+              {open.filter((c) => c.severity === "critical" || c.severity === "high").length === 0 ? (
+                <p>None. Everything open is medium or low.</p>
+              ) : (
+                <ul>
+                  {open
+                    .filter((c) => c.severity === "critical" || c.severity === "high")
+                    .map((c) => (
+                      <li key={c.id}>
+                        <button type="button" className="linkish" onClick={() => { openCase(c.id); setTile(null); }}>
+                          {sevOf(c.severity).label}: {c.title}
+                        </button>
+                      </li>
+                    ))}
+                </ul>
+              )}
+            </>
+          )}
+          {tile === "today" && (
+            <>
+              <h3>Cases opened and resolved today</h3>
+              <p>
+                <b>New</b> means the case was opened today. <b>Resolved</b> means the
+                agents closed it today because it dropped off the feeds.
+              </p>
+              <h4>New today ({newToday})</h4>
+              <ul>
+                {open
+                  .filter((c) => dayOf(c.opened_at) === today)
+                  .map((c) => (
+                    <li key={c.id}>
+                      <button type="button" className="linkish" onClick={() => { openCase(c.id); setTile(null); }}>
+                        {c.title}
+                      </button>
+                    </li>
+                  ))}
+                {newToday === 0 && <li>None yet today.</li>}
+              </ul>
+              <h4>Resolved today ({closedToday})</h4>
+              <ul>
+                {cases
+                  .filter((c) => c.state === "Closed" && dayOf(c.updated_at) === today)
+                  .map((c) => (
+                    <li key={c.id}>
+                      <button type="button" className="linkish" onClick={() => { openCase(c.id); setTile(null); }}>
+                        {c.title}
+                      </button>
+                    </li>
+                  ))}
+                {closedToday === 0 && <li>None yet today.</li>}
+              </ul>
+            </>
+          )}
+          {tile === "buza" && (
+            <>
+              <h3>Who is Buza?</h3>
+              <p>
+                Buza is the Verification agent, the desk&apos;s fact-checker. Before any
+                finding is shown, Buza re-checks it against its original source. This
+                refresh he checked {buzaChecked} findings and held back {buzaHeld}.
+              </p>
+              <h4>What Buza checks on every finding</h4>
+              <ul>
+                <li>It links to its public source over https</li>
+                <li>The source link still answers</li>
+                <li>The number or record is re-counted from the fetched feed</li>
+                <li>A company is named only when the source names it</li>
+                <li>It was seen recently enough</li>
+                <li>The severity matches the scoring rule</li>
+                <li>The place traces to a location lookup, or it is global</li>
+                <li>&quot;AI-powered&quot; is claimed only when the source says so</li>
+                <li>A critical finding needs two independent sources</li>
+              </ul>
+            </>
+          )}
+          {tile === "human" && (
+            <>
+              <h3>Waiting on a human</h3>
+              <p>
+                Agents do the work, but a human analyst gives the final yes on
+                containment of critical and high cases, on anything that would take a
+                business system down, and on closing a case as a false positive.
+              </p>
+              {waiting.length === 0 ? (
+                <p>Nothing is waiting right now.</p>
+              ) : (
+                <ul>
+                  {waiting.map((a) => (
+                    <li key={a.case + a.action}>
+                      <button type="button" className="linkish" onClick={() => { openCase(a.case); setTile(null); }}>
+                        {a.title}
+                      </button>
+                      : {a.action} {a.why_human?.length ? `(${a.why_human.join(" and ")})` : ""}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </>
+          )}
+          {tile === "age" && (
+            <>
+              <h3>How fresh is the data?</h3>
+              <p>
+                The pipeline pulls the public feeds about every 15 minutes, and a run
+                takes around 9 minutes. The data on this page was published at{" "}
+                {clock(data.generated_at)} SAST, {ageMin} minutes ago. {nextText}.
+              </p>
+              <p>
+                If it passes 30 minutes, a warning appears at the top of the page.
+              </p>
+            </>
+          )}
         </div>
-        <div title="Cases opened and closed since midnight, SAST.">
-          <dt>Opened and closed today</dt>
-          <dd className="num">
-            {newToday} <small>opened, {closedToday} closed</small>
-          </dd>
-        </div>
-        <div title="Buza re-checks every finding against its source before it is shown.">
-          <dt>Buza&apos;s checks this refresh</dt>
-          <dd className="num">
-            {buzaChecked - buzaHeld} <small>of {buzaChecked} passed, {buzaHeld} held or capped</small>
-          </dd>
-        </div>
-        <div title="Containment on critical and high cases always needs a human analyst.">
-          <dt>Waiting on a human</dt>
-          <dd className="num">
-            {waiting.length}{" "}
-            <small>{waiting[0]?.why_human?.[0] ?? "nothing needs a human right now"}</small>
-          </dd>
-        </div>
-        <div title="Data is pulled every 15 minutes. A run takes about 9 minutes.">
-          <dt>Data age</dt>
-          <dd className="num">
-            {ageMin} min <small>{nextText}</small>
-          </dd>
-        </div>
-      </dl>
+      )}
 
       {headline.length > 0 && (
         <section className="sd-headlines" aria-label="Headlines">
