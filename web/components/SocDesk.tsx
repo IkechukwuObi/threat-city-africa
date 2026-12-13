@@ -230,7 +230,22 @@ export default function SocDesk({
   const liveH = Math.floor((tick - new Date(LIVE_SINCE).getTime()) / 3_600_000);
   const approvals = soc?.approvals ?? [];
   const waiting = approvals.filter((a) => a.needs === "human");
-  const stale = ageMin > 45;
+  const stale = ageMin > 30;
+  const nextText =
+    ageMin <= 15
+      ? `next data in about ${Math.max(1, 15 - ageMin)} min`
+      : ageMin <= 30
+        ? "refreshing now"
+        : "late, check the pipeline";
+  const urgentCount = open.filter(
+    (c) => c.severity === "critical" || c.severity === "high",
+  ).length;
+  const closedToday = cases.filter(
+    (c) => c.state === "Closed" && dayOf(c.updated_at) === today,
+  ).length;
+  const fp = soc?.false_positives?.this_refresh;
+  const buzaChecked = fp?.checked ?? events.length;
+  const buzaHeld = fp?.held_or_capped ?? 0;
 
   const idOf = (name: string) =>
     desk?.roster.find((r) => r.name === name)?.id ?? "sentinel";
@@ -334,42 +349,43 @@ export default function SocDesk({
       </header>
 
       <dl className="sd-stats">
-        <div>
-          <dt>Findings checked this refresh</dt>
-          <dd className="num">{events.length}</dd>
-        </div>
-        <div>
-          <dt>Open cases</dt>
+        <div title="Open cases rated critical or high. These need attention first.">
+          <dt>Critical and high, open now</dt>
           <dd className="num">
-            {open.length} <small>{newToday} new today</small>
+            {urgentCount} <small>of {open.length} open cases</small>
           </dd>
         </div>
-        <div>
-          <dt>Steps the agents logged</dt>
-          <dd className="num">{steps}</dd>
-        </div>
-        <div>
-          <dt>Decisions taken by agents</dt>
+        <div title="Cases opened and closed since midnight, SAST.">
+          <dt>Opened and closed today</dt>
           <dd className="num">
-            {soc?.share ? `${Math.round(soc.share.agent_share * 100)}%` : "none yet"}{" "}
-            <small>
-              {soc?.share
-                ? `${soc.share.agent_decisions} by agents, ${soc.share.human_decisions} waiting on a human`
-                : ""}
-            </small>
+            {newToday} <small>opened, {closedToday} closed</small>
           </dd>
         </div>
-        <div>
-          <dt>Analyst time saved, estimate</dt>
+        <div title="Buza re-checks every finding against its source before it is shown.">
+          <dt>Buza&apos;s checks this refresh</dt>
           <dd className="num">
-            {hours} h{" "}
-            <small>
-              at {MINUTES_PER_STEP} minutes a step, our assumption, not a
-              measurement
-            </small>
+            {buzaChecked - buzaHeld} <small>of {buzaChecked} passed, {buzaHeld} held or capped</small>
+          </dd>
+        </div>
+        <div title="Containment on critical and high cases always needs a human analyst.">
+          <dt>Waiting on a human</dt>
+          <dd className="num">
+            {waiting.length}{" "}
+            <small>{waiting[0]?.why_human?.[0] ?? "nothing needs a human right now"}</small>
+          </dd>
+        </div>
+        <div title="Data is pulled every 15 minutes. A run takes about 9 minutes.">
+          <dt>Data age</dt>
+          <dd className="num">
+            {ageMin} min <small>{nextText}</small>
           </dd>
         </div>
       </dl>
+      <p className="sd-sub">
+        Analyst time saved, estimate: about {hours} h across {steps} logged agent
+        steps, at {MINUTES_PER_STEP} minutes a step. This is our assumption, not a
+        measurement.
+      </p>
 
       {headline.length > 0 && (
         <section className="sd-headlines" aria-label="Headlines">
