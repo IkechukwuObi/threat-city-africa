@@ -147,6 +147,7 @@ jobs:
         env:
           AZURE_SPEECH_KEY: ${{ secrets.AZURE_SPEECH_KEY }}
           AZURE_SPEECH_REGION: ${{ vars.AZURE_SPEECH_REGION }}
+          ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
         run: |
           pip install -e 'pipeline[voice]'
           # Four minutes for new clips per refresh; the lead of the queue goes first and the rest
@@ -164,6 +165,8 @@ jobs:
           export GIT_INDEX_FILE="$RUNNER_TEMP/audio.index"
           rm -f "$GIT_INDEX_FILE"
           git --work-tree=. add -f -- ./*.mp3
+          # The ElevenLabs credit counter rides along so the monthly budget holds between runs.
+          if [ -f eleven_usage.json ]; then git --work-tree=. add -f -- ./eleven_usage.json; fi
           tree=$(git write-tree)
           if [ -n "$AUDIO_OLD" ] && [ "$tree" = "$(git rev-parse "$AUDIO_OLD^{tree}")" ]; then
             sha=$AUDIO_OLD
