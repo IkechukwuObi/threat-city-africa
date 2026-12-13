@@ -184,7 +184,17 @@ function speakOne(cue: Cue, mine: number, begin: () => void, onEnd: () => void) 
   if (src) {
     const a = audio();
     a.onended = finish;
-    a.onerror = finish;
+    // If the CDN copy fails, try the copy built into the site before staying quiet.
+    let retried = false;
+    a.onerror = () => {
+      if (!retried && src.startsWith('https://cdn.jsdelivr.net/')) {
+        retried = true;
+        a.src = `/audio/${src.split('/').pop()}`;
+        a.play().catch(finish);
+        return;
+      }
+      finish();
+    };
     a.src = src;
     a.currentTime = 0;
     onStart();
