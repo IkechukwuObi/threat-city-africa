@@ -226,11 +226,29 @@ export interface SocCase {
   stage?: number;
   handoffs?: number;
   verdict?: Verdict;
+  /** The queue as a SOC runs it: tier, standard state, SLA clock and ATT&CK mapping. */
+  tier?: 'L1' | 'L2' | 'L3' | null;
+  queue_state?: 'New' | 'Triaged' | 'Investigating' | 'Escalated' | 'Closed';
+  sla?: { clock: string; due: string; state: 'on track' | 'at risk' | 'breached' | 'met' | 'met late' } | null;
+  mitre?: { id: string; technique: string; tactic: string; url: string };
 }
 
-/** The agent-run SOC desk, written by the pipeline on every refresh. */
+export interface Handover {
+  shift: string;
+  started: string;
+  at: string;
+  by: string;
+  tiers: Record<'L1' | 'L2' | 'L3', number>;
+  tier_roles: Record<string, string>;
+  sla_breached: number;
+  sla_at_risk: number;
+  text: string;
+}
+
+/** The simulated SOC desk, written by the pipeline on every refresh. */
 export interface Soc {
   generated_at: string;
+  handover?: Handover;
   agents: SocAgent[];
   cases: SocCase[];
   approvals?: Approval[];

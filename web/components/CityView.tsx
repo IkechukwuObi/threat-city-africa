@@ -1210,7 +1210,7 @@ export default function CityView({
               <div>
                 <dt>Case</dt>
                 <dd>
-                  {kase.id}, {kase.state}
+                  {kase.id}, {kase.tier ? `${kase.tier} ` : ''}{(kase.queue_state ?? kase.state).toLowerCase()}{kase.sla ? `, ${kase.sla.clock.toLowerCase()} ${kase.sla.state}` : ''}
                   {kase.owner
                     ? `, ${kase.owner.replace(/ agent$/, "")} accountable`
                     : ""}

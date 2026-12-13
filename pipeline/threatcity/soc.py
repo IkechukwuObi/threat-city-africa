@@ -18,7 +18,7 @@ from pathlib import Path
 
 import polars as pl
 
-from . import governance
+from . import governance, socops
 from .analyst import _types, robust_z
 from .roster import RENAMED
 
@@ -359,8 +359,10 @@ def build(
             None,
         )
     )
+    handover = socops.apply(cases, evs, now)
     out = {
         "generated_at": at,
+        "handover": handover,
         "data_mode": latest.get("data_mode"),
         "agents": agents,
         "approvals": lane,

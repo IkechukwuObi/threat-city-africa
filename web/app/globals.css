@@ -812,3 +812,17 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--cyan); outline-
   .city-headline.with-desk { top: 104px; right: 8px; max-width: calc(100% - 16px); }
   .city-desk.with-desk { top: 160px; right: 8px; width: calc(100% - 16px); }
 }
+
+/* The desk as a SOC runs it: tiers, the handover note, SLA clocks. */
+.soc-handover { margin: 0 14px 10px; padding: 10px 12px; border-radius: var(--r-sm); background: rgba(255, 255, 255, 0.04); border: 1px solid var(--edge); }
+.soc-tiers { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0 0 6px; font-size: 13px; color: var(--text-2); }
+.soc-tiers b { color: var(--text); margin-right: 2px; }
+.soc-handover-text { margin: 0; font-size: 13.5px; line-height: 1.5; color: var(--text); }
+.sla-breached { color: var(--critical); font-weight: 600; }
+.soc-case-tags { display: grid; justify-items: end; gap: 4px; }
+.soc-tier { font-size: 11.5px; font-weight: 700; padding: 1px 6px; border-radius: 4px; background: rgba(79, 216, 255, 0.14); color: var(--cyan); }
+.soc-sla { font-size: 11.5px; color: var(--text-2); white-space: nowrap; }
+.soc-sla.sla-breached { color: var(--critical); }
+.soc-sla.sla-at-risk { color: var(--amber, #ffb547); }
+.soc-sla.sla-met { color: #5fd38d; }
+.soc-mitre { margin: 6px 0; font-size: 13.5px; }

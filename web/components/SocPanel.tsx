@@ -101,7 +101,7 @@ export default function SocPanel({
     <section className="soc" role="dialog" aria-label="SOC agents">
       <header className="soc-head">
         <div>
-          <b>Automated SOC</b>
+          <b>SOC desk</b>
           <small>
             {soc.agents.length} agents ran {ago(soc.generated_at)}, on every refresh
           </small>
@@ -124,6 +124,19 @@ export default function SocPanel({
           <b className="num">{c.opened ?? 0}</b> opened this refresh
         </span>
       </div>
+      {soc.handover && (
+        <div className="soc-handover" aria-label="Shift handover">
+          <p className="soc-tiers">
+            {(['L1', 'L2', 'L3'] as const).map((t) => (
+              <span key={t} title={soc.handover?.tier_roles[t]}>
+                <b className="num">{soc.handover?.tiers[t] ?? 0}</b> {t} {t === 'L1' ? 'triage' : t === 'L2' ? 'investigation' : 'response'}
+              </span>
+            ))}
+            {soc.handover.sla_breached > 0 && <span className="sla-breached">{soc.handover.sla_breached} past SLA</span>}
+          </p>
+          <p className="soc-handover-text">{soc.handover.text}</p>
+        </div>
+      )}
       <div className="soc-tabs" role="tablist">
         <button role="tab" aria-selected={tab === 'agents'} className={tab === 'agents' ? 'on' : ''} onClick={() => setTab('agents')}>
           Agents
@@ -207,12 +220,25 @@ export default function SocPanel({
                       <i style={{ width: `${(((k.stage ?? 0) + 1) / 6) * 100}%` }} />
                     </span>
                   </span>
-                  <span className={`soc-state ${STATE_TONE[k.state] ?? ''}`}>{k.state}</span>
+                  <span className="soc-case-tags">
+                    {k.tier && <span className="soc-tier">{k.tier}</span>}
+                    <span className={`soc-state ${STATE_TONE[k.state] ?? ''}`}>{k.queue_state ?? k.state}</span>
+                    {k.sla && <span className={`soc-sla sla-${k.sla.state.replace(' ', '-')}`}>{k.sla.state === 'met' || k.sla.state === 'met late' ? `SLA ${k.sla.state}` : `${k.sla.clock}: ${k.sla.state}`}</span>}
+                  </span>
                 </button>
                 {openCase === k.id && (
                   <div className="soc-trail">
                     <CaseOwner c={k} />
                     <CaseStepper c={k} />
+                    {k.mitre && (
+                      <p className="soc-mitre">
+                        MITRE ATT&amp;CK:{' '}
+                        <a href={k.mitre.url} target="_blank" rel="noopener noreferrer">
+                          {k.mitre.technique} ({k.mitre.id})
+                        </a>
+                        , tactic {k.mitre.tactic}
+                      </p>
+                    )}
                     {k.verdict && <VerdictCard v={k.verdict} />}
                     <ol className="trail">
                       {k.history.map((h, i) => (

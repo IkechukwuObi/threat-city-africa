@@ -213,3 +213,40 @@ def test_warehouse_skips_quietly_without_the_secret(monkeypatch, capsys):
     monkeypatch.setattr("sys.argv", ["warehouse", "/nowhere"])
     warehouse.main()
     assert "no SUPABASE_SERVICE_KEY" in capsys.readouterr().out
+
+
+def test_soc_runs_like_a_real_desk_tiers_states_sla_mitre_and_handover():
+    from threatcity import socops
+
+    now = datetime(2026, 12, 13, 9, 0, tzinfo=UTC)
+    opened = (now - timedelta(hours=2)).isoformat()
+    cases = [
+        {
+            "id": "A",
+            "title": "x",
+            "severity": "high",
+            "state": "New",
+            "opened_at": opened,
+            "event_id": "e1",
+            "history": [{"at": opened, "state": "New"}],
+        },
+        {
+            "id": "B",
+            "title": "y",
+            "severity": "medium",
+            "state": "Response recommended",
+            "opened_at": opened,
+            "event_id": "e2",
+            "history": [
+                {"at": opened, "state": "New"},
+                {"at": opened, "state": "Triaged"},
+                {"at": opened, "state": "Response recommended"},
+            ],
+        },
+    ]
+    h = socops.apply(cases, [{"id": "e1", "technique": "T1190"}, {"id": "e2", "technique": "T1110"}], now)
+    a, b = cases
+    assert (a["tier"], a["queue_state"], a["sla"]["state"]) == ("L1", "New", "breached")  # 30 min to triage
+    assert (b["tier"], b["queue_state"], b["sla"]["state"]) == ("L3", "Escalated", "met")
+    assert a["mitre"]["tactic"] == "Initial Access" and b["mitre"]["technique"] == "Brute Force"
+    assert h["shift"] == "Day shift" and h["tiers"] == {"L1": 1, "L2": 0, "L3": 1} and "A" in h["text"]
