@@ -38,6 +38,22 @@ SHORT = {
     "Netherlands": "the Netherlands",
     "Russian Federation": "Russia",
 }
+# Who each kind of activity puts at risk, said plainly in the hook.
+AT_RISK = {
+    "SSH brute force": "servers that still accept password logins",
+    "Login brute force": "accounts protected only by a password",
+    "Web attack": "websites and online shops",
+    "Mail abuse": "mail servers and inboxes",
+    "Compromised host": "the networks those machines sit on",
+    "Scanning": "any service left open to the internet",
+}
+TECHNIQUE_NAME = {
+    "T1190": "Exploit public facing application",
+    "T1110": "Brute force",
+    "T1595": "Active scanning",
+    "T1566": "Phishing",
+    "T1584": "Compromised infrastructure",
+}
 CITIZEN = {
     "SSH brute force": "For anyone running a server at home or at work, that means keys only logins and no default passwords.",
     "Login brute force": "For ordinary South Africans, the defence is a strong, unique password and multi factor sign in on email and banking.",
@@ -126,22 +142,30 @@ def finding_lines(e: dict, case: dict | None, cycle: int, lead: bool, now: datet
     where = _where(e.get("country"))
     lines: list[dict] = []
 
-    # Izwi: the headline
-    if lead and sev == "critical":
-        head = pick([f"Breaking. {title}{at}.", f"Breaking news on the desk: {title}{at}."], cycle, salt)
-    else:
+    # Three beats, and never more than the source says.
+    # 1. Izwi, the hook: what happened, where, and who it puts at risk. Critical gets the breaking lead.
+    risk = AT_RISK.get(e.get("category") or "", "organisations with systems on the internet")
+    if e["kind"] == "exploited":
+        product = title.replace(" under active exploitation", "")
+        risk = f"anyone running {product}"
+    elif e["kind"] == "home":
+        risk = "the South African networks those addresses sit on"
+    if sev == "critical":
         head = pick(
             [
-                f"{sev.capitalize()}. {title}{at}.",
-                f"Next on the queue, rated {sev}: {title}{at}.",
-                f"Rated {sev}: {title}{at}.",
+                f"Breaking. {title}{at}. It puts {risk} at risk.",
+                f"Breaking news on the desk: {title}{at}, a risk to {risk}.",
             ],
             cycle,
             salt,
         )
+    else:
+        head = pick([f"{title}{at}. It puts {risk} at risk.", f"{title}{at}, a risk to {risk}."], cycle, salt)
     lines.append(_line("anchor", head, src, url))
 
-    # Khetha: the verdict and the reason
+    # 2. Khetha, the analyst read: technique, confidence and source, in one line.
+    technique = TECHNIQUE_NAME.get(e.get("technique") or "", "")
+    conf = a.get("confidence") or "high"
     if e["kind"] == "exploited":
         age = (now.date() - datetime.fromisoformat(e["observed_at"]).date()).days
         when = "today" if age <= 0 else "yesterday" if age == 1 else f"{age} days ago"
@@ -150,137 +174,51 @@ def finding_lines(e: dict, case: dict | None, cycle: int, lead: bool, now: datet
             if "ransomware" in e.get("detail", "").lower()
             else ""
         )
-        verdict = pick(
+        read = pick(
             [
-                f"My verdict is {sev}. CISA confirmed exploitation in the wild and added it to the catalogue {when}{ransom}. That is evidence, not theory.",
-                f"{sev.capitalize()}, and I am not hedging. CISA lists it as exploited in the wild, added {when}{ransom}.",
-                f"I rate this {sev} because attackers are already using it: CISA added it to the known exploited catalogue {when}{ransom}.",
+                f"{technique or 'Exploitation of a known flaw'}. Rated {sev}, confidence {conf}: CISA lists it as exploited in the wild, added {when}{ransom}.",
+                f"My read: rated {sev} with {conf} confidence, because CISA confirmed exploitation in the wild and added it {when}{ransom}.",
             ],
             cycle,
             salt,
         )
-        lines.append(_line("sentinel", verdict, src, url))
     else:
         m = e.get("metric") or 0
-        unit = "address ranges" if e["kind"] == "network" else "malicious addresses"
-        verdict = pick(
+        unit = "hostile address ranges" if e["kind"] == "network" else "malicious addresses"
+        trend = ""
+        an = a.get("anomaly")
+        if an and an.get("state") in ("spike", "rising") and an.get("median"):
+            trend = f" That is above its baseline median of {_n(an['median'])}."
+        read = pick(
             [
-                f"I scored it {e['score']:.0f}, which makes it {sev}. {_n(m)} {unit} in {where} were listed for {cat} this cycle.",
-                f"{sev.capitalize()}, on volume: {_n(m)} {unit} from {where}, all on the {cat} list right now.",
-                f"My call is {sev}. The {src} shows {_n(m)} {unit} from {where} this cycle.",
+                f"{technique or cat.capitalize()}. Rated {sev}, confidence {conf}: the {src} shows {_n(m)} {unit} from {where} this cycle.{trend}",
+                f"My read: {(technique or cat).lower()}, rated {sev} with {conf} confidence. The {src} lists {_n(m)} {unit} from {where} this cycle.{trend}",
+                f"Technique: {(technique or cat).lower()}. I rate it {sev}, confidence {conf}, on {_n(m)} {unit} from {where} in the {src} this cycle.{trend}",
             ],
             cycle,
             salt,
         )
-        lines.append(_line("sentinel", verdict, src, url))
+    lines.append(_line("sentinel", read, src, url))
 
-    # Dumo: the baseline
-    an = a.get("anomaly")
-    if e["kind"] != "exploited":
-        if an:
-            pct = round(100 * (an["value"] - an["median"]) / an["median"]) if an["median"] else 0
-            if an["state"] in ("spike", "rising"):
-                word = "a genuine spike" if an["state"] == "spike" else "a rising trend"
-                text = pick(
-                    [
-                        f"Across every list, {where} is at {_n(an['value'])} sources against a median of {_n(an['median'])} over {an['points']} refreshes. That is {abs(pct)} percent above baseline, and I am calling it {word}.",
-                        f"The numbers say {word}: {_n(an['value'])} now, against a median of {_n(an['median'])}, a robust z score of {an['z']}.",
-                    ],
-                    cycle,
-                    salt,
-                )
-            elif an["state"] == "falling":
-                text = pick(
-                    [
-                        f"It is easing. Across every list, {where} has {_n(an['value'])} sources now, against a median of {_n(an['median'])} over {an['points']} refreshes.",
-                        f"Down on its baseline: {where} is at {_n(an['value'])} now against a median of {_n(an['median'])}. Fading, not growing.",
-                    ],
-                    cycle,
-                    salt,
-                )
-            else:
-                text = pick(
-                    [
-                        f"No spike here. Across every list, {where} has {_n(an['value'])} sources now, against a median of {_n(an['median'])} over {an['points']} refreshes. This is persistent pressure, not a burst.",
-                        f"Within normal range: {_n(an['value'])} now, median {_n(an['median'])}. Steady pressure, and steady pressure still lands.",
-                        f"I see a flat line, robust z score {an['z']}. Same volume as usual, which tells you this never really stops.",
-                    ],
-                    cycle,
-                    salt,
-                )
-        else:
-            text = f"The baseline for {where} is still building, so I will not call a spike yet."
-        lines.append(_line("seismograph", text, "Threat City history, 30 days of refreshes", url))
-
-    # Lwazi: overlap across lists
-    b = a.get("behaviour")
-    if b and b.get("sources", 0) >= 20 and b.get("multi_vector", 0) / b["sources"] >= 0.05:
-        share = round(100 * b["multi_vector"] / b["sources"])
-        text = pick(
-            [
-                f"{share} percent of these addresses sit on more than one attack list. Same machines, several jobs. That is automated tooling.",
-                f"I matched them across the lists: {_n(b['multi_vector'])} of {_n(b['sources'])} turn up for more than one kind of attack.",
-            ],
-            cycle,
-            salt,
-        )
-        lines.append(_line("profiler", text, src, url))
-
-    # Khaya: the home angle
-    za = a.get("za_sources")
-    if e["kind"] == "home":
-        text = pick(
-            [
-                f"This is home soil: {_n(e.get('metric') or 0)} South African addresses are on the lists. Addresses like these are usually compromised hosts on local networks.",
-                f"{_n(e.get('metric') or 0)} South African addresses flagged. Each one is a local network that someone needs to clean up.",
-            ],
-            cycle,
-            salt,
-        )
-        lines.append(_line("tracker", text + " " + CITIZEN["Compromised host"], src, url))
-    elif e["kind"] == "exploited":
+    # 3. Lungisa, the action: one line for a person or a business.
+    if e["kind"] == "exploited":
         product = title.replace(" under active exploitation", "")
-        if CONSUMER.search(product):
-            text = f"This reaches ordinary South Africans too. If you use {product} at home, install the latest update today."
-        else:
-            text = f"For South African organisations running {product}, exposure is the question, so check your asset list today."
-        lines.append(_line("tracker", text, src, url))
-    elif za is not None:
-        if za:
-            text = f"Closer to home: {_n(za)} South African addresses are on the same {cat} list this cycle."
-        else:
-            text = (
-                f"No South African addresses are on this {cat} list this cycle, but the targets are global."
-            )
-        lines.append(_line("tracker", text + " " + CITIZEN.get(e.get("category") or "", ""), src, url))
-
-    # Lungisa: what to do
-    act = SPOKEN_ACTION.get(e.get("category") or "")
-    if act:
-        lead_in = pick(["My recommendation:", "Here is the playbook:", "Do this now:"], cycle, salt)
-        lines.append(_line("marshal", f"{lead_in} {act}", src, url))
-
-    # Gcina: who holds the case
-    if case and case["owner"] == "Gcina":
-        lines.append(
-            _line(
-                "custodian",
-                f"Logged as case {case['id']}, now at {case['state'].lower()}. I own that case and I am tracking it.",
-            )
+        act = (
+            f"If you use {product}, install the latest update today."
+            if CONSUMER.search(product)
+            else f"If your organisation runs {product}, patch it today and check for signs of compromise."
         )
-    elif case:
-        state = case["state"].lower()
+    elif e["kind"] == "home":
+        act = CITIZEN["Compromised host"]
+    else:
+        act = SPOKEN_ACTION.get(e.get("category") or "") or CITIZEN.get(e.get("category") or "", "")
+    if act:
         lines.append(
             _line(
-                "custodian",
-                pick(
-                    [
-                        f"Case {case['id']} is open and {case['owner']} is accountable, now at {state}.",
-                        f"I have it logged as case {case['id']}: {state}, held by {case['owner']}.",
-                    ],
-                    cycle,
-                    salt,
-                ),
+                "marshal",
+                pick(["Do this now:", "What to do:", "The action:"], cycle, salt) + " " + act,
+                src,
+                url,
             )
         )
     return [x for x in lines if x["text"].strip()]
@@ -313,7 +251,8 @@ def news_lines(n: dict, cycle: int, now: datetime) -> list[dict]:
         "low": "This comes from a South African outlet, but the report itself does not name South Africa.",
         "none": "The report does not name South Africa, but the lesson travels.",
     }[conf]
-    lines.append(_line("tracker", f"{lead} {advice}", n["outlet"], n["url"]))
+    lines.append(_line("tracker", f"{lead} Source: {n['outlet']}.", n["outlet"], n["url"]))
+    lines.append(_line("marshal", f"What to do: {advice}", n["outlet"], n["url"]))
     return lines
 
 

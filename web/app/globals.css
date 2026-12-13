@@ -794,3 +794,10 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--cyan); outline-
   .city-desk { top: 104px; left: 8px; width: calc(100% - 16px); }
   .city-desk-pill small { display: none; }
 }
+
+/* Tone by severity: a critical finding gets a red edge that breathes; everything else stays calm. */
+.city-beat { margin: 6px 0 0; font-size: 14.5px; line-height: 1.45; color: var(--text); }
+.city-beat b { color: var(--text-2); font-weight: 600; }
+.city-headline.breaking, .city-brief.breaking { border-color: var(--critical); animation: breaking-edge 1.6s ease-in-out infinite; }
+@keyframes breaking-edge { 0%, 100% { box-shadow: 0 0 0 0 rgba(255, 59, 92, 0); } 50% { box-shadow: 0 0 0 3px rgba(255, 59, 92, 0.45); } }
+@media (prefers-reduced-motion: reduce) { .city-headline.breaking, .city-brief.breaking { animation: none; box-shadow: 0 0 0 2px rgba(255, 59, 92, 0.6); } }

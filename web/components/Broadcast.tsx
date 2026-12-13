@@ -447,7 +447,7 @@ export default function Broadcast({ data, kev, events, headline, selected, onSel
       : seg.sa
         ? 'South Africa'
         : 'Cyber news'
-    : idx === 0 && seg.severity === 'critical'
+    : seg.severity === 'critical'
       ? 'BREAKING'
       : seg.severity === 'critical'
         ? 'Critical'

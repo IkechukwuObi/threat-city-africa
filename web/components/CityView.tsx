@@ -44,6 +44,36 @@ function reducedMotion() {
 }
 
 type RGB = [number, number, number];
+
+/** The analyst read, beat two: technique, confidence and source, from the shot's own record. */
+function readOf(s: Shot): string {
+  const conf = s.confidence.charAt(0).toLowerCase() + s.confidence.slice(1);
+  return `${s.technique}. Confidence ${conf}.${s.source ? ` Source: ${s.source.label}.` : ''}`;
+}
+
+/** A short two note sting before a critical finding is read, only once sound is on. */
+function sting() {
+  try {
+    const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!Ctx) return;
+    const ctx = new Ctx();
+    [0, 0.16].forEach((at, i) => {
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.type = 'triangle';
+      o.frequency.value = i ? 660 : 880;
+      g.gain.setValueAtTime(0.0001, ctx.currentTime + at);
+      g.gain.exponentialRampToValueAtTime(0.18, ctx.currentTime + at + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + at + 0.22);
+      o.connect(g).connect(ctx.destination);
+      o.start(ctx.currentTime + at);
+      o.stop(ctx.currentTime + at + 0.25);
+    });
+    window.setTimeout(() => ctx.close(), 800);
+  } catch {
+    /* no sound is fine */
+  }
+}
 /** A phone screen gets a little more of the city at once. */
 const cityZoom = () => CITY_ZOOM - (typeof window !== 'undefined' && window.innerWidth < 720 ? 0.6 : 0);
 const colourOf = (s: Shot): RGB => (s.outcome === 'through' ? THROUGH : STOPPED);
@@ -416,7 +446,13 @@ export default function CityView({
   const run = useRef<number | undefined>(undefined);
   useEffect(() => {
     if (!listen || !shot) return;
-    const mine = speakLines([{ text: shot.anchor, voice: 'anchor', agent: 'Izwi' }], () => undefined, () => {
+    if (shot.severity === 'critical') sting();
+    const beats = [
+      { text: (shot.severity === 'critical' ? 'Breaking. ' : '') + shot.anchor, voice: 'anchor', agent: 'Izwi' },
+      { text: readOf(shot), voice: 'sentinel', agent: 'Khetha' },
+      { text: `What to do: ${shot.action}`, voice: 'marshal', agent: 'Lungisa' },
+    ];
+    const mine = speakLines(beats, () => undefined, () => {
       if (run.current !== mine) return;
       if (playing && !focus && !brief) window.setTimeout(() => setFi((i) => (i + 1) % Math.max(1, shots.length)), 1200);
     });
@@ -613,6 +649,8 @@ export default function CityView({
 
   const url = shot?.source ? safeSourceUrl(shot.source.url) : null;
   const through = shot?.outcome === 'through';
+  // Tone by severity: only a critical finding gets the breaking treatment; the rest stay calm.
+  const breaking = shot?.severity === 'critical';
 
   if (failed) {
     return (
@@ -692,9 +730,9 @@ export default function CityView({
       )}
 
       {shot && !brief && (
-        <div className={`city-headline ${through ? 'through' : ''}`}>
+        <div className={`city-headline ${through ? 'through' : ''} ${breaking ? 'breaking' : ''}`}>
           <p className="city-hl-text" aria-live="polite">
-            {through && <span className="chip-breaking">BREAKING</span>}
+            {breaking && <span className="chip-breaking">BREAKING</span>}
             <span className={`sev-dot sev-${shot.severity ?? 'blocked'}`} aria-hidden />
             {shot.caption}
           </p>
@@ -738,10 +776,16 @@ export default function CityView({
       )}
 
       {shot && brief && (
-        <div className={`city-brief ${through ? 'through' : ''}`} role="dialog" aria-label="Briefing">
+        <div className={`city-brief ${through ? 'through' : ''} ${breaking ? 'breaking' : ''}`} role="dialog" aria-label="Briefing">
           <p className="city-anchor">
-            {through && <span className="chip-breaking">BREAKING</span>}
+            {breaking && <span className="chip-breaking">BREAKING</span>}
             {shot.anchor}
+          </p>
+          <p className="city-beat">
+            <b>Analyst read:</b> {readOf(shot)}
+          </p>
+          <p className="city-beat">
+            <b>What to do:</b> {shot.action}
           </p>
           <p className="city-why">{shot.why}</p>
           <dl className="soc-card" aria-label="Alert card">
@@ -830,6 +874,7 @@ export default function CityView({
             {[...ticker, ...ticker].map((t, i) => (
               <span key={`${t.id}-${i}`} className="ticker-item" aria-hidden={i >= ticker.length}>
                 <span className={`sev-dot sev-${t.sev}`} />
+                {t.sev === 'critical' && <span className="chip-breaking">BREAKING</span>}
                 {t.text}
                 {t.url ? (
                   <a href={t.url} target="_blank" rel="noopener noreferrer" tabIndex={i >= ticker.length ? -1 : 0}>
