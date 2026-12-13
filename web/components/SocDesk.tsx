@@ -155,6 +155,14 @@ function Ticker({
 }
 
 const STAGES = ["New", "Triaged", "Investigating", "Response", "Monitoring", "Closed"];
+const STAGE_HELP = [
+  "The case was just opened from a new finding and is waiting for triage.",
+  "Tier 1 scored and ranked it. It is waiting for an investigator.",
+  "An analyst agent is checking what else is linked to it.",
+  "A response action is recommended and waiting to be issued.",
+  "The action is issued. The agents re-check it every refresh and close the case when it leaves the feeds.",
+  "The finding left the feeds, so the case is closed. The resolution is above.",
+];
 
 const CASE_CSS = `
 .cf { margin: 14px 0 6px; display: grid; gap: 12px; }
@@ -194,6 +202,22 @@ const CASE_CSS = `
 .tile-panel p { margin: 0 0 6px; }
 .tile-panel ul { margin: 0; padding-left: 18px; display: grid; gap: 3px; }
 .tile-panel .linkish { background: none; border: 0; padding: 0; color: var(--text); font: inherit; text-decoration: underline; cursor: pointer; text-align: left; }
+:root { --band: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='12' viewBox='0 0 32 12'%3E%3Cpath d='M16 .75 23.25 6 16 11.25 8.75 6Z' fill='none' stroke='%23d2cbbb' stroke-width='1.5'/%3E%3Cpath d='M16 3.5 19.5 6 16 8.5 12.5 6Z' fill='%23e9c46a'/%3E%3Cpath d='M0 4h3v4H0zM29 4h3v4h-3z' fill='%23a7a18f'/%3E%3C/svg%3E"); }
+.sd-head::after { height: 12px; background-size: 32px 12px; opacity: 0.7; }
+.cf-stages li { position: relative; }
+.cf-stages li::before { content: ""; position: absolute; top: -3px; left: 0; right: 0; height: 3px; background: var(--text-2); transform: scaleX(0); transform-origin: left; }
+.cf-stages li.done::before, .cf-stages li.now::before { animation: cf-fill 0.55s ease-out forwards; animation-delay: calc(var(--i) * 140ms); }
+.cf-stages li.now::before { background: var(--text); }
+.cf-stages .n { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; border-radius: 50%; border: 1px solid var(--muted); font-size: 10px; margin-right: 2px; }
+.cf-stages li.done .n { background: var(--text-2); color: var(--bg); border-color: var(--text-2); }
+.cf-stages li.now .n { background: var(--text); color: var(--bg); border-color: var(--text); animation: cf-pulse 1.8s ease-in-out infinite; }
+.cf-help { margin: 0; font-size: 13px; color: var(--text-2); }
+.cf-help b { color: var(--text); }
+.stage-chip { display: inline-block; margin-left: 6px; padding: 0 7px; font-size: 11px; border: 1px solid var(--edge); border-radius: 999px; color: var(--text-2); }
+@keyframes cf-fill { to { transform: scaleX(1); } }
+@keyframes cf-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(243,239,230,0.5); } 50% { box-shadow: 0 0 0 5px rgba(243,239,230,0); } }
+@media (prefers-reduced-motion: reduce) { .cf-stages li::before { animation: none !important; transform: scaleX(1); } .cf-stages li.now .n { animation: none; } }
+@media (max-width: 1180px) { .sd-queue { order: 1; } .sd-thread { order: 2; } .sd-context { order: 3; } }
 @media (max-width: 1180px) { .sd-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 760px) { .sd-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 `;
@@ -232,13 +256,21 @@ function CaseFile({ kase, today }: { kase: SocCase; today: string }) {
           </span>
         )}
       </div>
-      <ol className="cf-stages" aria-label="Case stage">
+      <ol className="cf-stages" aria-label="Case stage" key={kase.id}>
         {STAGES.map((n, i) => (
-          <li key={n} className={i < stage ? "done" : i === stage ? "now" : ""}>
-            {n}
+          <li
+            key={n}
+            className={i < stage ? "done" : i === stage ? "now" : ""}
+            style={{ ["--i" as string]: i }}
+            aria-current={i === stage ? "step" : undefined}
+          >
+            <span className="n">{i + 1}</span> {n}
           </li>
         ))}
       </ol>
+      <p className="cf-help">
+        <b>{STAGES[stage]}.</b> {STAGE_HELP[stage]}
+      </p>
       {closed && (
         <div className="cf-resolution">
           <h3>Resolution</h3>
@@ -697,74 +729,76 @@ export default function SocDesk({
       )}
 
       <div className="sd-grid">
-        <section className="sd-queue" aria-labelledby="sd-queue-h">
-          <h2 id="sd-queue-h">
-            Triage queue <span className="num">{open.length} open</span>
-          </h2>
-          <p className="sd-sub">
-            Ordered by SLA due time. A case stays open while its finding is
-            still on the feeds.
-          </p>
-          <ul>
-            {open.map((c) => (
-              <li key={c.id}>
-                <button
-                  className={`sd-case ${kase?.id === c.id ? "on" : ""}`}
-                  aria-current={kase?.id === c.id ? "true" : undefined}
-                  onClick={() => openCase(c.id)}
-                >
-                  <span className={`sd-bar sev-${c.severity}`} aria-hidden />
-                  <span className="sd-case-text">
-                    <b>{c.title}</b>
-                    <small className="num">
-                      {sevOf(c.severity).label}, {c.id}
-                      {c.tier ? `, ${c.tier}` : ""}
-                    </small>
-                    <small className="num">
-                      {dayOf(c.opened_at) === today
-                        ? `New today, ${clock(c.opened_at)}`
-                        : `Opened ${when(c.opened_at, today)}`}
-                      {c.updated_at ? `, seen ${clock(c.updated_at)}` : ""}
-                    </small>
-                  </span>
-                  {c.sla && (
-                    <span
-                      className={`sd-sla sla-${c.sla.state.replace(" ", "-")}`}
-                    >
-                      {SLA_TEXT[c.sla.state] ?? c.sla.state}
-                      <small className="num">{when(c.sla.due, today)}</small>
+        <aside className="sd-context" aria-label="Context">
+          <section className="sd-feed" aria-labelledby="sd-feed-h">
+            <h3 id="sd-feed-h">Live event feed</h3>
+            <p className="sd-sub">Newest first. Places are listed addresses, not victims.</p>
+            <ul>
+              {feed.map((e) => (
+                <li key={e.id}>
+                  <button onClick={() => openEvent(e.id)}>
+                    <time className="num">
+                      {when(e.first_seen ?? e.observed_at, today)}
+                    </time>
+                    <span className={`dot sev-${e.severity}`} aria-hidden />
+                    <span className="feed-text">
+                      <b>{e.title}</b>
+                      <small>
+                        {sevOf(e.severity).label}, {placeOf(e)}
+                        {isFresh(e) ? ", just in" : ""}
+                      </small>
                     </span>
-                  )}
-                </button>
-              </li>
-            ))}
-          </ul>
-          {closed.length > 0 && (
-            <details className="sd-closed">
-              <summary>Closed ({closed.length})</summary>
-              <ul>
-                {closed.map((c) => (
-                  <li key={c.id}>
-                    <button
-                      className={`sd-case ${kase?.id === c.id ? "on" : ""}`}
-                      onClick={() => openCase(c.id)}
-                    >
-                      <span
-                        className={`sd-bar sev-${c.severity}`}
-                        aria-hidden
-                      />
-                      <span className="sd-case-text">
-                        <b>{c.title}</b>
-                        <small className="num">{c.id}, closed</small>
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </details>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+          <ContextMap data={data} events={events} onPick={openEvent} />
+          {za && (
+            <div className="sd-za">
+              <h3>South Africa by province</h3>
+              <p>
+                <span className="num">{za.metric}</span> South African
+                addresses on public blocklists this refresh.
+                {za.region
+                  ? ` DB-IP places the largest share in ${za.region}.`
+                  : ""}
+              </p>
+              <p className="sd-sub">
+                Province level is the finest this data allows.
+              </p>
+            </div>
           )}
-        </section>
-
+          <section className="sd-gates" aria-labelledby="sd-gates-h">
+            <h3 id="sd-gates-h">Human in the loop</h3>
+            <p className="sd-sub">
+              Agents do the work. The SOC Manager agent pre-approves, and a
+              human analyst gives the final yes on: containment on critical and
+              high cases, anything that would take down a business system, and
+              closing a case as a false positive.
+            </p>
+            <p>
+              <span className="num">{waiting.length}</span> waiting for a
+              human analyst.
+            </p>
+            <ul>
+              {waiting.slice(0, 5).map((a) => (
+                <li key={a.case + a.action}>
+                  <button onClick={() => openCase(a.case)}>
+                    <b>{a.case}</b> {a.action}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+          {soc?.handover && (
+            <div className="sd-handover">
+              <h3>Shift handover</h3>
+              <Agent name={soc.handover.by} />
+              <p>{soc.handover.text}</p>
+            </div>
+          )}
+        </aside>
         <section
           ref={caseRef}
           className={`sd-thread ${kase ? `sev-${kase.severity}` : ""}`}
@@ -889,76 +923,75 @@ export default function SocDesk({
           )}
         </section>
 
-        <aside className="sd-context" aria-label="Context">
-          <section className="sd-feed" aria-labelledby="sd-feed-h">
-            <h3 id="sd-feed-h">Live event feed</h3>
-            <p className="sd-sub">Newest first. Places are listed addresses, not victims.</p>
-            <ul>
-              {feed.map((e) => (
-                <li key={e.id}>
-                  <button onClick={() => openEvent(e.id)}>
-                    <time className="num">
-                      {when(e.first_seen ?? e.observed_at, today)}
-                    </time>
-                    <span className={`dot sev-${e.severity}`} aria-hidden />
-                    <span className="feed-text">
-                      <b>{e.title}</b>
-                      <small>
-                        {sevOf(e.severity).label}, {placeOf(e)}
-                        {isFresh(e) ? ", just in" : ""}
-                      </small>
+        <section className="sd-queue" aria-labelledby="sd-queue-h">
+          <h2 id="sd-queue-h">
+            Triage queue <span className="num">{open.length} open</span>
+          </h2>
+          <p className="sd-sub">
+            Ordered by SLA due time. A case stays open while its finding is
+            still on the feeds.
+          </p>
+          <ul>
+            {open.map((c) => (
+              <li key={c.id}>
+                <button
+                  className={`sd-case ${kase?.id === c.id ? "on" : ""}`}
+                  aria-current={kase?.id === c.id ? "true" : undefined}
+                  onClick={() => openCase(c.id)}
+                >
+                  <span className={`sd-bar sev-${c.severity}`} aria-hidden />
+                  <span className="sd-case-text">
+                    <b>{c.title}</b>
+                    <small className="num">
+                      {sevOf(c.severity).label}, {c.id}
+                      {c.tier ? `, ${c.tier}` : ""}
+                      <span className="stage-chip">{c.state}</span>
+                    </small>
+                    <small className="num">
+                      {dayOf(c.opened_at) === today
+                        ? `New today, ${clock(c.opened_at)}`
+                        : `Opened ${when(c.opened_at, today)}`}
+                      {c.updated_at ? `, seen ${clock(c.updated_at)}` : ""}
+                    </small>
+                  </span>
+                  {c.sla && (
+                    <span
+                      className={`sd-sla sla-${c.sla.state.replace(" ", "-")}`}
+                    >
+                      {SLA_TEXT[c.sla.state] ?? c.sla.state}
+                      <small className="num">{when(c.sla.due, today)}</small>
                     </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </section>
-          <ContextMap data={data} events={events} onPick={openEvent} />
-          {za && (
-            <div className="sd-za">
-              <h3>South Africa by province</h3>
-              <p>
-                <span className="num">{za.metric}</span> South African
-                addresses on public blocklists this refresh.
-                {za.region
-                  ? ` DB-IP places the largest share in ${za.region}.`
-                  : ""}
-              </p>
-              <p className="sd-sub">
-                Province level is the finest this data allows.
-              </p>
-            </div>
+                  )}
+                </button>
+              </li>
+            ))}
+          </ul>
+          {closed.length > 0 && (
+            <details className="sd-closed">
+              <summary>Closed ({closed.length})</summary>
+              <ul>
+                {closed.map((c) => (
+                  <li key={c.id}>
+                    <button
+                      className={`sd-case ${kase?.id === c.id ? "on" : ""}`}
+                      onClick={() => openCase(c.id)}
+                    >
+                      <span
+                        className={`sd-bar sev-${c.severity}`}
+                        aria-hidden
+                      />
+                      <span className="sd-case-text">
+                        <b>{c.title}</b>
+                        <small className="num">{c.id}, closed</small>
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </details>
           )}
-          <section className="sd-gates" aria-labelledby="sd-gates-h">
-            <h3 id="sd-gates-h">Human in the loop</h3>
-            <p className="sd-sub">
-              Agents do the work. The SOC Manager agent pre-approves, and a
-              human analyst gives the final yes on: containment on critical and
-              high cases, anything that would take down a business system, and
-              closing a case as a false positive.
-            </p>
-            <p>
-              <span className="num">{waiting.length}</span> waiting for a
-              human analyst.
-            </p>
-            <ul>
-              {waiting.slice(0, 5).map((a) => (
-                <li key={a.case + a.action}>
-                  <button onClick={() => openCase(a.case)}>
-                    <b>{a.case}</b> {a.action}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </section>
-          {soc?.handover && (
-            <div className="sd-handover">
-              <h3>Shift handover</h3>
-              <Agent name={soc.handover.by} />
-              <p>{soc.handover.text}</p>
-            </div>
-          )}
-        </aside>
+        </section>
+
       </div>
 
       <footer className="sd-foot">
