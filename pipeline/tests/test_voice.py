@@ -143,7 +143,9 @@ def test_elevenlabs_clips_are_reused_not_paid_for_twice(tmp_path, monkeypatch):
     _eleven_on(monkeypatch, "anchor")
     out = tmp_path / "audio"
     el: list = []
-    kw = dict(eng="edge", now=NOW, azure_synth=lambda t, v: b"e", eleven_synth=lambda t, v: el.append(t) or b"x")
+    kw = dict(
+        eng="edge", now=NOW, azure_synth=lambda t, v: b"e", eleven_synth=lambda t, v: el.append(t) or b"x"
+    )
     voice.render([A], out, _kokoro([]), _write, **kw)
     voice.render([A], out, _kokoro([]), _write, **kw)
     assert el == [A["text"]]
@@ -154,10 +156,19 @@ def test_elevenlabs_budget_and_failure_hand_lines_to_the_other_voices(tmp_path, 
     out = tmp_path / "audio"
     out.mkdir()
     (out / "eleven_usage.json").write_text(
-        json.dumps({"month": "2026-12", "chars": voice.ELEVEN_MONTHLY_BUDGET, "day": "2026-12-12", "day_chars": 0})
+        json.dumps(
+            {"month": "2026-12", "chars": voice.ELEVEN_MONTHLY_BUDGET, "day": "2026-12-12", "day_chars": 0}
+        )
     )
     m = voice.render(
-        [A], out, _kokoro([]), _write, eng="edge", now=NOW, azure_synth=lambda t, v: b"e", eleven_synth=lambda t, v: b"no"
+        [A],
+        out,
+        _kokoro([]),
+        _write,
+        eng="edge",
+        now=NOW,
+        azure_synth=lambda t, v: b"e",
+        eleven_synth=lambda t, v: b"no",
     )
     assert m["clips"]["anchor"][A["text"]] == voice.clip_name(A["text"], "anchor", "edge")
 
@@ -165,15 +176,35 @@ def test_elevenlabs_budget_and_failure_hand_lines_to_the_other_voices(tmp_path, 
         raise RuntimeError("quota")
 
     out2 = tmp_path / "audio2"
-    m = voice.render([A], out2, _kokoro([]), _write, eng="edge", now=NOW, azure_synth=lambda t, v: b"e", eleven_synth=broken)
+    m = voice.render(
+        [A],
+        out2,
+        _kokoro([]),
+        _write,
+        eng="edge",
+        now=NOW,
+        azure_synth=lambda t, v: b"e",
+        eleven_synth=broken,
+    )
     assert m["clips"]["anchor"][A["text"]] == voice.clip_name(A["text"], "anchor", "edge")
 
 
 def test_without_a_key_or_voice_ids_nothing_changes(tmp_path, monkeypatch):
     monkeypatch.delenv("ELEVENLABS_API_KEY", raising=False)
     _eleven_on(monkeypatch, "anchor")
-    m = voice.render([A], tmp_path / "a", _kokoro([]), _write, eng="edge", now=NOW, azure_synth=lambda t, v: b"e")
+    m = voice.render(
+        [A], tmp_path / "a", _kokoro([]), _write, eng="edge", now=NOW, azure_synth=lambda t, v: b"e"
+    )
     assert m["engine"] == "edge"
     monkeypatch.setattr(voice, "ELEVEN", {})
-    m = voice.render([A], tmp_path / "b", _kokoro([]), _write, eng="edge", now=NOW, azure_synth=lambda t, v: b"e", eleven_synth=lambda t, v: b"x")
+    m = voice.render(
+        [A],
+        tmp_path / "b",
+        _kokoro([]),
+        _write,
+        eng="edge",
+        now=NOW,
+        azure_synth=lambda t, v: b"e",
+        eleven_synth=lambda t, v: b"x",
+    )
     assert m["engine"] == "edge"
