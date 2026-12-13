@@ -162,7 +162,7 @@ export default function SocDesk({
   headline,
   soc,
   desk,
-  onGlobe,
+  onCity,
   onReplayIntro,
 }: {
   data: Latest;
@@ -170,7 +170,7 @@ export default function SocDesk({
   headline: ThreatEvent[];
   soc: Soc | null;
   desk: Desk | null;
-  onGlobe?: () => void;
+  onCity?: () => void;
   onReplayIntro?: () => void;
 }) {
   const cases = useMemo(() => soc?.cases ?? [], [soc]);
@@ -325,9 +325,9 @@ export default function SocDesk({
               Replay map intro
             </button>
           )}
-          {onGlobe && (
-            <button className="btn btn-ghost" onClick={onGlobe}>
-              Globe view
+          {onCity && (
+            <button className="btn btn-ghost" onClick={onCity}>
+              City view
             </button>
           )}
         </div>
