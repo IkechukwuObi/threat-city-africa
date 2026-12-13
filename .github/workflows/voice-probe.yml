@@ -3,7 +3,7 @@ name: voice-probe
 # the report are kept as a run artifact for a few days.
 on: workflow_dispatch
 permissions:
-  contents: read
+  contents: write  # only to keep the desk test clips on a claude/ work branch
 jobs:
   probe:
     runs-on: ubuntu-latest
@@ -41,6 +41,14 @@ jobs:
                   await go(i, a, t)
           asyncio.run(main())
           PY
+      - name: Keep the desk test clips on a claude/ work branch
+        if: startsWith(github.ref_name, 'claude/')
+        run: |
+          cd repo
+          mkdir -p voice-test && cp ../out/desk_*.mp3 voice-test/
+          git config user.name "threat-city-pipeline"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add voice-test && git commit -q -m "voice test clips" && git push -q origin HEAD:${{ github.ref_name }}
       - name: Render a test line with each en-ZA voice and pitch
         run: |
           line="Good evening from Johannesburg. Three critical findings are open on the desk tonight."

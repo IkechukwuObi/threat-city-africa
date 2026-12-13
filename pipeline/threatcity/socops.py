@@ -40,6 +40,7 @@ MITRE = {
     "T1595": ("Active Scanning", "Reconnaissance"),
     "T1584": ("Compromise Infrastructure", "Resource Development"),
     "T1566": ("Phishing", "Initial Access"),
+    "T1071": ("Application Layer Protocol", "Command and Control"),
 }
 SHIFTS = [(6, "Day shift"), (14, "Evening shift"), (22, "Night shift")]
 
@@ -198,6 +199,15 @@ PLAYBOOKS = {
             "Share the totals with the national CSIRT and ISP abuse desks, never single addresses.",
             "Advise router firmware updates and changed default passwords.",
             "Check the count again on the next refresh.",
+        ],
+    ),
+    "Botnet C2": (
+        "PB-C2-01 Botnet command servers",
+        [
+            "Block the listed command servers at the firewall and DNS.",
+            "Search network logs for any internal machine that contacted them.",
+            "Isolate and clean any machine that did.",
+            "Report South African servers to the hosting provider's abuse desk.",
         ],
     ),
     "Exploited vulnerability": (
