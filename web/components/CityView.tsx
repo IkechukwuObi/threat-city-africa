@@ -532,8 +532,12 @@ export default function CityView({
           }),
           new TextLayer({
             id: 'names',
-            data: city.buildings,
+            // The pinned building's name is on the pin label already, and the three names fan out
+            // up and down so they never sit on top of each other when the map is zoomed out.
+            data: city.buildings.filter((b) => !featured || b.name !== featured.pin.label),
             getPosition: (d) => [d.lng, d.lat, d.height + 40],
+            getPixelOffset: (d) => [0, (city.buildings.indexOf(d) - 1) * 28],
+            updateTriggers: { getPixelOffset: [city] },
             getText: (d) => d.name,
             getSize: 13,
             getColor: [238, 242, 248, 235],
@@ -579,7 +583,7 @@ export default function CityView({
             getPosition: (d) => [d.pin.lng, d.pin.lat, 0],
             getText: (d) => `${d.pin.label}  ·  tap for the briefing`,
             getSize: 14,
-            getPixelOffset: [0, -30],
+            getPixelOffset: [0, -44],
             getColor: [255, 255, 255, 255],
             background: true,
             getBackgroundColor: [6, 10, 17, 225],
