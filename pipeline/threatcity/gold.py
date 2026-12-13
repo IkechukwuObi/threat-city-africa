@@ -284,13 +284,42 @@ def _fmt(n: int) -> str:
 Locate = Callable[[list[str], str], "dict | None"]
 
 
+# Rough centres of South Africa's provinces, for pinning home findings no finer than a province.
+PROVINCE_CENTRE = {
+    "Gauteng": (-26.27, 28.11),
+    "Western Cape": (-33.23, 21.86),
+    "KwaZulu-Natal": (-28.53, 30.9),
+    "Eastern Cape": (-32.3, 26.42),
+    "Free State": (-28.45, 26.8),
+    "Limpopo": (-23.4, 29.42),
+    "Mpumalanga": (-25.57, 30.53),
+    "North West": (-26.66, 25.28),
+    "Northern Cape": (-29.05, 21.86),
+}
+
+
 def _placed(event: dict, found: dict | None) -> dict:
-    """Pin an event on its most common city when the IPs resolve, else keep the country centroid."""
+    """Where a finding goes on the map, and no finer than the data can honestly say.
+
+    Abroad, IP geolocation lands on data centre towns (a cloud region is not where an attacker
+    sits), so a foreign finding stays at its country. At home, South African addresses go no finer
+    than the province (POPIA: an address and a suburb together can point at a person)."""
     event.update({"city": None, "region": None, "city_share": None, "precision": "country"})
     if event["global"]:
         event["precision"] = "global"
-    elif found:
-        event.update(found)
+    elif found and event.get("iso2") == "ZA":
+        prov = found.get("top_region") or found.get("region") or ""
+        if prov in PROVINCE_CENTRE:
+            lat, lng = PROVINCE_CENTRE[prov]
+            event.update(
+                {
+                    "region": prov,
+                    "lat": lat,
+                    "lng": lng,
+                    "precision": "province",
+                    "city_share": found.get("region_share"),
+                }
+            )
     return event
 
 
@@ -506,7 +535,23 @@ def build_events(
         age_down(e, (prior or {}).get(e["id"]), now)
     sev = {"critical": 2, "high": 1, "medium": 0}
     events.sort(key=lambda e: e["score"], reverse=True)
-    ranked = sorted(events, key=lambda e: (sev[e["severity"]], e["new"], fresh(e), e["score"]), reverse=True)
+
+    # South Africa first: after any critical, home findings lead the headlines.
+    def home(e: dict) -> bool:
+        return e.get("iso2") == "ZA" or e["kind"] == "home"
+
+    ranked = sorted(
+        events,
+        key=lambda e: (
+            e["severity"] == "critical",
+            home(e),
+            sev[e["severity"]],
+            e["new"],
+            fresh(e),
+            e["score"],
+        ),
+        reverse=True,
+    )
     headline: list[str] = []
     per_kind: dict[str, int] = {}
     for e in ranked:

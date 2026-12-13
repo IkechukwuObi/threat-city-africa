@@ -1,6 +1,6 @@
 # Threat City Africa
 
-A 24/7 agent-run security operations centre for South Africa, published as a live intelligence feed on a 3D globe. Every 15 minutes, open source threat intelligence and the cyber news of the day flow through a medallion data pipeline and a desk of thirteen SOC agents. Each agent speaks to its own evidence in its own voice, with the source on screen. A skeptic agent, Buza, challenges every finding against a written checklist before it publishes, and a verifier agent checks every line against the fetched records before it goes on air. South Africa comes first.
+A 24/7 simulated security operations centre for South Africa, run by rule based agents and one open model on public threat feeds (not a production SOC, and it watches no one's network), published as a live intelligence feed on a city map and a 3D globe. Every 15 minutes, open source threat intelligence and the cyber news of the day flow through a medallion data pipeline and a desk of thirteen SOC agents. Each agent speaks to its own evidence in its own voice, with the source on screen. A skeptic agent, Buza, challenges every finding against a written checklist before it publishes, and a verifier agent checks every line against the fetched records before it goes on air. South Africa comes first.
 
 Engineered by Martin Obi as a capability showpiece across data engineering, security operations, machine learning and generative AI.
 

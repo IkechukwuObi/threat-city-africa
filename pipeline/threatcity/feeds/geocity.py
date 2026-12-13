@@ -80,9 +80,14 @@ class CityLocator:
         if not found:
             return None
         (city, region, lat, lng), n = Counter(found).most_common(1)[0]
+        top_region, rn = (
+            Counter(f[1] for f in found if f[1]).most_common(1)[0] if any(f[1] for f in found) else ("", 0)
+        )
         return {
             "city": city,
             "region": region,
+            "top_region": top_region,
+            "region_share": round(rn / max(total, 1), 3),
             "lat": lat,
             "lng": lng,
             "city_share": round(n / max(total, 1), 3),

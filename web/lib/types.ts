@@ -23,7 +23,7 @@ export type Arc = {
 
 export type Latest = {
   generated_at: string;
-  data_mode: 'live' | 'sample';
+  data_mode: "live" | "sample";
   viewpoint: { name: string; lat: number; lng: number };
   totals: {
     sources: number;
@@ -39,11 +39,30 @@ export type Latest = {
   africa: Country[];
   arcs: Arc[];
   categories: { category: string; sources: number; technique: string }[];
-  dshield_subnets: { network: string; attacks: number; name: string; country: string }[];
-  top_sources: { src_ip: string; src_country: string; src_country_name: string; count: number; severity_id: number }[];
+  dshield_subnets: {
+    network: string;
+    attacks: number;
+    name: string;
+    country: string;
+  }[];
+  top_sources: {
+    src_ip: string;
+    src_country: string;
+    src_country_name: string;
+    count: number;
+    severity_id: number;
+  }[];
   top_ports: { port: number; records: number; sources: number }[];
   layers: { bronze: number; silver: number; gold: number };
-  feeds: { id: string; name: string; url: string; rows: number | null; mode?: string; version?: string; via?: string }[];
+  feeds: {
+    id: string;
+    name: string;
+    url: string;
+    rows: number | null;
+    mode?: string;
+    version?: string;
+    via?: string;
+  }[];
 };
 
 export type Kev = {
@@ -63,13 +82,17 @@ export type Kev = {
   }[];
 };
 
-export type History = { hours: string[]; series: Record<string, number[]>; data_mode: string };
+export type History = {
+  hours: string[];
+  series: Record<string, number[]>;
+  data_mode: string;
+};
 
-export type Severity = 'critical' | 'high' | 'medium';
+export type Severity = "critical" | "high" | "medium";
 
 export type ThreatEvent = {
   id: string;
-  kind: 'wave' | 'home' | 'network' | 'exploited';
+  kind: "wave" | "home" | "network" | "exploited";
   score: number;
   severity: Severity;
   title: string;
@@ -88,7 +111,7 @@ export type ThreatEvent = {
   region?: string | null;
   /** Share of the event's IPs (or address ranges) in that city, 0 to 1. */
   city_share?: number | null;
-  precision?: 'city' | 'country' | 'global';
+  precision?: "city" | "province" | "country" | "global";
   source_name: string;
   source_url: string;
   observed_at: string;
@@ -96,12 +119,22 @@ export type ThreatEvent = {
   new?: boolean;
   analysis?: Analysis;
   /** Buza's verdict: every finding is challenged against a checklist before it publishes. */
-  checks?: { by: string; verdict: 'pass' | 'capped' | 'held'; passed: number; total: number; sources: string[] };
+  checks?: {
+    by: string;
+    verdict: "pass" | "capped" | "held";
+    passed: number;
+    total: number;
+    sources: string[];
+  };
   /** A critical finding with one source behind it, capped at high. */
   single_source?: boolean;
 };
 
-export type Events = { generated_at: string; headline: string[]; events: ThreatEvent[] };
+export type Events = {
+  generated_at: string;
+  headline: string[];
+  events: ThreatEvent[];
+};
 
 export interface AgentSignal {
   agent: string;
@@ -111,10 +144,10 @@ export interface AgentSignal {
 /** What the analyst agents wrote for an event. */
 export interface Analysis {
   signals: AgentSignal[];
-  trend: 'spike' | 'rising' | 'steady' | 'falling' | null;
+  trend: "spike" | "rising" | "steady" | "falling" | null;
   z: number | null;
   assessment: string;
-  confidence: 'high' | 'medium' | 'low';
+  confidence: "high" | "medium" | "low";
   action: string;
   lines: string[];
   /** The SOC agent accountable for each spoken line, in the same order. */
@@ -139,7 +172,11 @@ export interface SocAgent {
   /** Open cases this agent is accountable for. */
   owns?: number;
   /** How far the agent may go on its own: observe, recommend or act. */
-  autonomy?: { level: 'observe' | 'recommend' | 'act'; rank: number; scope: string };
+  autonomy?: {
+    level: "observe" | "recommend" | "act";
+    rank: number;
+    scope: string;
+  };
 }
 
 export interface Verdict {
@@ -211,9 +248,9 @@ export type DeskLine = {
 
 export type DeskSegment = {
   id: string;
-  kind: 'finding' | 'news';
+  kind: "finding" | "news";
   event_id?: string;
-  severity: 'critical' | 'high' | 'medium';
+  severity: "critical" | "high" | "medium";
   title: string;
   place: string;
   outlet?: string;
@@ -221,20 +258,31 @@ export type DeskSegment = {
   published?: string;
   sa?: boolean;
   /** How sure Indaba is that a story is South African. */
-  sa_confidence?: 'certain' | 'high' | 'low' | 'none';
+  sa_confidence?: "certain" | "high" | "low" | "none";
   official?: boolean;
   fresh?: boolean;
   verified?: boolean;
   lines: DeskLine[];
 };
 
-export type DeskAgent = { id: string; name: string; role: string; persona: string };
+export type DeskAgent = {
+  id: string;
+  name: string;
+  role: string;
+  persona: string;
+};
 
 export type Desk = {
   generated_at: string;
   cycle: number;
   roster: DeskAgent[];
-  counts: { findings: number; critical: number; high: number; news: number; sa_news: number };
+  counts: {
+    findings: number;
+    critical: number;
+    high: number;
+    news: number;
+    sa_news: number;
+  };
   segments: DeskSegment[];
   ai?: { model: string; segments: number } | null;
   audit?: {
@@ -263,21 +311,44 @@ export type OpsRun = {
   writeups?: number | null;
 };
 
-export type OpsEval = { tried?: number; passed?: number; pass_rate: number | null };
+export type OpsEval = {
+  tried?: number;
+  passed?: number;
+  pass_rate: number | null;
+};
 
 export type Ops = {
   generated_at: string;
   current: OpsRun;
-  latency: { median_seconds: number | null; steps: { name: string; median_seconds: number; last_seconds: number }[] };
+  latency: {
+    median_seconds: number | null;
+    steps: { name: string; median_seconds: number; last_seconds: number }[];
+  };
   reliability: {
     runs_24h: number;
     failed_24h: number;
     retried_24h: number;
-    failed: { id: number; attempt: number; started: string | null; conclusion: string | null; url: string | null }[];
+    failed: {
+      id: number;
+      attempt: number;
+      started: string | null;
+      conclusion: string | null;
+      url: string | null;
+    }[];
   };
-  cost: { per_refresh_usd: number; azure_chars_month: number; lines: { item: string; detail: string; usd: number }[] };
+  cost: {
+    per_refresh_usd: number;
+    azure_chars_month: number;
+    lines: { item: string; detail: string; usd: number }[];
+  };
   evals: {
-    auditor: { pass_rate: number | null; checked?: number; struck?: number; restored?: number; reasons: string[] };
+    auditor: {
+      pass_rate: number | null;
+      checked?: number;
+      struck?: number;
+      restored?: number;
+      reasons: string[];
+    };
     model_lines: OpsEval;
     writeups: OpsEval;
     scoreboard?: {

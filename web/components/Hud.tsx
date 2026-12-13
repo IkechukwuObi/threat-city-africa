@@ -323,7 +323,7 @@ function EventCard({
       <div className="event-actions">
         {!e.global && !zoomed && (
           <button className="btn btn-primary" onClick={onFly}>
-            Fly in to {e.precision === 'city' && e.city ? e.city : e.country}
+            Fly in to {e.precision === 'province' && e.region ? e.region : e.precision === 'city' && e.city ? e.city : e.country}
           </button>
         )}
         {e.global && (
@@ -427,7 +427,7 @@ export default function Hud({
             <h1>
               Threat City Africa
             </h1>
-            <p>An agent-run security operations centre for South Africa, engineered in Johannesburg by Martin Obi</p>
+            <p>A simulated security operations centre for South Africa, run by rule based agents and one open model on public threat feeds. Engineered in Johannesburg by Martin Obi</p>
           </div>
         </div>
         <div className="status">

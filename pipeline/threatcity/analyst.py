@@ -170,8 +170,8 @@ def _behaviour_text(b: dict | None, e: dict) -> str | None:
     if b["repeat"]:
         parts.append(f"{b['repeat']:,} reported more than once")
     text = ", ".join(parts) + "."
-    if e.get("city") and e.get("city_share"):
-        text += f" {round(100 * e['city_share'])} percent resolve to {e['city']}."
+    if e.get("precision") == "province" and e.get("region") and e.get("city_share"):
+        text += f" {round(100 * e['city_share'])} percent resolve to {e['region']}."
     return text
 
 

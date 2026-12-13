@@ -181,7 +181,7 @@ def check_event(
             and isinstance(lng, (int, float))
             and -90 <= lat <= 90
             and -180 <= lng <= 180
-            and e.get("precision") in ("city", "country")
+            and e.get("precision") in ("province", "country")
             and bool(e.get("iso2"))
         )
         checks.append(_check("location", ok, f"{e.get('precision')} level, {e.get('iso2')}"))

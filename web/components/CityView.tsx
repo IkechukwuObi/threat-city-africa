@@ -1002,7 +1002,8 @@ export default function CityView({
         <div className="city-title">
           <b>Threat City Africa</b>
           <small>
-            Tonight&apos;s real attack traffic against a made-up city
+            Addresses on tonight&apos;s public blocklists, drawn against a
+            made-up city
           </small>
         </div>
         <ViewSwitch view="city" onGlobe={onGlobe} />
@@ -1160,7 +1161,7 @@ export default function CityView({
       {!shot && (
         <div className="city-headline">
           <p className="city-hl-text">
-            No attack traffic in tonight&apos;s feed for this city yet.
+            No listed addresses in tonight&apos;s feed for this city yet.
           </p>
         </div>
       )}

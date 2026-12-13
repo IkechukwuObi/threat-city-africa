@@ -107,7 +107,7 @@ def test_dshield_reused_within_the_hour(tmp_path, monkeypatch):
     assert len(calls) == 2
 
 
-def test_events_pin_to_the_most_common_city_when_located():
+def test_home_findings_pin_to_a_province_and_never_finer():
     import polars as pl
 
     from threatcity import gold
@@ -153,7 +153,9 @@ def test_events_pin_to_the_most_common_city_when_located():
     now = datetime(2026, 12, 12, 10, 0, tzinfo=UTC)
     out = gold.build_events(net, {"subnets": []}, vulns, now, locate)
     wave = next(e for e in out["events"] if e["kind"] == "wave")
-    assert wave["city"] == "Durban" and wave["precision"] == "city" and wave["lat"] == -29.86
+    # POPIA: South African addresses go no finer than the province, and the city is dropped.
+    assert wave["city"] is None and wave["region"] == "KwaZulu-Natal" and wave["precision"] == "province"
+    assert (wave["lat"], wave["lng"]) == gold.PROVINCE_CENTRE["KwaZulu-Natal"]
     assert ("ZA" in {iso for _, iso in seen}) and sorted(seen[0][0]) == ["1.1.1.1", "1.1.1.2", "1.1.1.3"]
     plain = gold.build_events(net, {"subnets": []}, vulns, now)
     assert all(e["precision"] == "country" and e["city"] is None for e in plain["events"])

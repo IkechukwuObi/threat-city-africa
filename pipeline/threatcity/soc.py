@@ -104,7 +104,7 @@ def update_cases(prev: dict, events: list[dict], now: datetime) -> tuple[list[di
                 "event_id": eid,
                 "title": e["title"],
                 "severity": e["severity"],
-                "place": e.get("city") or e.get("country") or "Global",
+                "place": e.get("region") or e.get("country") or "Global",
                 "opened_at": at,
                 "missed": 0,
                 "history": [
@@ -225,7 +225,7 @@ def build(
         else []
     )
     located = net.filter(pl.col("src_country") != "ZZ").height
-    city = sum(1 for e in evs if e.get("precision") == "city")
+    city = sum(1 for e in evs if e.get("precision") == "province")
 
     scores = {iso: robust_z(s) for iso, s in history.get("series", {}).items() if not iso.startswith("_")}
     spikes = sorted((iso for iso, z in scores.items() if z and z["state"] == "spike"))
@@ -288,7 +288,7 @@ def build(
         agent(
             "Ndawo",
             "Adds geolocation and context",
-            f"Geolocated {round(100 * located / max(net.height, 1))} percent of sources with DB-IP; {city} findings pinned to a city.",
+            f"Geolocated {round(100 * located / max(net.height, 1))} percent of sources with DB-IP; {city} home findings pinned to a province; foreign findings stay at country level.",
             "Dumo",
         ),
         agent(

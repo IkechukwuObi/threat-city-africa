@@ -116,8 +116,8 @@ def _ago(iso: str, now: datetime) -> str:
 def _place(e: dict) -> str:
     if e.get("global"):
         return "worldwide"
-    if e.get("precision") == "city" and e.get("city"):
-        return f"{e['city']}, {_where(e.get('country'))}"
+    if e.get("precision") == "province" and e.get("region"):
+        return f"{e['region']}, South Africa"
     return _where(e.get("country"))
 
 
@@ -271,7 +271,11 @@ def _za_first(e: dict) -> int:
 def build(events: dict, news: list[dict], soc: dict, now: datetime) -> dict:
     cycle = int(now.timestamp() // 900)
     order = {"critical": 0, "high": 1, "medium": 2}
-    evs = sorted(events["events"], key=lambda e: (order[e["severity"]], _za_first(e), -e["score"]))
+    # South Africa first: a critical anywhere still leads, then every home finding, then the rest.
+    evs = sorted(
+        events["events"],
+        key=lambda e: (e["severity"] != "critical", _za_first(e), order[e["severity"]], -e["score"]),
+    )
     pool = [e for e in evs if e["severity"] in ("critical", "high")]
     if len(pool) < MIN_SEGMENTS:
         pool = evs[: max(MIN_SEGMENTS, len(pool))]

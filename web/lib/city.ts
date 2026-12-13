@@ -9,9 +9,9 @@
  * - A flaw that attackers are exploiting right now (the CISA catalogue) gets through when a
  *   building runs that product unpatched. Nothing else gets through.
  */
-import type { Arc, ThreatEvent } from './types';
+import type { Arc, ThreatEvent } from "./types";
 
-export type Kind = 'bank' | 'hospital' | 'municipality';
+export type Kind = "bank" | "hospital" | "municipality";
 
 export type Building = {
   id: string;
@@ -43,23 +43,30 @@ export const STREET_ZOOM = 17.6;
 
 const STACK: Record<Kind, { label: string; match: RegExp }[]> = {
   bank: [
-    { label: 'Palo Alto firewalls', match: /pan-os|palo alto/i },
-    { label: 'F5 BIG-IP gateways', match: /big-ip/i },
-    { label: 'Citrix NetScaler', match: /netscaler|citrix/i },
+    { label: "Palo Alto firewalls", match: /pan-os|palo alto/i },
+    { label: "F5 BIG-IP gateways", match: /big-ip/i },
+    { label: "Citrix NetScaler", match: /netscaler|citrix/i },
   ],
   hospital: [
-    { label: 'Fortinet firewalls', match: /forti/i },
-    { label: 'Linux servers', match: /linux kernel|^kernel$/i },
-    { label: 'Ivanti VPN', match: /ivanti|connect secure/i },
+    { label: "Fortinet firewalls", match: /forti/i },
+    { label: "Linux servers", match: /linux kernel|^kernel$/i },
+    { label: "Ivanti VPN", match: /ivanti|connect secure/i },
   ],
   municipality: [
-    { label: 'Exchange mail servers', match: /exchange server/i },
-    { label: 'Cisco mail gateway', match: /secure email|email gateway/i },
-    { label: 'TeamCity build server', match: /teamcity/i },
+    { label: "Exchange mail servers", match: /exchange server/i },
+    { label: "Cisco mail gateway", match: /secure email|email gateway/i },
+    { label: "TeamCity build server", match: /teamcity/i },
   ],
 };
 
-const b = (id: string, kind: Kind, name: string, lat: number, lng: number, height: number): Building => ({
+const b = (
+  id: string,
+  kind: Kind,
+  name: string,
+  lat: number,
+  lng: number,
+  height: number,
+): Building => ({
   id,
   kind,
   name,
@@ -72,42 +79,77 @@ const b = (id: string, kind: Kind, name: string, lat: number, lng: number, heigh
 /** Building names are invented for this project and stand for no real organisation. */
 export const CITIES: City[] = [
   {
-    id: 'jhb',
-    name: 'Johannesburg',
+    id: "jhb",
+    name: "Johannesburg",
     center: [28.0458, -26.2036],
     zoom: 15.1,
     bearing: -20,
     land: [0, 360],
     buildings: [
-      b('jhb-bank', 'bank', 'Highveld Ledger Bank', -26.2051, 28.0418, 150),
-      b('jhb-hosp', 'hospital', 'Jacaranda Ward Hospital', -26.1992, 28.0482, 70),
-      b('jhb-muni', 'municipality', 'Egoli Civic Centre', -26.2072, 28.0497, 60),
+      b("jhb-bank", "bank", "Highveld Ledger Bank", -26.2051, 28.0418, 150),
+      b(
+        "jhb-hosp",
+        "hospital",
+        "Jacaranda Ward Hospital",
+        -26.1992,
+        28.0482,
+        70,
+      ),
+      b(
+        "jhb-muni",
+        "municipality",
+        "Egoli Civic Centre",
+        -26.2072,
+        28.0497,
+        60,
+      ),
     ],
   },
   {
-    id: 'cpt',
-    name: 'Cape Town',
+    id: "cpt",
+    name: "Cape Town",
     center: [18.4232, -33.9188],
     zoom: 14.9,
     bearing: 200,
     land: [95, 290],
     buildings: [
-      b('cpt-bank', 'bank', 'Tidewater Mutual Bank', -33.9183, 18.4262, 130),
-      b('cpt-hosp', 'hospital', 'Lionshead Care Hospital', -33.9246, 18.4188, 60),
-      b('cpt-muni', 'municipality', 'Foreshore Civic Hall', -33.9214, 18.4306, 55),
+      b("cpt-bank", "bank", "Tidewater Mutual Bank", -33.9183, 18.4262, 130),
+      b(
+        "cpt-hosp",
+        "hospital",
+        "Lionshead Care Hospital",
+        -33.9246,
+        18.4188,
+        60,
+      ),
+      b(
+        "cpt-muni",
+        "municipality",
+        "Foreshore Civic Hall",
+        -33.9214,
+        18.4306,
+        55,
+      ),
     ],
   },
   {
-    id: 'dbn',
-    name: 'Durban',
+    id: "dbn",
+    name: "Durban",
     center: [31.0226, -29.8592],
     zoom: 15.0,
     bearing: 70,
     land: [185, 355],
     buildings: [
-      b('dbn-bank', 'bank', 'Indigo Coast Bank', -29.8574, 31.0242, 120),
-      b('dbn-hosp', 'hospital', 'Palmgrove Hospital', -29.8622, 31.0172, 60),
-      b('dbn-muni', 'municipality', 'Harbour Civic Centre', -29.8597, 31.0293, 55),
+      b("dbn-bank", "bank", "Indigo Coast Bank", -29.8574, 31.0242, 120),
+      b("dbn-hosp", "hospital", "Palmgrove Hospital", -29.8622, 31.0172, 60),
+      b(
+        "dbn-muni",
+        "municipality",
+        "Harbour Civic Centre",
+        -29.8597,
+        31.0293,
+        55,
+      ),
     ],
   },
 ];
@@ -119,7 +161,7 @@ export type Shot = {
   /** True when the attackers are inside South Africa: the line starts at that place, not at the border. */
   domestic?: boolean;
   target: Building;
-  outcome: 'stopped' | 'through';
+  outcome: "stopped" | "through";
   caption: string;
   /** Why, in one short plain sentence. */
   why: string;
@@ -127,7 +169,7 @@ export type Shot = {
   /** Where it lands: a tower, or a street somewhere in the city. */
   land: { lng: number; lat: number; z: number; label: string };
   /** For the alert card. */
-  severity: 'critical' | 'high' | 'medium' | null;
+  severity: "critical" | "high" | "medium" | null;
   technique: string;
   confidence: string;
   action: string;
@@ -143,63 +185,84 @@ export type Shot = {
 
 /** The public list behind each kind of traffic, so every line links to its source. */
 const CATEGORY_SOURCE: Record<string, { label: string; url: string }> = {
-  'SSH brute force': { label: 'blocklist.de SSH list', url: 'https://lists.blocklist.de/lists/ssh.txt' },
-  'Login brute force': { label: 'blocklist.de login list', url: 'https://lists.blocklist.de/lists/bruteforcelogin.txt' },
-  'Web attack': { label: 'blocklist.de web attack list', url: 'https://lists.blocklist.de/lists/apache.txt' },
-  'Mail abuse': { label: 'blocklist.de mail list', url: 'https://lists.blocklist.de/lists/mail.txt' },
+  "SSH brute force": {
+    label: "blocklist.de SSH list",
+    url: "https://lists.blocklist.de/lists/ssh.txt",
+  },
+  "Login brute force": {
+    label: "blocklist.de login list",
+    url: "https://lists.blocklist.de/lists/bruteforcelogin.txt",
+  },
+  "Web attack": {
+    label: "blocklist.de web attack list",
+    url: "https://lists.blocklist.de/lists/apache.txt",
+  },
+  "Mail abuse": {
+    label: "blocklist.de mail list",
+    url: "https://lists.blocklist.de/lists/mail.txt",
+  },
 };
-const FALLBACK_SOURCE = { label: 'blocklist.de', url: 'https://www.blocklist.de' };
+const FALLBACK_SOURCE = {
+  label: "blocklist.de",
+  url: "https://www.blocklist.de",
+};
 
 const h32 = (s: string) => {
   let x = 2166136261;
-  for (let i = 0; i < s.length; i++) x = Math.imul(x ^ s.charCodeAt(i), 16777619);
+  for (let i = 0; i < s.length; i++)
+    x = Math.imul(x ^ s.charCodeAt(i), 16777619);
   return (x >>> 0) / 4294967296;
 };
 
 /** A street somewhere in the city, the same one every time for the same key, never in the sea. */
 export function districtPoint(city: City, key: string): [number, number] {
   const [a, b2] = city.land;
-  const brg = a + (b2 - a) * h32(key + 'b');
-  const metres = 700 + 3300 * Math.sqrt(h32(key + 'm'));
+  const brg = a + (b2 - a) * h32(key + "b");
+  const metres = 700 + 3300 * Math.sqrt(h32(key + "m"));
   return offset(city.center[0], city.center[1], brg, metres);
 }
 
 const TECHNIQUE: Record<string, string> = {
-  T1190: 'Exploit public-facing application (T1190)',
-  T1110: 'Brute force (T1110)',
-  T1595: 'Active scanning (T1595)',
-  T1566: 'Phishing (T1566)',
+  T1190: "Exploit public-facing application (T1190)",
+  T1110: "Brute force (T1110)",
+  T1595: "Active scanning (T1595)",
+  T1566: "Phishing (T1566)",
 };
-const tech = (id?: string) => (id ? (TECHNIQUE[id] ?? id) : 'Not mapped');
+const tech = (id?: string) => (id ? (TECHNIQUE[id] ?? id) : "Not mapped");
 
 const STOP_ACTION: Record<string, string> = {
-  'Web attack': 'Keep the web firewall rules current and watch logs for the same addresses.',
-  'Mail abuse': 'Keep mail filtering strict and report the senders to the blocklist.',
-  'SSH brute force': 'Turn off password logins on servers and use keys with two-factor sign in.',
-  Scanning: 'Close ports that do not need to be open and keep the blocklist current.',
-  Phishing: 'Warn staff and block the sending domains at the mail gateway.',
-  Malware: 'Block the addresses at the edge and check endpoints for the same indicators.',
+  "Web attack":
+    "Keep the web firewall rules current and watch logs for the same addresses.",
+  "Mail abuse":
+    "Keep mail filtering strict and report the senders to the blocklist.",
+  "SSH brute force":
+    "Turn off password logins on servers and use keys with two-factor sign in.",
+  Scanning:
+    "Close ports that do not need to be open and keep the blocklist current.",
+  Phishing: "Warn staff and block the sending domains at the mail gateway.",
+  Malware:
+    "Block the addresses at the edge and check endpoints for the same indicators.",
 };
 
 const TARGET_OF: Record<string, Kind> = {
-  'Web attack': 'bank',
-  'Mail abuse': 'municipality',
-  'SSH brute force': 'hospital',
-  Scanning: 'hospital',
-  Phishing: 'bank',
-  Malware: 'municipality',
+  "Web attack": "bank",
+  "Mail abuse": "municipality",
+  "SSH brute force": "hospital",
+  Scanning: "hospital",
+  Phishing: "bank",
+  Malware: "municipality",
 };
 
 const PLAIN: Record<string, string> = {
-  'Web attack': 'Web attacks',
-  'Mail abuse': 'Spam and mail attacks',
-  'SSH brute force': 'Password guessing',
-  Scanning: 'Scans looking for open doors',
-  Phishing: 'Phishing',
-  Malware: 'Malware traffic',
+  "Web attack": "Web attacks",
+  "Mail abuse": "Spam and mail attacks",
+  "SSH brute force": "Password guessing",
+  Scanning: "Scans looking for open doors",
+  Phishing: "Phishing",
+  Malware: "Malware traffic",
 };
 
-const n = (x: number) => x.toLocaleString('en-ZA');
+const n = (x: number) => x.toLocaleString("en-ZA");
 
 /** Tonight's shots for one city, built from the latest refresh: traffic lands all over the city
  * (stopped at the edge), flaws go at the towers (through when a tower runs the product). */
@@ -209,31 +272,46 @@ export function shotsFor(
   events: ThreatEvent[],
   techniques: Record<string, string> = {},
 ): Shot[] {
-  const byKind = (k: Kind) => city.buildings.find((x) => x.kind === k) ?? city.buildings[0];
-  const top = [...arcs].filter((a) => a.iso2 !== 'ZA').sort((x, y) => y.attacks - x.attacks).slice(0, 10);
+  const byKind = (k: Kind) =>
+    city.buildings.find((x) => x.kind === k) ?? city.buildings[0];
+  const top = [...arcs]
+    .filter((a) => a.iso2 !== "ZA")
+    .sort((x, y) => y.attacks - x.attacks)
+    .slice(0, 10);
   const most = top[0]?.attacks || 1;
   const traffic: Shot[] = top.flatMap((a, i) => {
-    const cat = a.category ?? 'Scanning';
-    const target = byKind(TARGET_OF[cat] ?? (['bank', 'hospital', 'municipality'] as Kind[])[i % 3]);
+    const cat = a.category ?? "Scanning";
+    const target = byKind(
+      TARGET_OF[cat] ?? (["bank", "hospital", "municipality"] as Kind[])[i % 3],
+    );
     const weight = Math.max(0.25, Math.sqrt(a.attacks / most));
     // Bigger sources throw more lines: one at the tower they go for, more at streets across the city.
     const volleys = 1 + Math.min(3, Math.round(weight * 3));
     // The finding on the desk for the same country and behaviour gives the city and the exact list.
-    const wave = events.find((e) => e.kind === 'wave' && e.iso2 === a.iso2 && e.category === cat);
-    const whence = wave?.city && wave.precision === 'city' ? `addresses around ${wave.city}, ${a.name}` : a.name;
-    const url = wave?.source_url?.startsWith('https://') ? wave.source_url : null;
-    const source = url ? { label: wave?.source_name || 'blocklist.de', url } : (CATEGORY_SOURCE[cat] ?? FALLBACK_SOURCE);
+    const wave = events.find(
+      (e) => e.kind === "wave" && e.iso2 === a.iso2 && e.category === cat,
+    );
+    // Abroad the place stays the country: IP geolocation lands on data centre towns, not attackers.
+    const whence = a.name;
+    const url = wave?.source_url?.startsWith("https://")
+      ? wave.source_url
+      : null;
+    const source = url
+      ? { label: wave?.source_name || "blocklist.de", url }
+      : (CATEGORY_SOURCE[cat] ?? FALLBACK_SOURCE);
     return Array.from({ length: volleys }, (_, k) => {
       const atTower = k === 0;
-      const [lng, lat] = atTower ? [target.lng, target.lat] : districtPoint(city, `${a.iso2}-${k}`);
+      const [lng, lat] = atTower
+        ? [target.lng, target.lat]
+        : districtPoint(city, `${a.iso2}-${k}`);
       const where = atTower ? target.name : `streets across ${city.name}`;
       return {
         id: `t-${city.id}-${a.iso2}-${k}`,
         from: { name: a.name, lng: a.startLng, lat: a.startLat },
         target,
-        outcome: 'stopped' as const,
-        caption: `${PLAIN[cat] ?? cat} from ${whence} hit ${where}.`,
-        why: `Stopped. Every one of the ${n(a.attacks)} attacks from ${a.name} in tonight's feed comes from an address on a blocklist.`,
+        outcome: "stopped" as const,
+        caption: `${n(a.sources)} addresses in ${whence} are listed for ${(PLAIN[cat] ?? cat).toLowerCase()}, drawn against ${where}.`,
+        why: `Stopped. These ${n(a.sources)} addresses are on a public blocklist tonight, so an edge that uses the list drops them. The line shows where they sit, not a confirmed attack on this city.`,
         source,
         eventId: wave?.id,
         pin: { lng, lat, label: where },
@@ -242,59 +320,81 @@ export function shotsFor(
         technique: tech(techniques[cat]),
         confidence: `High: ${n(a.sources)} listed addresses in tonight's feeds`,
         action: STOP_ACTION[cat] ?? STOP_ACTION.Scanning,
-        anchor: `${PLAIN[cat] ?? cat} from ${whence} reached ${where} in ${city.name} tonight, and the blocklist stopped all ${n(a.attacks)} of them.`,
+        anchor: `${n(a.sources)} addresses in ${whence} are on tonight's blocklists for ${(PLAIN[cat] ?? cat).toLowerCase()}. Drawn against ${where} in ${city.name}, a made-up target, a blocklist would stop them.`,
         weight,
       };
     });
   });
   // Attack traffic from addresses inside South Africa starts where those addresses are.
   const home: Shot[] = events
-    .filter((e) => e.kind === 'home' && e.iso2 === 'ZA' && e.lat != null && e.lng != null)
+    .filter(
+      (e) =>
+        e.kind === "home" && e.iso2 === "ZA" && e.lat != null && e.lng != null,
+    )
     .slice(0, 2)
     .flatMap((e) => {
-      const cat = e.category || 'Scanning';
-      const target = byKind(TARGET_OF[cat] ?? 'municipality');
-      const place = e.city ? `South African addresses, most of them around ${e.city},` : 'South African addresses';
-      const url = e.source_url?.startsWith('https://') ? e.source_url : null;
+      const cat = e.category || "Scanning";
+      const target = byKind(TARGET_OF[cat] ?? "municipality");
+      const place = e.region
+        ? `South African addresses, most of them in ${e.region},`
+        : "South African addresses";
+      const url = e.source_url?.startsWith("https://") ? e.source_url : null;
       return [0, 1].map((k) => {
         const atTower = k === 0;
-        const [lng, lat] = atTower ? [target.lng, target.lat] : districtPoint(city, `za-${e.id}-${k}`);
+        const [lng, lat] = atTower
+          ? [target.lng, target.lat]
+          : districtPoint(city, `za-${e.id}-${k}`);
         const where = atTower ? target.name : `streets across ${city.name}`;
         return {
           id: `h-${city.id}-${e.id}-${k}`,
-          from: { name: e.city ?? 'South Africa', lng: e.lng, lat: e.lat },
+          from: { name: e.city ?? "South Africa", lng: e.lng, lat: e.lat },
           domestic: true,
           target,
-          outcome: 'stopped' as const,
-          caption: `${PLAIN[cat] ?? cat} from ${place} hit ${where}.`,
-          why: 'Stopped. These addresses are on a blocklist in tonight\'s feed, so the edge drops them.',
-          source: url ? { label: e.source_name || 'blocklist.de', url } : (CATEGORY_SOURCE[cat] ?? FALLBACK_SOURCE),
+          outcome: "stopped" as const,
+          caption: `${place} listed for ${(PLAIN[cat] ?? cat).toLowerCase()}, drawn against ${where}.`,
+          why: "Stopped. These addresses are on a blocklist in tonight's feed, so the edge drops them.",
+          source: url
+            ? { label: e.source_name || "blocklist.de", url }
+            : (CATEGORY_SOURCE[cat] ?? FALLBACK_SOURCE),
           eventId: e.id,
           // The pin goes where the addresses are: a real South African place from the feed's geolocation.
-          pin: { lng: e.lng as number, lat: e.lat as number, label: e.city ?? 'South Africa' },
-          land: { lng, lat, z: atTower ? target.height * 0.8 : 0, label: where },
+          pin: {
+            lng: e.lng as number,
+            lat: e.lat as number,
+            label: e.region ?? "South Africa",
+          },
+          land: {
+            lng,
+            lat,
+            z: atTower ? target.height * 0.8 : 0,
+            label: where,
+          },
           severity: null,
           technique: tech(techniques[cat] || e.technique),
-          confidence: e.metric ? `High: ${n(e.metric)} listed South African addresses in tonight's feeds` : 'High: listed in tonight\'s feeds',
+          confidence: e.metric
+            ? `High: ${n(e.metric)} listed South African addresses in tonight's feeds`
+            : "High: listed in tonight's feeds",
           action: STOP_ACTION[cat] ?? STOP_ACTION.Scanning,
-          anchor: `${PLAIN[cat] ?? cat} from ${place} reached ${where} in ${city.name} tonight, and the blocklist stopped it.`,
+          anchor: `${place} are on tonight's blocklists for ${(PLAIN[cat] ?? cat).toLowerCase()}. Drawn against ${where} in ${city.name}, a made-up target, a blocklist would stop them.`,
           weight: 0.6,
         };
       });
     });
   traffic.splice(1, 0, ...home);
-  const flaws = events.filter((e) => e.kind === 'exploited').slice(0, 6);
+  const flaws = events.filter((e) => e.kind === "exploited").slice(0, 6);
   const exploited: Shot[] = flaws.map((e, i) => {
-    const product = e.title.replace(/ under active exploitation$/i, '');
-    const hit = city.buildings.map((bld) => ({ bld, run: bld.runs.find((r) => r.match.test(product)) })).find((x) => x.run);
+    const product = e.title.replace(/ under active exploitation$/i, "");
+    const hit = city.buildings
+      .map((bld) => ({ bld, run: bld.runs.find((r) => r.match.test(product)) }))
+      .find((x) => x.run);
     const target = hit?.bld ?? city.buildings[i % city.buildings.length];
-    const url = e.source_url?.startsWith('https://') ? e.source_url : null;
-    const label = e.source_name || 'CISA';
+    const url = e.source_url?.startsWith("https://") ? e.source_url : null;
+    const label = e.source_name || "CISA";
     return {
       id: `x-${city.id}-${e.id}`,
       from: { name: null, lng: null, lat: null },
       target,
-      outcome: hit ? ('through' as const) : ('stopped' as const),
+      outcome: hit ? ("through" as const) : ("stopped" as const),
       caption: `Attackers are using a new flaw in ${product}.`,
       why: hit
         ? `Got through. ${target.name} runs ${hit.run!.label} and has not patched yet, so this needs a person now.`
@@ -302,8 +402,16 @@ export function shotsFor(
       source: url ? { label, url } : null,
       eventId: e.id,
       pin: { lng: target.lng, lat: target.lat, label: target.name },
-      land: { lng: target.lng, lat: target.lat, z: target.height * 0.7, label: target.name },
-      severity: e.severity === 'critical' || e.severity === 'high' ? e.severity : 'medium',
+      land: {
+        lng: target.lng,
+        lat: target.lat,
+        z: target.height * 0.7,
+        label: target.name,
+      },
+      severity:
+        e.severity === "critical" || e.severity === "high"
+          ? e.severity
+          : "medium",
       technique: tech(e.technique),
       confidence: `Confirmed: ${label} lists it as exploited in the wild`,
       action: hit
@@ -325,15 +433,29 @@ export function shotsFor(
 }
 
 /** Initial great-circle bearing from the city to a point, in degrees. */
-export function bearingTo(fromLng: number, fromLat: number, toLng: number, toLat: number): number {
+export function bearingTo(
+  fromLng: number,
+  fromLat: number,
+  toLng: number,
+  toLat: number,
+): number {
   const r = Math.PI / 180;
   const y = Math.sin((toLng - fromLng) * r) * Math.cos(toLat * r);
-  const x = Math.cos(fromLat * r) * Math.sin(toLat * r) - Math.sin(fromLat * r) * Math.cos(toLat * r) * Math.cos((toLng - fromLng) * r);
+  const x =
+    Math.cos(fromLat * r) * Math.sin(toLat * r) -
+    Math.sin(fromLat * r) *
+      Math.cos(toLat * r) *
+      Math.cos((toLng - fromLng) * r);
   return (Math.atan2(y, x) / r + 360) % 360;
 }
 
 /** Move a point a distance in metres along a bearing (flat earth is fine at city scale). */
-export function offset(lng: number, lat: number, bearing: number, metres: number): [number, number] {
+export function offset(
+  lng: number,
+  lat: number,
+  bearing: number,
+  metres: number,
+): [number, number] {
   const r = Math.PI / 180;
   const dLat = (metres * Math.cos(bearing * r)) / 110_574;
   const dLng = (metres * Math.sin(bearing * r)) / (111_320 * Math.cos(lat * r));
@@ -343,14 +465,26 @@ export function offset(lng: number, lat: number, bearing: number, metres: number
 export const SHIELD_M = 140;
 
 /** Point on a sphere `km` from a start along a bearing. */
-export function destination(lng: number, lat: number, bearing: number, km: number): [number, number] {
+export function destination(
+  lng: number,
+  lat: number,
+  bearing: number,
+  km: number,
+): [number, number] {
   const r = Math.PI / 180;
   const d = km / 6371;
   const b = bearing * r;
   const p1 = lat * r;
   const l1 = lng * r;
-  const p2 = Math.asin(Math.sin(p1) * Math.cos(d) + Math.cos(p1) * Math.sin(d) * Math.cos(b));
-  const l2 = l1 + Math.atan2(Math.sin(b) * Math.sin(d) * Math.cos(p1), Math.cos(d) - Math.sin(p1) * Math.sin(p2));
+  const p2 = Math.asin(
+    Math.sin(p1) * Math.cos(d) + Math.cos(p1) * Math.sin(d) * Math.cos(b),
+  );
+  const l2 =
+    l1 +
+    Math.atan2(
+      Math.sin(b) * Math.sin(d) * Math.cos(p1),
+      Math.cos(d) - Math.sin(p1) * Math.sin(p2),
+    );
   return [l2 / r, p2 / r];
 }
 
@@ -362,19 +496,32 @@ function inRing(lng: number, lat: number, ring: [number, number][]): boolean {
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
     const [xi, yi] = ring[i];
     const [xj, yj] = ring[j];
-    if (yi > lat !== yj > lat && lng < ((xj - xi) * (lat - yi)) / (yj - yi) + xi) inside = !inside;
+    if (
+      yi > lat !== yj > lat &&
+      lng < ((xj - xi) * (lat - yi)) / (yj - yi) + xi
+    )
+      inside = !inside;
   }
   return inside;
 }
 
 export function onLand(lng: number, lat: number, land: Land): boolean {
-  return land.some((poly) => poly.reduce((acc, ring) => (inRing(lng, lat, ring) ? !acc : acc), false));
+  return land.some((poly) =>
+    poly.reduce((acc, ring) => (inRing(lng, lat, ring) ? !acc : acc), false),
+  );
 }
 
 /** Where a line from outside crosses into South Africa on its way to a point: walk out from the
  * point along the attackers' bearing until the land ends. Never closer than `minKm`, so a line
  * always comes in from off the screen. */
-export function borderEntry(lng: number, lat: number, bearing: number, land: Land, minKm = 14, maxKm = 2600): [number, number] {
+export function borderEntry(
+  lng: number,
+  lat: number,
+  bearing: number,
+  land: Land,
+  minKm = 14,
+  maxKm = 2600,
+): [number, number] {
   let last = 0;
   let outside = 0;
   for (let km = 4; km <= maxKm; km += 4) {
@@ -391,19 +538,28 @@ export function borderEntry(lng: number, lat: number, bearing: number, land: Lan
  * crosses the border or the coast and comes down in a high arc; from inside the country it starts
  * at that place. Stopped traffic stops just short of a tower, at the edge shield. Points crowd
  * towards the end so the visible approach over the city is smooth. */
-export function shotPath(s: Shot, land: Land | null = null, steps = 90): [number, number, number][] {
+export function shotPath(
+  s: Shot,
+  land: Land | null = null,
+  steps = 90,
+): [number, number, number][] {
   const L = s.land;
   const known = s.from.lng != null && s.from.lat != null;
-  const brg = known ? bearingTo(L.lng, L.lat, s.from.lng!, s.from.lat!) : (h32(s.id) * 360) % 360;
+  const brg = known
+    ? bearingTo(L.lng, L.lat, s.from.lng!, s.from.lat!)
+    : (h32(s.id) * 360) % 360;
   const start: [number, number] =
     s.domestic && known
       ? [s.from.lng!, s.from.lat!]
       : land
         ? borderEntry(L.lng, L.lat, brg, land)
         : offset(L.lng, L.lat, brg, 9000);
-  const short = s.outcome === 'stopped' && L.z > 0 ? SHIELD_M : 0;
+  const short = s.outcome === "stopped" && L.z > 0 ? SHIELD_M : 0;
   const end = short ? offset(L.lng, L.lat, brg, short) : [L.lng, L.lat];
-  const distM = Math.hypot((end[0] - start[0]) * 111_320 * Math.cos(L.lat * (Math.PI / 180)), (end[1] - start[1]) * 110_574);
+  const distM = Math.hypot(
+    (end[0] - start[0]) * 111_320 * Math.cos(L.lat * (Math.PI / 180)),
+    (end[1] - start[1]) * 110_574,
+  );
   const peakM = Math.min(90_000, Math.max(2600, distM * 0.14));
   const pts: [number, number, number][] = [];
   for (let i = 0; i <= steps; i++) {
