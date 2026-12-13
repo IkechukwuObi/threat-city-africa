@@ -208,3 +208,14 @@ def test_without_a_key_or_voice_ids_nothing_changes(tmp_path, monkeypatch):
         eleven_synth=lambda t, v: b"x",
     )
     assert m["engine"] == "edge"
+
+
+def test_older_clip_is_upgraded_to_an_agent_voice_only_while_there_is_room(tmp_path, monkeypatch):
+    monkeypatch.setattr(voice, "ELEVEN", {"anchor": "voice-id"})
+    (tmp_path / voice.clip_name("Hello there", "anchor", "edge")).write_bytes(b"x")
+    line = {"text": "Hello there", "voice": "anchor"}
+    assert voice.missing([line], tmp_path, "edge") == []
+    assert voice.missing([line], tmp_path, "edge", eleven_room=100) == [line]
+    assert voice.missing([line], tmp_path, "edge", eleven_room=5) == []
+    (tmp_path / voice.clip_name("Hello there", "anchor", "eleven")).write_bytes(b"x")
+    assert voice.missing([line], tmp_path, "edge", eleven_room=100) == []
