@@ -218,9 +218,10 @@ jobs:
           git add -A web/public/data web/public/audio
           if git diff --cached --quiet; then echo "No change"; exit 0; fi
           git commit -m "data: refresh"
-          # Code may have landed on main while this run worked; replay the data commit on top.
+          # Code or an earlier run's data may have landed on main while this run worked; replay the
+          # data commit on top, and where two runs touched the same data file this run's newer copy wins.
           for i in 1 2 3; do
             git push && exit 0
-            git pull --rebase origin main || exit 1
+            git pull --rebase -X theirs origin main || { git rebase --abort; exit 1; }
           done
           exit 1
