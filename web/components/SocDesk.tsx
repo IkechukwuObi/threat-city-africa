@@ -13,10 +13,10 @@ import { speakLines, stopSpeaking, unlockSpeech } from "@/lib/voice";
 import ContextMap, { isFresh } from "./ContextMap";
 
 const SEV: Record<string, { n: number; label: string }> = {
-  critical: { n: 1, label: "Sev 1" },
-  high: { n: 2, label: "Sev 2" },
-  medium: { n: 3, label: "Sev 3" },
-  low: { n: 4, label: "Sev 4" },
+  critical: { n: 1, label: "Critical" },
+  high: { n: 2, label: "High" },
+  medium: { n: 3, label: "Medium" },
+  low: { n: 4, label: "Low" },
 };
 const sevOf = (s: string) => SEV[s] ?? SEV.medium;
 const SAST = "Africa/Johannesburg";
@@ -47,7 +47,6 @@ const SLA_TEXT: Record<string, string> = {
 /** When the desk first went live on the public site. */
 const LIVE_SINCE = "2026-12-12T08:29:00Z";
 
-/** Each logged agent step counts as this many analyst minutes: our assumption, not a measurement. */
 
 /** Due first: breached and nearest SLA at the top, the way an analyst works a queue. */
 function byDue(a: SocCase, b: SocCase) {
@@ -155,6 +154,125 @@ function Ticker({
   );
 }
 
+const STAGES = ["New", "Triaged", "Investigating", "Response", "Monitoring", "Closed"];
+
+const CASE_CSS = `
+.cf { margin: 14px 0 6px; display: grid; gap: 12px; }
+.cf-status { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 10px 12px; border: 1px solid var(--edge); border-radius: var(--r-sm); background: rgba(255,255,255,0.03); }
+.cf-badge { font-family: var(--cond); font-weight: 700; font-size: 15px; letter-spacing: 0.06em; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--text-2); color: var(--text); }
+.cf-badge.closed { background: var(--text-2); color: var(--bg); }
+.cf-fact { font-size: 13px; color: var(--text-2); }
+.cf-fact b { color: var(--text); font-weight: 600; }
+.cf-stages { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; list-style: none; margin: 0; padding: 0; }
+.cf-stages li { font-size: 11.5px; color: var(--muted); border-top: 3px solid var(--edge); padding-top: 4px; }
+.cf-stages li.done { color: var(--text-2); border-top-color: var(--text-2); }
+.cf-stages li.now { color: var(--text); font-weight: 700; border-top-color: var(--text); }
+.cf-resolution { border: 1px solid var(--text-2); border-radius: var(--r-sm); padding: 10px 12px; }
+.cf-resolution h3, .cf-box h3, .cf-time h3 { margin: 0 0 6px; font-family: var(--cond); font-size: 16px; }
+.cf-box { border: 1px solid var(--edge); border-radius: var(--r-sm); padding: 10px 12px; }
+.cf-box p { margin: 0 0 6px; font-size: 13.5px; }
+.cf-box ul { margin: 0; padding-left: 18px; font-size: 13px; color: var(--text-2); }
+.cf-time ol { list-style: none; margin: 0; padding: 0 0 0 14px; border-left: 2px solid var(--edge); display: grid; gap: 10px; }
+.cf-time li { position: relative; font-size: 13.5px; }
+.cf-time li::before { content: ""; position: absolute; left: -20px; top: 6px; width: 10px; height: 10px; border-radius: 50%; background: var(--bg); border: 2px solid var(--text-2); }
+.cf-time li.change::before { background: var(--text); }
+.cf-time time { display: block; font-size: 12px; color: var(--muted); }
+.cf-time .tag { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; border: 1px solid var(--text-2); border-radius: 999px; padding: 0 7px; margin-left: 6px; }
+@media (max-width: 760px) { .cf-stages { grid-template-columns: repeat(3, 1fr); } }
+`;
+
+function CaseFile({ kase, today }: { kase: SocCase; today: string }) {
+  const closed = kase.state === "Closed" || kase.queue_state === "Closed";
+  const stage = Math.max(0, Math.min(5, kase.stage ?? (closed ? 5 : 2)));
+  const steps = kase.history ?? [];
+  const closing = [...steps].reverse().find((x) => x.state === "Closed");
+  const v = kase.verdict;
+  return (
+    <div className="cf">
+      <style>{CASE_CSS}</style>
+      <div className="cf-status" role="status">
+        <span className={`cf-badge ${closed ? "closed" : ""}`}>
+          {closed ? "CLOSED" : "OPEN"}
+        </span>
+        <span className="cf-fact">
+          Stage <b>{kase.state}</b>
+        </span>
+        <span className="cf-fact">
+          Opened <b>{when(kase.opened_at, today)}</b>
+        </span>
+        <span className="cf-fact">
+          {closed ? "Closed" : "Last checked"}{" "}
+          <b>{when(kase.updated_at, today)}</b>
+        </span>
+        {kase.owner && (
+          <span className="cf-fact">
+            Owner <b>{titled(kase.owner)}</b>
+          </span>
+        )}
+        {kase.sla && (
+          <span className={`cf-fact sla-${kase.sla.state.replace(" ", "-")}`}>
+            SLA <b>{SLA_TEXT[kase.sla.state] ?? kase.sla.state}</b>, {kase.sla.clock}
+          </span>
+        )}
+      </div>
+      <ol className="cf-stages" aria-label="Case stage">
+        {STAGES.map((n, i) => (
+          <li key={n} className={i < stage ? "done" : i === stage ? "now" : ""}>
+            {n}
+          </li>
+        ))}
+      </ol>
+      {closed && (
+        <div className="cf-resolution">
+          <h3>Resolution</h3>
+          <p>
+            {closing?.note ?? "Closed."}{" "}
+            {closing ? `${titled(closing.agent)}, ${when(closing.at, today)} SAST.` : ""}
+          </p>
+        </div>
+      )}
+      {v && (
+        <div className="cf-box">
+          <h3>
+            Verdict, {Math.round(v.confidence * 100)} percent confidence
+          </h3>
+          <p>{v.call}</p>
+          {v.factors.length > 0 && (
+            <ul>
+              {v.factors.map((f) => (
+                <li key={f}>{f}</li>
+              ))}
+            </ul>
+          )}
+          {!closed && (kase.next_step || v.action) && (
+            <p style={{ marginTop: 8 }}>
+              <b>Next:</b> {kase.next_step || v.action}
+            </p>
+          )}
+        </div>
+      )}
+      {steps.length > 0 && (
+        <div className="cf-time">
+          <h3>What changed, step by step</h3>
+          <ol>
+            {steps.map((x, i) => {
+              const change = /severity changed/i.test(x.note);
+              return (
+                <li key={`${x.at}-${i}`} className={change ? "change" : ""}>
+                  <time dateTime={x.at}>{when(x.at, today)} SAST</time>
+                  <b>{titled(x.agent)}</b>, {x.state}
+                  {change && <span className="tag">Severity change</span>}
+                  <div>{x.note}</div>
+                </li>
+              );
+            })}
+          </ol>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function SocDesk({
   data,
   events,
@@ -208,7 +326,7 @@ export default function SocDesk({
     if (c) openCase(c.id);
   };
 
-  // The SOC Lead speaks up only when a Sev 1 or Sev 2 is open.
+  // The SOC Lead speaks up only when a critical or high case is open.
   const urgent = open.find((c) => sevOf(c.severity).n <= 2) ?? null;
   const leadLine = urgent
     ? desk?.segments
@@ -421,7 +539,7 @@ export default function SocDesk({
         </section>
       ) : (
         <p className="sd-quiet">
-          No Sev 1 or Sev 2 open, so the SOC Lead stays quiet.
+          No critical or high cases open, so the SOC Lead stays quiet.
         </p>
       )}
 
@@ -529,6 +647,7 @@ export default function SocDesk({
                   {playing ? "Stop the case story" : "Hear the case story"}
                 </button>
               </div>
+              <CaseFile kase={kase} today={today} />
               <ol className="sd-log">
                 {thread.map((r, i) => {
                   const prev = thread[i - 1];
@@ -661,8 +780,8 @@ export default function SocDesk({
             <h3 id="sd-gates-h">Human in the loop</h3>
             <p className="sd-sub">
               Agents do the work. The SOC Manager agent pre-approves, and a
-              human analyst gives the final yes on: containment on Sev 1 and
-              Sev 2, anything that would take down a business system, and
+              human analyst gives the final yes on: containment on critical and
+              high cases, anything that would take down a business system, and
               closing a case as a false positive.
             </p>
             <p>
