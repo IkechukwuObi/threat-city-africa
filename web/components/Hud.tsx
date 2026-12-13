@@ -1,5 +1,6 @@
 'use client';
 
+import { hasEsri } from './DeepZoom';
 import { useEffect, useMemo, useState } from 'react';
 import Broadcast from './Broadcast';
 import ViewSwitch from './ViewSwitch';
@@ -586,6 +587,13 @@ export default function Hud({
         , <a href="https://nvd.nist.gov" target="_blank" rel="noreferrer">NIST NVD</a>,{' '}
         <a href="https://db-ip.com" target="_blank" rel="noreferrer">IP Geolocation by DB-IP</a>, NASA Black Marble,
         Natural Earth. Satellite:{' '}
+        {hasEsri() ? (
+          <>
+            World Imagery, powered by{' '}
+            <a href="https://www.esri.com" target="_blank" rel="noreferrer">Esri</a> (Esri, Maxar, Earthstar Geographics, and the
+            GIS User Community), with{' '}
+          </>
+        ) : null}
         <a href="https://cloudless.eox.at" target="_blank" rel="noreferrer">EOxCloudless</a> by EOX IT Services GmbH (Contains
         modified Copernicus Sentinel data 2024). Street map:{' '}
         <a href="https://openfreemap.org" target="_blank" rel="noreferrer">OpenFreeMap</a>, OpenMapTiles,{' '}

@@ -12,7 +12,7 @@ import { safeSourceUrl } from '@/lib/events';
 import type { Arc, Desk, Soc, ThreatEvent } from '@/lib/types';
 import AgentRail from './AgentRail';
 import SocPanel from './SocPanel';
-import { STYLE_DARK, STYLE_FALLBACK, addBuildings, addSatellite, nightPaint, showSatellite } from './DeepZoom';
+import { STYLE_DARK, STYLE_FALLBACK, addBuildings, addSatellite, hasEsri, nightPaint, showSatellite } from './DeepZoom';
 import ViewSwitch from './ViewSwitch';
 
 /**
@@ -384,7 +384,7 @@ export default function CityView({
       const m = mapRef.current;
       if (!m) return;
       m.stop();
-      m.flyTo({ center: [s.land.lng, s.land.lat], zoom: satRef.current ? SAT_STREET_ZOOM : STREET_ZOOM, pitch: 72, bearing: m.getBearing() + 25, duration: still ? 0 : 3200, essential: true });
+      m.flyTo({ center: [s.land.lng, s.land.lat], zoom: satRef.current ? (hasEsri() ? STREET_ZOOM - 0.6 : SAT_STREET_ZOOM) : STREET_ZOOM, pitch: 72, bearing: m.getBearing() + 25, duration: still ? 0 : 3200, essential: true });
     },
     [still],
   );

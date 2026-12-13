@@ -120,7 +120,9 @@ What would change at production scale: a managed scheduler instead of a free tim
 2. **A history slider.** Replay the board over time from the warehouse.
 3. **Search.** Find an IP, a CVE or a case.
 4. **Trend views on the site.** Attacks by country and behaviour, day on day and week on week, read from the warehouse.
-5. **Sharper South African imagery.** The national 25 cm aerial photos from NGI, once their terms are confirmed for a public site; Sentinel-2 at 10 m stays the free default until then.
+5. **Sharper South African imagery.** The national 25 cm aerial photos from NGI, once their terms are confirmed for a public site.
+
+Satellite: when the build has `NEXT_PUBLIC_ESRI_KEY` (an ArcGIS Location Platform key restricted to basemaps and the site's address, set in Vercel by the owner), the satellite view uses Esri World Imagery, credited "Powered by Esri" with its sources. Without the key it falls back to EOxCloudless (Sentinel-2, 10 m).
 
 ## Run locally
 

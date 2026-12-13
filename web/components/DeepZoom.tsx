@@ -28,13 +28,26 @@ const SAT_YEAR = 2024;
 const SAT_TILES = `https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-${SAT_YEAR}_3857/default/g/{z}/{y}/{x}.jpg`;
 const SAT_CREDIT = `<a href="https://cloudless.eox.at" target="_blank" rel="noopener">EOxCloudless</a> by EOX IT Services GmbH (Contains modified Copernicus Sentinel data ${SAT_YEAR})`;
 
+// Sharper imagery when the owner's Esri key is set at build time (NEXT_PUBLIC_ESRI_KEY, a key
+// restricted to basemaps and this site's address). Without it, EOxCloudless stays the default.
+const ESRI_KEY = process.env.NEXT_PUBLIC_ESRI_KEY ?? '';
+export const ESRI_CREDIT =
+  'Powered by <a href="https://www.esri.com" target="_blank" rel="noopener">Esri</a>. World Imagery: Esri, Maxar, Earthstar Geographics, and the GIS User Community';
+export const hasEsri = () => ESRI_KEY.length > 0;
+
 /** Satellite imagery under every vector layer, so roads, labels and buildings sit on the real ground. */
 export function addSatellite(m: maplibregl.Map) {
   if (m.getSource('tc-sat')) return;
-  m.addSource('tc-sat', { type: 'raster', tiles: [SAT_TILES], tileSize: 256, maxzoom: 15, attribution: SAT_CREDIT });
+  if (hasEsri()) {
+    const tiles = `https://ibasemaps-api.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}?token=${encodeURIComponent(ESRI_KEY)}`;
+    m.addSource('tc-sat', { type: 'raster', tiles: [tiles], tileSize: 256, maxzoom: 19, attribution: ESRI_CREDIT });
+  } else {
+    m.addSource('tc-sat', { type: 'raster', tiles: [SAT_TILES], tileSize: 256, maxzoom: 15, attribution: SAT_CREDIT });
+  }
   const below = (m.getStyle().layers ?? []).find((l) => l.type !== 'background')?.id;
+  const tone = hasEsri() ? { 'raster-contrast': 0.06 } : { 'raster-contrast': 0.14, 'raster-saturation': 0.18, 'raster-brightness-min': 0.03 };
   m.addLayer(
-    { id: 'tc-sat', type: 'raster', source: 'tc-sat', paint: { 'raster-opacity': 1, 'raster-resampling': 'linear', 'raster-fade-duration': 200, 'raster-contrast': 0.14, 'raster-saturation': 0.18, 'raster-brightness-min': 0.03 } },
+    { id: 'tc-sat', type: 'raster', source: 'tc-sat', paint: { 'raster-opacity': 1, 'raster-resampling': 'linear', 'raster-fade-duration': 200, ...tone } },
     below,
   );
 }
