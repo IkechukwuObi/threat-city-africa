@@ -295,3 +295,13 @@ def test_items_the_desk_has_carried_for_hours_age_down_and_a_surge_resets_them()
     surge = {"id": "w", "score": 88.0, "severity": "critical", "metric": 200}
     gold.age_down(surge, {"first_seen": "2026-12-12T13:00:00+00:00", "metric": 100}, now)
     assert surge["severity"] == "critical" and surge["first_seen"] == now.isoformat()
+
+
+def test_confirmed_exploitation_keeps_its_severity_however_long_the_desk_carries_it():
+    from threatcity import gold
+
+    now = datetime(2026, 12, 13, 20, 0, tzinfo=UTC)
+    kev = {"id": "k", "kind": "exploited", "score": 76.0, "severity": "high", "metric": None}
+    gold.age_down(kev, {"first_seen": "2026-12-12T11:00:00+00:00", "metric": None}, now)
+    assert kev["severity"] == "high" and kev["score"] == 76.0 and "aged" not in kev
+    assert kev["hours_on_desk"] == 33.0
