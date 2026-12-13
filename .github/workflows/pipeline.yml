@@ -126,6 +126,7 @@ jobs:
         id: voice-plan
         env:
           AZURE_SPEECH_KEY: ${{ secrets.AZURE_SPEECH_KEY }}
+          ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
         run: python -m threatcity.voice --check web/public/audio/lines.json web/public/audio
       - name: Restore the narration voice model
         if: steps.voice-plan.outputs.needed == 'true'
