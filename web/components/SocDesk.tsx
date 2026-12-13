@@ -48,7 +48,6 @@ const SLA_TEXT: Record<string, string> = {
 const LIVE_SINCE = "2026-12-12T08:29:00Z";
 
 /** Each logged agent step counts as this many analyst minutes: our assumption, not a measurement. */
-const MINUTES_PER_STEP = 5;
 
 /** Due first: breached and nearest SLA at the top, the way an analyst works a queue. */
 function byDue(a: SocCase, b: SocCase) {
@@ -252,9 +251,7 @@ export default function SocDesk({
   const thread = kase?.thread ?? [];
 
   // What the agents did, counted from the case logs.
-  const steps = cases.reduce((n, c) => n + (c.history?.length ?? 0), 0);
   const newToday = open.filter((c) => dayOf(c.opened_at) === today).length;
-  const hours = Math.round((steps * MINUTES_PER_STEP) / 6) / 10;
 
   const feed = useMemo(
     () =>
@@ -381,11 +378,6 @@ export default function SocDesk({
           </dd>
         </div>
       </dl>
-      <p className="sd-sub">
-        Analyst time saved, estimate: about {hours} h across {steps} logged agent
-        steps, at {MINUTES_PER_STEP} minutes a step. This is our assumption, not a
-        measurement.
-      </p>
 
       {headline.length > 0 && (
         <section className="sd-headlines" aria-label="Headlines">
