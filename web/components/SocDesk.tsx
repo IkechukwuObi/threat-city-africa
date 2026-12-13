@@ -500,6 +500,7 @@ export default function SocDesk({
                   {kase.id}, {kase.queue_state ?? kase.state}
                   {kase.tier ? `, ${kase.tier}` : ""}, opened{" "}
                   {when(kase.opened_at, today)} SAST
+                  {kase.updated_at ? `, last checked ${clock(kase.updated_at)} SAST` : ""}
                   {ev && !ev.global ? `, listed addresses in ${placeOf(ev)}` : ""}
                 </p>
                 {kase.mitre && (
@@ -609,7 +610,6 @@ export default function SocDesk({
         </section>
 
         <aside className="sd-context" aria-label="Context">
-          <ContextMap data={data} events={events} onPick={openEvent} />
           <section className="sd-feed" aria-labelledby="sd-feed-h">
             <h3 id="sd-feed-h">Live event feed</h3>
             <p className="sd-sub">Newest first. Places are listed addresses, not victims.</p>
@@ -633,6 +633,7 @@ export default function SocDesk({
               ))}
             </ul>
           </section>
+          <ContextMap data={data} events={events} onPick={openEvent} />
           {za && (
             <div className="sd-za">
               <h3>South Africa by province</h3>
