@@ -17,6 +17,30 @@ jobs:
           pip install -q edge-tts==7.*
           mkdir -p out
           edge-tts --list-voices | tee out/all-voices.txt | grep -E "^Name|ZA" | grep -B0 "ZA" | tee out/za-voices.txt
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          path: repo
+      - name: Desk lines as the pipeline voices them (pronunciation lexicon applied)
+        run: |
+          PYTHONPATH=repo/pipeline python - <<'PY'
+          import asyncio, edge_tts
+          from threatcity.voice import spoken, edge_prosody
+          lines = [
+              ("anchor", "Sev 2 on the board. CISA lists CVE-2026-136858 under active exploitation."),
+              ("sentinel", "I scored it 86 out of 100, which makes it critical, because attackers are confirmed to be using the flaw."),
+              ("marshal", "Escalated to L3. First step: check SSH sign in logs for the listed IP addresses."),
+              ("custodian", "Day shift handover. Twenty open cases at L2. Watch first: the DShield ranges and DB-IP placements in Gauteng."),
+          ]
+          async def go(i, agent, text):
+              name, hz, rate = edge_prosody(agent)
+              said = spoken(text)
+              print(f"{i} {agent} {name}: {said}")
+              await edge_tts.Communicate(said, name, rate=rate, pitch=hz).save(f"out/desk_{i}_{agent}.mp3")
+          async def main():
+              for i, (a, t) in enumerate(lines, 1):
+                  await go(i, a, t)
+          asyncio.run(main())
+          PY
       - name: Render a test line with each en-ZA voice and pitch
         run: |
           line="Good evening from Johannesburg. Three critical findings are open on the desk tonight."

@@ -30,6 +30,7 @@ import calendar
 import hashlib
 import json
 import os
+import re
 import sys
 import time
 from collections.abc import Callable
@@ -50,6 +51,41 @@ AZURE_MONTHLY_BUDGET = 450_000
 ZU_STANDIN = {"zu-ZA-ThandoNeural": "en-ZA-LeahNeural", "zu-ZA-ThembaNeural": "en-ZA-LukeNeural"}
 
 
+def _letters(m: re.Match) -> str:
+    return " ".join(m.group(1)) + ("'s" if m.group(2) else "")
+
+
+# How the voices say the desk's terms: the caption keeps the written form, the voice reads these.
+# Acronyms are spelled out letter by letter, a few are said as words, and the desk's own shorthand
+# (Sev 2, L3) is said in full, so every line sounds like plain professional English.
+LEXICON = [
+    (r"\bATT&CK\b", "attack"),
+    (r"\bDB-IP\b", "D B I P"),
+    (r"\bDShield\b", "D Shield"),
+    (r"\bPAN-OS\b", "Pan O S"),
+    (r"\bCISA\b", "Sissa"),
+    (r"\bCSIRTs?\b", "cyber response team"),
+    (r"\bMITRE\b", "Mitre"),
+    (r"\bSev ([1-4])\b", r"Severity \1"),
+    (r"\bL([1-3])\b", r"Level \1"),
+    (r"\bTC-(\d{8})-(\d{3})\b", r"case \2"),
+    (r"\bCVE-(\d{4})-(\d+)\b", r"C V E \1, \2"),
+    (r"\bOCSF\b", "O C S F"),
+    (r"\bSOC\b", "sock"),
+    (r"\bKEV\b", "K E V"),
+    (r"\b(CVE|SSH|SLA|ISP|IP|DNS|RDP|VPN|URL|API|AI|ML|UTC|SAST|ID|IR|PB)(s?)\b", _letters),
+    (r"\bblocklist\.de\b", "blocklist dot D E"),
+    (r"\bSANS ISC\b", "Sans I S C"),
+]
+
+
+def spoken(text: str) -> str:
+    """The line as the voice should read it."""
+    for pat, rep in LEXICON:
+        text = re.sub(pat, rep, text)
+    return text
+
+
 def out_of_voice_time() -> bool:
     """True once this refresh's time for new clips is spent (THREATCITY_VOICE_DEADLINE, epoch
     seconds). Lines past it stay quiet with their caption and are voiced on the next refresh."""
@@ -58,10 +94,10 @@ def out_of_voice_time() -> bool:
 
 
 CREDITS = {
-    "azure": "Narration voices: Azure AI Speech, South African voices (Leah, Luke, Thando and Themba), pre-rendered.",
+    "azure": "Narration voices: Azure AI Speech, South African English voices (Leah and Luke), pre-rendered.",
     "kokoro": "Narration voices: Kokoro 82M (Apache 2.0), English, pre-rendered.",
-    "edge": "Narration voices: Microsoft Edge read-aloud, South African voices (Leah, Luke, Thando and Themba), through edge-tts, pre-rendered.",
-    "mixed": "Narration voices: South African voices (Leah, Luke, Thando and Themba) where available; Kokoro 82M (Apache 2.0) for the rest.",
+    "edge": "Narration voices: Microsoft Edge read-aloud, South African English voices (Leah and Luke), through edge-tts, pre-rendered.",
+    "mixed": "Narration voices: South African English voices (Leah and Luke) where available; Kokoro 82M (Apache 2.0) for the rest.",
 }
 
 Line = dict  # {"text": str, "voice": agent id}
@@ -120,6 +156,7 @@ def _kokoro(model_dir: Path) -> Synth:
     k = Kokoro(str(model_dir / "kokoro-v1.0.onnx"), str(model_dir / "voices-v1.0.bin"))
 
     def synth(text: str, voice: str) -> tuple[object, int]:
+        text = spoken(text)
         name, lang = KOKORO[voice]
         samples, rate = k.create(text, voice=name, speed=SPEED, lang=lang)
         return samples, rate
@@ -136,6 +173,7 @@ def _azure() -> Synth:
     url = f"https://{region}.tts.speech.microsoft.com/cognitiveservices/v1"
 
     def synth(text: str, voice: str) -> bytes:
+        text = spoken(text)
         name, pitch = AZURE[voice]
         ssml = (
             "<speak version='1.0' xml:lang='en-ZA'>"
@@ -172,6 +210,7 @@ def _edge() -> Synth:
         return bytes(out)
 
     def synth(text: str, voice: str) -> bytes:
+        text = spoken(text)
         name, hz, rate = edge_prosody(voice)
         try:
             return asyncio.run(go(text, name, hz, rate))

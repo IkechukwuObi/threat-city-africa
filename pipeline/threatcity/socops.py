@@ -211,68 +211,161 @@ PLAYBOOKS = {
     ),
 }
 FP_KEEP = 100
-TICKET = {
-    "New": "Ticket opened",
-    "Triaged": "Triaged",
-    "Investigating": "Investigating",
-    "Monitoring": "Monitoring",
-    "Response recommended": "Escalated to L3",
-    "Closed": "Closed",
-}
+RANK = {"low": 0, "medium": 1, "high": 2, "critical": 3}
+
+
+def _hm(iso: str) -> str:
+    return datetime.fromisoformat(iso).astimezone(SAST).strftime("%H:%M")
+
+
+def _what_happened(e: dict) -> str:
+    """The event in plain English, from the finding itself and nothing more."""
+    kind, m = e.get("kind"), e.get("metric") or 0
+    src = e.get("source_name") or "a public feed"
+    place = e.get("country") or "an unknown country"
+    if kind == "exploited":
+        product = (e.get("title") or "").replace(" under active exploitation", "")
+        cve = f" ({e['cve']})" if e.get("cve") else ""
+        return (
+            f"CISA, the US cyber defence agency, added {product}{cve} to its list of software flaws that "
+            "attackers are using right now. Anyone running it is exposed until it is patched."
+        )
+    if kind == "home":
+        where = f", most of them in {e['region']}" if e.get("region") else ""
+        return (
+            "South African internet addresses are showing up on public blocklists, "
+            f"{m:,.0f} this refresh{where}. "
+            "They are most likely infected home or office machines, not attackers by choice."
+        )
+    if kind == "network":
+        return (
+            f"The DShield sensor network ranked address ranges in {place} among the busiest sources of "
+            f"internet scanning, {m:,.0f} ranges this refresh. Scanning is how attackers look for open doors."
+        )
+    what = (e.get("category") or "malicious activity").lower()
+    return (
+        f"The {src} is listing addresses in {place} for {what}, {m:,.0f} this refresh. These are addresses "
+        "on a public list, placed by country, not confirmed attackers and not victims."
+    )
+
+
+def _triage_why(e: dict, score: str, sev: str) -> str:
+    kind = e.get("kind")
+    reason = {
+        "exploited": "attackers are confirmed to be using the flaw",
+        "home": "these are South African machines that are likely compromised",
+        "network": "of how much scanning comes from those ranges",
+    }.get(kind, "of how many addresses are listed and how they compare with other countries")
+    return f"I scored it {score} out of 100, which makes it {sev}, because {reason}."
 
 
 def thread(c: dict, e: dict) -> list[dict]:
-    """The case as its analysts worked it, oldest first: ticket updates, the triage read, the
-    enrichment notes, the verification check and the containment call. Built only from the case
-    history, the finding and its checks; nothing is added that the desk did not record."""
+    """The case told as a story in plain English, oldest first: what happened, how it was triaged,
+    who checked it, what was done, and every time the severity moved and why. When the case has
+    moved many times, the story starts where it became serious and sums up what came before.
+    Built only from the case history, the finding and its checks; nothing is added."""
     from .roster import title
 
     hist = c.get("history", [])
-    keep = hist if len(hist) <= 8 else hist[:3] + hist[-5:]
-    rows: list[tuple[str, int, dict]] = []
+    rows: list[dict] = []
 
-    def add(at: str, order: int, agent: str, kind: str, text: str) -> None:
+    def add(at: str, agent: str, kind: str, text: str) -> None:
         if text:
-            row = {"at": at, "agent": agent, "title": title(agent), "kind": kind, "text": text}
-            rows.append((at, order, row))
+            rows.append({"at": at, "agent": agent, "title": title(agent), "kind": kind, "text": text})
 
     opened = c.get("opened_at") or (hist[0]["at"] if hist else "")
-    triaged = next((h["at"] for h in hist if h.get("state") != "New"), opened)
-    responded = next((h["at"] for h in hist if h.get("state") == "Response recommended"), None)
-    for i, h in enumerate(keep):
-        state = TICKET.get(h.get("state") or "", h.get("state") or "")
-        note = f"Status: {state}. {h.get('note', '')}".strip()
-        add(h["at"], i * 10, h.get("agent") or "Gcina", "ticket", note)
-    a = e.get("analysis") or {}
-    for s in a.get("signals") or []:
-        if s.get("agent") and s["agent"] != "Khetha":
-            add(triaged, 11, s["agent"], "note", s.get("finding", ""))
-    place = c.get("place") or ""
-    prec = e.get("precision")
-    if prec and prec != "global":
-        geo = f"Geo: {place}, at {prec} level from DB-IP. Not a victim location."
-        add(triaged, 12, "Ndawo", "note", geo)
-    ev = e.get("evidence")
-    if ev:
-        add(triaged, 13, "Khaya", "note", f"Evidence type: {ev}.")
-    for f in (c.get("verdict") or {}).get("factors", [])[:2]:
-        add(triaged, 14, "Khaya", "note", f if f.endswith(".") else f + ".")
-    ch = e.get("checks") or {}
-    if ch:
-        srcs = ", ".join(ch.get("sources") or [])
-        add(
-            triaged,
-            15,
-            "Buza",
-            "check",
-            f"Verification {ch.get('verdict', 'pass')}: {ch.get('passed')} of {ch.get('total')} checks."
-            + (f" Sources: {srcs}." if srcs else ""),
+    add(
+        opened,
+        "Gcina",
+        "story",
+        "What happened: " + _what_happened(e) if e else "Case opened from a new finding.",
+    )
+
+    changes = [h for h in hist if (h.get("note") or "").startswith("Severity changed")]
+    # A long run of ups and downs: start the story where it became serious, and sum up the rest.
+    start = 0
+    if len(changes) > 3:
+        serious = next(
+            (i for i, h in enumerate(changes) if RANK.get((h["note"].split(" to ")[-1]).rstrip("."), 0) >= 2),
+            len(changes) - 3,
         )
-    pb = c.get("playbook")
-    if pb and responded:
-        add(responded, 1000, "Lungisa", "action", f"Containment call, {pb['name']}: {pb['steps'][0]}")
-    rows.sort(key=lambda r: (r[0], r[1]))
-    return [r[2] for r in rows]
+        start = serious
+        if start > 0:
+            add(
+                changes[start - 1]["at"],
+                "Gcina",
+                "story",
+                f"Between {_hm(changes[0]['at'])} and {_hm(changes[start - 1]['at'])} the severity moved "
+                f"{start} times as the numbers changed. The story picks up from there.",
+            )
+    shown = set(id(h) for h in changes[start:])
+
+    for h in hist:
+        note, state, at = h.get("note") or "", h.get("state"), h["at"]
+        if state == "New":
+            continue
+        if note.startswith("Severity changed"):
+            if id(h) not in shown:
+                continue
+            parts = note.rstrip(".").replace("Severity changed from ", "").split(" to ")
+            frm, to = (parts + ["", ""])[:2]
+            verb = "raised" if RANK.get(to, 0) > RANK.get(frm, 0) else "lowered"
+            why = h.get("why") or "Its score moved with the feed numbers at that refresh."
+            add(at, h.get("agent") or "Khetha", "change", f"I {verb} it from {frm} to {to}. {why}")
+        elif state == "Triaged" and note.startswith("Scored"):
+            bits = note.rstrip(".").replace("Scored ", "").split(", ")
+            add(at, "Khetha", "story", _triage_why(e, bits[0], bits[-1]) if e else note)
+            ch = e.get("checks") or {}
+            if ch:
+                srcs = " and ".join(ch.get("sources") or []) or "its sources"
+                passed = f"{ch.get('passed')} of {ch.get('total')}"
+                capped = (
+                    " It has only one source, so I capped it at high."
+                    if e.get("single_source")
+                    else " It stands."
+                )
+                add(at, "Buza", "check", f"I checked it against {srcs}. {passed} checks passed.{capped}")
+            if e.get("precision") in ("country", "province"):
+                where = e.get("region") or e.get("country")
+                add(
+                    at,
+                    "Ndawo",
+                    "story",
+                    f"The addresses are registered in {where}, by DB-IP's records at {e['precision']} level. "
+                    "That is where they sit, not where anyone was attacked.",
+                )
+        elif state == "Response recommended":
+            pb = c.get("playbook")
+            first = f" First step: {pb['steps'][0][0].lower()}{pb['steps'][0][1:]}" if pb else ""
+            lead = (
+                "Because it was critical, I took it straight to response."
+                if "Critical" in note
+                else ("I issued the response.")
+            )
+            add(at, "Lungisa", "action", lead + first)
+        elif state == "Investigating":
+            add(
+                at,
+                "Khaya",
+                "story",
+                "It was still on the feeds at the next refresh, so I widened the search to related sources.",
+            )
+        elif state == "Monitoring":
+            add(at, "Gcina", "story", "The recommendation went out. We are watching each refresh for change.")
+        elif state == "Closed":
+            add(at, "Gcina", "story", f"Closed. {note}")
+        else:
+            add(at, h.get("agent") or "Gcina", "story", note)
+
+    if c.get("updated_at") and c.get("state") != "Closed":
+        add(
+            c["updated_at"],
+            "Gcina",
+            "latest",
+            f"Latest at {_hm(c['updated_at'])}: still on the feeds, still {c.get('severity')}.",
+        )
+    rows.sort(key=lambda r: r["at"])
+    return rows
 
 
 def playbook(e: dict) -> dict | None:
