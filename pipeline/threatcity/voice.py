@@ -423,7 +423,9 @@ def render(
     manifest = {
         "engine": used_eng,
         "accent": "en-za" if used_eng in SA_ENGINES else "en-gb" if used_eng == "kokoro" else "mixed",
-        "voices": {v: voice_id(used_eng if used_eng in ("azure", "edge", "kokoro") else eng, v) for v in KOKORO},
+        "voices": {
+            v: voice_id(used_eng if used_eng in ("azure", "edge", "kokoro") else eng, v) for v in KOKORO
+        },
         "credit": CREDITS[used_eng],
         "clips": clips,
     }
