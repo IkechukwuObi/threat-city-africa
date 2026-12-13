@@ -1,5 +1,25 @@
 # Credits and licences
 
+## Licence register
+
+Whether each source could be used in a paid version, as its terms read. A no or unchecked means swap it before any sale.
+
+| Source | Commercial use allowed | Note |
+|---|---|---|
+| blocklist.de | Unchecked | Terms not found on the site; ask the maintainer before any sale |
+| Emerging Threats compromised list | Unchecked | Open list; commercial terms not confirmed |
+| SANS ISC DShield | No | CC BY-NC-SA: no resale |
+| CISA KEV | Yes | US government work, public domain |
+| DB-IP Lite (country and city) | Yes | CC BY 4.0 with the credit "IP Geolocation by DB-IP" |
+| OpenFreeMap, OpenMapTiles, OpenStreetMap | Yes | With attribution; map data ODbL |
+| Esri World Imagery | Under Esri's terms | The owner's ArcGIS Location Platform key; free tier limits apply |
+| EOxCloudless | No | CC BY-NC-SA 4.0, the fallback imagery |
+| Terrain Tiles (Mapzen, AWS Open Data) | Yes | With attribution |
+| Natural Earth, NASA Black Marble | Yes | Public domain |
+| edge-tts voices | No | Unofficial use of Microsoft's service; captions stand in if it stops |
+| Kokoro 82M | Yes | Apache 2.0 |
+| Qwen2.5 7B | Yes | Apache 2.0 |
+
 ## Data
 
 | Source | Use | Licence or terms |

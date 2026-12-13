@@ -1,6 +1,7 @@
 'use client';
 
 import { hasEsri } from './DeepZoom';
+import SearchBox from './SearchBox';
 import { useEffect, useMemo, useState } from 'react';
 import Broadcast from './Broadcast';
 import ViewSwitch from './ViewSwitch';
@@ -125,10 +126,10 @@ function InboundList({ data }: { data: Latest }) {
   const max = Math.max(1, ...top.map((a) => a.sources));
   const kinds = [...new Set(top.map((a) => a.category).filter((c): c is string => !!c))];
   return (
-    <section className="inbound" aria-label="Inbound to South Africa">
+    <section className="inbound" aria-label="Sources on public blocklists">
       <div className="inbound-head">
-        <b>Inbound to South Africa</b>
-        <small>Hostile IPs on global block lists, by source country. Any of them can reach South African networks.</small>
+        <b>Sources on public blocklists</b>
+        <small>Addresses on global blocklists, by country. Most are caught by sensors outside South Africa; this is not traffic seen at a South African network.</small>
       </div>
       <ol className="countries">
         {top.map((a) => (
@@ -347,10 +348,10 @@ function Legend() {
         </span>
       ))}
       <span>
-        <i className="legend-heat" /> Where malicious IPs originate
+        <i className="legend-heat" /> Where listed addresses sit
       </span>
       <span>
-        <i className="legend-arc" /> Hostile sources drawn to Johannesburg, coloured by attack type
+        <i className="legend-arc" /> Sources on public blocklists, drawn to our Johannesburg vantage point, coloured by behaviour
       </span>
     </div>
   );
@@ -371,8 +372,13 @@ export default function Hud({
   desk,
   ops,
   onCity,
+  city = false,
+  onGlobe,
 }: {
   onCity?: () => void;
+  /** Running over the city view: the same desk, tools and credits, without the globe's parts. */
+  city?: boolean;
+  onGlobe?: () => void;
   soc: Soc | null;
   desk: Desk | null;
   ops: Ops | null;
@@ -417,7 +423,7 @@ export default function Hud({
   }, [onSelect]);
 
   return (
-    <div className={`hud ${(socOpen && soc) || (opsOpen && ops) ? 'has-panel' : ''} ${zoomed ? 'is-zoomed' : ''}`}>
+    <div className={`hud ${city ? 'hud-city' : ''} ${(socOpen && soc) || (opsOpen && ops) ? 'has-panel' : ''} ${zoomed ? 'is-zoomed' : ''}`}>
       <header className="topbar">
         <div className="brand">
           <div className="logo" aria-hidden>
@@ -428,6 +434,21 @@ export default function Hud({
               Threat City Africa
             </h1>
             <p>A simulated security operations centre for South Africa, run by rule based agents and one open model on public threat feeds. Engineered in Johannesburg by Martin Obi</p>
+            <p className="proves">
+              <span>What this proves:</span>
+              <button type="button" onClick={() => { setDrawer(true); setOpsOpen(false); setSocOpen(false); }}>a medallion pipeline</button>
+              <button type="button" onClick={() => { setOpsOpen(true); setSocOpen(false); setDrawer(false); }}>quality gates and a scoreboard</button>
+              <button type="button" onClick={() => { setSocOpen(true); setOpsOpen(false); setDrawer(false); }}>a skeptic and a verifier on every line</button>
+              <a href="https://github.com/IkechukwuObi/threat-city-africa" target="_blank" rel="noopener noreferrer">open code</a>
+            </p>
+            <details className="map-limits">
+              <summary>What this map shows and does not</summary>
+              <p>
+                It shows addresses on public blocklists and CISA&apos;s exploited flaws, refreshed every 15 minutes, and South African cyber news. It does not show traffic seen at any
+                South African network, and the lines to Johannesburg mark our vantage point, not confirmed attacks on the city. South African addresses are shown no finer than a
+                province. Corrections: open an issue on the GitHub repository.
+              </p>
+            </details>
           </div>
         </div>
         <div className="status">
@@ -437,9 +458,14 @@ export default function Hud({
           </span>
           <span className="counter">
             <b className="num">{compact(data.totals.sources)}</b>
-            <small>malicious IPs in 24 hours</small>
+            <small>addresses on public blocklists today</small>
           </span>
           <span className="muted hide-sm">Updated {ago(data.generated_at)}</span>
+          {Date.now() - new Date(data.generated_at).getTime() > 45 * 60_000 && (
+            <span className="stale-flag" role="status">
+              Data is more than 45 minutes old
+            </span>
+          )}
           <span className="hide-sm">
             <Clock />
           </span>
@@ -447,7 +473,7 @@ export default function Hud({
       </header>
 
       <nav className="tools" aria-label="Views">
-        {onCity && <ViewSwitch view="globe" onCity={onCity} />}
+        {city ? <ViewSwitch view="city" onGlobe={onGlobe} /> : onCity && <ViewSwitch view="globe" onCity={onCity} />}
         {soc && (
           <button
             className={`tool ${socOpen ? 'on' : ''}`}
@@ -473,6 +499,7 @@ export default function Hud({
             {opsOpen ? 'Close' : 'Ops'}
           </button>
         )}
+        <SearchBox events={events} soc={soc} data={data} onSelect={(id) => onSelect(id)} />
         <button className={`tool ${tour ? 'on' : ''}`} onClick={() => setTour((t) => !t)}>
           {tour ? 'Close capability tour' : 'Capability tour'}
         </button>
@@ -487,7 +514,7 @@ export default function Hud({
         </button>
       </nav>
 
-      {!globe && (
+      {!globe && !city && (
         <div className="no-3d">3D rendering is unavailable in this browser. The intelligence feed continues without the globe.</div>
       )}
 
@@ -514,7 +541,7 @@ export default function Hud({
         />
       )}
 
-      {selected && !drawer && !zoomed && !socOpen && !opsOpen && (
+      {selected && !city && !drawer && !zoomed && !socOpen && !opsOpen && (
         <EventCard
           kase={soc?.cases.find((c) => c.event_id === selected.id) ?? null}
           onCase={() => {
@@ -567,7 +594,7 @@ export default function Hud({
         />
       )}
 
-      {!drawer && !zoomed && !socOpen && !opsOpen && !selected && <Legend />}
+      {!city && !drawer && !zoomed && !socOpen && !opsOpen && !selected && <Legend />}
 
       <footer className={`credits ${creditsOpen ? 'is-open' : ''}`}>
         <span className="credits-short">

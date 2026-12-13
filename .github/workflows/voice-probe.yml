@@ -9,7 +9,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: '3.12'
       - name: edge-tts voices for South Africa
@@ -43,7 +43,7 @@ jobs:
           PY
           curl -fsSL "https://huggingface.co/api/models?search=south%20african%20english&pipeline_tag=text-to-speech&limit=20" | python -c "import json,sys;[print('hf model:',m['id']) for m in json.load(sys.stdin)]" | tee -a out/piper-report.txt || true
           curl -fsSL "https://huggingface.co/api/models?search=en-za&pipeline_tag=text-to-speech&limit=20" | python -c "import json,sys;[print('hf model:',m['id']) for m in json.load(sys.stdin)]" | tee -a out/piper-report.txt || true
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: voice-probe
           path: out

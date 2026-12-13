@@ -90,7 +90,7 @@ export default function SocPanel({
   onOpen: (eventId: string) => void;
   onClose: () => void;
 }) {
-  const [tab, setTab] = useState<'agents' | 'cases' | 'approvals'>(focus ? 'cases' : 'agents');
+  const [tab, setTab] = useState<'queue' | 'agents' | 'cases' | 'approvals' | 'fp'>(focus ? 'cases' : 'queue');
   const [openCase, setOpenCase] = useState<string | null>(null);
   useEffect(() => {
     if (focus) setTab('cases');
@@ -137,7 +137,13 @@ export default function SocPanel({
           <p className="soc-handover-text">{soc.handover.text}</p>
         </div>
       )}
+      <p className="soc-showcase">
+        A showcase of how a SOC would work these findings. It runs on public feeds and protects no network of its own.
+      </p>
       <div className="soc-tabs" role="tablist">
+        <button role="tab" aria-selected={tab === 'queue'} className={tab === 'queue' ? 'on' : ''} onClick={() => setTab('queue')}>
+          Triage queue
+        </button>
         <button role="tab" aria-selected={tab === 'agents'} className={tab === 'agents' ? 'on' : ''} onClick={() => setTab('agents')}>
           Agents
         </button>
@@ -147,8 +153,60 @@ export default function SocPanel({
         <button role="tab" aria-selected={tab === 'approvals'} className={tab === 'approvals' ? 'on' : ''} onClick={() => setTab('approvals')}>
           Approvals{soc.approvals?.length ? ` (${soc.approvals.length})` : ''}
         </button>
+        <button role="tab" aria-selected={tab === 'fp'} className={tab === 'fp' ? 'on' : ''} onClick={() => setTab('fp')}>
+          False positives
+        </button>
       </div>
-      {tab === 'agents' ? (
+      {tab === 'queue' ? (
+        <div className="soc-approvals">
+          <p className="soc-filter">Open cases, the one closest to its SLA first. L1 triage, L2 investigation, L3 response.</p>
+          <ul className="soc-cases">
+            {soc.cases
+              .filter((k) => k.state !== 'Closed')
+              .sort((a, b) => (a.sla?.due ?? '9').localeCompare(b.sla?.due ?? '9'))
+              .map((k) => (
+                <li key={k.id}>
+                  <button className="soc-queue-row" onClick={() => onOpen(k.event_id)}>
+                    <span className="soc-tier">{k.tier ?? 'L1'}</span>
+                    <span>
+                      <b>{k.title}</b>
+                      <small>
+                        {' '}
+                        {k.id}, {(k.queue_state ?? k.state).toLowerCase()}
+                        {k.mitre ? `, ${k.mitre.tactic}` : ''}
+                      </small>
+                    </span>
+                    {k.sla && (
+                      <span className={`soc-sla sla-${k.sla.state.replace(' ', '-')}`}>
+                        {k.sla.state.startsWith('met') ? `SLA ${k.sla.state}` : `${k.sla.clock}: ${k.sla.state}`}
+                      </span>
+                    )}
+                  </button>
+                </li>
+              ))}
+          </ul>
+        </div>
+      ) : tab === 'fp' ? (
+        <div className="soc-approvals">
+          <p className="soc-filter">
+            What Buza held back or capped, and cases closed as noise.
+            {soc.false_positives
+              ? ` This refresh: ${soc.false_positives.this_refresh.held_or_capped} of ${soc.false_positives.this_refresh.checked} findings held or capped.`
+              : ''}
+          </p>
+          {!soc.false_positives?.items.length && <p className="soc-empty">Nothing held, capped or closed as noise yet.</p>}
+          <ul className="soc-cases">
+            {(soc.false_positives?.items ?? []).slice(0, 40).map((f, i) => (
+              <li key={`${f.id}-${i}`} className="soc-fp-row">
+                <b>{f.title ?? f.id}</b>
+                <small>
+                  {f.by}: {f.reason}. {ago(f.at)}
+                </small>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : tab === 'agents' ? (
         <ol className="soc-agents">
           {soc.agents.map((a, i) => (
             <li key={a.name} style={{ ['--i' as string]: i }} className={a.name === focus ? 'is-focus' : ''}>
@@ -238,6 +296,16 @@ export default function SocPanel({
                         </a>
                         , tactic {k.mitre.tactic}
                       </p>
+                    )}
+                    {k.playbook && (
+                      <div className="soc-playbook">
+                        <b>Playbook {k.playbook.name}</b>
+                        <ol>
+                          {k.playbook.steps.map((st) => (
+                            <li key={st}>{st}</li>
+                          ))}
+                        </ol>
+                      </div>
                     )}
                     {k.verdict && <VerdictCard v={k.verdict} />}
                     <ol className="trail">

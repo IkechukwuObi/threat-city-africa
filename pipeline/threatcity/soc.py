@@ -360,9 +360,11 @@ def build(
         )
     )
     handover = socops.apply(cases, evs, now)
+    fps = socops.false_positives((prev or {}).get("false_positives", {}).get("items", []), events, cases, now)
     out = {
         "generated_at": at,
         "handover": handover,
+        "false_positives": fps,
         "data_mode": latest.get("data_mode"),
         "agents": agents,
         "approvals": lane,

@@ -38,7 +38,8 @@ flowchart LR
 * **Pipeline** (`pipeline/`): Python 3.12, DuckDB, Polars and Parquet. Bronze keeps feeds exactly as ingested, silver normalises them to OCSF and adds geolocation, gold is the JSON the site reads. DShield is fetched at most hourly, as SANS asks.
 * **Agents** (`pipeline/threatcity/`): `analyst.py`, `soc.py`, `desk.py`, `verify.py` and `feeds/news.py`. Deterministic code produces the numbers; the open model only rewords them, and its output is checked.
 * **Site** (`web/`): Next.js static export, React Three Fiber and three-globe, MapLibre for street level. The desk player loops the running order continuously and picks up new data without a reload.
-* **Schedule**: an outside timer (cron-job.org) calls GitHub's `workflow_dispatch` API every 15 minutes, because GitHub's own schedule can lag or skip on busy hours. The GitHub schedule stays on as a backup.
+* **Schedule**: a Cloudflare Worker on a 15 minute cron calls GitHub's `workflow_dispatch` API, because GitHub's own schedule skipped runs on this repository. The GitHub schedule stays on as a backup. The site shows a stale data flag when the newest refresh is over 45 minutes old.
+* **Serving**: each refresh is written to Supabase, and the site reads it from there at runtime with the publishable key (row level security, read only). The repo copy, and a Vercel deploy, follow every six hours, so the free plan's daily deploy limit is never at risk.
 
 ## The desk
 
@@ -55,6 +56,7 @@ flowchart LR
 | Gcina | isiZulu: keep, look after | Opens and tracks cases |
 | Khaya | isiXhosa: home | Hunts South African address space and gives the home angle |
 | Lungisa | isiXhosa: put right | Recommends containment |
+| Buza | isiZulu: ask | Challenges every finding against a nine point checklist before it publishes |
 | Qiniso | isiZulu: truth | Verifies every line against the fetched sources before it is spoken |
 
 The queue holds critical and high findings; medium ones join only when there are too few, so the loop never replays the same handful. News stories sit between findings, two findings then one story.
@@ -140,4 +142,4 @@ Every push runs pipeline lint and tests, web type checks, unit tests and a produ
 
 ## Data and credits
 
-See [CREDITS.md](CREDITS.md). IP Geolocation by [DB-IP](https://db-ip.com). IP addresses are partially masked.
+See [CREDITS.md](CREDITS.md), which opens with a licence register marking what a paid version could use. IP Geolocation by [DB-IP](https://db-ip.com). IP addresses are partially masked, and South African addresses are shown no finer than a province (POPIA). Corrections: open an issue on this repository.

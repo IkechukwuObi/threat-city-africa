@@ -104,6 +104,9 @@ def apply(cases: list[dict], events: list[dict], now: datetime) -> dict:
                 "url": f"https://attack.mitre.org/techniques/{t}/",
             }
         c["sla"] = sla(c, now) if c["state"] != "Closed" else None
+        pb = playbook(e) if e else None
+        if pb:
+            c["playbook"] = pb
 
     open_ = [c for c in cases if c["state"] != "Closed"]
     tiers = {t: sum(1 for c in open_ if c.get("tier") == t) for t in ("L1", "L2", "L3")}
@@ -139,3 +142,128 @@ def apply(cases: list[dict], events: list[dict], now: datetime) -> dict:
         "sla_at_risk": len(at_risk),
         "text": " ".join(parts),
     }
+
+
+# Playbooks: the steps an analyst follows for each kind of finding. Written for a team that owns
+# the network; on this desk they show what the work would be, since it protects no network itself.
+PLAYBOOKS = {
+    "Web attack": (
+        "PB-WEB-01 Web exploitation",
+        [
+            "Confirm the web firewall or edge blocks the listed addresses.",
+            "Search web server logs for the same addresses over the last 24 hours.",
+            "Patch internet facing applications and their plugins.",
+            "Close the case after two refreshes off the lists.",
+        ],
+    ),
+    "SSH brute force": (
+        "PB-AUTH-01 Password guessing",
+        [
+            "Block the listed addresses at the firewall.",
+            "Check sign in logs for any success from them.",
+            "Enforce keys or multi factor sign in and turn off password logins.",
+            "Reset any account that shows a hit.",
+        ],
+    ),
+    "Login brute force": (
+        "PB-AUTH-01 Password guessing",
+        [
+            "Block the listed addresses at the firewall.",
+            "Check sign in logs for any success from them.",
+            "Enforce multi factor sign in.",
+            "Reset any account that shows a hit.",
+        ],
+    ),
+    "Mail abuse": (
+        "PB-MAIL-01 Mail abuse",
+        [
+            "Block the senders at the mail gateway.",
+            "Search mail logs for messages that were delivered.",
+            "Warn staff about the phishing themes in circulation.",
+            "Report new senders to the blocklist maintainer.",
+        ],
+    ),
+    "Scanning": (
+        "PB-RECON-01 Scanning",
+        [
+            "List which services face the internet.",
+            "Close ports that do not need to be open.",
+            "Watch for exploitation attempts from the same ranges.",
+        ],
+    ),
+    "Compromised host": (
+        "PB-HOME-01 Compromised local hosts",
+        [
+            "Share the totals with the national CSIRT and ISP abuse desks, never single addresses.",
+            "Advise router firmware updates and changed default passwords.",
+            "Check the count again on the next refresh.",
+        ],
+    ),
+    "Exploited vulnerability": (
+        "PB-VULN-01 Known exploited vulnerability",
+        [
+            "Check the asset inventory for the product and version.",
+            "Patch or apply the vendor's mitigation before CISA's due date.",
+            "Hunt for signs of compromise on any exposed system.",
+            "Record the exposure and close when patched.",
+        ],
+    ),
+}
+FP_KEEP = 100
+
+
+def playbook(e: dict) -> dict | None:
+    key = "Compromised host" if e.get("kind") == "home" else e.get("category") or ""
+    if key not in PLAYBOOKS:
+        return None
+    name, steps = PLAYBOOKS[key]
+    return {"name": name, "steps": steps}
+
+
+def false_positives(prev: list[dict], events: dict, cases: list[dict], now: datetime) -> dict:
+    """The false positive tracker: what Buza held or capped, and cases closed as noise. Kept across
+    refreshes (newest first, one entry per finding and reason a day)."""
+    day = now.date().isoformat()
+    new: list[dict] = []
+    for h in events.get("held", []):
+        new.append(
+            {
+                "at": now.isoformat(),
+                "id": h["id"],
+                "title": h.get("title"),
+                "by": "Buza",
+                "reason": "Held: failed " + ", ".join(h.get("failed", [])),
+            }
+        )
+    for e in events.get("events", []):
+        if e.get("single_source"):
+            new.append(
+                {
+                    "at": now.isoformat(),
+                    "id": e["id"],
+                    "title": e.get("title"),
+                    "by": "Buza",
+                    "reason": "Single source, capped at high",
+                }
+            )
+    for c in cases:
+        if c["state"] == "Closed" and len(c.get("history", [])) <= 3:
+            new.append(
+                {
+                    "at": c.get("updated_at") or now.isoformat(),
+                    "id": c["id"],
+                    "title": c.get("title"),
+                    "by": "Gcina",
+                    "reason": "Closed as noise: off the lists within two refreshes",
+                }
+            )
+    seen = {(x["id"], x["reason"], x["at"][:10]) for x in prev}
+    fresh = [
+        x
+        for x in new
+        if (x["id"], x["reason"], day) not in seen and (x["id"], x["reason"], x["at"][:10]) not in seen
+    ]
+    items = (fresh + prev)[:FP_KEEP]
+    checked = len(events.get("events", [])) + len(events.get("held", []))
+    flagged = len(events.get("held", [])) + sum(1 for e in events.get("events", []) if e.get("single_source"))
+    return {"items": items, "this_refresh": {"checked": checked, "held_or_capped": flagged}}

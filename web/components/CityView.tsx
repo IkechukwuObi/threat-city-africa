@@ -448,6 +448,7 @@ export default function CityView({
   const checked = shot?.eventId
     ? (events.find((e) => e.id === shot.eventId)?.checks ?? null)
     : null;
+  const evidence = shot?.eventId ? (events.find((e) => e.id === shot.eventId)?.evidence ?? null) : null;
 
   useEffect(() => setStill(reducedMotion()), []);
 
@@ -998,7 +999,8 @@ export default function CityView({
   return (
     <section className="city" aria-label={`${city.name} city view`}>
       <div ref={box} className="city-map" />
-      <div className="city-top">
+      <div className={`city-top ${withDesk ? 'with-desk' : ''}`}>
+        {!withDesk && (
         <div className="city-title">
           <b>Threat City Africa</b>
           <small>
@@ -1006,7 +1008,8 @@ export default function CityView({
             made-up city
           </small>
         </div>
-        <ViewSwitch view="city" onGlobe={onGlobe} />
+        )}
+        {!withDesk && <ViewSwitch view="city" onGlobe={onGlobe} />}
         <div className="city-tabs" role="tablist" aria-label="Cities">
           {CITIES.map((c) => (
             <button
@@ -1215,6 +1218,12 @@ export default function CityView({
                     ? `, ${kase.owner.replace(/ agent$/, "")} accountable`
                     : ""}
                 </dd>
+              </div>
+            )}
+            {evidence && (
+              <div>
+                <dt>Evidence</dt>
+                <dd>{evidence}</dd>
               </div>
             )}
             {checked && (

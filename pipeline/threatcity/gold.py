@@ -380,7 +380,7 @@ def build_events(
                     "kind": "wave",
                     "score": round(score, 1),
                     "severity": _severity(score),
-                    "title": f"{label(cat, cat)} surge from {c['name']}",
+                    "title": f"{label(cat, cat)}: listed addresses in {c['name']}",
                     "detail": f"{_fmt(w['sources'])} malicious IPs in {c['name']} were flagged for "
                     f"{label(cat, cat).lower()} this cycle, out of {_fmt(c['sources'])} observed "
                     "from that country.",
@@ -420,7 +420,7 @@ def build_events(
                     "kind": "home",
                     "score": 78.0,
                     "severity": _severity(78),
-                    "title": f"{_fmt(za.height)} South African IPs flagged for malicious activity",
+                    "title": "South African addresses on public blocklists",
                     "detail": "Leading behaviour: "
                     f"{CATEGORY_LABEL.get(top_cat['finding_category'], top_cat['finding_category']).lower()} "
                     f"({_fmt(top_cat['n'])}). These are likely compromised local hosts, candidates for "
@@ -464,7 +464,7 @@ def build_events(
                     "kind": "network",
                     "score": round(score, 1),
                     "severity": _severity(score),
-                    "title": f"Reconnaissance surge from hosting infrastructure in {c['name']}",
+                    "title": f"Busiest scanning ranges on the DShield list: {c['name']}",
                     "detail": f"SANS ISC sensors recorded {_fmt(s['attacks'])} hostile connections from "
                     f"{s['ranges']} of the most active address ranges on its block list, all in {c['name']}.",
                     "category": "Scanning",

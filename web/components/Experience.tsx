@@ -14,7 +14,6 @@ import type {
   Soc,
   Writeups,
 } from "@/lib/types";
-import Broadcast from "./Broadcast";
 import Hud from "./Hud";
 import SafeBoundary from "./SafeBoundary";
 import { hasWebGL } from "@/lib/webgl";
@@ -107,7 +106,6 @@ export default function Experience() {
   const zoomTimer = useRef<number | null>(null);
   // The city leads; the globe is one press away.
   const [view, setView] = useState<"city" | "globe">("city");
-  const [rundown, setRundown] = useState(false);
 
   useEffect(() => setGl(hasWebGL()), []);
 
@@ -218,26 +216,25 @@ export default function Experience() {
             withDesk={!!events}
           />
         </SafeBoundary>
-        {events && (
-          <SafeBoundary label="The live desk">
-            <div className="city-broadcast">
-              <Broadcast
-                data={data}
-                kev={kev}
-                events={events.events}
-                headline={headline}
-                selected={selected}
-                onSelect={select}
-                onZoom={select}
-                rundownOpen={rundown}
-                setRundownOpen={setRundown}
-                soc={soc}
-                desk={desk}
-                onAgent={() => undefined}
-              />
-            </div>
-          </SafeBoundary>
-        )}
+        <SafeBoundary label="The live panels">
+          <Hud
+            data={data}
+            kev={kev}
+            history={history}
+            events={events}
+            headline={headline}
+            selected={selected}
+            onSelect={select}
+            onZoom={select}
+            zoomed={false}
+            globe
+            soc={soc}
+            desk={desk}
+            ops={ops}
+            city
+            onGlobe={() => setView("globe")}
+          />
+        </SafeBoundary>
         <Boot ready={!!data} />
       </main>
     );

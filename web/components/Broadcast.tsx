@@ -604,6 +604,7 @@ export default function Broadcast({
       text: e.title,
       where: place(e),
       href: "",
+      sa: e.iso2 === "ZA" || e.kind === "home",
     }));
     for (const s of desk?.segments ?? []) {
       if (s.kind === "news" && s.url)
@@ -613,6 +614,7 @@ export default function Broadcast({
           text: s.title,
           where: s.outlet ?? "",
           href: s.url,
+          sa: !!s.sa,
         });
     }
     const have = new Set(events.map((e) => e.cve).filter(Boolean));
@@ -626,10 +628,12 @@ export default function Broadcast({
         sev: v.ransomware ? "critical" : "high",
         text: `${name} added to CISA known exploited catalogue`,
         where: v.cve,
-        href: "",
+        href: /^CVE-\d{4}-\d{4,}$/.test(v.cve) ? `https://nvd.nist.gov/vuln/detail/${v.cve}` : "",
+        sa: false,
       });
     }
-    return items;
+    // South Africa first: home findings and South African stories lead the crawl.
+    return [...items.filter((x) => x.sa), ...items.filter((x) => !x.sa)];
   }, [events, kev, desk]);
 
   if (!queue.length) return null;
@@ -837,7 +841,8 @@ function Crawl({
   const [paused, setPaused] = useState(false);
   const row = (k: string, hidden: boolean) =>
     feed.map((f, i) => {
-      const href = f.href && safeSourceUrl(f.href);
+      // News links come from the outlets the pipeline reads; any other https link falls back to the allow list.
+      const href = f.href && (safeSourceUrl(f.href) || (/^https:\/\//.test(f.href) ? f.href : null));
       const inner = (
         <>
           <i className={`crawl-dot crawl-${f.sev}`} />

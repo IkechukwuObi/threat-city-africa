@@ -802,18 +802,22 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--cyan); outline-
 @keyframes breaking-edge { 0%, 100% { box-shadow: 0 0 0 0 rgba(255, 59, 92, 0); } 50% { box-shadow: 0 0 0 3px rgba(255, 59, 92, 0.45); } }
 @media (prefers-reduced-motion: reduce) { .city-headline.breaking, .city-brief.breaking { animation: none; box-shadow: 0 0 0 2px rgba(255, 59, 92, 0.6); } }
 
-/* City first: the globe's live desk (headlines, lower thirds, every agent's voice) runs over the city.
-   The city's own controls and case desk move to the right so nothing stacks. */
+/* City first: the globe's live panels (title, LIVE count, tools, desk, credits) run over the city.
+   The city's own tabs, controls and case desk stack down the right under the tools. */
 .city-broadcast { display: contents; }
-.city-headline.with-desk { left: auto; right: 12px; bottom: auto; top: 64px; width: auto; max-width: min(460px, calc(100% - 24px)); padding: 6px; }
+.hud-city { z-index: 3; }
+.city-top.with-desk { top: 142px; left: auto; right: 24px; flex-wrap: nowrap; }
+.city-top.with-desk .city-score { margin-left: 0; }
+.city-headline.with-desk { left: auto; right: 24px; bottom: auto; top: 200px; width: auto; max-width: min(460px, calc(100% - 48px)); padding: 6px; }
 .city-headline.with-desk .city-controls { margin: 0; }
-.city-desk.with-desk { left: auto; right: 12px; top: 124px; width: min(340px, calc(100% - 24px)); }
+.city-desk.with-desk { left: auto; right: 24px; top: 262px; width: min(340px, calc(100% - 48px)); }
 @media (max-width: 720px) {
-  .city-headline.with-desk { top: 104px; right: 8px; max-width: calc(100% - 16px); }
-  .city-desk.with-desk { top: 160px; right: 8px; width: calc(100% - 16px); }
+  .city-top.with-desk { top: 150px; right: 8px; left: 8px; flex-wrap: wrap; }
+  .city-headline.with-desk { top: 214px; right: 8px; max-width: calc(100% - 16px); }
+  .city-desk.with-desk { top: 274px; right: 8px; width: calc(100% - 16px); }
 }
 
-/* The desk as a SOC runs it: tiers, the handover note, SLA clocks. */
+/* The desk as a SOC runs it: tiers, the handover note, SLA clocks, the triage queue, playbooks, false positives. */
 .soc-handover { margin: 0 14px 10px; padding: 10px 12px; border-radius: var(--r-sm); background: rgba(255, 255, 255, 0.04); border: 1px solid var(--edge); }
 .soc-tiers { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0 0 6px; font-size: 13px; color: var(--text-2); }
 .soc-tiers b { color: var(--text); margin-right: 2px; }
@@ -826,3 +830,26 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--cyan); outline-
 .soc-sla.sla-at-risk { color: var(--amber, #ffb547); }
 .soc-sla.sla-met { color: #5fd38d; }
 .soc-mitre { margin: 6px 0; font-size: 13.5px; }
+.soc-showcase { margin: 0 14px 8px; font-size: 12.5px; color: var(--text-2); }
+.soc-playbook { margin: 8px 0; padding: 8px 10px; border-radius: var(--r-sm); background: rgba(255, 255, 255, 0.03); border: 1px solid var(--edge); }
+.soc-playbook b { display: block; font-size: 13.5px; margin-bottom: 4px; }
+.soc-playbook ol { margin: 0; padding-left: 18px; font-size: 13.5px; line-height: 1.5; }
+.soc-queue-row { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; padding: 8px 4px; border-bottom: 1px solid var(--edge); font-size: 13.5px; }
+.soc-queue-row:last-child { border-bottom: 0; }
+.soc-fp-row { padding: 8px 4px; border-bottom: 1px solid var(--edge); font-size: 13.5px; }
+.soc-fp-row small { display: block; color: var(--text-2); }
+
+/* What this proves, the map's limits, and the stale data flag. */
+.proves { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; margin: 6px 0 0; font-size: 12.5px; color: var(--text-2); }
+.proves button, .proves a { min-height: 28px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--edge); background: var(--glass); color: var(--text); font: inherit; font-size: 12.5px; cursor: pointer; text-decoration: none; }
+.map-limits { margin-top: 6px; font-size: 12.5px; color: var(--text-2); max-width: 520px; }
+.map-limits summary { cursor: pointer; min-height: 28px; color: var(--cyan); }
+.map-limits p { margin: 4px 0 0; line-height: 1.5; }
+.stale-flag { padding: 2px 8px; border-radius: 4px; background: rgba(255, 181, 71, 0.18); color: #ffb547; font-size: 12.5px; }
+@media (max-width: 720px) { .proves, .map-limits { display: none; } }
+
+/* Search: CVE, case, country or address. */
+.searchbox { position: relative; display: flex; align-items: center; }
+.searchbox input { min-height: 44px; width: 220px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--edge); background: var(--glass-strong); color: var(--text); font: inherit; font-size: 13.5px; }
+.searchbox-note { position: absolute; top: 50px; right: 0; width: 280px; padding: 8px 10px; border-radius: var(--r-sm); background: var(--glass-strong); border: 1px solid var(--edge); font-size: 12.5px; color: var(--text); }
+@media (max-width: 720px) { .searchbox input { width: 150px; } }

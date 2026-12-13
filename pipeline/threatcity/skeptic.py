@@ -50,6 +50,13 @@ AI_WORDS = re.compile(
     r"large language model|generative AI|GenAI)\b",
     re.I,
 )
+# The kind of evidence each finding rests on, shown with Buza's verdict.
+EVIDENCE = {
+    "wave": "Threat feed (public blocklist)",
+    "home": "Threat feed (public blocklist)",
+    "network": "Sensor network (SANS ISC DShield)",
+    "exploited": "Official advisory (CISA KEV)",
+}
 LIVE_WINDOW = timedelta(hours=1)
 KEV_WINDOW = timedelta(days=14)
 UA = "threat-city-pipeline/0.1 (portfolio research project)"
@@ -237,6 +244,7 @@ def review(
     for e in events["events"]:
         v = check_event(e, net, feed, vulns, now, probe)
         verdicts.append(v)
+        e["evidence"] = EVIDENCE.get(e.get("kind"), "Threat feed")
         e["checks"] = {
             "by": NAME,
             "verdict": v["verdict"],

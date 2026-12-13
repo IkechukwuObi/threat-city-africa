@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -98,6 +99,15 @@ def tests(events: dict | None, news: dict | None, skeptic: dict | None) -> list[
 
     geo = [e.get("id") for e in evs if bad_geo(e)]
     out.append(_result("geo: coordinates", not geo, len(geo), ", ".join(map(str, geo[:5]))))
+
+    # CVE numbers come straight from CISA's catalogue (Buza re-checks each against it); this catches
+    # a malformed one before it reaches the board.
+    cves = [
+        e.get("id")
+        for e in evs
+        if e.get("kind") == "exploited" and not re.fullmatch(r"CVE-\d{4}-\d{4,}", str(e.get("cve", "")))
+    ]
+    out.append(_result("cve: well formed", not cves, len(cves), ", ".join(map(str, cves[:5]))))
 
     links = [e.get("id") for e in evs if not str(e.get("source_url", "")).startswith("https://")]
     links += [n.get("id") for n in items if not str(n.get("url", "")).startswith("https://")]

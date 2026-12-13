@@ -126,6 +126,8 @@ export type ThreatEvent = {
     total: number;
     sources: string[];
   };
+  /** The kind of evidence it rests on: threat feed, sensor network or official advisory. */
+  evidence?: string;
   /** A critical finding with one source behind it, capped at high. */
   single_source?: boolean;
 };
@@ -231,6 +233,15 @@ export interface SocCase {
   queue_state?: 'New' | 'Triaged' | 'Investigating' | 'Escalated' | 'Closed';
   sla?: { clock: string; due: string; state: 'on track' | 'at risk' | 'breached' | 'met' | 'met late' } | null;
   mitre?: { id: string; technique: string; tactic: string; url: string };
+  playbook?: { name: string; steps: string[] };
+}
+
+export interface FalsePositive {
+  at: string;
+  id: string;
+  title?: string;
+  by: string;
+  reason: string;
 }
 
 export interface Handover {
@@ -249,6 +260,7 @@ export interface Handover {
 export interface Soc {
   generated_at: string;
   handover?: Handover;
+  false_positives?: { items: FalsePositive[]; this_refresh: { checked: number; held_or_capped: number } };
   agents: SocAgent[];
   cases: SocCase[];
   approvals?: Approval[];
