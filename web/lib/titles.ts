@@ -1,21 +1,25 @@
-/** Each agent as a SOC team member: a job title, its call sign, and one line on what it does. */
-export const TEAM: Record<string, { title: string; does: string }> = {
-  Izwi: { title: 'SOC Lead', does: 'Shift manager. Speaks up only on Sev 1 and Sev 2.' },
-  Indaba: { title: 'Threat Intel', does: 'Reads the news and official advisories, South Africa first.' },
-  Vuna: { title: 'Feed Engineer', does: 'Pulls in the public threat feeds every 15 minutes.' },
-  Tolk: { title: 'Data Engineer', does: 'Maps raw records to the OCSF schema.' },
-  Ndawo: { title: 'Enrichment', does: 'Says where the addresses sit, never finer than the data allows.' },
-  Dumo: { title: 'Detection Engineer', does: "Flags spikes against each country's baseline." },
-  Lwazi: { title: 'Behaviour Analyst', does: 'Finds the same addresses doing more than one thing.' },
-  Khetha: { title: 'Tier 1 Triage', does: 'Scores, ranks and assigns every new finding.' },
-  Gcina: { title: 'Case Manager', does: 'Owns the queue, the SLA clocks and the shift handover.' },
-  Khaya: { title: 'Tier 2 Hunter', does: 'Investigates and hunts across South African address space.' },
-  Lungisa: { title: 'Tier 3 IR', does: 'Makes the containment call and sets the playbook steps.' },
-  Buza: { title: 'Verification', does: 'Challenges every finding before it publishes.' },
-  Qiniso: { title: 'QA Review', does: 'Checks every line against the sources before it airs.' },
+/** Each agent as a SOC team member: job title, call sign, colour, and one line on what it does
+ * and how it writes. The colours sit apart from the severity colours and from South Africa's amber. */
+export const TEAM: Record<
+  string,
+  { title: string; does: string; colour: string; voice: string }
+> = {
+  Izwi: { title: "SOC Lead", does: "Shift manager. Speaks up only on Sev 1 and Sev 2.", colour: "#f1f5f9", voice: "Calm, brief, sets the stakes." },
+  Indaba: { title: "Threat Intel", does: "Reads the news and official advisories, South Africa first, and always names the source.", colour: "#f9a8d4", voice: "Cites every source." },
+  Vuna: { title: "Feed Engineer", does: "Pulls in the public threat feeds every 15 minutes.", colour: "#86efac", voice: "Counts what came in." },
+  Tolk: { title: "Data Engineer", does: "Maps raw records to the OCSF schema.", colour: "#93c5fd", voice: "Talks schemas only." },
+  Ndawo: { title: "Enrichment", does: "Says where the addresses sit, never finer than the data allows.", colour: "#5eead4", voice: "Places, and how sure." },
+  Dumo: { title: "Detection Engineer", does: "Flags spikes against each country's baseline.", colour: "#a3e635", voice: "Numbers first." },
+  Lwazi: { title: "Behaviour Analyst", does: "Finds the same addresses doing more than one thing.", colour: "#f472b6", voice: "Patterns across lists." },
+  Khetha: { title: "Tier 1 Triage", does: "Scores, ranks and assigns every new finding.", colour: "#60a5fa", voice: "Terse: score, severity, reason." },
+  Gcina: { title: "Case Manager", does: "Owns the queue, the SLA clocks and the shift handover.", colour: "#e2c799", voice: "Orderly status notes." },
+  Khaya: { title: "Tier 2 Hunter", does: "Investigates and hunts, South African address space first.", colour: "#34d399", voice: "Investigative: what else is linked." },
+  Lungisa: { title: "Tier 3 IR", does: "Makes the containment call and sets the playbook steps.", colour: "#fda4af", voice: "Decisive: the call and the first step." },
+  Buza: { title: "Verification", does: "Challenges every finding before it publishes.", colour: "#d6d3d1", voice: "Sceptical: what passed, what did not." },
+  Qiniso: { title: "QA Review", does: "Checks every line against the sources before it airs.", colour: "#bef264", voice: "Checks, then signs off." },
 };
 
-const bare = (name: string) => name.replace(/ agent$/, '');
+const bare = (name: string) => name.replace(/ agent$/, "");
 
 /** "Tier 1 Triage, Khetha" */
 export function titled(name: string): string {
@@ -25,4 +29,12 @@ export function titled(name: string): string {
 
 export function does(name: string): string | undefined {
   return TEAM[bare(name)]?.does;
+}
+
+export function colourOf(name: string): string {
+  return TEAM[bare(name)]?.colour ?? "#94a3b8";
+}
+
+export function styleOf(name: string): string | undefined {
+  return TEAM[bare(name)]?.voice;
 }

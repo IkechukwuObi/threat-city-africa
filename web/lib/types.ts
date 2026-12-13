@@ -115,6 +115,8 @@ export type ThreatEvent = {
   source_name: string;
   source_url: string;
   observed_at: string;
+  /** When the desk first saw this finding. */
+  first_seen?: string;
   /** Not in the previous published run. */
   new?: boolean;
   analysis?: Analysis;
@@ -200,6 +202,10 @@ export interface Approval {
   needs: string;
   status: string;
   since: string;
+  /** The SOC Manager agent that pre-approved it. */
+  pre_approved_by?: string;
+  /** Why a human must give the final yes; empty when agents go ahead alone. */
+  why_human?: string[];
 }
 
 export interface SocCaseStep {
@@ -243,7 +249,9 @@ export interface ThreadEntry {
   agent: string;
   /** "Tier 1 Triage, Khetha" */
   title: string;
-  kind: 'ticket' | 'note' | 'check' | 'action';
+  kind: 'story' | 'change' | 'check' | 'action' | 'latest' | 'approval' | 'debate' | 'ruling' | 'qa' | 'ticket' | 'note';
+  /** The raw feed item behind the case, with when it was pulled. */
+  cite?: { label: string; url: string; at?: string };
   text: string;
 }
 
@@ -275,6 +283,8 @@ export interface Soc {
   agents: SocAgent[];
   cases: SocCase[];
   approvals?: Approval[];
+  /** How the work splits between the agents and a human analyst. */
+  share?: { agent_decisions: number; human_decisions: number; agent_share: number; gates: string[] };
   counts: Record<string, number>;
 }
 

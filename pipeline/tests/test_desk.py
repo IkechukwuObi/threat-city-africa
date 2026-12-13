@@ -524,3 +524,30 @@ def test_long_case_story_starts_where_it_got_serious():
     changes = [r for r in t if r["kind"] == "change"]
     assert len(changes) == 2 and changes[0]["text"].startswith("I raised it from low to high")
     assert any("The story picks up from there" in r["text"] for r in t)
+
+
+def test_threat_intel_and_triage_disagree_and_the_soc_manager_rules():
+    from threatcity import socops
+
+    c = {"severity": "high"}
+    e = {"severity": "high", "score": 84, "kind": "wave", "checks": {"sources": ["blocklist.de"]}}
+    d = socops.disagreement(c, e)
+    assert [x["agent"] for x in d] == ["Indaba", "Khetha", "Izwi"]
+    assert d[-1]["text"].startswith("Ruling: we go with the lower view")
+    # Close views, or a medium finding, raise no argument.
+    assert socops.disagreement(c, {**e, "score": 60}) == []
+    assert socops.disagreement({"severity": "medium"}, {**e, "severity": "medium"}) == []
+
+
+def test_case_story_links_its_raw_feed_item():
+    from threatcity import socops
+
+    c = {"opened_at": "2026-12-12T10:00:00+00:00", "history": []}
+    e = {
+        "kind": "exploited",
+        "title": "X under active exploitation",
+        "cve": "CVE-2026-1",
+        "observed_at": "2026-12-12T10:00:00+00:00",
+    }
+    t = socops.thread(c, e)
+    assert t[0]["cite"]["url"] == "https://nvd.nist.gov/vuln/detail/CVE-2026-1"

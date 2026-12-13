@@ -239,6 +239,7 @@ export default function Experience() {
           <SocDesk
             data={data}
             events={events?.events ?? []}
+            headline={headline}
             soc={soc}
             desk={desk}
             onGlobe={gl ? () => setView("globe") : undefined}

@@ -51,8 +51,20 @@ def test_verdict_card_carries_evidence_confidence_and_steps():
 
 def test_containment_waits_in_the_approval_lane():
     lane = governance.approvals([CASE], {EVENT["id"]: EVENT}, "now")
-    assert lane[0]["status"] == "Waiting for analyst approval"
+    # The SOC Manager agent pre-approves; a Sev 1 or 2 containment still waits for a human.
+    assert lane[0]["pre_approved_by"] == "Izwi"
+    if CASE["severity"] in ("critical", "high"):
+        assert lane[0]["needs"] == "human" and lane[0]["why_human"]
     assert lane[0]["since"] == "t2"
+
+
+def test_gates_send_only_the_listed_decisions_to_a_human():
+    assert governance.gate({"severity": "medium"}, ["Block the listed addresses at the firewall."]) == []
+    assert governance.gate({"severity": "high"}, []) == ["it is containment on a Sev 1 or Sev 2 case"]
+    assert governance.gate({"severity": "medium"}, ["Isolate and clean any machine that did."])
+    assert governance.gate({"severity": "low"}, [], "close_fp") == ["it closes a case as a false positive"]
+    s = governance.share([{"history": [1, 2, 3]}], [{"needs": "human"}])
+    assert s["agent_decisions"] == 3 and s["human_decisions"] == 1 and s["agent_share"] == 0.75
 
 
 def test_scoreboard_scores_once_a_day(tmp_path: Path):

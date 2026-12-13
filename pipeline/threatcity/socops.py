@@ -269,6 +269,53 @@ def _triage_why(e: dict, score: str, sev: str) -> str:
     return f"I scored it {score} out of 100, which makes it {sev}, because {reason}."
 
 
+DISAGREE_GAP = 0.25
+
+
+def disagreement(c: dict, e: dict) -> list[dict]:
+    """Threat Intel and Triage weigh different evidence. Indaba trusts outside reputation: how many
+    independent sources back the finding, and whether an official body lists it. Khetha weighs the
+    desk's own score. When their confidence differs by more than DISAGREE_GAP on a Sev 1 or Sev 2,
+    the thread shows both views and the SOC Manager's ruling. Rules only, no model call."""
+    if c.get("severity") not in ("critical", "high") and e.get("severity") not in ("critical", "high"):
+        return []
+    srcs = (e.get("checks") or {}).get("sources") or []
+    official = e.get("kind") == "exploited"
+    intel = 0.95 if official else (0.85 if len(srcs) >= 2 else 0.55)
+    triage = round(float(e.get("score") or 0) / 100, 2)
+    if abs(intel - triage) <= DISAGREE_GAP:
+        return []
+    why_intel = (
+        "CISA, an official body, lists it as exploited"
+        if official
+        else f"{len(srcs)} independent source{'s' if len(srcs) != 1 else ''} back it"
+    )
+    out = [
+        {
+            "agent": "Indaba",
+            "kind": "debate",
+            "text": f"My confidence is {intel:.0%}: {why_intel}.",
+        },
+        {
+            "agent": "Khetha",
+            "kind": "debate",
+            "text": f"My confidence is {triage:.0%}, from the desk's own score against the board.",
+        },
+    ]
+    if intel < triage:
+        ruling = (
+            "Ruling: we go with the lower view. Only one outside source backs it, so it stays capped at "
+            "high until a second source confirms it."
+        )
+    else:
+        ruling = (
+            "Ruling: outside sources agree it is real, but the desk's score sets the priority, so it keeps "
+            "its place in the queue and Threat Intel watches for more reports."
+        )
+    out.append({"agent": "Izwi", "kind": "ruling", "text": ruling})
+    return out
+
+
 def thread(c: dict, e: dict) -> list[dict]:
     """The case told as a story in plain English, oldest first: what happened, how it was triaged,
     who checked it, what was done, and every time the severity moved and why. When the case has
@@ -279,16 +326,28 @@ def thread(c: dict, e: dict) -> list[dict]:
     hist = c.get("history", [])
     rows: list[dict] = []
 
-    def add(at: str, agent: str, kind: str, text: str) -> None:
+    def add(at: str, agent: str, kind: str, text: str, cite: dict | None = None) -> None:
         if text:
-            rows.append({"at": at, "agent": agent, "title": title(agent), "kind": kind, "text": text})
+            row = {"at": at, "agent": agent, "title": title(agent), "kind": kind, "text": text}
+            if cite and str(cite.get("url", "")).startswith("https://"):
+                row["cite"] = cite
+            rows.append(row)
 
     opened = c.get("opened_at") or (hist[0]["at"] if hist else "")
+    # The raw feed item the case rests on, so anyone can check that it is not scripted.
+    raw = None
+    if e.get("cve"):
+        raw = {"label": f"{e['cve']} in the NVD", "url": f"https://nvd.nist.gov/vuln/detail/{e['cve']}"}
+    elif e.get("source_url"):
+        raw = {"label": f"Raw feed: {e.get('source_name') or 'source'}", "url": e["source_url"]}
+    if raw and e.get("observed_at"):
+        raw["at"] = e["observed_at"]
     add(
         opened,
         "Gcina",
         "story",
         "What happened: " + _what_happened(e) if e else "Case opened from a new finding.",
+        raw,
     )
 
     changes = [h for h in hist if (h.get("note") or "").startswith("Severity changed")]
@@ -335,6 +394,8 @@ def thread(c: dict, e: dict) -> list[dict]:
                     else " It stands."
                 )
                 add(at, "Buza", "check", f"I checked it against {srcs}. {passed} checks passed.{capped}")
+            for d in disagreement(c, e):
+                add(at, d["agent"], d["kind"], d["text"])
             if e.get("precision") in ("country", "province"):
                 where = e.get("region") or e.get("country")
                 add(
@@ -353,6 +414,17 @@ def thread(c: dict, e: dict) -> list[dict]:
                 else ("I issued the response.")
             )
             add(at, "Lungisa", "action", lead + first)
+            from .governance import gate
+
+            why = gate(c, (pb or {}).get("steps") or [])
+            add(
+                at,
+                "Izwi",
+                "approval",
+                "Pre-approved. A human analyst gives the final yes, because " + " and ".join(why) + "."
+                if why
+                else "Approved. Under the rules no human is needed for this one, so the agents carry on.",
+            )
         elif state == "Investigating":
             add(
                 at,
@@ -364,6 +436,8 @@ def thread(c: dict, e: dict) -> list[dict]:
             add(at, "Gcina", "story", "The recommendation went out. We are watching each refresh for change.")
         elif state == "Closed":
             add(at, "Gcina", "story", f"Closed. {note}")
+        elif h.get("agent") == "Qiniso":
+            add(at, "Qiniso", "qa", note)
         else:
             add(at, h.get("agent") or "Gcina", "story", note)
 

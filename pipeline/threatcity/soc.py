@@ -128,6 +128,29 @@ def update_cases(prev: dict, events: list[dict], now: datetime) -> tuple[list[di
 
     for eid, e in live.items():
         c = cases.get(eid)
+        # QA: Qiniso re-checks closed Sev 1 and Sev 2 cases. One that closed within a day and whose
+        # finding is back on the feeds was closed too early, so QA reopens it rather than starting
+        # a new case. A sample of half the cases, chosen by case number, stands for a random draw.
+        if (
+            c is not None
+            and c["state"] == "Closed"
+            and e["severity"] in ("critical", "high")
+            and c["id"][-3:].isdigit()
+            and int(c["id"][-3:]) % 2 == 0
+            and now - datetime.fromisoformat(c.get("updated_at") or c["opened_at"]) <= timedelta(days=1)
+        ):
+            c["state"] = "Investigating"
+            c["missed"] = 0
+            c["history"].append(
+                {
+                    "at": at,
+                    "state": "Investigating",
+                    "agent": "Qiniso",
+                    "note": "Reopened by QA: the finding came back on the feeds within a day of closing, "
+                    "so the close was early. Back to Tier 2 to hunt.",
+                }
+            )
+            tally["reopened"] = tally.get("reopened", 0) + 1
         if c is None or c["state"] == "Closed":
             c = {
                 "id": _case_id(seq, now),
@@ -404,6 +427,7 @@ def build(
         "data_mode": latest.get("data_mode"),
         "agents": agents,
         "approvals": lane,
+        "share": governance.share(cases, lane),
         "levels": governance.LEVELS,
         "cases": cases,
         "seq": seq,
