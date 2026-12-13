@@ -4,6 +4,10 @@ Every agent on the desk has its own voice (see roster.py), so a listener can tel
 Khetha or Khaya without looking.
 
 Engines:
+0. ElevenLabs, only for agents that have a voice id in eleven_voices.json and only while the
+ELEVENLABS_API_KEY secret is set. It is kept inside a monthly character budget (spread over the
+days left in the month, like Azure); anything over budget, or any failure, falls through to the
+engines below, so a missing key or an empty voice list changes nothing.
 1. Azure AI Speech, South African English neural voices (en-ZA Leah and Luke, and the isiZulu
    voices Thando and Themba reading English, with no pitch shifts). Used only when the AZURE_SPEECH_KEY secret is set, and kept inside the free tier:
    the month's allowance is spread over the days left in the month, the lead of the queue is
@@ -46,6 +50,23 @@ AZURE = {r[0]: (r[6], r[7]) for r in ROSTER}
 ALIAS = {"analyst": "sentinel"}
 # The free tier gives 500,000 characters a month; stop short of it so it never runs dry.
 AZURE_MONTHLY_BUDGET = 450_000
+# ElevenLabs. Starter gives about 30,000 credits a month and the API key is capped lower in
+# ElevenLabs itself; this budget (characters) keeps the pipeline well under that cap.
+ELEVEN_MONTHLY_BUDGET = 15_000
+ELEVEN_MODEL = os.environ.get("ELEVENLABS_MODEL") or "eleven_flash_v2_5"
+ELEVEN_FILE = Path(__file__).with_name("eleven_voices.json")
+
+
+def eleven_voices() -> dict[str, str]:
+    """Agent id -> ElevenLabs voice id, from eleven_voices.json. Blank entries are ignored."""
+    try:
+        raw = json.loads(ELEVEN_FILE.read_text())
+    except (OSError, ValueError):
+        return {}
+    return {a: v.strip() for a, v in raw.items() if a in KOKORO and isinstance(v, str) and v.strip()}
+
+
+ELEVEN = eleven_voices()
 # The isiZulu voices read English lines; if one cannot read a line, the South African English
 # voice of the same register reads it, so the line is still in a South African voice.
 ZU_STANDIN = {"zu-ZA-ThandoNeural": "en-ZA-LeahNeural", "zu-ZA-ThembaNeural": "en-ZA-LukeNeural"}
@@ -98,6 +119,7 @@ CREDITS = {
     "kokoro": "Narration voices: Kokoro 82M (Apache 2.0), English, pre-rendered.",
     "edge": "Narration voices: Microsoft Edge read-aloud, South African English voices (Leah and Luke), through edge-tts, pre-rendered.",
     "mixed": "Narration voices: South African English voices (Leah and Luke) where available; Kokoro 82M (Apache 2.0) for the rest.",
+    "eleven": "Narration voices: ElevenLabs, pre-rendered.",
 }
 
 Line = dict  # {"text": str, "voice": agent id}
@@ -137,6 +159,8 @@ def edge_prosody(voice: str) -> tuple[str, str, str]:
 
 
 def voice_id(eng: str, voice: str) -> str:
+    if eng == "eleven":
+        return f"{ELEVEN[voice]}@{ELEVEN_MODEL}"
     if eng == "azure":
         name, pitch = AZURE[voice]
         return f"{name}@{pitch}"
@@ -160,6 +184,33 @@ def _kokoro(model_dir: Path) -> Synth:
         name, lang = KOKORO[voice]
         samples, rate = k.create(text, voice=name, speed=SPEED, lang=lang)
         return samples, rate
+
+    return synth
+
+
+def _eleven() -> Synth:
+    import urllib.request
+
+    key = os.environ["ELEVENLABS_API_KEY"]
+
+    def synth(text: str, voice: str) -> bytes:
+        body = json.dumps(
+            {
+                "text": spoken(text),
+                "model_id": ELEVEN_MODEL,
+                "voice_settings": {"stability": 0.5, "similarity_boost": 0.75},
+            }
+        ).encode()
+        req = urllib.request.Request(
+            f"https://api.elevenlabs.io/v1/text-to-speech/{ELEVEN[voice]}?output_format=mp3_44100_64",
+            data=body,
+            headers={"xi-api-key": key, "Content-Type": "application/json", "Accept": "audio/mpeg"},
+        )
+        with urllib.request.urlopen(req, timeout=60) as r:
+            out = r.read()
+        if len(out) < 2000:
+            raise OSError("ElevenLabs returned no audio")
+        return out
 
     return synth
 
@@ -223,10 +274,10 @@ def _edge() -> Synth:
     return synth
 
 
-def _usage(out_dir: Path, month: str, day: str) -> tuple[int, int]:
+def _usage(out_dir: Path, month: str, day: str, name: str = "usage.json") -> tuple[int, int]:
     """(characters used this month, characters used today)."""
     try:
-        u = json.loads((out_dir / "usage.json").read_text())
+        u = json.loads((out_dir / name).read_text())
     except (OSError, ValueError):
         return 0, 0
     if u.get("month") != month:
@@ -234,11 +285,11 @@ def _usage(out_dir: Path, month: str, day: str) -> tuple[int, int]:
     return int(u.get("chars", 0)), int(u.get("day_chars", 0)) if u.get("day") == day else 0
 
 
-def allowance(used_month: int, used_today: int, now: datetime) -> int:
+def allowance(used_month: int, used_today: int, now: datetime, budget: int = AZURE_MONTHLY_BUDGET) -> int:
     """Today's share of what is left of the month's free characters."""
     days = calendar.monthrange(now.year, now.month)[1]
     left_days = days - now.day + 1
-    left = max(0, AZURE_MONTHLY_BUDGET - used_month + used_today)
+    left = max(0, budget - used_month + used_today)
     return max(0, left // left_days - used_today)
 
 
@@ -288,6 +339,7 @@ def render(
     month: str | None = None,
     now: datetime | None = None,
     azure_synth: Synth | None = None,
+    eleven_synth: Synth | None = None,
 ) -> dict:
     """Lines come in playing order, so the lead of the queue gets the South African voices first."""
     eng = eng or engine()
@@ -297,6 +349,10 @@ def render(
     out_dir.mkdir(parents=True, exist_ok=True)
     used, today = _usage(out_dir, month, day)
     room = allowance(used, today, now) if eng == "azure" else (10**9 if eng == "edge" else 0)
+    el_on = bool(ELEVEN) and (eleven_synth is not None or bool(os.environ.get("ELEVENLABS_API_KEY")))
+    el_used, el_today = _usage(out_dir, month, day, "eleven_usage.json")
+    el_room = allowance(el_used, el_today, now, ELEVEN_MONTHLY_BUDGET) if el_on else 0
+    el = eleven_synth
     clips: dict[str, dict[str, str]] = {}
     made, late, engines = 0, 0, set()
     kokoro_synth = synth if (eng == "kokoro" or azure_synth is not None) else None
@@ -305,6 +361,23 @@ def render(
         _edge_parallel(lines, out_dir, az or _edge())
     for line in lines:
         text, voice = line["text"], line["voice"]
+        if voice in ELEVEN:
+            etarget = out_dir / clip_name(text, voice, "eleven")
+            if el_on and not _has(etarget) and len(text) <= el_room and not out_of_voice_time():
+                try:
+                    el = el or _eleven()
+                    etarget.write_bytes(el(text, voice))  # type: ignore[arg-type]
+                    el_room -= len(text)
+                    el_used += len(text)
+                    el_today += len(text)
+                    made += 1
+                except Exception as exc:  # noqa: BLE001 - any ElevenLabs failure hands the line on
+                    print(f"Voice: eleven failed ({type(exc).__name__}); the other voices read this line")
+                    el_room = 0
+            if _has(etarget):
+                engines.add("eleven")
+                clips.setdefault(voice, {})[text] = etarget.name
+                continue
         use = "kokoro"
         if eng in SA_ENGINES:
             if _has(out_dir / clip_name(text, voice, eng)) or len(text) <= room:
@@ -350,7 +423,7 @@ def render(
     manifest = {
         "engine": used_eng,
         "accent": "en-za" if used_eng in SA_ENGINES else "en-gb" if used_eng == "kokoro" else "mixed",
-        "voices": {v: voice_id(used_eng if used_eng != "mixed" else eng, v) for v in KOKORO},
+        "voices": {v: voice_id(used_eng if used_eng in ("azure", "edge", "kokoro") else eng, v) for v in KOKORO},
         "credit": CREDITS[used_eng],
         "clips": clips,
     }
@@ -358,6 +431,10 @@ def render(
     if eng == "azure":
         (out_dir / "usage.json").write_text(
             json.dumps({"month": month, "chars": used, "day": day, "day_chars": today})
+        )
+    if el_on:
+        (out_dir / "eleven_usage.json").write_text(
+            json.dumps({"month": month, "chars": el_used, "day": day, "day_chars": el_today})
         )
     print(
         f"Voice [{used_eng}]: {len(lines)} lines, {made} rendered, {removed} removed, {late} left for the next refresh"
@@ -370,7 +447,14 @@ def missing(lines: list[Line], out_dir: Path, eng: str | None = None) -> list[Li
     eng = eng or engine()
     # Edge has no budget, so a line voiced earlier by Kokoro is redone in the South African voice.
     engs = ("edge",) if eng == "edge" else ("azure", "kokoro") if eng == "azure" else ("kokoro",)
-    return [x for x in lines if not any(_has(out_dir / clip_name(x["text"], x["voice"], e)) for e in engs)]
+    return [
+        x
+        for x in lines
+        if not any(
+            _has(out_dir / clip_name(x["text"], x["voice"], e))
+            for e in (engs + ("eleven",) if x["voice"] in ELEVEN else engs)
+        )
+    ]
 
 
 def main() -> None:
