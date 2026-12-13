@@ -53,7 +53,7 @@ The globe stays one press away.
 
 | Call sign | Meaning | Job |
 |---|---|---|
-| Izwi | isiZulu: voice | Presents the desk and the headline of each item |
+| Izwi | isiZulu: voice | SOC Lead and shift manager; speaks only on Sev 1 and Sev 2 |
 | Indaba | isiZulu: a gathering to share news | Scouts the news and official notices, South Africa first |
 | Vuna | isiZulu: harvest | Collects the threat intelligence |
 | Tolk | Afrikaans: interpreter | Maps raw records to OCSF |
