@@ -50,9 +50,10 @@ AZURE = {r[0]: (r[6], r[7]) for r in ROSTER}
 ALIAS = {"analyst": "sentinel"}
 # The free tier gives 500,000 characters a month; stop short of it so it never runs dry.
 AZURE_MONTHLY_BUDGET = 450_000
-# ElevenLabs. Starter gives about 30,000 credits a month and the API key is capped lower in
-# ElevenLabs itself; this budget (characters) keeps the pipeline well under that cap.
-ELEVEN_MONTHLY_BUDGET = 15_000
+# ElevenLabs. Flash v2.5 costs about 0.2 credits a character (812 characters billed 163 credits in
+# the dashboard), and the API key is capped at 20,000 credits in ElevenLabs itself, about 100,000
+# characters. This budget (characters) keeps the pipeline at 60% of that cap.
+ELEVEN_MONTHLY_BUDGET = 60_000
 ELEVEN_MODEL = os.environ.get("ELEVENLABS_MODEL") or "eleven_flash_v2_5"
 ELEVEN_FILE = Path(__file__).with_name("eleven_voices.json")
 
@@ -444,9 +445,25 @@ def render(
     return manifest
 
 
-def missing(lines: list[Line], out_dir: Path, eng: str | None = None) -> list[Line]:
-    """Lines that have no rendered clip yet, in any engine."""
+def missing(lines: list[Line], out_dir: Path, eng: str | None = None, eleven_room: int = 0) -> list[Line]:
+    """Lines that have no rendered clip yet, in any engine.
+
+    With eleven_room (characters ElevenLabs may still voice today), a line that has an agent voice
+    but only an older clip from another engine also counts, so it is upgraded while there is room.
+    """
     eng = eng or engine()
+    if eleven_room > 0:
+        room = eleven_room
+        out: list[Line] = []
+        for x in lines:
+            if x["voice"] in ELEVEN and not _has(out_dir / clip_name(x["text"], x["voice"], "eleven")):
+                if len(x["text"]) <= room:
+                    room -= len(x["text"])
+                    out.append(x)
+                    continue
+            if missing([x], out_dir, eng):
+                out.append(x)
+        return out
     # Edge has no budget, so a line voiced earlier by Kokoro is redone in the South African voice.
     engs = ("edge",) if eng == "edge" else ("azure", "kokoro") if eng == "azure" else ("kokoro",)
     return [
@@ -459,13 +476,22 @@ def missing(lines: list[Line], out_dir: Path, eng: str | None = None) -> list[Li
     ]
 
 
+def _eleven_room(out_dir: Path) -> int:
+    """Characters ElevenLabs may still voice today; zero without the key or a voice list."""
+    if not ELEVEN or not os.environ.get("ELEVENLABS_API_KEY"):
+        return 0
+    now = datetime.now(UTC)
+    used, today = _usage(out_dir, now.strftime("%Y-%m"), now.strftime("%Y-%m-%d"), "eleven_usage.json")
+    return allowance(used, today, now, ELEVEN_MONTHLY_BUDGET)
+
+
 def main() -> None:
     if sys.argv[1] == "--check":
         # Cheap pass for every refresh: if every line already has a clip, refresh the manifest
         # without loading the model, and tell the workflow it can skip the voice install.
         lines_path, out_dir = Path(sys.argv[2]), Path(sys.argv[3])
         lines = normalise(json.loads(lines_path.read_text()))
-        todo = missing(lines, out_dir)
+        todo = missing(lines, out_dir, eleven_room=_eleven_room(out_dir))
         if not todo:
             render(lines, out_dir)
         print(f"Voice [{engine()}]: {len(todo)} new lines to render")
