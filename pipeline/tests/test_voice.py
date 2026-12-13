@@ -110,3 +110,70 @@ def test_voices_read_terms_as_plain_english():
     assert voice.spoken("Sev 2: CISA lists CVE-2026-1234") == "Severity 2: Sissa lists C V E 2026, 1234"
     assert voice.spoken("Escalated to L3 on SSH") == "Escalated to Level 3 on S S H"
     assert voice.spoken("the DShield list and DB-IP") == "the D Shield list and D B I P"
+
+
+def _eleven_on(monkeypatch, *agents):
+    monkeypatch.setattr(voice, "ELEVEN", {a: f"id_{a}" for a in agents})
+
+
+def test_elevenlabs_voices_only_the_agents_that_have_a_voice(tmp_path, monkeypatch):
+    _eleven_on(monkeypatch, "anchor")
+    out = tmp_path / "audio"
+    el: list = []
+    m = voice.render(
+        [A, S],
+        out,
+        _kokoro([]),
+        _write,
+        eng="edge",
+        now=NOW,
+        azure_synth=lambda t, v: b"edge-mp3",
+        eleven_synth=lambda t, v: el.append((t, v)) or b"eleven-mp3",
+    )
+    assert el == [(A["text"], "anchor")]
+    assert m["clips"]["anchor"][A["text"]] == voice.clip_name(A["text"], "anchor", "eleven")
+    assert m["clips"]["sentinel"][S["text"]] == voice.clip_name(S["text"], "sentinel", "edge")
+    assert m["engine"] == "mixed"
+    assert voice.missing([A, S], out, "edge") == []
+    u = json.loads((out / "eleven_usage.json").read_text())
+    assert u["chars"] == len(A["text"])
+
+
+def test_elevenlabs_clips_are_reused_not_paid_for_twice(tmp_path, monkeypatch):
+    _eleven_on(monkeypatch, "anchor")
+    out = tmp_path / "audio"
+    el: list = []
+    kw = dict(eng="edge", now=NOW, azure_synth=lambda t, v: b"e", eleven_synth=lambda t, v: el.append(t) or b"x")
+    voice.render([A], out, _kokoro([]), _write, **kw)
+    voice.render([A], out, _kokoro([]), _write, **kw)
+    assert el == [A["text"]]
+
+
+def test_elevenlabs_budget_and_failure_hand_lines_to_the_other_voices(tmp_path, monkeypatch):
+    _eleven_on(monkeypatch, "anchor")
+    out = tmp_path / "audio"
+    out.mkdir()
+    (out / "eleven_usage.json").write_text(
+        json.dumps({"month": "2026-12", "chars": voice.ELEVEN_MONTHLY_BUDGET, "day": "2026-12-12", "day_chars": 0})
+    )
+    m = voice.render(
+        [A], out, _kokoro([]), _write, eng="edge", now=NOW, azure_synth=lambda t, v: b"e", eleven_synth=lambda t, v: b"no"
+    )
+    assert m["clips"]["anchor"][A["text"]] == voice.clip_name(A["text"], "anchor", "edge")
+
+    def broken(t, v):
+        raise RuntimeError("quota")
+
+    out2 = tmp_path / "audio2"
+    m = voice.render([A], out2, _kokoro([]), _write, eng="edge", now=NOW, azure_synth=lambda t, v: b"e", eleven_synth=broken)
+    assert m["clips"]["anchor"][A["text"]] == voice.clip_name(A["text"], "anchor", "edge")
+
+
+def test_without_a_key_or_voice_ids_nothing_changes(tmp_path, monkeypatch):
+    monkeypatch.delenv("ELEVENLABS_API_KEY", raising=False)
+    _eleven_on(monkeypatch, "anchor")
+    m = voice.render([A], tmp_path / "a", _kokoro([]), _write, eng="edge", now=NOW, azure_synth=lambda t, v: b"e")
+    assert m["engine"] == "edge"
+    monkeypatch.setattr(voice, "ELEVEN", {})
+    m = voice.render([A], tmp_path / "b", _kokoro([]), _write, eng="edge", now=NOW, azure_synth=lambda t, v: b"e", eleven_synth=lambda t, v: b"x")
+    assert m["engine"] == "edge"
