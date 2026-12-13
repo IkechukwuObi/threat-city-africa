@@ -13,7 +13,7 @@ from pathlib import Path
 
 import polars as pl
 
-from . import analyst, desk, gold, skeptic, soc, verify
+from . import analyst, changes, desk, gold, skeptic, soc, verify
 from .config import CACHE_DIR, DSHIELD_MIN_AGE_MINUTES, LAKE_DIR, REFRESH_MINUTES, WEB_DATA_DIR
 from .feeds import blocklists, dshield, geocity, geoip, kev, news, sample
 from .lake import Lake
@@ -61,6 +61,13 @@ def _previous_events(path: Path) -> dict[str, dict] | None:
         }
     except (OSError, KeyError, TypeError, json.JSONDecodeError):
         return None
+
+
+def _read_events(path: Path) -> list[dict]:
+    try:
+        return json.loads(path.read_text())["events"]
+    except (OSError, KeyError, TypeError, json.JSONDecodeError):
+        return []
 
 
 def _news(mode: str, out: Path, now: datetime) -> dict:
@@ -134,6 +141,7 @@ def run(
     out_dir.mkdir(parents=True, exist_ok=True)
     hist = gold.update_history(out_dir / "history.json", latest, now.isoformat()[:16])
     prior = _previous_events(out_dir / "events.json")
+    before_events = _read_events(out_dir / "events.json")
     (out_dir / "latest.json").write_text(json.dumps(latest, separators=(",", ":"), default=str))
     (out_dir / "kev.json").write_text(json.dumps(kev_out, separators=(",", ":"), default=str))
     # City level only for live data: sample IPs are synthetic, so a city would mean nothing.
@@ -158,6 +166,7 @@ def run(
     (out_dir / "news.json").write_text(json.dumps(stories, separators=(",", ":")))
     (out_dir / "events.json").write_text(json.dumps(events, separators=(",", ":"), default=str))
     (out_dir / "history.json").write_text(json.dumps(hist, separators=(",", ":")))
+    changes.update(out_dir / "changes.json", before_events, events["events"], real.isoformat())
     return latest
 
 
