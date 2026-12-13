@@ -102,6 +102,20 @@ export default function SocDesk({
   const [playing, setPlaying] = useState(false);
   const [line, setLine] = useState<number | null>(null);
   const threadRef = useRef<HTMLOListElement>(null);
+  const caseRef = useRef<HTMLElement>(null);
+  // On a phone the queue sits above the thread, so opening a case scrolls to it.
+  const open_ = (id: string) => {
+    setPick(id);
+    if (window.matchMedia("(max-width: 760px)").matches)
+      requestAnimationFrame(() =>
+        caseRef.current?.scrollIntoView({
+          behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
+            ? "auto"
+            : "smooth",
+          block: "start",
+        }),
+      );
+  };
 
   // The SOC Lead speaks up only when a Sev 1 or Sev 2 is open.
   const urgent = open.find((c) => sevOf(c.severity).n <= 2) ?? null;
@@ -197,7 +211,7 @@ export default function SocDesk({
           <p>
             <Agent name="Izwi" /> {leadLine}
           </p>
-          <button className="btn btn-ghost" onClick={() => setPick(urgent.id)}>
+          <button className="btn btn-ghost" onClick={() => open_(urgent.id)}>
             Open {urgent.id}
           </button>
         </section>
@@ -219,7 +233,7 @@ export default function SocDesk({
                 <button
                   className={`sd-case ${kase?.id === c.id ? "on" : ""}`}
                   aria-current={kase?.id === c.id ? "true" : undefined}
-                  onClick={() => setPick(c.id)}
+                  onClick={() => open_(c.id)}
                 >
                   <span className={`sd-bar sev-${c.severity}`} aria-hidden />
                   <span className="sd-case-text">
@@ -247,7 +261,7 @@ export default function SocDesk({
                   <li key={c.id}>
                     <button
                       className={`sd-case ${kase?.id === c.id ? "on" : ""}`}
-                      onClick={() => setPick(c.id)}
+                      onClick={() => open_(c.id)}
                     >
                       <span className={`sd-bar sev-${c.severity}`} aria-hidden />
                       <span className="sd-case-text">
@@ -263,6 +277,7 @@ export default function SocDesk({
         </section>
 
         <section
+          ref={caseRef}
           className={`sd-thread ${kase ? `sev-${kase.severity}` : ""}`}
           aria-labelledby="sd-thread-h"
         >

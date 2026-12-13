@@ -924,7 +924,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--cyan); outline-
 .sd-log { list-style: none; margin: 0; padding: 12px 0 0; display: grid; gap: 0; }
 .sd-log li { position: relative; margin-left: 56px; padding: 10px 0 10px 16px; border-left: 2px solid var(--edge-strong); }
 .sd-log li time { position: absolute; left: -56px; top: 14px; width: 44px; text-align: right; color: var(--muted); font-size: 12.5px; }
-.sd-log p { margin: 4px 0 0; font-size: 14px; line-height: 1.5; max-width: 72ch; }
+.sd-log p { margin: 0; font-size: 14px; line-height: 1.5; max-width: 72ch; }
 .sd-log .log-ticket p { color: var(--text-2); }
 .sd-log .log-check { border-left-color: var(--green); }
 .sd-log .log-action { border-left-color: var(--sev, var(--high)); }
