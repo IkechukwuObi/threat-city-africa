@@ -116,8 +116,11 @@ What would change at production scale: a managed scheduler instead of a free tim
 
 ## Improvement list
 
-1. **Trend views on the site.** Attacks by country and behaviour, day on day and week on week, read from the warehouse.
-2. **Sharper South African imagery.** The national 25 cm aerial photos from NGI, once their terms are confirmed for a public site; Sentinel-2 at 10 m stays the free default until then.
+1. **An evidence label on every finding.** The kind of evidence it rests on (official advisory, press report, threat feed, sensor network), shown with Buza's verdict.
+2. **A history slider.** Replay the board over time from the warehouse.
+3. **Search.** Find an IP, a CVE or a case.
+4. **Trend views on the site.** Attacks by country and behaviour, day on day and week on week, read from the warehouse.
+5. **Sharper South African imagery.** The national 25 cm aerial photos from NGI, once their terms are confirmed for a public site; Sentinel-2 at 10 m stays the free default until then.
 
 ## Run locally
 

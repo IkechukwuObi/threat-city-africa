@@ -84,8 +84,8 @@ export default function Experience() {
   const [flyKey, setFlyKey] = useState(0);
   const [zoomId, setZoomId] = useState<string | null>(null);
   const zoomTimer = useRef<number | null>(null);
-  // The globe and the SOC desk lead; the city view is one press away.
-  const [view, setView] = useState<'city' | 'globe'>('globe');
+  // The city leads; the globe is one press away.
+  const [view, setView] = useState<'city' | 'globe'>('city');
 
   useEffect(() => setGl(hasWebGL()), []);
 

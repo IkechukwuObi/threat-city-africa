@@ -51,8 +51,9 @@ const colourOf = (s: Shot): RGB => (s.outcome === 'through' ? THROUGH : STOPPED)
 /** Everything the overlay draws at one moment of the volley. */
 function frame(shots: Shot[], paths: [number, number, number][][], t: number, still: boolean, feat = -1, ft: number | null = null) {
   const trails: { path: [number, number, number][]; color: [number, number, number, number]; width: number }[] = [];
-  const heads: { p: [number, number, number]; c: RGB }[] = [];
+  const heads: { p: [number, number, number]; c: RGB; r?: number }[] = [];
   const rings: { p: [number, number, number]; r: number; a: number; c: RGB; w: number }[] = [];
+  const flashes: { p: [number, number, number]; r: number; a: number; c: RGB }[] = [];
   const n = shots.length;
   const period = Math.max(n * STAGGER, FLY + RING + 400);
   // With one attack featured, the rest of the volley steps back so the eye goes to it.
@@ -72,6 +73,8 @@ function frame(shots: Shot[], paths: [number, number, number][][], t: number, st
       const f = phase / FLY;
       const head = Math.max(1, Math.round((path.length - 1) * f));
       const len = Math.round(path.length * 0.34);
+      // A faint track of the whole arc, so its shape reads before the comet arrives.
+      trails.push({ path, color: [...c, 28 * dim], width: 1.2 });
       // A comet: three pieces of tail, fading out behind the head.
       for (const [from, to, alpha, w] of [
         [head - len, head - Math.round(len * 0.55), 50, 1.5],
@@ -81,12 +84,18 @@ function frame(shots: Shot[], paths: [number, number, number][][], t: number, st
         const a = Math.max(0, from);
         if (to - a >= 1) trails.push({ path: path.slice(a, to + 1), color: [...c, alpha * dim], width: w });
       }
-      heads.push({ p: path[head], c });
+      heads.push({ p: path[head], c, r: 7 });
+      heads.push({ p: path[head], c: [255, 255, 255], r: 2.5 });
     } else if (phase < FLY + RING) {
       const r = (phase - FLY) / RING;
       const big = s.outcome === 'through';
-      rings.push({ p: end, r: 30 + r * (big ? 720 : 420) * (0.6 + s.weight * 0.4), a: 255 * (1 - r) * dim, c, w: big ? 4 : 2.5 });
-      if (big && r > 0.25) rings.push({ p: end, r: 30 + (r - 0.25) * 900, a: 200 * (1 - r) * dim, c, w: 2 });
+      const reach = (big ? 900 : 520) * (0.6 + s.weight * 0.4);
+      const ease = 1 - Math.pow(1 - r, 3);
+      // Impact: a bright flash on landing, then a shockwave and a second, slower ring behind it.
+      if (r < 0.3) flashes.push({ p: end, r: 60 + (r / 0.3) * (big ? 320 : 200), a: 210 * (1 - r / 0.3) * dim, c });
+      rings.push({ p: end, r: 30 + ease * reach, a: 255 * (1 - r) * dim, c, w: big ? 4 : 2.5 });
+      if (r > 0.18) rings.push({ p: end, r: 30 + (r - 0.18) * reach * 0.85, a: 190 * (1 - r) * dim, c, w: 2 });
+      if (big && r > 0.36) rings.push({ p: end, r: 30 + (r - 0.36) * reach * 0.7, a: 150 * (1 - r) * dim, c, w: 1.5 });
     }
   });
   // The featured attack: a wide glowing line that runs in once, strikes, and leaves a beam of light
@@ -109,7 +118,8 @@ function frame(shots: Shot[], paths: [number, number, number][][], t: number, st
       const head = Math.max(1, Math.round((path.length - 1) * f));
       glow.push({ path: path.slice(0, head + 1), color: [...c, 45], width: 16 });
       glow.push({ path: path.slice(Math.max(0, head - Math.round(path.length * 0.5)), head + 1), color: [...c, 255], width: 5 });
-      heads.push({ p: path[head], c: [255, 255, 255] });
+      heads.push({ p: path[head], c, r: 10 });
+      heads.push({ p: path[head], c: [255, 255, 255], r: 4 });
     } else if (ft >= FEATURE_FLY) {
       const since = ft - FEATURE_FLY;
       glow.push({ path, color: [...c, 70], width: 3 });
@@ -117,14 +127,15 @@ function frame(shots: Shot[], paths: [number, number, number][][], t: number, st
       const top: [number, number, number] = [end[0], end[1], PILLAR_M * rise];
       glow.push({ path: [pillar[0], top], color: [...c, 60], width: 22 });
       glow.push({ path: [pillar[0], top], color: [255, 255, 255, 230], width: 3 });
-      if (since < 260) heads.push({ p: end, c: [255, 255, 255] });
+      if (since < 260) heads.push({ p: end, c: [255, 255, 255], r: 9 });
+      if (since < 600) flashes.push({ p: end, r: 80 + (since / 600) * 520, a: 230 * (1 - since / 600), c });
       for (const lag of [0, 550, 1100]) {
         const r = (((since - lag) % 1650) + 1650) % 1650 / 1650;
         if (since >= lag) rings.push({ p: [end[0], end[1], 0], r: 40 + r * 900, a: 230 * (1 - r), c, w: 3 });
       }
     }
   }
-  return { trails: [...trails, ...glow], heads, rings };
+  return { trails: [...trails, ...glow], heads, rings, flashes };
 }
 
 function towers(city: City, hit: Record<string, Shot['outcome']>) {
@@ -390,7 +401,7 @@ export default function CityView({
     const land = paths[shots.indexOf(shot)]?.at(-1);
     const centre: [number, number] = shot.domestic && land ? [(shot.pin.lng + land[0]) / 2, (shot.pin.lat + land[1]) / 2] : [shot.pin.lng, shot.pin.lat];
     m.stop();
-    m.flyTo({ center: centre, zoom: shot.domestic ? 9.6 : cityZoom() + 1.1, pitch: 58, bearing: m.getBearing(), duration: still ? 0 : SETTLE, essential: true });
+    m.flyTo({ center: centre, zoom: shot.domestic ? 9.2 : cityZoom() + 0.6, pitch: 58, bearing: m.getBearing(), duration: still ? 0 : SETTLE, essential: true });
     featStart.current = performance.now() + (still ? 0 : SETTLE);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shot?.id, ready]);
@@ -447,7 +458,7 @@ export default function CityView({
     const lands = shots.map((s) => ({ shot: s, p: [s.land.lng, s.land.lat, s.land.z] as [number, number, number] }));
     const draw = () => {
       const ft = featStart.current == null ? null : performance.now() - featStart.current;
-      const { trails, heads, rings } = frame(shots, paths, now(), still, featIdx, playing ? ft : null);
+      const { trails, heads, rings, flashes } = frame(shots, paths, now(), still, featIdx, playing ? ft : null);
       const pulse = still ? 0 : (performance.now() % 1600) / 1600;
       const pinC: RGB = featured ? colourOf(featured) : STOPPED;
       overlay.setProps({
@@ -473,11 +484,20 @@ export default function CityView({
             id: 'landings',
             data: lands,
             getPosition: (d) => d.p,
-            getRadius: 4,
+            getRadius: 4 + pulse * 2,
             radiusUnits: 'pixels',
             pickable: true,
             onClick: pick,
-            getFillColor: (d: { shot: Shot }) => [...colourOf(d.shot), 170] as [number, number, number, number],
+            getFillColor: (d: { shot: Shot }) => [...colourOf(d.shot), 200] as [number, number, number, number],
+            updateTriggers: { getRadius: [pulse] },
+          }),
+          new ScatterplotLayer({
+            id: 'flashes',
+            data: flashes,
+            getPosition: (d) => d.p,
+            getRadius: (d) => d.r,
+            radiusUnits: 'meters',
+            getFillColor: (d: { c: RGB; a: number }) => [...d.c, d.a] as [number, number, number, number],
           }),
           new PathLayer({
             id: 'trails',
@@ -493,9 +513,10 @@ export default function CityView({
             id: 'heads',
             data: heads,
             getPosition: (d) => d.p,
-            getRadius: 4,
+            getRadius: (d) => d.r ?? 4,
             radiusUnits: 'pixels',
-            getFillColor: (d: { c: RGB }) => [...d.c, 255] as [number, number, number, number],
+            // The wide dot is a soft halo round the bright core drawn on top of it.
+            getFillColor: (d: { c: RGB; r?: number }) => [...d.c, (d.r ?? 4) > 5 ? 120 : 255] as [number, number, number, number],
           }),
           new ScatterplotLayer({
             id: 'rings',

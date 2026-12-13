@@ -36,7 +36,7 @@ export type City = {
 };
 
 /** Wide enough to see hits land all over the city; a case flies in to street level. */
-export const CITY_ZOOM = 12.3;
+export const CITY_ZOOM = 11.1;
 /** Satellite imagery is 10 m a pixel, sharp to about this zoom, so a fly-in stops here when it is on. */
 export const SAT_STREET_ZOOM = 15.6;
 export const STREET_ZOOM = 17.6;
