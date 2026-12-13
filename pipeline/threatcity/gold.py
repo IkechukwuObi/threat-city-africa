@@ -275,6 +275,11 @@ def age_down(event: dict, before: dict | None, now: datetime) -> None:
     penalty = min(AGE_MAX_POINTS, steps * AGE_STEP_POINTS)
     event["first_seen"] = first.isoformat()
     event["hours_on_desk"] = round(hours, 1)
+    if event.get("kind") == "exploited":
+        # CISA-confirmed exploitation does not get less severe because the desk has carried it for
+        # hours; its score already falls day by day with the date CISA added it. Ageing it by the
+        # hour made the severity flip between critical, high and medium.
+        return
     if penalty:
         event["score"] = round(max(40.0, event["score"] - penalty), 1)
         event["severity"] = _severity(event["score"])
