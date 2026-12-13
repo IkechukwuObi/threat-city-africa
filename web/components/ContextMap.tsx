@@ -46,8 +46,8 @@ function path(f: Frame, feat: Feature): string {
     .join("");
 }
 
-// One blue ramp for counts, so it never reads as a severity colour; amber marks South Africa.
-const RAMP = ["#1a2433", "#21364f", "#2b4c70", "#3a6894", "#5288bb"];
+// One malachite ramp for counts, so it never reads as a severity colour; ochre marks South Africa.
+const RAMP = ["#1b2622", "#21392f", "#285140", "#316c55", "#3f8c6d"];
 const step = (n: number, max: number) =>
   n <= 0 || max <= 0
     ? -1
@@ -162,7 +162,7 @@ export default function ContextMap({
             <path
               key={f.properties.iso2 + f.properties.name}
               d={d}
-              fill={s < 0 ? "#111823" : RAMP[s]}
+              fill={s < 0 ? "#151c19" : RAMP[s]}
               stroke={za ? "var(--amber)" : "rgba(255,255,255,0.14)"}
               strokeWidth={za ? (view === "world" ? 1.5 : 3) : 0.6}
             >
@@ -197,7 +197,7 @@ export default function ContextMap({
                 cy={y}
                 r={r}
                 fill={fill}
-                stroke="#070b12"
+                stroke="#0d1210"
                 strokeWidth={view === "world" ? 1 : 2}
               >
                 <title>
