@@ -1,17 +1,19 @@
-# Keeps the pinned actions and the site's packages current, one pull request a week each.
+# Keeps the pinned actions and the site's packages current. Monthly and few at a time, and Vercel
+# skips these branches (web/vercel.json), so they never use up the daily deploy limit.
 version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
-      interval: weekly
+      interval: monthly
+    open-pull-requests-limit: 2
   - package-ecosystem: npm
     directory: /web
     schedule:
-      interval: weekly
-    open-pull-requests-limit: 3
+      interval: monthly
+    open-pull-requests-limit: 1
   - package-ecosystem: pip
     directory: /pipeline
     schedule:
-      interval: weekly
-    open-pull-requests-limit: 3
+      interval: monthly
+    open-pull-requests-limit: 1
