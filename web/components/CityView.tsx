@@ -199,7 +199,8 @@ export default function CityView({
   const [sat, setSat] = useState(false);
   // Headlines by default; the full briefing opens from the pin (or the Briefing button).
   const [brief, setBrief] = useState(false);
-  const [deskOpen, setDeskOpen] = useState(false);
+  // The agent desk shows on arrival, as on the globe; on a phone it starts folded so the map leads.
+  const [deskOpen, setDeskOpen] = useState(() => typeof window !== 'undefined' && window.innerWidth >= 720);
   const [casesOpen, setCasesOpen] = useState(false);
   const [agentFocus, setAgentFocus] = useState<string | null>(null);
   const featStart = useRef<number | null>(null);

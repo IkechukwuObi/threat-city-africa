@@ -68,8 +68,8 @@ function Globe({
       new ThreeGlobe({ animateIn: false })
         .globeMaterial(makeGlobeMaterial())
         .showAtmosphere(true)
-        .atmosphereColor('#3fa9f5')
-        .atmosphereAltitude(0.17),
+        .atmosphereColor('#4fb6ff')
+        .atmosphereAltitude(0.24),
     [],
   );
 
@@ -327,7 +327,7 @@ export default function GlobeScene({
       <ambientLight intensity={0.55} color="#6fa8ff" />
       <directionalLight position={[3, 2, 4]} intensity={1.0} color="#cfe6ff" />
       <directionalLight position={[-4, -1, -3]} intensity={0.3} color={CYAN} />
-      <Stars radius={50} depth={30} count={1800} factor={2} saturation={0} fade speed={0.3} />
+      <Stars radius={60} depth={40} count={4200} factor={2.6} saturation={0.15} fade speed={0.25} />
       <group scale={0.01}>
         <Globe data={data} events={events} selectedId={selectedId} onReady={setGlobe} />
         <Pinned globe={globe} lat={data.viewpoint.lat} lng={data.viewpoint.lng} alt={0.06}>
