@@ -1,34 +1,51 @@
-'use client';
+"use client";
 
-import dynamic from 'next/dynamic';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { headlineEvents } from '@/lib/events';
-import type { Desk, Events, History, Kev, Latest, Ops, Soc, Writeups } from '@/lib/types';
-import Hud from './Hud';
-import SafeBoundary from './SafeBoundary';
-import { hasWebGL } from '@/lib/webgl';
+import dynamic from "next/dynamic";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { headlineEvents } from "@/lib/events";
+import type {
+  Desk,
+  Events,
+  History,
+  Kev,
+  Latest,
+  Ops,
+  Soc,
+  Writeups,
+} from "@/lib/types";
+import Broadcast from "./Broadcast";
+import Hud from "./Hud";
+import SafeBoundary from "./SafeBoundary";
+import { hasWebGL } from "@/lib/webgl";
 
-const GlobeScene = dynamic(() => import('./GlobeScene'), { ssr: false });
-const DeepZoom = dynamic(() => import('./DeepZoom'), { ssr: false });
-const CityView = dynamic(() => import('./CityView'), {
+const GlobeScene = dynamic(() => import("./GlobeScene"), { ssr: false });
+const DeepZoom = dynamic(() => import("./DeepZoom"), { ssr: false });
+const CityView = dynamic(() => import("./CityView"), {
   ssr: false,
-  loading: () => <div className="city-loading" role="status">Loading the city map</div>,
+  loading: () => (
+    <div className="city-loading" role="status">
+      Loading the city map
+    </div>
+  ),
 });
 
 const BOOT = [
-  'Ingesting threat intelligence feeds',
-  'Landing raw telemetry in bronze',
-  'Normalising to OCSF in silver',
-  'Enriching indicators with geolocation',
-  'Publishing the gold analytics layer',
-  'Running the SOC agents',
+  "Ingesting threat intelligence feeds",
+  "Landing raw telemetry in bronze",
+  "Normalising to OCSF in silver",
+  "Enriching indicators with geolocation",
+  "Publishing the gold analytics layer",
+  "Running the SOC agents",
 ];
 
 function Boot({ ready }: { ready: boolean }) {
   const [step, setStep] = useState(0);
   const [gone, setGone] = useState(false);
   useEffect(() => {
-    const id = setInterval(() => setStep((s) => Math.min(BOOT.length, s + 1)), 380);
+    const id = setInterval(
+      () => setStep((s) => Math.min(BOOT.length, s + 1)),
+      380,
+    );
     return () => clearInterval(id);
   }, []);
   useEffect(() => {
@@ -40,14 +57,12 @@ function Boot({ ready }: { ready: boolean }) {
   if (gone) return null;
   const leaving = ready && step >= BOOT.length;
   return (
-    <div className={`boot ${leaving ? 'leaving' : ''}`}>
+    <div className={`boot ${leaving ? "leaving" : ""}`}>
       <div className="boot-inner">
-        <div className="boot-title">
-          Threat City Africa
-        </div>
+        <div className="boot-title">Threat City Africa</div>
         <ul>
           {BOOT.map((b, i) => (
-            <li key={b} className={i < step ? 'done' : i === step ? 'now' : ''}>
+            <li key={b} className={i < step ? "done" : i === step ? "now" : ""}>
               <span className="boot-mark" aria-hidden /> {b}
             </li>
           ))}
@@ -64,7 +79,12 @@ function withNotes(ev: Events, notes: Writeups | null): Events {
     ...ev,
     events: ev.events.map((e) => {
       const n = notes.items[e.id];
-      return n && e.analysis ? { ...e, analysis: { ...e.analysis, note: n.text, noteModel: notes.model } } : e;
+      return n && e.analysis
+        ? {
+            ...e,
+            analysis: { ...e.analysis, note: n.text, noteModel: notes.model },
+          }
+        : e;
     }),
   };
 }
@@ -85,50 +105,77 @@ export default function Experience() {
   const [zoomId, setZoomId] = useState<string | null>(null);
   const zoomTimer = useRef<number | null>(null);
   // The city leads; the globe is one press away.
-  const [view, setView] = useState<'city' | 'globe'>('city');
+  const [view, setView] = useState<"city" | "globe">("city");
+  const [rundown, setRundown] = useState(false);
 
   useEffect(() => setGl(hasWebGL()), []);
 
   useEffect(() => {
     const get = (p: string) =>
-      fetch(p, { cache: 'no-store' }).then((r) => {
+      fetch(p, { cache: "no-store" }).then((r) => {
         if (!r.ok) throw new Error(`${p} ${r.status}`);
         return r.json();
       });
     const loadAll = (first: boolean) => {
-      get('/data/latest.json')
+      get("/data/latest.json")
         .then((l: Latest) => {
           // Only reload the rest when the pipeline has published a new refresh.
           if (!first && l.generated_at === stamp.current) return;
           stamp.current = l.generated_at;
           setData(l);
-          get('/data/kev.json').then(setKev).catch(() => setKev(null));
-          get('/data/history.json').then(setHistory).catch(() => setHistory(null));
-          Promise.all([get('/data/events.json'), get('/data/writeups.json').catch(() => null)])
-            .then(([ev, notes]: [Events, Writeups | null]) => setEvents(withNotes(ev, notes)))
+          get("/data/kev.json")
+            .then(setKev)
+            .catch(() => setKev(null));
+          get("/data/history.json")
+            .then(setHistory)
+            .catch(() => setHistory(null));
+          Promise.all([
+            get("/data/events.json"),
+            get("/data/writeups.json").catch(() => null),
+          ])
+            .then(([ev, notes]: [Events, Writeups | null]) =>
+              setEvents(withNotes(ev, notes)),
+            )
             .catch(() => setEvents(null));
-          get('/data/soc.json').then(setSoc).catch(() => setSoc(null));
-          get('/data/desk.json').then(setDesk).catch(() => setDesk(null));
-          get('/data/ops.json').then(setOps).catch(() => setOps(null));
+          get("/data/soc.json")
+            .then(setSoc)
+            .catch(() => setSoc(null));
+          get("/data/desk.json")
+            .then(setDesk)
+            .catch(() => setDesk(null));
+          get("/data/ops.json")
+            .then(setOps)
+            .catch(() => setOps(null));
         })
         .catch((e) => first && setError(String(e)));
     };
     loadAll(true);
     // The desk runs 24/7: look for a new refresh every few minutes while the page is open.
-    const id = window.setInterval(() => document.visibilityState === 'visible' && loadAll(false), 180_000);
+    const id = window.setInterval(
+      () => document.visibilityState === "visible" && loadAll(false),
+      180_000,
+    );
     return () => clearInterval(id);
   }, []);
 
   const headline = useMemo(() => headlineEvents(events), [events]);
   const techniques = useMemo(
-    () => Object.fromEntries((data?.categories ?? []).map((c) => [c.category, c.technique])),
+    () =>
+      Object.fromEntries(
+        (data?.categories ?? []).map((c) => [c.category, c.technique]),
+      ),
     [data],
   );
   const selected = events?.events.find((e) => e.id === selectedId) ?? null;
   const focus = selected
     ? selected.global || selected.lat == null || selected.lng == null
       ? { lat: -14, lng: 24, alt: 2.7, key: `${selected.id}:${flyKey}` }
-      : { lat: selected.lat, lng: selected.lng as number, alt: 0.95, key: `${selected.id}:${flyKey}` }
+      : {
+          lat: selected.lat,
+          lng: selected.lng as number,
+          alt: 0.95,
+          key: `${selected.id}:${flyKey}`,
+        }
     : null;
   const select = useCallback((id: string | null) => {
     if (zoomTimer.current) clearTimeout(zoomTimer.current);
@@ -149,15 +196,49 @@ export default function Experience() {
   const zoomed = events?.events.find((e) => e.id === zoomId) ?? null;
 
   if (error) {
-    return <div className="fatal">The data could not load just now. {error}</div>;
+    return (
+      <div className="fatal">The data could not load just now. {error}</div>
+    );
   }
 
-  if (data && gl && view === 'city') {
+  if (data && gl && view === "city") {
     return (
       <main className="stage">
-        <SafeBoundary label="The city view" backdrop={<div className="globe-fallback" />}>
-          <CityView arcs={data.arcs} events={events?.events ?? []} techniques={techniques} onGlobe={() => setView('globe')} soc={soc} desk={desk} />
+        <SafeBoundary
+          label="The city view"
+          backdrop={<div className="globe-fallback" />}
+        >
+          <CityView
+            arcs={data.arcs}
+            events={events?.events ?? []}
+            techniques={techniques}
+            onGlobe={() => setView("globe")}
+            soc={soc}
+            desk={desk}
+            followId={selectedId}
+            withDesk={!!events}
+          />
         </SafeBoundary>
+        {events && (
+          <SafeBoundary label="The live desk">
+            <div className="city-broadcast">
+              <Broadcast
+                data={data}
+                kev={kev}
+                events={events.events}
+                headline={headline}
+                selected={selected}
+                onSelect={select}
+                onZoom={select}
+                rundownOpen={rundown}
+                setRundownOpen={setRundown}
+                soc={soc}
+                desk={desk}
+                onAgent={() => undefined}
+              />
+            </div>
+          </SafeBoundary>
+        )}
         <Boot ready={!!data} />
       </main>
     );
@@ -166,7 +247,10 @@ export default function Experience() {
   return (
     <main className="stage">
       {data && gl && (
-        <SafeBoundary label="The 3D globe" backdrop={<div className="globe-fallback" />}>
+        <SafeBoundary
+          label="The 3D globe"
+          backdrop={<div className="globe-fallback" />}
+        >
           <GlobeScene
             data={data}
             events={events?.events ?? []}
@@ -180,7 +264,11 @@ export default function Experience() {
       {data && gl === false && <div className="globe-fallback" />}
       {zoomed && (
         <SafeBoundary label="The street map">
-          <DeepZoom event={zoomed} at={events?.generated_at} onClose={() => setZoomId(null)} />
+          <DeepZoom
+            event={zoomed}
+            at={events?.generated_at}
+            onClose={() => setZoomId(null)}
+          />
         </SafeBoundary>
       )}
       {data && (
@@ -199,7 +287,7 @@ export default function Experience() {
             soc={soc}
             desk={desk}
             ops={ops}
-            onCity={gl ? () => setView('city') : undefined}
+            onCity={gl ? () => setView("city") : undefined}
           />
         </SafeBoundary>
       )}

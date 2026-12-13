@@ -801,3 +801,14 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--cyan); outline-
 .city-headline.breaking, .city-brief.breaking { border-color: var(--critical); animation: breaking-edge 1.6s ease-in-out infinite; }
 @keyframes breaking-edge { 0%, 100% { box-shadow: 0 0 0 0 rgba(255, 59, 92, 0); } 50% { box-shadow: 0 0 0 3px rgba(255, 59, 92, 0.45); } }
 @media (prefers-reduced-motion: reduce) { .city-headline.breaking, .city-brief.breaking { animation: none; box-shadow: 0 0 0 2px rgba(255, 59, 92, 0.6); } }
+
+/* City first: the globe's live desk (headlines, lower thirds, every agent's voice) runs over the city.
+   The city's own controls and case desk move to the right so nothing stacks. */
+.city-broadcast { display: contents; }
+.city-headline.with-desk { left: auto; right: 12px; bottom: auto; top: 64px; width: auto; max-width: min(460px, calc(100% - 24px)); padding: 6px; }
+.city-headline.with-desk .city-controls { margin: 0; }
+.city-desk.with-desk { left: auto; right: 12px; top: 124px; width: min(340px, calc(100% - 24px)); }
+@media (max-width: 720px) {
+  .city-headline.with-desk { top: 104px; right: 8px; max-width: calc(100% - 16px); }
+  .city-desk.with-desk { top: 160px; right: 8px; width: calc(100% - 16px); }
+}

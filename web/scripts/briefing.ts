@@ -2,45 +2,76 @@
  * Lists every line the desk can speak for the current data, so the pipeline can pre-render them as
  * audio in each agent's own voice. Uses the same functions as the site, so the text matches.
  */
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { GREETINGS, deskIntro, joinLines } from '../lib/desk';
-import { CITIES, shotsFor } from '../lib/city';
-import { cardScript } from '../lib/narration';
-import type { Desk, Events, Latest } from '../lib/types';
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { GREETINGS, deskIntro, joinLines } from "../lib/desk";
+import { CITIES, shotsFor } from "../lib/city";
+import { caseTeamLines } from "../lib/caseTeam";
+import { cardScript } from "../lib/narration";
+import type { Desk, Events, Latest, Soc } from "../lib/types";
 
-const pub = join(dirname(fileURLToPath(import.meta.url)), '..', 'public');
+const pub = join(dirname(fileURLToPath(import.meta.url)), "..", "public");
 const read = <T>(p: string): T | null => {
   try {
-    return JSON.parse(readFileSync(join(pub, p), 'utf8')) as T;
+    return JSON.parse(readFileSync(join(pub, p), "utf8")) as T;
   } catch {
     return null;
   }
 };
 
-const events = read<Events>('data/events.json');
-const latest = read<Latest>('data/latest.json');
-const desk = read<Desk>('data/desk.json');
+const events = read<Events>("data/events.json");
+const latest = read<Latest>("data/latest.json");
+const desk = read<Desk>("data/desk.json");
 const at = new Date(events?.generated_at ?? Date.now());
 
 // Each line is keyed by the agent that speaks it, so every agent keeps its own voice.
 const lines = new Map<string, { text: string; voice: string }>();
-const add = (xs: string[], voice = 'anchor') =>
-  xs.forEach((x) => x.trim() && lines.set(`${voice}|${x.trim()}`, { text: x.trim(), voice }));
+const add = (xs: string[], voice = "anchor") =>
+  xs.forEach(
+    (x) =>
+      x.trim() && lines.set(`${voice}|${x.trim()}`, { text: x.trim(), voice }),
+  );
 
 if (desk && latest) for (const g of GREETINGS) add(deskIntro(latest, desk, g));
 add(joinLines());
-for (const seg of desk?.segments ?? []) for (const l of seg.lines) add([l.text], l.agent);
-if (desk?.audit) add([desk.audit.line.text], 'auditor');
+for (const seg of desk?.segments ?? [])
+  for (const l of seg.lines) add([l.text], l.agent);
+if (desk?.audit) add([desk.audit.line.text], "auditor");
 // A visitor's pick: Khetha reads the card for any finding on the globe.
-events?.events.forEach((e) => add(cardScript(e, at), 'sentinel'));
+events?.events.forEach((e) => add(cardScript(e, at), "sentinel"));
 // The city screen: Izwi reads the anchor line for every case in every city.
 if (latest) {
-  const tech = Object.fromEntries((latest.categories ?? []).map((c) => [c.category, c.technique]));
-  for (const c of CITIES) add(shotsFor(c, latest.arcs, events?.events ?? [], tech).map((x) => x.anchor), 'anchor');
+  const tech = Object.fromEntries(
+    (latest.categories ?? []).map((c) => [c.category, c.technique]),
+  );
+  for (const c of CITIES) {
+    const shots = shotsFor(c, latest.arcs, events?.events ?? [], tech);
+    add(
+      shots.map(
+        (x) => (x.severity === "critical" ? "Breaking. " : "") + x.anchor,
+      ),
+      "anchor",
+    );
+    add(
+      shots.map((x) => `What to do: ${x.action}`),
+      "marshal",
+    );
+  }
+}
+// The case team: on a case pin, every agent on the case briefs in its own voice.
+const soc = read<Soc>("data/soc.json");
+const idOf = (name: string) =>
+  desk?.roster.find((r) => r.name === name)?.id ?? "anchor";
+for (const k of soc?.cases ?? []) {
+  const ev = events?.events.find((e) => e.id === k.event_id);
+  for (const [agent, text] of caseTeamLines(k, ev?.checks))
+    add([text], idOf(agent));
 }
 
-mkdirSync(join(pub, 'audio'), { recursive: true });
-writeFileSync(join(pub, 'audio', 'lines.json'), JSON.stringify([...lines.values()], null, 1));
+mkdirSync(join(pub, "audio"), { recursive: true });
+writeFileSync(
+  join(pub, "audio", "lines.json"),
+  JSON.stringify([...lines.values()], null, 1),
+);
 console.log(`${lines.size} desk lines`);

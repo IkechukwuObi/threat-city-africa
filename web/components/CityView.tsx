@@ -1,19 +1,40 @@
-'use client';
+"use client";
 
-import 'maplibre-gl/dist/maplibre-gl.css';
-import * as maplibregl from 'maplibre-gl';
-import { MapboxOverlay } from '@deck.gl/mapbox';
-import { PathLayer, ScatterplotLayer, TextLayer } from '@deck.gl/layers';
-import type { PickingInfo } from '@deck.gl/core';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CITIES, CITY_ZOOM, type City, type Land, SAT_STREET_ZOOM, STREET_ZOOM, type Shot, SHIELD_M, footprint, shotPath, shotsFor } from '@/lib/city';
-import { speakLines, stopSpeaking, unlockSpeech } from '@/lib/voice';
-import { safeSourceUrl } from '@/lib/events';
-import type { Arc, Desk, Soc, ThreatEvent } from '@/lib/types';
-import AgentRail from './AgentRail';
-import SocPanel from './SocPanel';
-import { STYLE_DARK, STYLE_FALLBACK, addBuildings, addSatellite, hasEsri, nightPaint, showSatellite } from './DeepZoom';
-import ViewSwitch from './ViewSwitch';
+import "maplibre-gl/dist/maplibre-gl.css";
+import * as maplibregl from "maplibre-gl";
+import { MapboxOverlay } from "@deck.gl/mapbox";
+import { PathLayer, ScatterplotLayer, TextLayer } from "@deck.gl/layers";
+import type { PickingInfo } from "@deck.gl/core";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  CITIES,
+  CITY_ZOOM,
+  type City,
+  type Land,
+  SAT_STREET_ZOOM,
+  STREET_ZOOM,
+  type Shot,
+  SHIELD_M,
+  footprint,
+  shotPath,
+  shotsFor,
+} from "@/lib/city";
+import { speakLines, stopSpeaking, unlockSpeech } from "@/lib/voice";
+import { safeSourceUrl } from "@/lib/events";
+import type { Arc, Desk, Soc, ThreatEvent } from "@/lib/types";
+import AgentRail from "./AgentRail";
+import SocPanel from "./SocPanel";
+import { caseTeamLines } from "@/lib/caseTeam";
+import {
+  STYLE_DARK,
+  STYLE_FALLBACK,
+  addBuildings,
+  addSatellite,
+  hasEsri,
+  nightPaint,
+  showSatellite,
+} from "./DeepZoom";
+import ViewSwitch from "./ViewSwitch";
 
 /**
  * The city screen. Real streets, terrain and buildings from open data; a made-up bank, hospital and
@@ -21,7 +42,8 @@ import ViewSwitch from './ViewSwitch';
  * at the shield or gets through, with the reason in one plain sentence.
  */
 
-const TERRAIN = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
+const TERRAIN =
+  "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png";
 const TERRAIN_CREDIT =
   '<a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank" rel="noopener">Terrain Tiles</a> by Mapzen, on AWS Open Data';
 // The volley: a new line leaves every STAGGER ms, flies for FLY ms, then rings out for RING ms.
@@ -40,7 +62,10 @@ const STOPPED: [number, number, number] = [79, 216, 255];
 const THROUGH: [number, number, number] = [255, 59, 92];
 
 function reducedMotion() {
-  return typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  return (
+    typeof window !== "undefined" &&
+    !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+  );
 }
 
 type RGB = [number, number, number];
@@ -48,19 +73,22 @@ type RGB = [number, number, number];
 /** The analyst read, beat two: technique, confidence and source, from the shot's own record. */
 function readOf(s: Shot): string {
   const conf = s.confidence.charAt(0).toLowerCase() + s.confidence.slice(1);
-  return `${s.technique}. Confidence ${conf}.${s.source ? ` Source: ${s.source.label}.` : ''}`;
+  return `${s.technique}. Confidence ${conf}.${s.source ? ` Source: ${s.source.label}.` : ""}`;
 }
 
 /** A short two note sting before a critical finding is read, only once sound is on. */
 function sting() {
   try {
-    const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    const Ctx =
+      window.AudioContext ??
+      (window as unknown as { webkitAudioContext?: typeof AudioContext })
+        .webkitAudioContext;
     if (!Ctx) return;
     const ctx = new Ctx();
     [0, 0.16].forEach((at, i) => {
       const o = ctx.createOscillator();
       const g = ctx.createGain();
-      o.type = 'triangle';
+      o.type = "triangle";
       o.frequency.value = i ? 660 : 880;
       g.gain.setValueAtTime(0.0001, ctx.currentTime + at);
       g.gain.exponentialRampToValueAtTime(0.18, ctx.currentTime + at + 0.02);
@@ -75,15 +103,40 @@ function sting() {
   }
 }
 /** A phone screen gets a little more of the city at once. */
-const cityZoom = () => CITY_ZOOM - (typeof window !== 'undefined' && window.innerWidth < 720 ? 0.6 : 0);
-const colourOf = (s: Shot): RGB => (s.outcome === 'through' ? THROUGH : STOPPED);
+const cityZoom = () =>
+  CITY_ZOOM -
+  (typeof window !== "undefined" && window.innerWidth < 720 ? 0.6 : 0);
+const colourOf = (s: Shot): RGB =>
+  s.outcome === "through" ? THROUGH : STOPPED;
 
 /** Everything the overlay draws at one moment of the volley. */
-function frame(shots: Shot[], paths: [number, number, number][][], t: number, still: boolean, feat = -1, ft: number | null = null) {
-  const trails: { path: [number, number, number][]; color: [number, number, number, number]; width: number }[] = [];
+function frame(
+  shots: Shot[],
+  paths: [number, number, number][][],
+  t: number,
+  still: boolean,
+  feat = -1,
+  ft: number | null = null,
+) {
+  const trails: {
+    path: [number, number, number][];
+    color: [number, number, number, number];
+    width: number;
+  }[] = [];
   const heads: { p: [number, number, number]; c: RGB; r?: number }[] = [];
-  const rings: { p: [number, number, number]; r: number; a: number; c: RGB; w: number }[] = [];
-  const flashes: { p: [number, number, number]; r: number; a: number; c: RGB }[] = [];
+  const rings: {
+    p: [number, number, number];
+    r: number;
+    a: number;
+    c: RGB;
+    w: number;
+  }[] = [];
+  const flashes: {
+    p: [number, number, number];
+    r: number;
+    a: number;
+    c: RGB;
+  }[] = [];
   const n = shots.length;
   const period = Math.max(n * STAGGER, FLY + RING + 400);
   // With one attack featured, the rest of the volley steps back so the eye goes to it.
@@ -95,7 +148,13 @@ function frame(shots: Shot[], paths: [number, number, number][][], t: number, st
     if (i === feat) return;
     if (still) {
       trails.push({ path, color: [...c, 110], width: 2 });
-      rings.push({ p: end, r: s.outcome === 'through' ? 260 : 150, a: 170, c, w: 2 });
+      rings.push({
+        p: end,
+        r: s.outcome === "through" ? 260 : 150,
+        a: 170,
+        c,
+        w: 2,
+      });
       return;
     }
     const phase = (((t - i * STAGGER) % period) + period) % period;
@@ -112,25 +171,60 @@ function frame(shots: Shot[], paths: [number, number, number][][], t: number, st
         [head - Math.round(len * 0.2), head, 245, 3.5 + s.weight * 1.5],
       ] as const) {
         const a = Math.max(0, from);
-        if (to - a >= 1) trails.push({ path: path.slice(a, to + 1), color: [...c, alpha * dim], width: w });
+        if (to - a >= 1)
+          trails.push({
+            path: path.slice(a, to + 1),
+            color: [...c, alpha * dim],
+            width: w,
+          });
       }
       heads.push({ p: path[head], c, r: 7 });
       heads.push({ p: path[head], c: [255, 255, 255], r: 2.5 });
     } else if (phase < FLY + RING) {
       const r = (phase - FLY) / RING;
-      const big = s.outcome === 'through';
+      const big = s.outcome === "through";
       const reach = (big ? 900 : 520) * (0.6 + s.weight * 0.4);
       const ease = 1 - Math.pow(1 - r, 3);
       // Impact: a bright flash on landing, then a shockwave and a second, slower ring behind it.
-      if (r < 0.3) flashes.push({ p: end, r: 60 + (r / 0.3) * (big ? 320 : 200), a: 210 * (1 - r / 0.3) * dim, c });
-      rings.push({ p: end, r: 30 + ease * reach, a: 255 * (1 - r) * dim, c, w: big ? 4 : 2.5 });
-      if (r > 0.18) rings.push({ p: end, r: 30 + (r - 0.18) * reach * 0.85, a: 190 * (1 - r) * dim, c, w: 2 });
-      if (big && r > 0.36) rings.push({ p: end, r: 30 + (r - 0.36) * reach * 0.7, a: 150 * (1 - r) * dim, c, w: 1.5 });
+      if (r < 0.3)
+        flashes.push({
+          p: end,
+          r: 60 + (r / 0.3) * (big ? 320 : 200),
+          a: 210 * (1 - r / 0.3) * dim,
+          c,
+        });
+      rings.push({
+        p: end,
+        r: 30 + ease * reach,
+        a: 255 * (1 - r) * dim,
+        c,
+        w: big ? 4 : 2.5,
+      });
+      if (r > 0.18)
+        rings.push({
+          p: end,
+          r: 30 + (r - 0.18) * reach * 0.85,
+          a: 190 * (1 - r) * dim,
+          c,
+          w: 2,
+        });
+      if (big && r > 0.36)
+        rings.push({
+          p: end,
+          r: 30 + (r - 0.36) * reach * 0.7,
+          a: 150 * (1 - r) * dim,
+          c,
+          w: 1.5,
+        });
     }
   });
   // The featured attack: a wide glowing line that runs in once, strikes, and leaves a beam of light
   // standing over the place it hit, with a shockwave that keeps pulsing until the next headline.
-  const glow: { path: [number, number, number][]; color: [number, number, number, number]; width: number }[] = [];
+  const glow: {
+    path: [number, number, number][];
+    color: [number, number, number, number];
+    width: number;
+  }[] = [];
   if (feat >= 0 && shots[feat]) {
     const s = shots[feat];
     const path = paths[feat];
@@ -146,8 +240,19 @@ function frame(shots: Shot[], paths: [number, number, number][][], t: number, st
     } else if (ft >= 0 && ft < FEATURE_FLY) {
       const f = 1 - Math.pow(1 - ft / FEATURE_FLY, 2);
       const head = Math.max(1, Math.round((path.length - 1) * f));
-      glow.push({ path: path.slice(0, head + 1), color: [...c, 45], width: 16 });
-      glow.push({ path: path.slice(Math.max(0, head - Math.round(path.length * 0.5)), head + 1), color: [...c, 255], width: 5 });
+      glow.push({
+        path: path.slice(0, head + 1),
+        color: [...c, 45],
+        width: 16,
+      });
+      glow.push({
+        path: path.slice(
+          Math.max(0, head - Math.round(path.length * 0.5)),
+          head + 1,
+        ),
+        color: [...c, 255],
+        width: 5,
+      });
       heads.push({ p: path[head], c, r: 10 });
       heads.push({ p: path[head], c: [255, 255, 255], r: 4 });
     } else if (ft >= FEATURE_FLY) {
@@ -156,25 +261,46 @@ function frame(shots: Shot[], paths: [number, number, number][][], t: number, st
       const rise = Math.min(1, since / 500);
       const top: [number, number, number] = [end[0], end[1], PILLAR_M * rise];
       glow.push({ path: [pillar[0], top], color: [...c, 60], width: 22 });
-      glow.push({ path: [pillar[0], top], color: [255, 255, 255, 230], width: 3 });
+      glow.push({
+        path: [pillar[0], top],
+        color: [255, 255, 255, 230],
+        width: 3,
+      });
       if (since < 260) heads.push({ p: end, c: [255, 255, 255], r: 9 });
-      if (since < 600) flashes.push({ p: end, r: 80 + (since / 600) * 520, a: 230 * (1 - since / 600), c });
+      if (since < 600)
+        flashes.push({
+          p: end,
+          r: 80 + (since / 600) * 520,
+          a: 230 * (1 - since / 600),
+          c,
+        });
       for (const lag of [0, 550, 1100]) {
-        const r = (((since - lag) % 1650) + 1650) % 1650 / 1650;
-        if (since >= lag) rings.push({ p: [end[0], end[1], 0], r: 40 + r * 900, a: 230 * (1 - r), c, w: 3 });
+        const r = ((((since - lag) % 1650) + 1650) % 1650) / 1650;
+        if (since >= lag)
+          rings.push({
+            p: [end[0], end[1], 0],
+            r: 40 + r * 900,
+            a: 230 * (1 - r),
+            c,
+            w: 3,
+          });
       }
     }
   }
   return { trails: [...trails, ...glow], heads, rings, flashes };
 }
 
-function towers(city: City, hit: Record<string, Shot['outcome']>) {
+function towers(city: City, hit: Record<string, Shot["outcome"]>) {
   return {
-    type: 'FeatureCollection' as const,
+    type: "FeatureCollection" as const,
     features: city.buildings.map((bld) => ({
-      type: 'Feature' as const,
-      properties: { id: bld.id, height: bld.height, through: hit[bld.id] === 'through' ? 1 : 0 },
-      geometry: { type: 'Polygon' as const, coordinates: [footprint(bld, 90)] },
+      type: "Feature" as const,
+      properties: {
+        id: bld.id,
+        height: bld.height,
+        through: hit[bld.id] === "through" ? 1 : 0,
+      },
+      geometry: { type: "Polygon" as const, coordinates: [footprint(bld, 90)] },
     })),
   };
 }
@@ -184,6 +310,8 @@ export default function CityView({
   events,
   techniques,
   onGlobe,
+  followId,
+  withDesk = false,
   soc = null,
   desk = null,
 }: {
@@ -191,6 +319,10 @@ export default function CityView({
   events: ThreatEvent[];
   techniques?: Record<string, string>;
   onGlobe: () => void;
+  /** The finding the desk is reading now: the city flies to it. */
+  followId?: string | null;
+  /** The globe's live desk (headlines, ticker, every agent's voice) runs over the city. */
+  withDesk?: boolean;
   soc?: Soc | null;
   desk?: Desk | null;
 }) {
@@ -199,27 +331,50 @@ export default function CityView({
   const overlayRef = useRef<MapboxOverlay | null>(null);
   const [cityId, setCityId] = useState(CITIES[0].id);
   const city = CITIES.find((c) => c.id === cityId) ?? CITIES[0];
-  const shots = useMemo(() => shotsFor(city, arcs, events, techniques), [city, arcs, events, techniques]);
+  const shots = useMemo(
+    () => shotsFor(city, arcs, events, techniques),
+    [city, arcs, events, techniques],
+  );
   // South Africa's outline (with Lesotho inside it), so lines from abroad enter at the real border or coast.
   const [land, setLand] = useState<Land | null>(null);
   useEffect(() => {
-    fetch('/geo/africa.json')
+    fetch("/geo/africa.json")
       .then((r) => (r.ok ? r.json() : null))
-      .then((fc: { features: { properties: { iso2: string }; geometry: { type: string; coordinates: unknown } }[] } | null) => {
-        if (!fc) return;
-        const out: Land = [];
-        for (const f of fc.features) {
-          if (f.properties.iso2 !== 'ZA' && f.properties.iso2 !== 'LS') continue;
-          const g = f.geometry;
-          if (g.type === 'Polygon') out.push(g.coordinates as Land[number]);
-          else if (g.type === 'MultiPolygon') out.push(...(g.coordinates as Land));
-        }
-        if (out.length) setLand(out);
-      })
+      .then(
+        (
+          fc: {
+            features: {
+              properties: { iso2: string };
+              geometry: { type: string; coordinates: unknown };
+            }[];
+          } | null,
+        ) => {
+          if (!fc) return;
+          const out: Land = [];
+          for (const f of fc.features) {
+            if (f.properties.iso2 !== "ZA" && f.properties.iso2 !== "LS")
+              continue;
+            const g = f.geometry;
+            if (g.type === "Polygon") out.push(g.coordinates as Land[number]);
+            else if (g.type === "MultiPolygon")
+              out.push(...(g.coordinates as Land));
+          }
+          if (out.length) setLand(out);
+        },
+      )
       .catch(() => undefined);
   }, []);
-  const paths = useMemo(() => shots.map((s) => shotPath(s, land)), [shots, land]);
+  const paths = useMemo(
+    () => shots.map((s) => shotPath(s, land)),
+    [shots, land],
+  );
   const [fi, setFi] = useState(0);
+  // When the live desk moves to a finding, the city goes to the same one.
+  useEffect(() => {
+    if (!followId) return;
+    const k = shots.findIndex((x) => x.eventId === followId);
+    if (k >= 0) setFi(k);
+  }, [followId, shots]);
   const [focus, setFocus] = useState<string | null>(null);
   const [playing, setPlaying] = useState(true);
   const [listen, setListen] = useState(false);
@@ -230,49 +385,69 @@ export default function CityView({
   // Headlines by default; the full briefing opens from the pin (or the Briefing button).
   const [brief, setBrief] = useState(false);
   // The agent desk shows on arrival, as on the globe; on a phone it starts folded so the map leads.
-  const [deskOpen, setDeskOpen] = useState(() => typeof window !== 'undefined' && window.innerWidth >= 720);
+  const [deskOpen, setDeskOpen] = useState(
+    () => typeof window !== "undefined" && window.innerWidth >= 720,
+  );
   const [casesOpen, setCasesOpen] = useState(false);
   const [agentFocus, setAgentFocus] = useState<string | null>(null);
   const featStart = useRef<number | null>(null);
   const satRef = useRef(false);
   satRef.current = sat;
   const focused = focus ? shots.find((s) => s.id === focus) : undefined;
-  const shot: Shot | undefined = focused ?? shots[fi % Math.max(1, shots.length)];
+  const shot: Shot | undefined =
+    focused ?? shots[fi % Math.max(1, shots.length)];
 
   const score = useMemo(() => {
     const seen = new Set<string>();
     let stopped = 0;
     let through = 0;
     for (const s of shots) {
-      const key = s.id.replace(/-\d+$/, '');
+      const key = s.id.replace(/-\d+$/, "");
       if (seen.has(key)) continue;
       seen.add(key);
-      if (s.outcome === 'through') through++;
+      if (s.outcome === "through") through++;
       else stopped++;
     }
     return { stopped, through };
   }, [shots]);
   // The towers glow red when tonight's catalogue holds a flaw they run.
   const hit = useMemo(() => {
-    const out: Record<string, Shot['outcome']> = {};
-    for (const s of shots) if (s.outcome === 'through') out[s.target.id] = 'through';
+    const out: Record<string, Shot["outcome"]> = {};
+    for (const s of shots)
+      if (s.outcome === "through") out[s.target.id] = "through";
     return out;
   }, [shots]);
   // Headlines only, each with its source: South African stories first, then the desk's critical and high findings.
   const ticker = useMemo(() => {
     const news = (desk?.segments ?? [])
-      .filter((g) => g.kind === 'news' && g.url && safeSourceUrl(g.url))
+      .filter((g) => g.kind === "news" && g.url && safeSourceUrl(g.url))
       .sort((a, b) => Number(!!b.sa) - Number(!!a.sa))
       .slice(0, 6)
-      .map((g) => ({ id: g.id, sev: g.sa ? 'sa' : 'news', text: g.title, src: g.outlet ?? 'Source', url: safeSourceUrl(g.url!) }));
+      .map((g) => ({
+        id: g.id,
+        sev: g.sa ? "sa" : "news",
+        text: g.title,
+        src: g.outlet ?? "Source",
+        url: safeSourceUrl(g.url!),
+      }));
     const finds = events
-      .filter((e) => e.severity === 'critical' || e.severity === 'high')
+      .filter((e) => e.severity === "critical" || e.severity === "high")
       .slice(0, 8)
-      .map((e) => ({ id: e.id, sev: e.severity as string, text: e.title, src: e.source_name, url: safeSourceUrl(e.source_url) }));
+      .map((e) => ({
+        id: e.id,
+        sev: e.severity as string,
+        text: e.title,
+        src: e.source_name,
+        url: safeSourceUrl(e.source_url),
+      }));
     return [...news, ...finds];
   }, [events, desk]);
-  const kase = shot?.eventId ? (soc?.cases.find((c) => c.event_id === shot.eventId) ?? null) : null;
-  const checked = shot?.eventId ? (events.find((e) => e.id === shot.eventId)?.checks ?? null) : null;
+  const kase = shot?.eventId
+    ? (soc?.cases.find((c) => c.event_id === shot.eventId) ?? null)
+    : null;
+  const checked = shot?.eventId
+    ? (events.find((e) => e.id === shot.eventId)?.checks ?? null)
+    : null;
 
   useEffect(() => setStill(reducedMotion()), []);
 
@@ -284,21 +459,24 @@ export default function CityView({
   }, [ready, failed]);
   useEffect(() => {
     const onErr = (e: ErrorEvent) => {
-      const where = `${e.filename ?? ''} ${e.message ?? ''}`;
+      const where = `${e.filename ?? ""} ${e.message ?? ""}`;
       if (/maplibre|deck|luma|webgl/i.test(where)) {
-        console.error('[threat-city] city view renderer error', e.error ?? e.message);
+        console.error(
+          "[threat-city] city view renderer error",
+          e.error ?? e.message,
+        );
         setFailed(true);
       }
     };
-    window.addEventListener('error', onErr);
-    return () => window.removeEventListener('error', onErr);
+    window.addEventListener("error", onErr);
+    return () => window.removeEventListener("error", onErr);
   }, []);
 
   // The map, once.
   useEffect(() => {
     if (!box.current) return;
     // deck.gl and the 3D buildings need WebGL2; older phones get the plain message instead of a black screen.
-    if (!document.createElement('canvas').getContext('webgl2')) {
+    if (!document.createElement("canvas").getContext("webgl2")) {
       setFailed(true);
       return;
     }
@@ -313,7 +491,10 @@ export default function CityView({
         bearing: city.bearing,
         maxPitch: 78,
         maxZoom: 19,
-        attributionControl: { compact: true, customAttribution: TERRAIN_CREDIT },
+        attributionControl: {
+          compact: true,
+          customAttribution: TERRAIN_CREDIT,
+        },
         fadeDuration: 200,
       });
     } catch {
@@ -322,49 +503,72 @@ export default function CityView({
     }
     mapRef.current = m;
     let fellBack = false;
-    m.on('error', () => {
+    m.on("error", () => {
       if (!fellBack && !m.isStyleLoaded()) {
         fellBack = true;
         m.setStyle(STYLE_FALLBACK);
       }
     });
-    m.on('style.load', () => {
+    m.on("style.load", () => {
       nightPaint(m);
       addSatellite(m);
       showSatellite(m, false);
       addBuildings(m);
       try {
-        if (!m.getSource('tc-dem')) {
-          m.addSource('tc-dem', { type: 'raster-dem', tiles: [TERRAIN], encoding: 'terrarium', tileSize: 256, maxzoom: 14 });
+        if (!m.getSource("tc-dem")) {
+          m.addSource("tc-dem", {
+            type: "raster-dem",
+            tiles: [TERRAIN],
+            encoding: "terrarium",
+            tileSize: 256,
+            maxzoom: 14,
+          });
           m.addLayer(
             {
-              id: 'tc-hillshade',
-              type: 'hillshade',
-              source: 'tc-dem',
-              paint: { 'hillshade-shadow-color': '#04070c', 'hillshade-highlight-color': '#2a3a52', 'hillshade-exaggeration': 0.45 },
+              id: "tc-hillshade",
+              type: "hillshade",
+              source: "tc-dem",
+              paint: {
+                "hillshade-shadow-color": "#04070c",
+                "hillshade-highlight-color": "#2a3a52",
+                "hillshade-exaggeration": 0.45,
+              },
             },
-            (m.getStyle().layers ?? []).find((l: { type: string }) => l.type === 'line')?.id,
+            (m.getStyle().layers ?? []).find(
+              (l: { type: string }) => l.type === "line",
+            )?.id,
           );
         }
       } catch {
         /* terrain is a nice to have */
       }
-      if (!m.getSource('tc-targets')) {
-        m.addSource('tc-targets', { type: 'geojson', data: towers(city, {}) });
+      if (!m.getSource("tc-targets")) {
+        m.addSource("tc-targets", { type: "geojson", data: towers(city, {}) });
         m.addLayer({
-          id: 'tc-targets',
-          type: 'fill-extrusion',
-          source: 'tc-targets',
+          id: "tc-targets",
+          type: "fill-extrusion",
+          source: "tc-targets",
           paint: {
-            'fill-extrusion-color': ['case', ['==', ['get', 'through'], 1], '#7a2233', '#1f5b78'],
-            'fill-extrusion-height': ['get', 'height'],
-            'fill-extrusion-opacity': 0.95,
-            'fill-extrusion-vertical-gradient': true,
+            "fill-extrusion-color": [
+              "case",
+              ["==", ["get", "through"], 1],
+              "#7a2233",
+              "#1f5b78",
+            ],
+            "fill-extrusion-height": ["get", "height"],
+            "fill-extrusion-opacity": 0.95,
+            "fill-extrusion-vertical-gradient": true,
           },
         });
       }
       try {
-        m.setSky?.({ 'sky-color': '#060a11', 'horizon-color': '#0d1a2b', 'fog-color': '#060a11', 'horizon-fog-blend': 0.6, 'sky-horizon-blend': 0.5 });
+        m.setSky?.({
+          "sky-color": "#060a11",
+          "horizon-color": "#0d1a2b",
+          "fog-color": "#060a11",
+          "horizon-fog-blend": 0.6,
+          "sky-horizon-blend": 0.5,
+        });
       } catch {
         /* older renderer */
       }
@@ -376,9 +580,12 @@ export default function CityView({
       m.addControl(overlay);
       overlayRef.current = overlay;
     } catch (err) {
-      console.error('[threat-city] attack lines could not start', err);
+      console.error("[threat-city] attack lines could not start", err);
     }
-    m.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'bottom-right');
+    m.addControl(
+      new maplibregl.NavigationControl({ visualizePitch: true }),
+      "bottom-right",
+    );
     return () => {
       overlayRef.current = null;
       m.remove();
@@ -389,16 +596,30 @@ export default function CityView({
 
   const backToCity = useCallback(() => {
     setFocus(null);
-    mapRef.current?.flyTo({ center: city.center, zoom: cityZoom(), pitch: CITY_PITCH, bearing: city.bearing, duration: still ? 0 : 2200 });
+    mapRef.current?.flyTo({
+      center: city.center,
+      zoom: cityZoom(),
+      pitch: CITY_PITCH,
+      bearing: city.bearing,
+      duration: still ? 0 : 2200,
+    });
   }, [city, still]);
 
   // A new city: fly there and refresh the towers.
   useEffect(() => {
     const m = mapRef.current;
     if (!m || !ready) return;
-    (m.getSource('tc-targets') as maplibregl.GeoJSONSource | undefined)?.setData(towers(city, hit));
+    (
+      m.getSource("tc-targets") as maplibregl.GeoJSONSource | undefined
+    )?.setData(towers(city, hit));
     setFocus(null);
-    m.flyTo({ center: city.center, zoom: cityZoom(), bearing: city.bearing, pitch: CITY_PITCH, duration: still ? 0 : 2400 });
+    m.flyTo({
+      center: city.center,
+      zoom: cityZoom(),
+      bearing: city.bearing,
+      pitch: CITY_PITCH,
+      duration: still ? 0 : 2400,
+    });
     setFi(0);
   }, [city, hit, ready, still]);
 
@@ -414,7 +635,18 @@ export default function CityView({
       const m = mapRef.current;
       if (!m) return;
       m.stop();
-      m.flyTo({ center: [s.land.lng, s.land.lat], zoom: satRef.current ? (hasEsri() ? STREET_ZOOM - 0.6 : SAT_STREET_ZOOM) : STREET_ZOOM, pitch: 72, bearing: m.getBearing() + 25, duration: still ? 0 : 3200, essential: true });
+      m.flyTo({
+        center: [s.land.lng, s.land.lat],
+        zoom: satRef.current
+          ? hasEsri()
+            ? STREET_ZOOM - 0.6
+            : SAT_STREET_ZOOM
+          : STREET_ZOOM,
+        pitch: 72,
+        bearing: m.getBearing() + 25,
+        duration: still ? 0 : 3200,
+        essential: true,
+      });
     },
     [still],
   );
@@ -430,32 +662,70 @@ export default function CityView({
     const m = mapRef.current;
     if (!m || !ready || !shot || focus) return;
     const land = paths[shots.indexOf(shot)]?.at(-1);
-    const centre: [number, number] = shot.domestic && land ? [(shot.pin.lng + land[0]) / 2, (shot.pin.lat + land[1]) / 2] : [shot.pin.lng, shot.pin.lat];
+    const centre: [number, number] =
+      shot.domestic && land
+        ? [(shot.pin.lng + land[0]) / 2, (shot.pin.lat + land[1]) / 2]
+        : [shot.pin.lng, shot.pin.lat];
     m.stop();
-    m.flyTo({ center: centre, zoom: shot.domestic ? 9.2 : cityZoom() + 0.6, pitch: 58, bearing: m.getBearing(), duration: still ? 0 : SETTLE, essential: true });
+    m.flyTo({
+      center: centre,
+      zoom: shot.domestic ? 9.2 : cityZoom() + 0.6,
+      pitch: 58,
+      bearing: m.getBearing(),
+      duration: still ? 0 : SETTLE,
+      essential: true,
+    });
     featStart.current = performance.now() + (still ? 0 : SETTLE);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shot?.id, ready]);
 
   // The briefing walks through tonight's cases; with Izwi on, it waits for her to finish.
   useEffect(() => {
-    if (!shots.length || !ready || !playing || focus || listen || brief) return;
-    const id = window.setTimeout(() => setFi((i) => (i + 1) % shots.length), CAPTION_MS);
+    if (
+      !shots.length ||
+      !ready ||
+      !playing ||
+      focus ||
+      listen ||
+      brief ||
+      (withDesk && followId)
+    )
+      return;
+    const id = window.setTimeout(
+      () => setFi((i) => (i + 1) % shots.length),
+      CAPTION_MS,
+    );
     return () => clearTimeout(id);
   }, [fi, shots.length, ready, playing, focus, listen, brief]);
   const run = useRef<number | undefined>(undefined);
   useEffect(() => {
     if (!listen || !shot) return;
-    if (shot.severity === 'critical') sting();
+    if (shot.severity === "critical") sting();
     const beats = [
-      { text: (shot.severity === 'critical' ? 'Breaking. ' : '') + shot.anchor, voice: 'anchor', agent: 'Izwi' },
-      { text: readOf(shot), voice: 'sentinel', agent: 'Khetha' },
-      { text: `What to do: ${shot.action}`, voice: 'marshal', agent: 'Lungisa' },
+      {
+        text: (shot.severity === "critical" ? "Breaking. " : "") + shot.anchor,
+        voice: "anchor",
+        agent: "Izwi",
+      },
+      { text: readOf(shot), voice: "sentinel", agent: "Khetha" },
+      {
+        text: `What to do: ${shot.action}`,
+        voice: "marshal",
+        agent: "Lungisa",
+      },
     ];
-    const mine = speakLines(beats, () => undefined, () => {
-      if (run.current !== mine) return;
-      if (playing && !focus && !brief) window.setTimeout(() => setFi((i) => (i + 1) % Math.max(1, shots.length)), 1200);
-    });
+    const mine = speakLines(
+      beats,
+      () => undefined,
+      () => {
+        if (run.current !== mine) return;
+        if (playing && !focus && !brief)
+          window.setTimeout(
+            () => setFi((i) => (i + 1) % Math.max(1, shots.length)),
+            1200,
+          );
+      },
+    );
     run.current = mine;
     return () => stopSpeaking(mine);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -467,7 +737,12 @@ export default function CityView({
     const m = mapRef.current;
     if (!m || !ready || still || !playing || focus) return;
     const id = window.setInterval(() => {
-      if (!m.isMoving()) m.easeTo({ bearing: m.getBearing() + 5, duration: 7800, easing: (x: number) => x });
+      if (!m.isMoving())
+        m.easeTo({
+          bearing: m.getBearing() + 5,
+          duration: 7800,
+          easing: (x: number) => x,
+        });
     }, 8000);
     return () => clearInterval(id);
   }, [ready, still, playing, cityId, focus]);
@@ -478,11 +753,15 @@ export default function CityView({
     const overlay = overlayRef.current;
     if (!overlay || !ready) return;
     const c = clock.current;
-    const now = () => (playing && !still ? c.base + (performance.now() - c.at) : c.base);
+    const now = () =>
+      playing && !still ? c.base + (performance.now() - c.at) : c.base;
     c.at = performance.now();
     const pick = (info: PickingInfo) => {
       const o = info.object as { shot?: Shot; id?: string } | undefined;
-      const s = o?.shot ?? shots.find((x) => x.target.id === o?.id && x.outcome === 'through') ?? shots.find((x) => x.target.id === o?.id);
+      const s =
+        o?.shot ??
+        shots.find((x) => x.target.id === o?.id && x.outcome === "through") ??
+        shots.find((x) => x.target.id === o?.id);
       if (s) flyInRef.current(s);
       return true;
     };
@@ -492,86 +771,112 @@ export default function CityView({
       openBriefRef.current();
       return true;
     };
-    const lands = shots.map((s) => ({ shot: s, p: [s.land.lng, s.land.lat, s.land.z] as [number, number, number] }));
+    const lands = shots.map((s) => ({
+      shot: s,
+      p: [s.land.lng, s.land.lat, s.land.z] as [number, number, number],
+    }));
     const draw = () => {
-      const ft = featStart.current == null ? null : performance.now() - featStart.current;
-      const { trails, heads, rings, flashes } = frame(shots, paths, now(), still, featIdx, playing ? ft : null);
+      const ft =
+        featStart.current == null
+          ? null
+          : performance.now() - featStart.current;
+      const { trails, heads, rings, flashes } = frame(
+        shots,
+        paths,
+        now(),
+        still,
+        featIdx,
+        playing ? ft : null,
+      );
       const pulse = still ? 0 : (performance.now() % 1600) / 1600;
       const pinC: RGB = featured ? colourOf(featured) : STOPPED;
       overlay.setProps({
         layers: [
           new ScatterplotLayer({
-            id: 'shields',
+            id: "shields",
             data: city.buildings,
             getPosition: (d) => [d.lng, d.lat, 0],
             getRadius: SHIELD_M,
-            radiusUnits: 'meters',
+            radiusUnits: "meters",
             radiusMinPixels: 12,
             stroked: true,
             filled: true,
             pickable: true,
             onClick: pick,
-            getFillColor: (d) => (hit[d.id] ? [...THROUGH, 40] : [79, 216, 255, 22]),
-            getLineColor: (d) => (hit[d.id] ? [...THROUGH, 200] : [79, 216, 255, 150]),
+            getFillColor: (d) =>
+              hit[d.id] ? [...THROUGH, 40] : [79, 216, 255, 22],
+            getLineColor: (d) =>
+              hit[d.id] ? [...THROUGH, 200] : [79, 216, 255, 150],
             getLineWidth: 2,
-            lineWidthUnits: 'pixels',
+            lineWidthUnits: "pixels",
             updateTriggers: { getFillColor: [hit], getLineColor: [hit] },
           }),
           new ScatterplotLayer({
-            id: 'landings',
+            id: "landings",
             data: lands,
             getPosition: (d) => d.p,
             getRadius: 4 + pulse * 2,
-            radiusUnits: 'pixels',
+            radiusUnits: "pixels",
             pickable: true,
             onClick: pick,
-            getFillColor: (d: { shot: Shot }) => [...colourOf(d.shot), 200] as [number, number, number, number],
+            getFillColor: (d: { shot: Shot }) =>
+              [...colourOf(d.shot), 200] as [number, number, number, number],
             updateTriggers: { getRadius: [pulse] },
           }),
           new ScatterplotLayer({
-            id: 'flashes',
+            id: "flashes",
             data: flashes,
             getPosition: (d) => d.p,
             getRadius: (d) => d.r,
-            radiusUnits: 'meters',
-            getFillColor: (d: { c: RGB; a: number }) => [...d.c, d.a] as [number, number, number, number],
+            radiusUnits: "meters",
+            getFillColor: (d: { c: RGB; a: number }) =>
+              [...d.c, d.a] as [number, number, number, number],
           }),
           new PathLayer({
-            id: 'trails',
+            id: "trails",
             data: trails,
             getPath: (d) => d.path,
             getColor: (d) => d.color,
             getWidth: (d) => d.width,
-            widthUnits: 'pixels',
+            widthUnits: "pixels",
             capRounded: true,
             jointRounded: true,
           }),
           new ScatterplotLayer({
-            id: 'heads',
+            id: "heads",
             data: heads,
             getPosition: (d) => d.p,
             getRadius: (d) => d.r ?? 4,
-            radiusUnits: 'pixels',
+            radiusUnits: "pixels",
             // The wide dot is a soft halo round the bright core drawn on top of it.
-            getFillColor: (d: { c: RGB; r?: number }) => [...d.c, (d.r ?? 4) > 5 ? 120 : 255] as [number, number, number, number],
+            getFillColor: (d: { c: RGB; r?: number }) =>
+              [...d.c, (d.r ?? 4) > 5 ? 120 : 255] as [
+                number,
+                number,
+                number,
+                number,
+              ],
           }),
           new ScatterplotLayer({
-            id: 'rings',
+            id: "rings",
             data: rings,
             getPosition: (d) => d.p,
             getRadius: (d) => d.r,
-            radiusUnits: 'meters',
+            radiusUnits: "meters",
             stroked: true,
             filled: false,
-            getLineColor: (d: { c: RGB; a: number }) => [...d.c, d.a] as [number, number, number, number],
+            getLineColor: (d: { c: RGB; a: number }) =>
+              [...d.c, d.a] as [number, number, number, number],
             getLineWidth: (d) => d.w,
-            lineWidthUnits: 'pixels',
+            lineWidthUnits: "pixels",
           }),
           new TextLayer({
-            id: 'names',
+            id: "names",
             // The pinned building's name is on the pin label already, and the three names fan out
             // up and down so they never sit on top of each other when the map is zoomed out.
-            data: city.buildings.filter((b) => !featured || b.name !== featured.pin.label),
+            data: city.buildings.filter(
+              (b) => !featured || b.name !== featured.pin.label,
+            ),
             getPosition: (d) => [d.lng, d.lat, d.height + 40],
             getPixelOffset: (d) => [0, (city.buildings.indexOf(d) - 1) * 28],
             updateTriggers: { getPixelOffset: [city] },
@@ -581,41 +886,46 @@ export default function CityView({
             background: true,
             getBackgroundColor: [6, 10, 17, 200],
             backgroundPadding: [6, 3],
-            fontFamily: 'Inter, system-ui, sans-serif',
-            characterSet: 'auto',
+            fontFamily: "Inter, system-ui, sans-serif",
+            characterSet: "auto",
             pickable: true,
             onClick: pick,
           }),
           new ScatterplotLayer({
-            id: 'pin-halo',
+            id: "pin-halo",
             data: featured ? [featured] : [],
             getPosition: (d) => [d.pin.lng, d.pin.lat, 0],
             getRadius: 12 + pulse * 26,
-            radiusUnits: 'pixels',
+            radiusUnits: "pixels",
             stroked: true,
             filled: false,
-            getLineColor: [...pinC, Math.round(220 * (1 - pulse))] as [number, number, number, number],
+            getLineColor: [...pinC, Math.round(220 * (1 - pulse))] as [
+              number,
+              number,
+              number,
+              number,
+            ],
             getLineWidth: 2.5,
-            lineWidthUnits: 'pixels',
+            lineWidthUnits: "pixels",
             updateTriggers: { getRadius: [pulse], getLineColor: [pulse] },
           }),
           new ScatterplotLayer({
-            id: 'pin',
+            id: "pin",
             data: featured ? [featured] : [],
             getPosition: (d) => [d.pin.lng, d.pin.lat, 0],
             getRadius: 11,
-            radiusUnits: 'pixels',
+            radiusUnits: "pixels",
             stroked: true,
             filled: true,
             getFillColor: [...pinC, 255] as [number, number, number, number],
             getLineColor: [255, 255, 255, 255],
             getLineWidth: 3,
-            lineWidthUnits: 'pixels',
+            lineWidthUnits: "pixels",
             pickable: true,
             onClick: openPin,
           }),
           new TextLayer({
-            id: 'pin-label',
+            id: "pin-label",
             data: featured ? [featured] : [],
             getPosition: (d) => [d.pin.lng, d.pin.lat, 0],
             getText: (d) => `${d.pin.label}  ·  tap for the briefing`,
@@ -625,9 +935,9 @@ export default function CityView({
             background: true,
             getBackgroundColor: [6, 10, 17, 225],
             backgroundPadding: [8, 5],
-            fontFamily: 'Inter, system-ui, sans-serif',
+            fontFamily: "Inter, system-ui, sans-serif",
             fontWeight: 600,
-            characterSet: 'auto',
+            characterSet: "auto",
             pickable: true,
             onClick: openPin,
           }),
@@ -648,14 +958,36 @@ export default function CityView({
   }, [shots, paths, city, hit, ready, playing, still, shot]);
 
   const url = shot?.source ? safeSourceUrl(shot.source.url) : null;
-  const through = shot?.outcome === 'through';
+  const through = shot?.outcome === "through";
   // Tone by severity: only a critical finding gets the breaking treatment; the rest stay calm.
-  const breaking = shot?.severity === 'critical';
+  const breaking = shot?.severity === "critical";
+  // Every agent on the case briefs in its own voice: what each one did, latest word first per agent.
+  const hearTeam = () => {
+    if (!kase) return;
+    unlockSpeech();
+    setListen(false);
+    const idOf = (name: string) =>
+      desk?.roster.find((r) => r.name === name.replace(/ agent$/, ""))?.id ??
+      "anchor";
+    const cues = caseTeamLines(kase, checked).map(([agent, text]) => ({
+      text,
+      voice: idOf(agent),
+      agent,
+    }));
+    speakLines(
+      cues,
+      () => undefined,
+      () => undefined,
+    );
+  };
 
   if (failed) {
     return (
       <div className="city-failed">
-        <p>The city map could not start on this device. The globe and the SOC desk still work.</p>
+        <p>
+          The city map could not start on this device. The globe and the SOC
+          desk still work.
+        </p>
         <button className="btn btn-primary" onClick={onGlobe}>
           Back to the globe
         </button>
@@ -669,12 +1001,20 @@ export default function CityView({
       <div className="city-top">
         <div className="city-title">
           <b>Threat City Africa</b>
-          <small>Tonight&apos;s real attack traffic against a made-up city</small>
+          <small>
+            Tonight&apos;s real attack traffic against a made-up city
+          </small>
         </div>
         <ViewSwitch view="city" onGlobe={onGlobe} />
         <div className="city-tabs" role="tablist" aria-label="Cities">
           {CITIES.map((c) => (
-            <button key={c.id} role="tab" aria-selected={c.id === cityId} className={`city-tab ${c.id === cityId ? 'on' : ''}`} onClick={() => setCityId(c.id)}>
+            <button
+              key={c.id}
+              role="tab"
+              aria-selected={c.id === cityId}
+              className={`city-tab ${c.id === cityId ? "on" : ""}`}
+              onClick={() => setCityId(c.id)}
+            >
               {c.name}
             </button>
           ))}
@@ -689,22 +1029,40 @@ export default function CityView({
         </div>
       </div>
 
-      <div className={`city-desk ${deskOpen ? 'open' : ''}`}>
-        <button className="city-desk-pill" onClick={() => setDeskOpen((v) => !v)} aria-expanded={deskOpen}>
+      <div
+        className={`city-desk ${deskOpen ? "open" : ""} ${withDesk ? "with-desk" : ""}`}
+      >
+        <button
+          className="city-desk-pill"
+          onClick={() => setDeskOpen((v) => !v)}
+          aria-expanded={deskOpen}
+        >
           <span className="rail-live" aria-hidden />
           <span>
             <b>SOC desk</b>
             <small>
-              {soc ? `${soc.agents.length} agents on shift, ${soc.counts.open ?? 0} open cases` : 'Agents on shift'}
-              {kase?.owner ? `. ${kase.owner.replace(/ agent$/, '')} owns this case` : ''}
+              {soc
+                ? `${soc.agents.length} agents on shift, ${soc.counts.open ?? 0} open cases`
+                : "Agents on shift"}
+              {kase?.owner
+                ? `. ${kase.owner.replace(/ agent$/, "")} owns this case`
+                : ""}
             </small>
           </span>
-          <span className="city-desk-toggle">{deskOpen ? 'Hide' : 'Open'}</span>
+          <span className="city-desk-toggle">{deskOpen ? "Hide" : "Open"}</span>
         </button>
         {deskOpen && soc && (
           <div className="city-desk-body">
-            <AgentRail soc={soc} speaking={listen ? 'Izwi' : null} owner={kase?.owner ?? null} onPick={(a) => setAgentFocus(a)} />
-            <button className="btn btn-ghost" onClick={() => setCasesOpen(true)}>
+            <AgentRail
+              soc={soc}
+              speaking={listen ? "Izwi" : null}
+              owner={kase?.owner ?? null}
+              onPick={(a) => setAgentFocus(a)}
+            />
+            <button
+              className="btn btn-ghost"
+              onClick={() => setCasesOpen(true)}
+            >
               All cases
             </button>
           </div>
@@ -730,14 +1088,26 @@ export default function CityView({
       )}
 
       {shot && !brief && (
-        <div className={`city-headline ${through ? 'through' : ''} ${breaking ? 'breaking' : ''}`}>
-          <p className="city-hl-text" aria-live="polite">
-            {breaking && <span className="chip-breaking">BREAKING</span>}
-            <span className={`sev-dot sev-${shot.severity ?? 'blocked'}`} aria-hidden />
-            {shot.caption}
-          </p>
-          {url && (
-            <a className="city-source" href={url} target="_blank" rel="noopener noreferrer">
+        <div
+          className={`city-headline ${through ? "through" : ""} ${breaking ? "breaking" : ""} ${withDesk ? "with-desk" : ""}`}
+        >
+          {!withDesk && (
+            <p className="city-hl-text" aria-live="polite">
+              {breaking && <span className="chip-breaking">BREAKING</span>}
+              <span
+                className={`sev-dot sev-${shot.severity ?? "blocked"}`}
+                aria-hidden
+              />
+              {shot.caption}
+            </p>
+          )}
+          {url && !withDesk && (
+            <a
+              className="city-source"
+              href={url}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
               Source: {shot.source?.label}
             </a>
           )}
@@ -746,37 +1116,61 @@ export default function CityView({
               Briefing
             </button>
             {!still && (
-              <button className="btn btn-ghost" onClick={() => setPlaying((p) => !p)} aria-pressed={!playing}>
-                {playing ? 'Pause' : 'Play'}
+              <button
+                className="btn btn-ghost"
+                onClick={() => setPlaying((p) => !p)}
+                aria-pressed={!playing}
+              >
+                {playing ? "Pause" : "Play"}
+              </button>
+            )}
+            {!withDesk && (
+              <button
+                className="btn btn-ghost"
+                aria-pressed={listen}
+                onClick={() => {
+                  if (!listen) unlockSpeech();
+                  setListen((v) => !v);
+                }}
+              >
+                {listen ? "Stop Izwi" : "Listen"}
+              </button>
+            )}
+            {!withDesk && (
+              <button
+                className="btn btn-ghost"
+                onClick={() =>
+                  setFi((i) => (i + 1) % Math.max(1, shots.length))
+                }
+                disabled={!shots.length}
+              >
+                Next
               </button>
             )}
             <button
               className="btn btn-ghost"
-              aria-pressed={listen}
-              onClick={() => {
-                if (!listen) unlockSpeech();
-                setListen((v) => !v);
-              }}
+              onClick={() => setSat((v) => !v)}
+              aria-pressed={sat}
             >
-              {listen ? 'Stop Izwi' : 'Listen'}
-            </button>
-            <button className="btn btn-ghost" onClick={() => setFi((i) => (i + 1) % Math.max(1, shots.length))} disabled={!shots.length}>
-              Next
-            </button>
-            <button className="btn btn-ghost" onClick={() => setSat((v) => !v)} aria-pressed={sat}>
-              {sat ? 'Night map' : 'Satellite'}
+              {sat ? "Night map" : "Satellite"}
             </button>
           </div>
         </div>
       )}
       {!shot && (
         <div className="city-headline">
-          <p className="city-hl-text">No attack traffic in tonight&apos;s feed for this city yet.</p>
+          <p className="city-hl-text">
+            No attack traffic in tonight&apos;s feed for this city yet.
+          </p>
         </div>
       )}
 
       {shot && brief && (
-        <div className={`city-brief ${through ? 'through' : ''} ${breaking ? 'breaking' : ''}`} role="dialog" aria-label="Briefing">
+        <div
+          className={`city-brief ${through ? "through" : ""} ${breaking ? "breaking" : ""}`}
+          role="dialog"
+          aria-label="Briefing"
+        >
           <p className="city-anchor">
             {breaking && <span className="chip-breaking">BREAKING</span>}
             {shot.anchor}
@@ -792,8 +1186,10 @@ export default function CityView({
             <div>
               <dt>Severity</dt>
               <dd>
-                <span className={`sev-chip sev-${shot.severity ?? 'blocked'}`}>
-                  {shot.severity ? shot.severity[0].toUpperCase() + shot.severity.slice(1) : 'Blocked at the edge'}
+                <span className={`sev-chip sev-${shot.severity ?? "blocked"}`}>
+                  {shot.severity
+                    ? shot.severity[0].toUpperCase() + shot.severity.slice(1)
+                    : "Blocked at the edge"}
                 </span>
               </dd>
             </div>
@@ -814,7 +1210,9 @@ export default function CityView({
                 <dt>Case</dt>
                 <dd>
                   {kase.id}, {kase.state}
-                  {kase.owner ? `, ${kase.owner.replace(/ agent$/, '')} accountable` : ''}
+                  {kase.owner
+                    ? `, ${kase.owner.replace(/ agent$/, "")} accountable`
+                    : ""}
                 </dd>
               </div>
             )}
@@ -823,7 +1221,9 @@ export default function CityView({
                 <dt>Checked</dt>
                 <dd>
                   {checked.by} passed {checked.passed} of {checked.total} checks
-                  {checked.verdict === 'capped' ? ', single source so held at high' : ''}
+                  {checked.verdict === "capped"
+                    ? ", single source so held at high"
+                    : ""}
                 </dd>
               </div>
             )}
@@ -859,26 +1259,49 @@ export default function CityView({
                 setListen((v) => !v);
               }}
             >
-              {listen ? 'Stop Izwi' : 'Listen'}
+              {listen ? "Stop Izwi" : "Listen"}
             </button>
-            <button className="btn btn-ghost" onClick={() => setSat((v) => !v)} aria-pressed={sat}>
-              {sat ? 'Night map' : 'Satellite'}
+            {kase && (
+              <button className="btn btn-ghost" onClick={() => hearTeam()}>
+                Hear the case team
+              </button>
+            )}
+            <button
+              className="btn btn-ghost"
+              onClick={() => setSat((v) => !v)}
+              aria-pressed={sat}
+            >
+              {sat ? "Night map" : "Satellite"}
             </button>
           </div>
         </div>
       )}
 
-      {ticker.length > 0 && (
-        <div className={`city-ticker ${playing && !still ? '' : 'paused'}`} aria-label="Latest headlines">
+      {ticker.length > 0 && !withDesk && (
+        <div
+          className={`city-ticker ${playing && !still ? "" : "paused"}`}
+          aria-label="Latest headlines"
+        >
           <div className="ticker-track">
             {[...ticker, ...ticker].map((t, i) => (
-              <span key={`${t.id}-${i}`} className="ticker-item" aria-hidden={i >= ticker.length}>
+              <span
+                key={`${t.id}-${i}`}
+                className="ticker-item"
+                aria-hidden={i >= ticker.length}
+              >
                 <span className={`sev-dot sev-${t.sev}`} />
-                {t.sev === 'critical' && <span className="chip-breaking">BREAKING</span>}
+                {t.sev === "critical" && (
+                  <span className="chip-breaking">BREAKING</span>
+                )}
                 {t.text}
                 {t.url ? (
-                  <a href={t.url} target="_blank" rel="noopener noreferrer" tabIndex={i >= ticker.length ? -1 : 0}>
-                    {' '}
+                  <a
+                    href={t.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    tabIndex={i >= ticker.length ? -1 : 0}
+                  >
+                    {" "}
                     Source: {t.src}
                   </a>
                 ) : (
@@ -891,8 +1314,8 @@ export default function CityView({
       )}
 
       <p className="city-note">
-        The bank, hospital and municipality are made up, and so is the software they run. The attacks are real, from tonight&apos;s
-        public feeds.{' '}
+        The bank, hospital and municipality are made up, and so is the software
+        they run. The attacks are real, from tonight&apos;s public feeds.{" "}
         <a href="https://db-ip.com" target="_blank" rel="noopener noreferrer">
           IP Geolocation by DB-IP
         </a>
