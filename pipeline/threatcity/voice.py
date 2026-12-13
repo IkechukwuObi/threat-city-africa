@@ -216,6 +216,29 @@ def _has(p: Path) -> bool:
     return p.is_file() and p.stat().st_size > 0
 
 
+EDGE_WORKERS = 8
+
+
+def _edge_parallel(lines: list[Line], out_dir: Path, synth: Synth) -> None:
+    """Voice the missing lines several at a time (the remote voice is network bound), lead of the
+    queue first, until the time limit. What is left keeps its caption until a later refresh."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    todo = [x for x in lines if not _has(out_dir / clip_name(x["text"], x["voice"], "edge"))]
+
+    def one(x: Line) -> None:
+        if out_of_voice_time():
+            return
+        target = out_dir / clip_name(x["text"], x["voice"], "edge")
+        try:
+            target.write_bytes(synth(x["text"], x["voice"]))  # type: ignore[arg-type]
+        except Exception as exc:  # noqa: BLE001 - the main loop retries it or hands it to Kokoro
+            print(f"Voice: a line failed in parallel ({type(exc).__name__})")
+
+    with ThreadPoolExecutor(max_workers=EDGE_WORKERS) as pool:
+        list(pool.map(one, todo))
+
+
 def render(
     lines: list[Line],
     out_dir: Path,
@@ -239,6 +262,8 @@ def render(
     made, late, engines = 0, 0, set()
     kokoro_synth = synth if (eng == "kokoro" or azure_synth is not None) else None
     az = azure_synth or (synth if eng in SA_ENGINES else None)
+    if eng == "edge" and synth is None:
+        _edge_parallel(lines, out_dir, az or _edge())
     for line in lines:
         text, voice = line["text"], line["voice"]
         use = "kokoro"

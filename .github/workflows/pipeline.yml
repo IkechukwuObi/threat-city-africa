@@ -36,6 +36,13 @@ jobs:
           key: lake-${{ github.run_id }}
           restore-keys: lake-
       - run: pip install -e pipeline
+      - name: Start from the warehouse copy when it is newer than the repo copy
+        continue-on-error: true
+        working-directory: pipeline
+        env:
+          SUPABASE_URL: https://zrzcjwnqibgowgodeimx.supabase.co
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+        run: python -m threatcity.warehouse --pull ../web/public/data ../web/public/audio/manifest.json
       - name: Run pipeline on live feeds (DShield reused if under an hour old)
         working-directory: pipeline
         run: python -m threatcity.run --mode live
@@ -186,6 +193,7 @@ jobs:
         working-directory: pipeline
         run: python -m threatcity.quality ../web/public/data
       - name: Write this refresh to the warehouse (Supabase Postgres, free tier)
+        id: warehouse
         if: always()
         continue-on-error: true
         working-directory: pipeline
@@ -193,9 +201,18 @@ jobs:
           SUPABASE_URL: https://zrzcjwnqibgowgodeimx.supabase.co
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
           QUALITY_OUTCOME: ${{ steps.quality.outcome }}
-        run: python -m threatcity.warehouse ../web/public/data
+        run: python -m threatcity.warehouse ../web/public/data ../web/public/audio/manifest.json
       - name: Publish gold
+        env:
+          WAREHOUSE: ${{ secrets.SUPABASE_SERVICE_KEY != '' }}
+          WAREHOUSE_OK: ${{ steps.warehouse.outcome == 'success' }}
         run: |
+          # The site reads each refresh from the warehouse, so the repo copy (and a redeploy) is
+          # needed only once an hour, which keeps Vercel well inside its daily deploy limit.
+          if [ "$WAREHOUSE" = "true" ] && [ "$WAREHOUSE_OK" = "true" ] && [ "$(date -u +%M)" -ge 15 ]; then
+            echo "The warehouse serves this refresh; the repo copy updates at the top of the hour"
+            exit 0
+          fi
           git config user.name "threat-city-pipeline"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A web/public/data web/public/audio

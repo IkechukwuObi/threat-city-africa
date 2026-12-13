@@ -7,6 +7,7 @@
  * plays, so the desk never speaks with an American or British voice. Nothing plays until the
  * visitor presses play.
  */
+import { getLive } from './live';
 
 /** An agent id from the desk roster, such as 'anchor' or 'sentinel'. */
 export type Voice = string;
@@ -43,15 +44,20 @@ let clips: Map<string, string> | null = null;
 let anyClip: Map<string, string> = new Map();
 let clipAccent = 'en-gb';
 let clipsLoading: Promise<void> | null = null;
+let audioRef: string | null = null;
+type Manifest = { clips?: Record<string, string | Record<string, string>>; accent?: string; audio_ref?: string };
 let player: HTMLAudioElement | null = null;
 
 /** Fetch the clip manifest once. */
 export function loadClips(): Promise<void> {
   if (clipsLoading) return clipsLoading;
-  clipsLoading = fetch('/audio/manifest.json', { cache: 'no-store' })
-    .then((r) => (r.ok ? r.json() : null))
-    .then((m: { clips?: Record<string, string | Record<string, string>>; accent?: string } | null) => {
+  clipsLoading = getLive<Manifest>('/audio/manifest.json', 'audio_manifest.json')
+    .catch(() => null)
+    .then((m: Manifest | null) => {
       clips = new Map();
+      // Clips live on the audio branch; this commit of it is served by a public CDN, so a line
+      // voiced after the last deploy still plays.
+      audioRef = m?.audio_ref && /^[a-f0-9]{40}$/.test(m.audio_ref) ? m.audio_ref : null;
       clipAccent = (m?.accent ?? 'en-gb').toLowerCase();
       for (const [k, v] of Object.entries(m?.clips ?? {})) {
         // new manifests group clips by voice; older ones were a flat list for one voice
@@ -72,7 +78,8 @@ export function loadClips(): Promise<void> {
 export function clipFor(line: string, voice: Voice = 'anchor'): string | null {
   const name =
     clips?.get(`${voice}|${line.trim()}`) ?? clips?.get(`anchor|${line.trim()}`) ?? anyClip.get(line.trim());
-  return name && /^[a-f0-9]{16}\.mp3$/.test(name) ? `/audio/${name}` : null;
+  if (!name || !/^[a-f0-9]{16}\.mp3$/.test(name)) return null;
+  return audioRef ? `https://cdn.jsdelivr.net/gh/IkechukwuObi/threat-city-africa@${audioRef}/${name}` : `/audio/${name}`;
 }
 
 function audio(): HTMLAudioElement {

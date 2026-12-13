@@ -3,6 +3,7 @@
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { headlineEvents } from "@/lib/events";
+import { getLive } from "@/lib/live";
 import type {
   Desk,
   Events,
@@ -111,11 +112,9 @@ export default function Experience() {
   useEffect(() => setGl(hasWebGL()), []);
 
   useEffect(() => {
-    const get = (p: string) =>
-      fetch(p, { cache: "no-store" }).then((r) => {
-        if (!r.ok) throw new Error(`${p} ${r.status}`);
-        return r.json();
-      });
+    // Each refresh comes from the warehouse first, then the copy built into the site.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const get = (p: string) => getLive<any>(p);
     const loadAll = (first: boolean) => {
       get("/data/latest.json")
         .then((l: Latest) => {

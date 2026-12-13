@@ -274,18 +274,83 @@ def write(db: Rest, rows: dict, ok: bool) -> int:
     return run_id
 
 
+# What the site reads at runtime from the warehouse, so a refresh needs no redeploy. The audio
+# manifest travels with them, so new lines find their clips.
+SITE_FILES = [
+    "latest.json",
+    "events.json",
+    "kev.json",
+    "history.json",
+    "soc.json",
+    "desk.json",
+    "desk_ai.json",
+    "news.json",
+    "ops.json",
+    "quality.json",
+    "skeptic.json",
+    "writeups.json",
+    "feedback.json",
+    "scoreboard.json",
+]
+
+
+def publish_site(db: Rest, data_dir: Path, audio_manifest: Path | None) -> int:
+    rows = []
+    for name in SITE_FILES:
+        body = _load(data_dir / name)
+        if body is not None:
+            stamp = body.get("generated_at") if isinstance(body, dict) else None
+            rows.append({"name": name, "body": body, "generated_at": stamp})
+    if audio_manifest and (m := _load(audio_manifest)) is not None:
+        rows.append({"name": "audio_manifest.json", "body": m, "generated_at": None})
+    for r in rows:  # one at a time keeps each request small
+        db.upsert("site_files", [{**r, "updated_at": datetime.now(UTC).isoformat()}], "name")
+    return len(rows)
+
+
+def pull(db: Rest, data_dir: Path, audio_manifest: Path | None) -> int:
+    """Start a refresh from the warehouse copy when it is newer than the repo copy: between the
+    hourly repo commits the warehouse holds the state (cases, history, desk memory)."""
+    got = db._go("GET", "site_files", params={"select": "name,body"})
+    files = {r["name"]: r["body"] for r in got}
+    repo = (_load(data_dir / "latest.json") or {}).get("generated_at") or ""
+    wh = (files.get("latest.json") or {}).get("generated_at") or ""
+    if not wh or wh <= repo:
+        print(f"warehouse: repo copy is current ({repo or 'none'}), nothing pulled")
+        return 0
+    n = 0
+    for name, body in files.items():
+        if name == "audio_manifest.json":
+            if audio_manifest:
+                audio_manifest.write_text(json.dumps(body, separators=(",", ":")))
+                n += 1
+        elif name in SITE_FILES:
+            (data_dir / name).write_text(json.dumps(body, separators=(",", ":"), default=str))
+            n += 1
+    print(f"warehouse: pulled {n} files from the refresh at {wh} (repo had {repo or 'none'})")
+    return n
+
+
 def main() -> None:
-    data_dir = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("../web/public/data")
+    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    data_dir = Path(args[0]) if args else Path("../web/public/data")
+    manifest = Path(args[1]) if len(args) > 1 else None
     url, key = os.environ.get("SUPABASE_URL"), os.environ.get("SUPABASE_SERVICE_KEY")
     if not url or not key:
         print("warehouse: no SUPABASE_SERVICE_KEY secret yet, so nothing is written this refresh")
+        return
+    if "--pull" in sys.argv:
+        pull(Rest(url, key), data_dir, manifest)
         return
     rows = build_rows(data_dir, datetime.now(UTC))
     ok = (
         os.environ.get("QUALITY_OUTCOME", "success") == "success"
         and rows["run"]["quality_passed"] is not False
     )
-    run_id = write(Rest(url, key), rows, ok)
+    db = Rest(url, key)
+    run_id = write(db, rows, ok)
+    if ok:
+        print(f"warehouse: {publish_site(db, data_dir, manifest)} files published for the site")
     print(
         f"warehouse: run {run_id} written, {len(rows['events'])} findings, "
         f"{len(rows['countries'])} countries, {len(rows['news'])} stories, {len(rows['checks'])} checks"
