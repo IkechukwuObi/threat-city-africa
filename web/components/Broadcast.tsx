@@ -1,5 +1,6 @@
 "use client";
 
+import { does, titled } from "@/lib/titles";
 import {
   type ReactNode,
   useCallback,
@@ -18,12 +19,7 @@ import {
 import { cardScript, storyScript } from "@/lib/narration";
 import {
   type DeskCue,
-  LOOP_AGAIN,
-  LOOP_END,
-  LOOP_FRESH,
   agentOf,
-  anchorCues,
-  deskIntro,
   segmentCues,
 } from "@/lib/desk";
 import type {
@@ -454,8 +450,8 @@ export default function Broadcast({
       (line, voice, agent, cue) => {
         const a = agentOf(voice, deskRef.current);
         setSpeaker(agent ?? a.name);
-        setWho(agent ?? a.name);
-        setRole(a.role);
+        setWho(titled(agent ?? a.name));
+        setRole(does(agent ?? a.name) ?? a.role);
         setCite(cue && typeof cue !== "string" && cue.cite ? cue.cite : null);
         setNotes(cue && typeof cue !== "string" && cue.notes ? cue.notes : []);
         setCaption(line);
@@ -506,13 +502,10 @@ export default function Broadcast({
                 },
               ]
             : [];
-          say(
-            [
-              ...tally,
-              ...anchorCues([LOOP_END, fresh ? LOOP_FRESH : LOOP_AGAIN]),
-            ],
-            () => later(() => readItem(0), 700),
-          );
+          // No narrator links between loops: the queue simply starts again.
+          void fresh;
+          if (tally.length) say(tally, () => later(() => readItem(0), 700));
+          else later(() => readItem(0), 700);
         }, 700);
       });
     },
@@ -525,16 +518,16 @@ export default function Broadcast({
     setNarrate(true);
     setPlaying(false);
     clearTimers();
-    setCaption("Going live from Johannesburg.");
+    setCaption("");
     setNotes([]);
     unlockSpeech();
     playedStamp.current = deskRef.current?.generated_at ?? null;
     playSting().then(() => {
       if (!narrateRef.current) return;
-      const opening = deskRef.current ? deskIntro(data, deskRef.current) : [];
-      say(anchorCues(opening), () => later(() => readItem(0), 500));
+      // No narrator intro: the desk opens on the first case.
+      later(() => readItem(0), 300);
     });
-  }, [data, readItem, say]);
+  }, [readItem]);
 
   const stopNarration = useCallback(() => {
     narrateRef.current = false;

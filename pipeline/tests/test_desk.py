@@ -59,7 +59,9 @@ def test_desk_loops_critical_and_high_with_cited_lines(tmp_path):
     if sum(1 for x in sev if x in ("critical", "high")) >= desk.MIN_SEGMENTS:
         assert set(sev) <= {"critical", "high"}
     for s in findings:
-        assert s["lines"][0]["agent"] == "anchor"
+        # The SOC Lead speaks only on Sev 1 and Sev 2; below that triage opens the case.
+        lead = s["lines"][0]["agent"]
+        assert lead == ("anchor" if s["severity"] in ("critical", "high") else "sentinel")
         for line in s["lines"]:
             assert line["agent"] in ids and line["text"].strip()
             assert "cite" not in line or line["cite"]["url"].startswith("https://")
@@ -443,3 +445,36 @@ def test_model_time_limit_stops_new_calls(monkeypatch):
     monkeypatch.setenv("THREATCITY_AI_DEADLINE", str(int(time.time()) + 5))
     with pytest.raises(OSError):
         writeup.budget(240)
+
+
+def test_case_thread_runs_in_time_order_with_titles():
+    from threatcity import socops
+
+    c = {
+        "id": "TC-1",
+        "severity": "critical",
+        "state": "Monitoring",
+        "opened_at": "2026-12-12T11:00:00+00:00",
+        "place": "Gauteng, South Africa",
+        "history": [
+            {"at": "2026-12-12T11:00:00+00:00", "agent": "Gcina", "state": "New", "note": "Case opened."},
+            {"at": "2026-12-12T11:00:00+00:00", "agent": "Khetha", "state": "Triaged", "note": "Scored 86."},
+            {
+                "at": "2026-12-12T11:00:00+00:00",
+                "agent": "Lungisa",
+                "state": "Response recommended",
+                "note": "Escalated.",
+            },
+            {"at": "2026-12-12T11:05:00+00:00", "agent": "Gcina", "state": "Monitoring", "note": "Watching."},
+        ],
+        "playbook": {"name": "PB-HOME-01", "steps": ["Share totals with the CSIRT."]},
+    }
+    e = {"precision": "province", "checks": {"verdict": "pass", "passed": 9, "total": 9, "sources": ["X"]}}
+    t = socops.thread(c, e)
+    assert [r["at"] for r in t] == sorted(r["at"] for r in t)
+    assert t[0]["text"].startswith("Status: Ticket opened")
+    assert t[0]["title"] == "Case Manager, Gcina"
+    kinds = [r["kind"] for r in t]
+    assert "check" in kinds and "action" in kinds
+    assert kinds.index("action") < len(kinds) - 1  # monitoring comes after the containment call
+    assert any("Not a victim location" in r["text"] for r in t)

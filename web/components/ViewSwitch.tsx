@@ -16,7 +16,7 @@ export default function ViewSwitch({
         aria-pressed={view === "city"}
         onClick={view === "city" ? undefined : onCity}
       >
-        City
+        SOC desk
       </button>
       <button
         aria-pressed={view === "globe"}

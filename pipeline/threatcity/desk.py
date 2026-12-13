@@ -143,25 +143,25 @@ def finding_lines(e: dict, case: dict | None, cycle: int, lead: bool, now: datet
     lines: list[dict] = []
 
     # Three beats, and never more than the source says.
-    # 1. Izwi, the hook: what happened, where, and who it puts at risk. Critical gets the breaking lead.
+    # 1. Izwi, the SOC Lead, speaks only on Sev 1 (critical) and Sev 2 (high). Below that the
+    #    Tier 1 analyst opens the case without a lead in, the way a quiet queue works.
     risk = AT_RISK.get(e.get("category") or "", "organisations with systems on the internet")
     if e["kind"] == "exploited":
         product = title.replace(" under active exploitation", "")
         risk = f"anyone running {product}"
     elif e["kind"] == "home":
         risk = "the South African networks those addresses sit on"
-    if sev == "critical":
+    sevn = {"critical": 1, "high": 2}.get(sev)
+    if sevn:
         head = pick(
             [
-                f"Breaking. {title}{at}. It puts {risk} at risk.",
-                f"Breaking news on the desk: {title}{at}, a risk to {risk}.",
+                f"Sev {sevn} on the board. {title}{at}. It puts {risk} at risk.",
+                f"Sev {sevn}, all eyes. {title}{at}, a risk to {risk}.",
             ],
             cycle,
             salt,
         )
-    else:
-        head = pick([f"{title}{at}. It puts {risk} at risk.", f"{title}{at}, a risk to {risk}."], cycle, salt)
-    lines.append(_line("anchor", head, src, url))
+        lines.append(_line("anchor", head, src, url))
 
     # 2. Khetha, the analyst read: technique, confidence and source, in one line.
     technique = TECHNIQUE_NAME.get(e.get("technique") or "", "")
@@ -198,6 +198,8 @@ def finding_lines(e: dict, case: dict | None, cycle: int, lead: bool, now: datet
             cycle,
             salt,
         )
+    if not sevn:
+        read = f"{title}{at}. " + read
     lines.append(_line("sentinel", read, src, url))
 
     # 3. Lungisa, the action: one line for a person or a business.

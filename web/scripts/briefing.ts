@@ -5,7 +5,6 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { GREETINGS, deskIntro, joinLines } from "../lib/desk";
 import { CITIES, shotsFor } from "../lib/city";
 import { caseTeamLines } from "../lib/caseTeam";
 import { cardScript } from "../lib/narration";
@@ -33,8 +32,7 @@ const add = (xs: string[], voice = "anchor") =>
       x.trim() && lines.set(`${voice}|${x.trim()}`, { text: x.trim(), voice }),
   );
 
-if (desk && latest) for (const g of GREETINGS) add(deskIntro(latest, desk, g));
-add(joinLines());
+// No narrator intro or loop joins: the SOC Lead speaks only inside Sev 1 and Sev 2 cases.
 for (const seg of desk?.segments ?? [])
   for (const l of seg.lines) add([l.text], l.agent);
 if (desk?.audit) add([desk.audit.line.text], "auditor");
@@ -68,6 +66,11 @@ for (const k of soc?.cases ?? []) {
   for (const [agent, text] of caseTeamLines(k, ev?.checks))
     add([text], idOf(agent));
 }
+
+// The case thread: every analyst entry on an open case, in that analyst's voice.
+for (const k of soc?.cases ?? [])
+  if (k.state !== "Closed")
+    for (const r of k.thread ?? []) add([r.text], idOf(r.agent));
 
 mkdirSync(join(pub, "audio"), { recursive: true });
 writeFileSync(

@@ -11,7 +11,7 @@ ROSTER = [
     (
         "anchor",
         "Izwi",
-        "Presents the briefing",
+        "SOC Lead: shift manager, speaks only on Sev 1 and Sev 2",
         "Calm and measured. Sets the scene, never speculates.",
         "bf_emma",
         "en-gb",
@@ -21,7 +21,7 @@ ROSTER = [
     (
         "lookout",
         "Indaba",
-        "Scouts the news and advisories, South Africa first",
+        "Threat Intel: news and official advisories, South Africa first",
         "Quick and curious. Brings in what the press and the advisories report, and always names the outlet.",
         "af_bella",
         "en-us",
@@ -31,7 +31,7 @@ ROSTER = [
     (
         "harvester",
         "Vuna",
-        "Collects threat intelligence",
+        "Feed Engineer: pulls in the public threat feeds",
         "Steady and plain spoken. Counts what came in and from where.",
         "am_echo",
         "en-us",
@@ -41,7 +41,7 @@ ROSTER = [
     (
         "translator",
         "Tolk",
-        "Maps data to OCSF",
+        "Data Engineer: maps records to OCSF",
         "Precise. Talks schemas and records, nothing else.",
         "bf_lily",
         "en-gb",
@@ -51,7 +51,7 @@ ROSTER = [
     (
         "cartographer",
         "Ndawo",
-        "Adds geolocation and context",
+        "Enrichment: where the addresses sit, no finer than the data allows",
         "Thinks in places. Says where, and how sure it is.",
         "bm_daniel",
         "en-gb",
@@ -61,7 +61,7 @@ ROSTER = [
     (
         "seismograph",
         "Dumo",
-        "Statistical spike detection",
+        "Detection Engineer: spikes against each baseline",
         "Dry and numbers first. Only calls a spike when the baseline says so.",
         "bm_lewis",
         "en-gb",
@@ -71,7 +71,7 @@ ROSTER = [
     (
         "profiler",
         "Lwazi",
-        "Behavioural analytics",
+        "Behaviour Analyst: the same addresses doing more than one thing",
         "Methodical. Looks for the same addresses doing more than one thing.",
         "bf_isabella",
         "en-gb",
@@ -81,7 +81,7 @@ ROSTER = [
     (
         "sentinel",
         "Khetha",
-        "Scores and ranks risk",
+        "Tier 1 Triage: scores, ranks and assigns",
         "Blunt and decisive. Gives the verdict and the reason in one breath.",
         "am_michael",
         "en-us",
@@ -91,7 +91,7 @@ ROSTER = [
     (
         "custodian",
         "Gcina",
-        "Opens and tracks cases",
+        "Case Manager: the queue, SLA clocks and handover",
         "Orderly. Knows where every case stands and who holds it.",
         "bf_alice",
         "en-gb",
@@ -101,7 +101,7 @@ ROSTER = [
     (
         "tracker",
         "Khaya",
-        "Hunts South African address space",
+        "Tier 2 Hunter: investigates South African address space",
         "Local. Always asks what this means at home, for businesses and for ordinary people.",
         "bm_george",
         "en-gb",
@@ -111,7 +111,7 @@ ROSTER = [
     (
         "marshal",
         "Lungisa",
-        "Recommends containment",
+        "Tier 3 IR: the containment call",
         "Practical. Says what to do now, in order.",
         "am_adam",
         "en-us",
@@ -121,7 +121,7 @@ ROSTER = [
     (
         "auditor",
         "Qiniso",
-        "Verifies every line against the fetched sources before it is spoken",
+        "QA Review: checks every line against the sources",
         "Dry and exact. Trusts nothing it cannot trace to a source, and says what it struck out.",
         "af_nicole",
         "en-us",
@@ -131,7 +131,7 @@ ROSTER = [
     (
         "skeptic",
         "Buza",
-        "Challenges every finding before it publishes",
+        "Verification: challenges every finding before it publishes",
         "Doubts first and asks for the record. Lets a finding through only when the source proves it, and never adds a fact of its own.",
         "am_eric",
         "en-us",
@@ -175,3 +175,11 @@ RENAMED = {
 def roster() -> list[dict]:
     """The roster as published to the site."""
     return [{"id": i, "name": n, "role": role, "persona": p} for i, n, role, p, *_ in ROSTER]
+
+
+def title(call_sign: str) -> str:
+    """ "Tier 1 Triage, Khetha": the job title first, as a SOC names its people."""
+    for _i, n, role, *_ in ROSTER:
+        if n == call_sign:
+            return f"{role.split(':')[0]}, {n}"
+    return call_sign

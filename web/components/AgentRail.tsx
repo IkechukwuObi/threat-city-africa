@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { Soc } from '@/lib/types';
+import { TEAM, titled } from '@/lib/titles';
 
 const short = (name: string) => name.replace(/ agent$/, '');
 
@@ -34,13 +35,13 @@ export default function AgentRail({
 }) {
   const [looking, setLooking] = useState<string | null>(null);
   const shown = looking ?? speaking ?? owner;
-  const what = shown ? PLAIN[short(shown)] ?? soc.agents.find((a) => a.name === shown)?.role : null;
+  const what = shown ? (TEAM[short(shown)]?.does ?? PLAIN[short(shown)] ?? soc.agents.find((a) => a.name === shown)?.role) : null;
   return (
     <div className="rail" role="group" aria-label="SOC agents on the desk">
       <p className="rail-head">
         {speaking ? (
           <>
-            <span className="rail-live" aria-hidden /> <b>{speaking}</b> speaking
+            <span className="rail-live" aria-hidden /> <b>{titled(speaking)}</b> speaking
           </>
         ) : (
           <>SOC agents on the desk</>
@@ -48,7 +49,7 @@ export default function AgentRail({
         {owner && (
           <small>
             {speaking ? ', ' : ''}
-            <b>{owner}</b> accountable for this case
+            <b>{titled(owner)}</b> accountable for this case
           </small>
         )}
       </p>
@@ -69,10 +70,13 @@ export default function AgentRail({
                 onFocus={() => setLooking(a.name)}
                 onBlur={() => setLooking(null)}
                 aria-pressed={on}
-                title={`${a.name}: ${a.role}. ${a.owns ? `Accountable for ${a.owns} open case${a.owns === 1 ? '' : 's'}.` : ''}`}
+                title={`${titled(a.name)}: ${TEAM[short(a.name)]?.does ?? a.role} ${a.owns ? `Accountable for ${a.owns} open case${a.owns === 1 ? '' : 's'}.` : ''}`}
               >
                 <span className="rail-dot" aria-hidden />
-                {short(a.name)}
+                <span className="rail-name">
+                  <small>{TEAM[short(a.name)]?.title ?? ''}</small>
+                  {short(a.name)}
+                </span>
                 {a.owns ? <em className="num">{a.owns}</em> : null}
               </button>
             </li>
@@ -82,10 +86,10 @@ export default function AgentRail({
       <p className="rail-what" aria-live="polite">
         {shown && what ? (
           <>
-            <b>{short(shown)}</b>, {what}
+            <b>{titled(shown)}</b>: {what}
           </>
         ) : (
-          'Point at or tap an agent to see what it does'
+          'Point at or tap an analyst to see their job'
         )}
       </p>
     </div>

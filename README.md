@@ -43,6 +43,14 @@ flowchart LR
 
 ## The desk
 
+The site opens on a ten second city map intro, once per visit and skippable (skipped with reduced
+motion), then the SOC desk as the main screen: the triage queue ordered by SLA due time, each case's
+analyst thread in time order (ticket updates, triage read, enrichment, verification, containment
+call), and a flat Africa context map shaded by listed addresses per country, with South Africa at
+province level. No alerts animate on the map. The SOC Lead (Izwi) speaks only on Sev 1 and Sev 2;
+there is no narrator. Every agent is named by job title and call sign, with its job on hover or tap.
+The globe stays one press away.
+
 | Call sign | Meaning | Job |
 |---|---|---|
 | Izwi | isiZulu: voice | Presents the desk and the headline of each item |

@@ -234,6 +234,17 @@ export interface SocCase {
   sla?: { clock: string; due: string; state: 'on track' | 'at risk' | 'breached' | 'met' | 'met late' } | null;
   mitre?: { id: string; technique: string; tactic: string; url: string };
   playbook?: { name: string; steps: string[] };
+  /** The case as its analysts worked it, oldest first. */
+  thread?: ThreadEntry[];
+}
+
+export interface ThreadEntry {
+  at: string;
+  agent: string;
+  /** "Tier 1 Triage, Khetha" */
+  title: string;
+  kind: 'ticket' | 'note' | 'check' | 'action';
+  text: string;
 }
 
 export interface FalsePositive {

@@ -107,6 +107,7 @@ def apply(cases: list[dict], events: list[dict], now: datetime) -> dict:
         pb = playbook(e) if e else None
         if pb:
             c["playbook"] = pb
+        c["thread"] = thread(c, e)
 
     open_ = [c for c in cases if c["state"] != "Closed"]
     tiers = {t: sum(1 for c in open_ if c.get("tier") == t) for t in ("L1", "L2", "L3")}
@@ -210,6 +211,68 @@ PLAYBOOKS = {
     ),
 }
 FP_KEEP = 100
+TICKET = {
+    "New": "Ticket opened",
+    "Triaged": "Triaged",
+    "Investigating": "Investigating",
+    "Monitoring": "Monitoring",
+    "Response recommended": "Escalated to L3",
+    "Closed": "Closed",
+}
+
+
+def thread(c: dict, e: dict) -> list[dict]:
+    """The case as its analysts worked it, oldest first: ticket updates, the triage read, the
+    enrichment notes, the verification check and the containment call. Built only from the case
+    history, the finding and its checks; nothing is added that the desk did not record."""
+    from .roster import title
+
+    hist = c.get("history", [])
+    keep = hist if len(hist) <= 8 else hist[:3] + hist[-5:]
+    rows: list[tuple[str, int, dict]] = []
+
+    def add(at: str, order: int, agent: str, kind: str, text: str) -> None:
+        if text:
+            row = {"at": at, "agent": agent, "title": title(agent), "kind": kind, "text": text}
+            rows.append((at, order, row))
+
+    opened = c.get("opened_at") or (hist[0]["at"] if hist else "")
+    triaged = next((h["at"] for h in hist if h.get("state") != "New"), opened)
+    responded = next((h["at"] for h in hist if h.get("state") == "Response recommended"), None)
+    for i, h in enumerate(keep):
+        state = TICKET.get(h.get("state") or "", h.get("state") or "")
+        note = f"Status: {state}. {h.get('note', '')}".strip()
+        add(h["at"], i * 10, h.get("agent") or "Gcina", "ticket", note)
+    a = e.get("analysis") or {}
+    for s in a.get("signals") or []:
+        if s.get("agent") and s["agent"] != "Khetha":
+            add(triaged, 11, s["agent"], "note", s.get("finding", ""))
+    place = c.get("place") or ""
+    prec = e.get("precision")
+    if prec and prec != "global":
+        geo = f"Geo: {place}, at {prec} level from DB-IP. Not a victim location."
+        add(triaged, 12, "Ndawo", "note", geo)
+    ev = e.get("evidence")
+    if ev:
+        add(triaged, 13, "Khaya", "note", f"Evidence type: {ev}.")
+    for f in (c.get("verdict") or {}).get("factors", [])[:2]:
+        add(triaged, 14, "Khaya", "note", f if f.endswith(".") else f + ".")
+    ch = e.get("checks") or {}
+    if ch:
+        srcs = ", ".join(ch.get("sources") or [])
+        add(
+            triaged,
+            15,
+            "Buza",
+            "check",
+            f"Verification {ch.get('verdict', 'pass')}: {ch.get('passed')} of {ch.get('total')} checks."
+            + (f" Sources: {srcs}." if srcs else ""),
+        )
+    pb = c.get("playbook")
+    if pb and responded:
+        add(responded, 1000, "Lungisa", "action", f"Containment call, {pb['name']}: {pb['steps'][0]}")
+    rows.sort(key=lambda r: (r[0], r[1]))
+    return [r[2] for r in rows]
 
 
 def playbook(e: dict) -> dict | None:

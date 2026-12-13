@@ -16,6 +16,7 @@ import type {
 } from "@/lib/types";
 import Hud from "./Hud";
 import SafeBoundary from "./SafeBoundary";
+import SocDesk from "./SocDesk";
 import { hasWebGL } from "@/lib/webgl";
 
 const GlobeScene = dynamic(() => import("./GlobeScene"), { ssr: false });
@@ -72,6 +73,8 @@ function Boot({ ready }: { ready: boolean }) {
   );
 }
 
+const INTRO_MS = 10_000;
+
 /** Attach each open-model analyst note to the finding it was written for. */
 function withNotes(ev: Events, notes: Writeups | null): Events {
   if (!notes?.items) return ev;
@@ -104,10 +107,41 @@ export default function Experience() {
   const [flyKey, setFlyKey] = useState(0);
   const [zoomId, setZoomId] = useState<string | null>(null);
   const zoomTimer = useRef<number | null>(null);
-  // The city leads; the globe is one press away.
-  const [view, setView] = useState<"city" | "globe">("city");
+  // The SOC desk is the main screen; the globe is one press away.
+  const [view, setView] = useState<"soc" | "globe">("soc");
+  // A ten second city map intro, once per visit, skippable, never with reduced motion.
+  const [intro, setIntro] = useState(false);
 
-  useEffect(() => setGl(hasWebGL()), []);
+  useEffect(() => {
+    const ok = hasWebGL();
+    setGl(ok);
+    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let seen = false;
+    try {
+      seen = sessionStorage.getItem("tc-intro") === "seen";
+    } catch {
+      /* private mode: play it */
+    }
+    if (ok && !calm && !seen) setIntro(true);
+  }, []);
+  const endIntro = useCallback(() => {
+    setIntro(false);
+    try {
+      sessionStorage.setItem("tc-intro", "seen");
+    } catch {
+      /* ignore */
+    }
+  }, []);
+  useEffect(() => {
+    if (!intro || !data) return;
+    const t = window.setTimeout(endIntro, INTRO_MS);
+    const key = (e: KeyboardEvent) => e.key === "Escape" && endIntro();
+    window.addEventListener("keydown", key);
+    return () => {
+      clearTimeout(t);
+      window.removeEventListener("keydown", key);
+    };
+  }, [intro, data, endIntro]);
 
   useEffect(() => {
     // Each refresh comes from the warehouse first, then the copy built into the site.
@@ -198,43 +232,41 @@ export default function Experience() {
     );
   }
 
-  if (data && gl && view === "city") {
+  if (data && view === "soc") {
     return (
-      <main className="stage">
-        <SafeBoundary
-          label="The city view"
-          backdrop={<div className="globe-fallback" />}
-        >
-          <CityView
-            arcs={data.arcs}
-            events={events?.events ?? []}
-            techniques={techniques}
-            onGlobe={() => setView("globe")}
-            soc={soc}
-            desk={desk}
-            followId={selectedId}
-            withDesk={!!events}
-          />
-        </SafeBoundary>
-        <SafeBoundary label="The live panels">
-          <Hud
+      <main className="stage stage-soc">
+        <SafeBoundary label="The SOC desk">
+          <SocDesk
             data={data}
-            kev={kev}
-            history={history}
-            events={events}
-            headline={headline}
-            selected={selected}
-            onSelect={select}
-            onZoom={select}
-            zoomed={false}
-            globe
+            events={events?.events ?? []}
             soc={soc}
             desk={desk}
-            ops={ops}
-            city
-            onGlobe={() => setView("globe")}
+            onGlobe={gl ? () => setView("globe") : undefined}
+            onReplayIntro={gl ? () => setIntro(true) : undefined}
           />
         </SafeBoundary>
+        {intro && gl && (
+          <div className="intro" role="dialog" aria-label="City map intro">
+            <SafeBoundary label="The city map intro">
+              <CityView
+                arcs={data.arcs}
+                events={events?.events ?? []}
+                techniques={techniques}
+                onGlobe={endIntro}
+                soc={soc}
+                desk={desk}
+                withDesk
+              />
+            </SafeBoundary>
+            <div className="intro-bar">
+              <p>Johannesburg, from the threat feeds. The SOC desk opens next.</p>
+              <button className="btn btn-primary" onClick={endIntro} autoFocus>
+                Skip to the SOC desk
+              </button>
+              <span className="intro-meter" aria-hidden />
+            </div>
+          </div>
+        )}
         <Boot ready={!!data} />
       </main>
     );
@@ -283,7 +315,7 @@ export default function Experience() {
             soc={soc}
             desk={desk}
             ops={ops}
-            onCity={gl ? () => setView("city") : undefined}
+            onCity={() => setView("soc")}
           />
         </SafeBoundary>
       )}
