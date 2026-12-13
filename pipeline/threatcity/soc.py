@@ -50,6 +50,36 @@ NEXT = {
 }
 
 
+def _why(c: dict, e: dict, now: datetime) -> str:
+    """Plain words for why a finding's severity moved, from what the desk measured."""
+    up = ["low", "medium", "high", "critical"].index(e["severity"]) > (
+        ["low", "medium", "high", "critical"].index(c["severity"])
+        if c["severity"] in ("low", "medium", "high", "critical")
+        else 1
+    )
+    was, now_s = c.get("score"), round(float(e.get("score") or 0))
+    score = (
+        f"Its score went from {was} to {now_s} out of 100. "
+        if was is not None
+        else f"Its score is now {now_s} out of 100. "
+    )
+    if e.get("kind") == "exploited":
+        try:
+            age = (now.date() - datetime.fromisoformat(e["observed_at"]).date()).days
+        except (KeyError, ValueError):
+            age = None
+        if up:
+            return score + "It moved up against the other findings on the board this refresh."
+        when = f"{age} days ago" if age and age > 1 else "recently"
+        return score + f"CISA listed it {when} and no newer reports came in, so it eases with age."
+    m0, m1 = c.get("metric"), e.get("metric")
+    if isinstance(m0, (int, float)) and isinstance(m1, (int, float)) and m0 != m1:
+        return score + f"The count of listed addresses went from {m0:,.0f} to {m1:,.0f}."
+    return score + (
+        "It ranks higher against the other findings this refresh." if up else "Other findings now outrank it."
+    )
+
+
 def accountable(c: dict) -> dict:
     """Add the owning agent, the next step, how far along the case is, and the hand-off count."""
     nxt_agent, nxt = NEXT.get(c["state"], (None, ""))
@@ -98,6 +128,29 @@ def update_cases(prev: dict, events: list[dict], now: datetime) -> tuple[list[di
 
     for eid, e in live.items():
         c = cases.get(eid)
+        # QA: Qiniso re-checks closed Sev 1 and Sev 2 cases. One that closed within a day and whose
+        # finding is back on the feeds was closed too early, so QA reopens it rather than starting
+        # a new case. A sample of half the cases, chosen by case number, stands for a random draw.
+        if (
+            c is not None
+            and c["state"] == "Closed"
+            and e["severity"] in ("critical", "high")
+            and c["id"][-3:].isdigit()
+            and int(c["id"][-3:]) % 2 == 0
+            and now - datetime.fromisoformat(c.get("updated_at") or c["opened_at"]) <= timedelta(days=1)
+        ):
+            c["state"] = "Investigating"
+            c["missed"] = 0
+            c["history"].append(
+                {
+                    "at": at,
+                    "state": "Investigating",
+                    "agent": "Qiniso",
+                    "note": "Reopened by QA: the finding came back on the feeds within a day of closing, "
+                    "so the close was early. Back to Tier 2 to hunt.",
+                }
+            )
+            tally["reopened"] = tally.get("reopened", 0) + 1
         if c is None or c["state"] == "Closed":
             c = {
                 "id": _case_id(seq, now),
@@ -162,11 +215,17 @@ def update_cases(prev: dict, events: list[dict], now: datetime) -> tuple[list[di
                         "state": c["state"],
                         "agent": "Khetha",
                         "note": f"Severity changed from {c['severity']} to {e['severity']}.",
+                        "why": _why(c, e, now),
                     }
                 )
                 c["severity"] = e["severity"]
         c["title"] = e["title"]
+        # Never finer than the data allows: province for South Africa, country elsewhere.
+        c["place"] = e.get("region") or e.get("country") or "Global"
         c["updated_at"] = at
+        # Kept so the next severity change can say what moved.
+        c["score"] = round(float(e.get("score") or 0))
+        c["metric"] = e.get("metric")
         trend = (e.get("analysis") or {}).get("trend")
         if trend:
             c["trend"] = trend
@@ -368,6 +427,7 @@ def build(
         "data_mode": latest.get("data_mode"),
         "agents": agents,
         "approvals": lane,
+        "share": governance.share(cases, lane),
         "levels": governance.LEVELS,
         "cases": cases,
         "seq": seq,

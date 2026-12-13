@@ -18,6 +18,9 @@ Whether each source could be used in a paid version, as its terms read. A no or 
 | Natural Earth, NASA Black Marble | Yes | Public domain |
 | edge-tts voices | No | Unofficial use of Microsoft's service; captions stand in if it stops |
 | Kokoro 82M | Yes | Apache 2.0 |
+| abuse.ch Feodo Tracker | Unchecked | Free download under abuse.ch's terms of use; credited |
+| SANReN CSIRT advisories | Unchecked | Public web page, read once a refresh with robots.txt respected; headlines and links only |
+| Ubuntu typeface | Yes | Ubuntu Font Licence 1.0 |
 | Qwen2.5 7B | Yes | Apache 2.0 |
 
 ## Data
@@ -26,6 +29,8 @@ Whether each source could be used in a paid version, as its terms read. A no or 
 |---|---|---|
 | [blocklist.de](https://www.blocklist.de) | Addresses caught brute forcing SSH and logins, attacking web servers and abusing mail | Free to use, credited |
 | [Emerging Threats by Proofpoint](https://rules.emergingthreats.net) | Known compromised hosts | Free open list, credited |
+| [abuse.ch Feodo Tracker](https://feodotracker.abuse.ch) | Active botnet command and control servers | Free, credited, abuse.ch terms of use |
+| [SANReN CSIRT](https://csirt.sanren.ac.za/announcements/advisories/) | Official South African academic CSIRT advisories, shown as headlines with links | Public page, polite reads |
 | [FireHOL blocklist-ipsets](https://github.com/firehol/blocklist-ipsets) | GitHub mirror of the lists above, used when a maintainer cannot be reached | Each list keeps its maintainer's terms |
 | [SANS Internet Storm Center, DShield](https://isc.sans.edu) | Top attacked ports and top attacking networks | Free with attribution, no resale, at most one download an hour |
 | [CISA Known Exploited Vulnerabilities](https://www.cisa.gov/known-exploited-vulnerabilities-catalog), via [cisagov/kev-data](https://github.com/cisagov/kev-data) | Vulnerabilities exploited in the wild | US government work, public domain |

@@ -5,31 +5,35 @@
  * Red is kept for live and breaking, amber for South Africa, severity colours for threats.
  */
 :root {
-  --bg: #05070b;
-  --glass: rgba(13, 18, 28, 0.5);
-  --glass-strong: rgba(9, 13, 21, 0.78);
-  /* Surfaces that carry reading text: near opaque, so nothing behind shows through the words. */
-  --solid: #0a0e16;
-  --edge: rgba(255, 255, 255, 0.09);
-  --edge-strong: rgba(255, 255, 255, 0.18);
-  --sheen: inset 0 1px 0 rgba(255, 255, 255, 0.07);
-  --blur: blur(22px) saturate(150%);
-  --lift: 0 24px 60px rgba(0, 0, 0, 0.45);
-  --text: #eef2f8;
-  --text-2: #b6c2d2;
-  --muted: #8592a8;
-  --amber: #ffb547;
-  --red: #e5243b;
-  --cyan: #4fd8ff;
-  --green: #3ddc97;
-  --critical: #ff3b5c;
-  --high: #ffb020;
-  --medium: #4fd8ff;
-  --r-sm: 8px;
-  --r: 14px;
-  --sans: 'Barlow', system-ui, sans-serif;
-  --cond: 'Barlow Condensed', 'Arial Narrow', system-ui, sans-serif;
+  /* Night on the Highveld: deep earth greens and bone, ochre for South Africa, malachite for
+   * the agents at work. Severity colours stay apart from both. */
+  --bg: #0d1210;
+  --glass: rgba(20, 27, 24, 0.62);
+  --glass-strong: rgba(14, 19, 17, 0.9);
+  /* Surfaces that carry reading text: opaque, so nothing behind shows through the words. */
+  --solid: #141b18;
+  --edge: rgba(243, 239, 230, 0.1);
+  --edge-strong: rgba(243, 239, 230, 0.22);
+  --sheen: inset 0 1px 0 rgba(243, 239, 230, 0.06);
+  --blur: blur(22px) saturate(140%);
+  --lift: 0 24px 60px rgba(0, 0, 0, 0.5);
+  --text: #f3efe6;
+  --text-2: #d2cbbb;
+  --muted: #a7a18f;
+  --amber: #e9c46a;
+  --red: #b8382a;
+  --cyan: #7db8e8;
+  --green: #3fb489;
+  --critical: #f06257;
+  --high: #f2994a;
+  --medium: #74c2bd;
+  --r-sm: 6px;
+  --r: 10px;
+  --sans: 'Ubuntu', 'Barlow', system-ui, sans-serif;
+  --cond: 'Ubuntu', 'Barlow Condensed', system-ui, sans-serif;
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  /* One signature: a band of Ndebele style chevrons in ochre, malachite and bone. */
+  --band: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='8' viewBox='0 0 48 8'%3E%3Cpath d='M0 8 8 0 16 8Z' fill='%23e9c46a'/%3E%3Cpath d='M16 8 24 0 32 8Z' fill='%233fb489'/%3E%3Cpath d='M32 8 40 0 48 8Z' fill='%23f3efe6'/%3E%3Cpath d='M8 0h8L8 8Z' fill='%23141b18'/%3E%3C/svg%3E");
 }
 
 * { box-sizing: border-box; }
@@ -974,3 +978,104 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--cyan); outline-
 @media (prefers-reduced-motion: reduce) {
   .intro-meter { animation: none; transform: scaleX(1); }
 }
+
+/* ---------- desk round 2: stats, headlines, ticker, feed, agents ---------- */
+.sd-stats { margin: 12px 0 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.sd-stats > div { background: var(--solid); border: 1px solid var(--edge); border-radius: var(--r-sm); padding: 8px 12px; }
+.sd-stats dt { color: var(--muted); font-size: 12.5px; }
+.sd-stats dd { margin: 2px 0 0; font-family: var(--cond); font-size: 24px; font-weight: 600; line-height: 1.15; }
+.sd-stats dd small { display: block; font-family: var(--sans); font-size: 12px; font-weight: 400; color: var(--muted); }
+.sd-headlines { margin-top: 12px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.sd-headline { display: grid; gap: 4px; justify-items: start; text-align: left; min-height: 44px; padding: 10px 12px; border-radius: var(--r-sm); background: var(--solid); border: 1px solid var(--edge); border-left: 4px solid var(--sev); color: var(--text); font: inherit; cursor: pointer; }
+.sd-headline:hover { background: #1a231f; }
+.sd-headline b { font-size: 14.5px; line-height: 1.3; }
+.sd-headline small { color: var(--text-2); font-size: 12.5px; }
+.breaking { font-family: var(--cond); font-weight: 700; font-size: 13px; color: #fff; background: var(--red); border-radius: 4px; padding: 1px 8px; }
+.ticker { margin-top: 12px; display: flex; align-items: center; gap: 12px; background: var(--solid); border: 1px solid var(--edge); border-radius: var(--r-sm); padding: 0 0 0 12px; overflow: hidden; }
+.ticker-label { font-family: var(--cond); font-weight: 600; font-size: 15px; color: var(--text); flex: none; }
+.ticker-track { flex: 1; overflow: hidden; mask-image: linear-gradient(90deg, transparent, #000 3%, #000 97%, transparent); }
+.ticker-run { display: inline-flex; white-space: nowrap; animation: ticker 90s linear infinite; }
+.ticker-track:hover .ticker-run, .ticker-track:focus-within .ticker-run, .ticker-track.paused .ticker-run { animation-play-state: paused; }
+.tick { display: inline-flex; align-items: center; gap: 8px; padding: 0 24px 0 0; min-height: 44px; font-size: 14px; color: var(--text-2); }
+.tick a { color: var(--text); text-decoration: none; }
+.tick a:hover { text-decoration: underline; }
+.tick small { color: var(--muted); font-size: 12px; }
+.tick-za a { color: var(--amber); }
+.ticker-copy { display: inline-flex; }
+.ticker-pause { flex: none; min-height: 44px; min-width: 64px; background: none; border: 0; border-left: 1px solid var(--edge); color: var(--text-2); font: inherit; cursor: pointer; }
+@keyframes ticker { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+
+.avatar { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; color: #070b12; font-family: var(--cond); font-weight: 700; font-size: 12px; margin-right: 8px; flex: none; }
+.agent-tag > button { gap: 0; }
+.agent-card b { display: block; margin-bottom: 2px; }
+.agent-card em { display: block; margin-top: 4px; color: var(--text-2); font-style: normal; font-size: 12.5px; }
+.sd-log li { border-left-width: 3px; }
+.sd-log .handoff { display: block; color: var(--muted); font-size: 12px; margin-bottom: -6px; }
+.sd-log .log-change p { color: var(--text); }
+.sd-log .log-latest p { color: var(--text-2); font-style: italic; }
+
+.sd-map-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.sd-map-head h3 { margin: 0; }
+.seg { display: inline-flex; border: 1px solid var(--edge-strong); border-radius: var(--r-sm); overflow: hidden; }
+.seg button { min-height: 44px; min-width: 64px; background: none; border: 0; color: var(--text-2); font: inherit; font-size: 13px; cursor: pointer; }
+.seg button[aria-pressed="true"] { background: rgba(255, 255, 255, 0.1); color: var(--text); }
+.pin { cursor: pointer; }
+.pin-ring { stroke-width: 1.5; transform-box: fill-box; transform-origin: center; animation: pin-ring 2.4s ease-out 3; opacity: 0; }
+@keyframes pin-ring { from { transform: scale(0.4); opacity: 0.9; } to { transform: scale(1); opacity: 0; } }
+.sd-legend-pin { margin-left: 12px; display: inline-flex; align-items: center; gap: 4px; }
+.sd-legend-pin::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--medium); }
+
+.sd-feed ul { list-style: none; margin: 0; padding: 0; }
+.sd-feed li + li { border-top: 1px solid var(--edge); }
+.sd-feed button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 6px 0; background: none; border: 0; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.sd-feed time { width: 84px; flex: none; color: var(--muted); font-size: 12.5px; }
+.sd-feed .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--sev); flex: none; }
+.feed-text { display: flex; flex-direction: column; min-width: 0; }
+.feed-text b { font-size: 13.5px; font-weight: 600; line-height: 1.3; }
+.feed-text small { color: var(--text-2); font-size: 12.5px; }
+
+@media (max-width: 1180px) {
+  .sd-headlines { grid-template-columns: 1fr; }
+  .sd-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ticker-run { animation: none; }
+  .ticker-track { overflow-x: auto; }
+  .ticker-copy { display: none; }
+  .pin-ring { animation: none; display: none; }
+}
+.sd-since { color: var(--muted); font-weight: 400; }
+.sd-log .raw { margin-top: 4px; font-size: 12.5px; }
+.sd-log .raw a { color: var(--cyan); }
+.sd-log .log-approval p, .sd-log .log-ruling p { color: var(--text); font-weight: 600; }
+.sd-log .log-debate p { color: var(--text-2); }
+.sd-log .log-qa p { color: var(--high); }
+.sd-approval { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--edge); }
+.sd-approval p { margin: 0 0 6px; font-size: 14px; line-height: 1.5; }
+.sd-override { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 8px; }
+.sd-override .btn { min-height: 44px; }
+.sd-override .btn:disabled { opacity: 0.55; cursor: not-allowed; transform: none; }
+.sd-override small { color: var(--muted); font-size: 12.5px; max-width: 46ch; }
+.sd-gates p { margin: 0 0 8px; font-size: 14px; }
+.sd-gates ul { list-style: none; margin: 0; padding: 0; }
+.sd-gates li + li { border-top: 1px solid var(--edge); }
+.sd-gates button { width: 100%; min-height: 44px; text-align: left; background: none; border: 0; color: var(--text-2); font: inherit; font-size: 13px; cursor: pointer; padding: 6px 0; }
+.sd-gates button b { color: var(--text); margin-right: 6px; }
+@media (min-width: 1181px) { .sd-stats { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+
+/* ---------- the African redesign layer ---------- */
+.socdesk { background: radial-gradient(1200px 500px at 85% -10%, rgba(63, 180, 137, 0.07), transparent 60%), var(--bg); }
+.sd-head { position: relative; padding-bottom: 16px; }
+.sd-head::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 8px; background: var(--band) repeat-x; background-size: 48px 8px; opacity: 0.55; border-radius: 2px; }
+.sd-brand h1 { font-weight: 700; letter-spacing: -0.01em; }
+.sd-grid h2, .sd-stats dd, .sd-headline b { letter-spacing: -0.005em; }
+.sd-grid h2, .sd-grid h3 { font-weight: 700; }
+.sd-stats > div { border-top: 3px solid var(--green); }
+.sd-za { border-top: 3px solid var(--amber) !important; }
+.btn-primary { background: var(--amber); color: #14110a; }
+.btn-primary:hover { background: #f0d27f; }
+.seg button[aria-pressed="true"], .viewswitch button[aria-pressed="true"] { background: rgba(233, 196, 106, 0.16); color: var(--text); }
+.sd-case.on { background: rgba(233, 196, 106, 0.08); box-shadow: inset 0 0 0 1px rgba(233, 196, 106, 0.35); }
+.sd-sev { font-family: var(--sans); font-weight: 700; font-size: 12.5px; }
+.ticker-label { color: var(--amber); }
+.agent-card { background: #1d2622; }

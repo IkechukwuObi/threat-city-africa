@@ -447,34 +447,107 @@ def test_model_time_limit_stops_new_calls(monkeypatch):
         writeup.budget(240)
 
 
-def test_case_thread_runs_in_time_order_with_titles():
+def test_case_thread_tells_the_story_in_order_with_why():
     from threatcity import socops
 
     c = {
         "id": "TC-1",
-        "severity": "critical",
+        "severity": "medium",
         "state": "Monitoring",
         "opened_at": "2026-12-12T11:00:00+00:00",
-        "place": "Gauteng, South Africa",
+        "updated_at": "2026-12-13T08:15:00+00:00",
+        "place": "Gauteng",
         "history": [
             {"at": "2026-12-12T11:00:00+00:00", "agent": "Gcina", "state": "New", "note": "Case opened."},
-            {"at": "2026-12-12T11:00:00+00:00", "agent": "Khetha", "state": "Triaged", "note": "Scored 86."},
+            {
+                "at": "2026-12-12T11:00:00+00:00",
+                "agent": "Khetha",
+                "state": "Triaged",
+                "note": "Scored 86, critical.",
+            },
             {
                 "at": "2026-12-12T11:00:00+00:00",
                 "agent": "Lungisa",
                 "state": "Response recommended",
-                "note": "Escalated.",
+                "note": "Critical, so escalated straight to response.",
             },
             {"at": "2026-12-12T11:05:00+00:00", "agent": "Gcina", "state": "Monitoring", "note": "Watching."},
+            {
+                "at": "2026-12-12T20:15:00+00:00",
+                "agent": "Khetha",
+                "state": "Monitoring",
+                "note": "Severity changed from critical to medium.",
+                "why": "The count of listed addresses went from 300 to 107.",
+            },
         ],
         "playbook": {"name": "PB-HOME-01", "steps": ["Share totals with the CSIRT."]},
     }
-    e = {"precision": "province", "checks": {"verdict": "pass", "passed": 9, "total": 9, "sources": ["X"]}}
+    e = {
+        "kind": "home",
+        "metric": 107,
+        "region": "Gauteng",
+        "precision": "province",
+        "checks": {"verdict": "pass", "passed": 9, "total": 9, "sources": ["X"]},
+    }
     t = socops.thread(c, e)
     assert [r["at"] for r in t] == sorted(r["at"] for r in t)
-    assert t[0]["text"].startswith("Status: Ticket opened")
+    assert t[0]["text"].startswith("What happened: South African") and "107 this refresh" in t[0]["text"]
     assert t[0]["title"] == "Case Manager, Gcina"
-    kinds = [r["kind"] for r in t]
-    assert "check" in kinds and "action" in kinds
-    assert kinds.index("action") < len(kinds) - 1  # monitoring comes after the containment call
-    assert any("Not a victim location" in r["text"] for r in t)
+    change = next(r for r in t if r["kind"] == "change")
+    assert (
+        change["text"].startswith("I lowered it from critical to medium.") and "300 to 107" in change["text"]
+    )
+    assert any("not where anyone was attacked" in r["text"] for r in t)
+    assert not any(r["text"].startswith("Status:") for r in t)
+    assert t[-1]["kind"] == "latest"
+
+
+def test_long_case_story_starts_where_it_got_serious():
+    from threatcity import socops
+
+    flips = ["medium", "low", "medium", "low", "high", "medium"]
+    hist = [{"at": "2026-12-12T10:00:00+00:00", "agent": "Gcina", "state": "New", "note": "Opened."}]
+    prev = "low"
+    for i, s in enumerate(flips):
+        hist.append(
+            {
+                "at": f"2026-12-12T{11 + i:02d}:00:00+00:00",
+                "agent": "Khetha",
+                "state": "Monitoring",
+                "note": f"Severity changed from {prev} to {s}.",
+            }
+        )
+        prev = s
+    t = socops.thread(
+        {"history": hist, "opened_at": hist[0]["at"]}, {"kind": "network", "metric": 5, "country": "X"}
+    )
+    changes = [r for r in t if r["kind"] == "change"]
+    assert len(changes) == 2 and changes[0]["text"].startswith("I raised it from low to high")
+    assert any("The story picks up from there" in r["text"] for r in t)
+
+
+def test_threat_intel_and_triage_disagree_and_the_soc_manager_rules():
+    from threatcity import socops
+
+    c = {"severity": "high"}
+    e = {"severity": "high", "score": 84, "kind": "wave", "checks": {"sources": ["blocklist.de"]}}
+    d = socops.disagreement(c, e)
+    assert [x["agent"] for x in d] == ["Indaba", "Khetha", "Izwi"]
+    assert d[-1]["text"].startswith("Ruling: we go with the lower view")
+    # Close views, or a medium finding, raise no argument.
+    assert socops.disagreement(c, {**e, "score": 60}) == []
+    assert socops.disagreement({"severity": "medium"}, {**e, "severity": "medium"}) == []
+
+
+def test_case_story_links_its_raw_feed_item():
+    from threatcity import socops
+
+    c = {"opened_at": "2026-12-12T10:00:00+00:00", "history": []}
+    e = {
+        "kind": "exploited",
+        "title": "X under active exploitation",
+        "cve": "CVE-2026-1",
+        "observed_at": "2026-12-12T10:00:00+00:00",
+    }
+    t = socops.thread(c, e)
+    assert t[0]["cite"]["url"] == "https://nvd.nist.gov/vuln/detail/CVE-2026-1"

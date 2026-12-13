@@ -49,6 +49,14 @@ LISTS = [
         "category": "Compromised host",
         "technique": "T1584",
     },
+    {
+        # abuse.ch Feodo Tracker: botnet command and control servers that are active now.
+        "id": "feodo_c2",
+        "url": "https://feodotracker.abuse.ch/downloads/ipblocklist_recommended.txt",
+        "mirror": "feodo.ipset",
+        "category": "Botnet C2",
+        "technique": "T1071",
+    },
 ]
 
 PRIORITY = [entry["category"] for entry in LISTS]

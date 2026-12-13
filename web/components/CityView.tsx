@@ -986,11 +986,11 @@ export default function CityView({
     return (
       <div className="city-failed">
         <p>
-          The city map could not start on this device. The globe and the SOC
-          desk still work.
+          The city map could not start on this device. The SOC desk still
+          works.
         </p>
         <button className="btn btn-primary" onClick={onGlobe}>
-          Back to the globe
+          Back to the SOC desk
         </button>
       </div>
     );
@@ -1009,7 +1009,7 @@ export default function CityView({
           </small>
         </div>
         )}
-        {!withDesk && <ViewSwitch view="city" onGlobe={onGlobe} />}
+        {!withDesk && <ViewSwitch view="city" onDesk={onGlobe} />}
         <div className="city-tabs" role="tablist" aria-label="Cities">
           {CITIES.map((c) => (
             <button

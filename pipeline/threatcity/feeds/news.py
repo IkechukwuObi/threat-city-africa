@@ -191,6 +191,67 @@ def rank(items: list[dict], now: datetime) -> list[dict]:
     return picked[:MAX_ITEMS]
 
 
+SANREN_URL = "https://csirt.sanren.ac.za/announcements/advisories/"
+SANREN_BASE = "https://csirt.sanren.ac.za"
+SANREN_KEEP_HOURS = 24 * 45
+_MONTHS = {m: i for i, m in enumerate("jan feb mar apr may jun jul aug sep oct nov dec".split(), 1)}
+
+
+def parse_sanren(html: str, now: datetime) -> list[dict]:
+    """Advisories from SANReN CSIRT, South Africa's academic CSIRT, from its public advisories page,
+    which has no RSS feed. Each entry is a heading, a Read More link to /announcements/advisory-.../
+    and an author and date line ("Jan. 8, 2026, 10:31 a.m.")."""
+    out = []
+    for m in re.finditer(r'href="((?:https://csirt\.sanren\.ac\.za)?/announcements/advisory-[^"]+)"', html):
+        link = m.group(1)
+        if link.startswith("/"):
+            link = SANREN_BASE + link
+        link = _safe_link(link)
+        if not link or any(x["url"] == link for x in out):
+            continue
+        before = html[max(0, m.start() - 1500) : m.start()]
+        heads = re.findall(r"<h[1-6][^>]*>(.*?)</h[1-6]>", before, re.S)
+        title = _text(heads[-1]) if heads else ""
+        after = html[m.end() : m.end() + 600]
+        d = re.search(r"\b([A-Z][a-z]{2,8})\.? (\d{1,2}), (\d{4})", after)
+        published = None
+        if d and d.group(1)[:3].lower() in _MONTHS:
+            published = datetime(
+                int(d.group(3)), _MONTHS[d.group(1)[:3].lower()], int(d.group(2)), 12, tzinfo=UTC
+            )
+        if not title or not published:
+            continue
+        if now - published > timedelta(hours=SANREN_KEEP_HOURS) or published - now > timedelta(days=1):
+            continue
+        out.append(
+            {
+                "id": "news-" + hashlib.sha1(link.encode()).hexdigest()[:10],
+                "title": title,
+                "summary": "Security advisory from SANReN CSIRT, the South African academic CSIRT.",
+                "outlet": "SANReN CSIRT",
+                "url": link,
+                "published": published.isoformat(),
+                "sa_confidence": "certain",
+                "sa": True,
+                "official": True,
+                "topic": topic(title),
+            }
+        )
+    return out
+
+
+def _robots_allow(url: str) -> bool:
+    """Read the site's robots.txt first and stay away if it asks us to."""
+    from urllib.robotparser import RobotFileParser
+
+    try:
+        rp = RobotFileParser()
+        rp.parse(get(SANREN_BASE + "/robots.txt", retries=0).text.splitlines())
+        return rp.can_fetch("threat-city-pipeline", url)
+    except Exception:  # noqa: BLE001 - no robots file means no rule against us
+        return True
+
+
 def fetch(now: datetime | None = None) -> dict:
     now = now or datetime.now(UTC)
     items: list[dict] = []
@@ -202,4 +263,14 @@ def fetch(now: datetime | None = None) -> dict:
             status.append({"outlet": outlet, "ok": True, "items": len(got)})
         except Exception as exc:  # noqa: BLE001 - any feed failure is skipped
             status.append({"outlet": outlet, "ok": False, "error": type(exc).__name__})
+    # SANReN CSIRT publishes advisories on a web page with no feed: read it politely, once a refresh.
+    try:
+        if _robots_allow(SANREN_URL):
+            got = parse_sanren(get(SANREN_URL, retries=1).text, now)
+            items += got
+            status.append({"outlet": "SANReN CSIRT", "ok": True, "items": len(got)})
+        else:
+            status.append({"outlet": "SANReN CSIRT", "ok": False, "error": "robots.txt asks us not to"})
+    except Exception as exc:  # noqa: BLE001 - a failed page is skipped
+        status.append({"outlet": "SANReN CSIRT", "ok": False, "error": type(exc).__name__})
     return {"fetched_at": now.isoformat(), "items": rank(items, now), "feeds": status}

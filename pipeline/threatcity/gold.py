@@ -62,6 +62,7 @@ def build_latest(
         "Web attack": "T1190",
         "Mail abuse": "T1110",
         "Compromised host": "T1584",
+        "Botnet C2": "T1071",
     }
     categories = [
         {**row, "technique": technique.get(row["category"], "")}
@@ -224,6 +225,7 @@ CATEGORY_SOURCE = {
         "Emerging Threats compromised hosts",
         "https://rules.emergingthreats.net/blockrules/compromised-ips.txt",
     ),
+    "Botnet C2": ("abuse.ch Feodo Tracker", "https://feodotracker.abuse.ch/blocklist/"),
 }
 TECHNIQUE = {
     "SSH brute force": "T1110",
@@ -231,6 +233,7 @@ TECHNIQUE = {
     "Web attack": "T1190",
     "Mail abuse": "T1110",
     "Compromised host": "T1584",
+    "Botnet C2": "T1071",
 }
 
 # Analyst facing names for each behaviour. The keys stay stable across the pipeline.
@@ -240,6 +243,7 @@ CATEGORY_LABEL = {
     "Web attack": "Web application exploitation",
     "Mail abuse": "Mail server abuse",
     "Compromised host": "Compromised host activity",
+    "Botnet C2": "Botnet command servers",
 }
 DSHIELD_BLOCK = ("SANS ISC DShield block list", "https://feeds.dshield.org/block.txt")
 

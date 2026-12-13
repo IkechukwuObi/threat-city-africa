@@ -36,6 +36,8 @@ ACTION = {
     "relays, and block the listed senders at the gateway.",
     "Compromised host": "Treat traffic from these addresses as hostile, and pass the local ones "
     "to the network owners and the national CSIRT for clean up.",
+    "Botnet C2": "Block these command servers at the firewall and DNS, and investigate any "
+    "internal machine that has contacted them, since it is likely infected.",
     "Scanning": "Block the ranges at the perimeter, close services that do not need to face "
     "the internet, and watch for follow up exploitation from the same networks.",
     "Exploited vulnerability": "Patch before the CISA deadline, hunt for signs of compromise on "
@@ -53,6 +55,7 @@ SPOKEN_ACTION = {
     "senders at the gateway.",
     "Compromised host": "treat this traffic as hostile, and report local addresses to the "
     "network owners and the national CSIRT.",
+    "Botnet C2": "block these command servers and check for machines that contacted them.",
     "Scanning": "block these ranges at the perimeter and close anything that does not need to "
     "face the internet.",
     "Exploited vulnerability": "patch before the deadline, hunt for signs of compromise, and "

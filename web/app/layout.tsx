@@ -4,6 +4,10 @@ import '@fontsource/barlow/600.css';
 import '@fontsource/barlow-condensed/500.css';
 import '@fontsource/barlow-condensed/600.css';
 import '@fontsource/barlow-condensed/700.css';
+// Ubuntu: the typeface named for the Southern African idea of shared humanity, open licence.
+import '@fontsource/ubuntu/400.css';
+import '@fontsource/ubuntu/500.css';
+import '@fontsource/ubuntu/700.css';
 import type { Metadata, Viewport } from 'next';
 import './globals.css';
 
@@ -14,7 +18,7 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export const viewport: Viewport = { themeColor: '#02040a', width: 'device-width', initialScale: 1 };
+export const viewport: Viewport = { themeColor: '#0d1210', width: 'device-width', initialScale: 1 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

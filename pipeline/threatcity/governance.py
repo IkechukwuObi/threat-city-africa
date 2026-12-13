@@ -22,11 +22,14 @@ AUTONOMY = {
     "Lwazi": ("observe", "Measures behaviour across lists."),
     "Khetha": ("recommend", "Proposes a risk score and rank."),
     "Khaya": ("recommend", "Proposes where to widen the hunt."),
-    "Lungisa": ("recommend", "Proposes containment; an analyst approves any block."),
+    "Lungisa": (
+        "recommend",
+        "Proposes containment; the SOC Manager pre-approves and a human signs off the gated ones.",
+    ),
     "Gcina": ("act", "Opens, moves and closes cases inside the desk."),
     "Buza": ("act", "Holds any finding it cannot prove from this refresh's records."),
     "Qiniso": ("act", "Strikes any line it cannot trace before it airs."),
-    "Izwi": ("act", "Publishes the checked briefing."),
+    "Izwi": ("act", "SOC Manager: pre-approves containment and rules when agents disagree."),
 }
 
 BASE_CONFIDENCE = {"high": 0.85, "medium": 0.65, "low": 0.45}
@@ -83,28 +86,83 @@ def verdict(case: dict, event: dict | None) -> dict | None:
     }
 
 
+# Human in the loop. The agents do the work; a human analyst gives the final yes on these, and
+# the SOC Manager agent (Izwi) pre-approves everything first. Anything not listed, agents handle alone.
+GATES = {
+    "containment_sev1_sev2": True,  # containment on a Sev 1 or Sev 2 case
+    "blocks_business_system": True,  # any step that isolates or takes down a business system
+    "close_as_false_positive": True,  # closing a case as a false positive
+}
+BUSINESS_BLOCK = ("isolate", "take offline", "shut down", "disable the account", "disconnect")
+
+
+def gate(case: dict, steps: list[str], kind: str = "containment") -> list[str]:
+    """Why a human must sign this off, in plain words; empty when the agents may go ahead alone."""
+    why = []
+    if kind == "close_fp":
+        return ["it closes a case as a false positive"] if GATES["close_as_false_positive"] else []
+    if GATES["containment_sev1_sev2"] and case.get("severity") in ("critical", "high"):
+        why.append("it is containment on a Sev 1 or Sev 2 case")
+    if GATES["blocks_business_system"] and any(w in s.lower() for s in steps for w in BUSINESS_BLOCK):
+        why.append("a step would isolate or take down a business system")
+    return why
+
+
 def approvals(cases: list[dict], events: dict[str, dict], at: str) -> list[dict]:
-    """Containment Lungisa proposed. Recommend is as far as it goes alone, so each waits for a person."""
+    """Every containment the desk proposed. The SOC Manager agent pre-approves each one; a human
+    analyst gives the final yes where a gate applies. Nobody here can press that yes on the public
+    site, so a gated item honestly stays waiting. False positive closes wait for a human too."""
     lane = []
     for c in cases:
-        if c["state"] == "Closed":
-            continue
-        if not any(h["state"] == "Response recommended" for h in c["history"]):
-            continue
         e = events.get(c["event_id"]) or {}
-        action = (e.get("analysis") or {}).get("action")
-        if not action:
-            continue
-        lane.append(
-            {
-                "case": c["id"],
-                "title": c["title"],
-                "severity": c["severity"],
-                "agent": "Lungisa",
-                "action": action,
-                "needs": "act",
-                "status": "Waiting for analyst approval",
-                "since": next(h["at"] for h in c["history"] if h["state"] == "Response recommended"),
-            }
-        )
+        steps = (c.get("playbook") or {}).get("steps") or []
+        if c["state"] != "Closed" and any(h["state"] == "Response recommended" for h in c["history"]):
+            action = (e.get("analysis") or {}).get("action") or (steps[0] if steps else "")
+            if not action:
+                continue
+            why = gate(c, steps)
+            lane.append(
+                {
+                    "case": c["id"],
+                    "title": c["title"],
+                    "severity": c["severity"],
+                    "agent": "Lungisa",
+                    "action": action,
+                    "pre_approved_by": "Izwi",
+                    "needs": "human" if why else "agents",
+                    "why_human": why,
+                    "status": "Pre-approved by the SOC Manager, waiting for a human analyst"
+                    if why
+                    else "Approved by the SOC Manager; no human needed under the rules",
+                    "since": next(h["at"] for h in c["history"] if h["state"] == "Response recommended"),
+                }
+            )
+        elif c["state"] == "Closed" and len(c.get("history", [])) <= 3:
+            lane.append(
+                {
+                    "case": c["id"],
+                    "title": c["title"],
+                    "severity": c["severity"],
+                    "agent": "Gcina",
+                    "action": "Label the case a false positive: it left the feeds within two refreshes.",
+                    "pre_approved_by": "Izwi",
+                    "needs": "human",
+                    "why_human": gate(c, [], "close_fp"),
+                    "status": "Pre-approved by the SOC Manager, waiting for a human analyst",
+                    "since": c.get("updated_at") or c["opened_at"],
+                }
+            )
     return lane
+
+
+def share(cases: list[dict], lane: list[dict]) -> dict:
+    """How the work splits: decisions agents took alone, and those waiting on a human."""
+    agent_steps = sum(len(c.get("history", [])) for c in cases)
+    human = sum(1 for x in lane if x["needs"] == "human")
+    total = agent_steps + human
+    return {
+        "agent_decisions": agent_steps,
+        "human_decisions": human,
+        "agent_share": round(agent_steps / total, 3) if total else 1.0,
+        "gates": [k for k, on in GATES.items() if on],
+    }

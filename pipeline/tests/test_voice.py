@@ -78,14 +78,10 @@ def test_old_lines_still_load():
     assert voice.normalise([{"text": "x", "voice": "analyst"}])[0]["voice"] == "sentinel"
 
 
-def test_edge_uses_four_south_african_voices_with_no_pitch_shift(tmp_path):
+def test_edge_uses_south_african_english_voices_with_no_pitch_shift(tmp_path):
     ids = {voice.voice_id("edge", a) for a in voice.KOKORO}
-    assert {i.split("@")[0] for i in ids} == {
-        "en-ZA-LeahNeural",
-        "en-ZA-LukeNeural",
-        "zu-ZA-ThandoNeural",
-        "zu-ZA-ThembaNeural",
-    }
+    # Clear professional English: the en-ZA voices only, no isiZulu voice reading English.
+    assert {i.split("@")[0] for i in ids} == {"en-ZA-LeahNeural", "en-ZA-LukeNeural"}
     assert all("@+0Hz@" in i for i in ids)
     out = tmp_path / "audio"
     m = voice.render([A, S], out, _kokoro([]), _write, eng="edge", now=NOW, azure_synth=lambda t, v: b"mp3")
@@ -108,3 +104,9 @@ def test_voice_time_limit_leaves_the_rest_for_the_next_refresh(tmp_path, monkeyp
     m = voice.render([A, S], out, _kokoro([]), _write, eng="edge", now=NOW, azure_synth=lambda t, v: b"mp3")
     assert m["clips"] == {}
     assert len(voice.missing([A, S], out, "edge")) == 2
+
+
+def test_voices_read_terms_as_plain_english():
+    assert voice.spoken("Sev 2: CISA lists CVE-2026-1234") == "Severity 2: Sissa lists C V E 2026, 1234"
+    assert voice.spoken("Escalated to L3 on SSH") == "Escalated to Level 3 on S S H"
+    assert voice.spoken("the DShield list and DB-IP") == "the D Shield list and D B I P"

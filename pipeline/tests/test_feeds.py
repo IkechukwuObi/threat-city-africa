@@ -46,3 +46,18 @@ def test_dshield_block_parsing():
             "country": "NL",
         }
     ]
+
+
+def test_sanren_advisories_are_read_from_their_page():
+    from datetime import UTC, datetime
+
+    from threatcity.feeds.news import parse_sanren
+
+    html = (
+        '<div><h4>n8n Vulnerabilities</h4><a href="/announcements/advisory-08122026/">Read More</a>'
+        "<p>Heloise Meyer | Dec. 8, 2026, 10:31 a.m.</p></div>"
+        '<div><h4>Old one</h4><a href="/announcements/advisory-09092026/">Read More</a> Sept. 9, 2026</div>'
+    )
+    got = parse_sanren(html, datetime(2026, 12, 13, tzinfo=UTC))
+    assert [x["title"] for x in got] == ["n8n Vulnerabilities"]
+    assert got[0]["official"] and got[0]["sa"] and got[0]["url"].startswith("https://csirt.sanren.ac.za/")

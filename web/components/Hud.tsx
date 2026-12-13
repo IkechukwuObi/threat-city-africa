@@ -473,7 +473,7 @@ export default function Hud({
       </header>
 
       <nav className="tools" aria-label="Views">
-        {city ? <ViewSwitch view="city" onGlobe={onGlobe} /> : onCity && <ViewSwitch view="globe" onCity={onCity} />}
+        {city ? <ViewSwitch view="city" onDesk={onGlobe} /> : onCity && <ViewSwitch view="desk" onCity={onCity} />}
         {soc && (
           <button
             className={`tool ${socOpen ? 'on' : ''}`}

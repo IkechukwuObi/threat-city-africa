@@ -1,28 +1,28 @@
 "use client";
 
-/** Globe or city: the one top-level choice of view, shown the same way on both. */
+/** SOC desk or City: the one top-level choice of view, shown the same way on both. */
 export default function ViewSwitch({
   view,
-  onGlobe,
+  onDesk,
   onCity,
 }: {
-  view: "globe" | "city";
-  onGlobe?: () => void;
+  view: "desk" | "city";
+  onDesk?: () => void;
   onCity?: () => void;
 }) {
   return (
     <div className="viewswitch" role="group" aria-label="View">
       <button
-        aria-pressed={view === "city"}
-        onClick={view === "city" ? undefined : onCity}
+        aria-pressed={view === "desk"}
+        onClick={view === "desk" ? undefined : onDesk}
       >
         SOC desk
       </button>
       <button
-        aria-pressed={view === "globe"}
-        onClick={view === "globe" ? undefined : onGlobe}
+        aria-pressed={view === "city"}
+        onClick={view === "city" ? undefined : onCity}
       >
-        Globe
+        City
       </button>
     </div>
   );

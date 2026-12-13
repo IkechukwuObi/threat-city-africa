@@ -29,6 +29,7 @@ CATEGORY = {
     "Web attack": "web application exploitation",
     "Mail abuse": "mail server abuse",
     "Compromised host": "malicious activity",
+    "Botnet C2": "botnet command servers",
     "Scanning": "scanning",
     "Exploited vulnerability": "exploitation",
 }
@@ -45,6 +46,7 @@ AT_RISK = {
     "Web attack": "websites and online shops",
     "Mail abuse": "mail servers and inboxes",
     "Compromised host": "the networks those machines sit on",
+    "Botnet C2": "any machine already infected and calling home to these servers",
     "Scanning": "any service left open to the internet",
 }
 TECHNIQUE_NAME = {
@@ -53,6 +55,7 @@ TECHNIQUE_NAME = {
     "T1595": "Active scanning",
     "T1566": "Phishing",
     "T1584": "Compromised infrastructure",
+    "T1071": "Command and control",
 }
 CITIZEN = {
     "SSH brute force": "For anyone running a server at home or at work, that means keys only logins and no default passwords.",
@@ -60,6 +63,7 @@ CITIZEN = {
     "Web attack": "If your business runs a website or an online shop, make sure its plugins and platform are up to date.",
     "Mail abuse": "Expect more spam and phishing in inboxes, so treat unexpected links and attachments with suspicion.",
     "Compromised host": "Many of these are home routers and small office servers, so a router update and a changed default password go a long way.",
+    "Botnet C2": "These servers give orders to infected machines, so block them at the firewall and check for any machine that talks to them.",
     "Scanning": "Scanning is how attackers find open doors, so close any service at home or at work that does not need to face the internet.",
 }
 TOPIC_ADVICE = {

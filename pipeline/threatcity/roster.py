@@ -6,7 +6,7 @@ are migrated with RENAMED, so a case history reads the same from end to end.
 
 from __future__ import annotations
 
-# id, call sign, SOC role, how it speaks, Kokoro voice, Kokoro language, Azure or Edge voice (en-ZA or zu-ZA), pitch (kept at +0%: no shifts)
+# id, call sign, SOC role, how it speaks, Kokoro voice, Kokoro language, Azure or Edge voice (en-ZA only: clear professional English), pitch (kept at +0%: no shifts)
 ROSTER = [
     (
         "anchor",
@@ -25,7 +25,7 @@ ROSTER = [
         "Quick and curious. Brings in what the press and the advisories report, and always names the outlet.",
         "af_bella",
         "en-us",
-        "zu-ZA-ThandoNeural",
+        "en-ZA-LeahNeural",
         "+0%",
     ),
     (
@@ -55,7 +55,7 @@ ROSTER = [
         "Thinks in places. Says where, and how sure it is.",
         "bm_daniel",
         "en-gb",
-        "zu-ZA-ThembaNeural",
+        "en-ZA-LukeNeural",
         "+0%",
     ),
     (
@@ -65,7 +65,7 @@ ROSTER = [
         "Dry and numbers first. Only calls a spike when the baseline says so.",
         "bm_lewis",
         "en-gb",
-        "zu-ZA-ThembaNeural",
+        "en-ZA-LukeNeural",
         "+0%",
     ),
     (
@@ -75,7 +75,7 @@ ROSTER = [
         "Methodical. Looks for the same addresses doing more than one thing.",
         "bf_isabella",
         "en-gb",
-        "zu-ZA-ThandoNeural",
+        "en-ZA-LeahNeural",
         "+0%",
     ),
     (
@@ -95,7 +95,7 @@ ROSTER = [
         "Orderly. Knows where every case stands and who holds it.",
         "bf_alice",
         "en-gb",
-        "zu-ZA-ThandoNeural",
+        "en-ZA-LeahNeural",
         "+0%",
     ),
     (
@@ -105,7 +105,7 @@ ROSTER = [
         "Local. Always asks what this means at home, for businesses and for ordinary people.",
         "bm_george",
         "en-gb",
-        "zu-ZA-ThembaNeural",
+        "en-ZA-LukeNeural",
         "+0%",
     ),
     (

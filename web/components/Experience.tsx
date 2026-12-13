@@ -108,7 +108,7 @@ export default function Experience() {
   const [zoomId, setZoomId] = useState<string | null>(null);
   const zoomTimer = useRef<number | null>(null);
   // The SOC desk is the main screen; the globe is one press away.
-  const [view, setView] = useState<"soc" | "globe">("soc");
+  const [view, setView] = useState<"soc" | "city" | "globe">("soc");
   // A ten second city map intro, once per visit, skippable, never with reduced motion.
   const [intro, setIntro] = useState(false);
 
@@ -239,9 +239,10 @@ export default function Experience() {
           <SocDesk
             data={data}
             events={events?.events ?? []}
+            headline={headline}
             soc={soc}
             desk={desk}
-            onGlobe={gl ? () => setView("globe") : undefined}
+            onCity={gl ? () => setView("city") : undefined}
             onReplayIntro={gl ? () => setIntro(true) : undefined}
           />
         </SafeBoundary>
@@ -268,6 +269,27 @@ export default function Experience() {
           </div>
         )}
         <Boot ready={!!data} />
+      </main>
+    );
+  }
+
+  // The City is the second view: the desk already carries the map.
+  if (data && gl && view === "city") {
+    return (
+      <main className="stage">
+        <SafeBoundary
+          label="The city view"
+          backdrop={<div className="globe-fallback" />}
+        >
+          <CityView
+            arcs={data.arcs}
+            events={events?.events ?? []}
+            techniques={techniques}
+            onGlobe={() => setView("soc")}
+            soc={soc}
+            desk={desk}
+          />
+        </SafeBoundary>
       </main>
     );
   }
