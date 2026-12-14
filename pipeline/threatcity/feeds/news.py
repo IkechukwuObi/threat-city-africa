@@ -21,7 +21,7 @@ from datetime import UTC, datetime, timedelta
 from email.utils import parsedate_to_datetime
 from xml.etree import ElementTree as ET
 
-from ..http import get
+from ..http import get, why
 
 # (outlet, url, origin, filter to security stories, hours to keep)
 # origin: "official" is a South African public body, "local" a South African outlet, "world" the rest.
@@ -262,7 +262,7 @@ def fetch(now: datetime | None = None) -> dict:
             items += got
             status.append({"outlet": outlet, "ok": True, "items": len(got)})
         except Exception as exc:  # noqa: BLE001 - any feed failure is skipped
-            status.append({"outlet": outlet, "ok": False, "error": type(exc).__name__})
+            status.append({"outlet": outlet, "ok": False, "error": why(exc)})
     # SANReN CSIRT publishes advisories on a web page with no feed: read it politely, once a refresh.
     try:
         if _robots_allow(SANREN_URL):
@@ -272,5 +272,5 @@ def fetch(now: datetime | None = None) -> dict:
         else:
             status.append({"outlet": "SANReN CSIRT", "ok": False, "error": "robots.txt asks us not to"})
     except Exception as exc:  # noqa: BLE001 - a failed page is skipped
-        status.append({"outlet": "SANReN CSIRT", "ok": False, "error": type(exc).__name__})
+        status.append({"outlet": "SANReN CSIRT", "ok": False, "error": why(exc)})
     return {"fetched_at": now.isoformat(), "items": rank(items, now), "feeds": status}
