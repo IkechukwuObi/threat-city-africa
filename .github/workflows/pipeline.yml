@@ -188,6 +188,14 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: python -m threatcity.ops ../web/public/data
+      - name: Record source health (private admin table, never public)
+        if: always()
+        continue-on-error: true
+        working-directory: pipeline
+        env:
+          SUPABASE_URL: https://zrzcjwnqibgowgodeimx.supabase.co
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+        run: python -m threatcity.health ../web/public/data
       - name: Keep the last 7 days of bronze and silver
         run: find pipeline/lake -type d -name 'ingest_hour=*' -mtime +7 -prune -exec rm -rf {} + || true
       - name: Save lake
