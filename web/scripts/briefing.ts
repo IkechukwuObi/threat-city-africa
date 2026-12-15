@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { CITIES, shotsFor } from "../lib/city";
 import { caseTeamLines } from "../lib/caseTeam";
 import { cardScript } from "../lib/narration";
+import { GUIDE } from "../lib/guide";
 import type { Desk, Events, Latest, Soc } from "../lib/types";
 
 const pub = join(dirname(fileURLToPath(import.meta.url)), "..", "public");
@@ -31,6 +32,9 @@ const add = (xs: string[], voice = "anchor") =>
     (x) =>
       x.trim() && lines.set(`${voice}|${x.trim()}`, { text: x.trim(), voice }),
   );
+
+// The on-screen guide: Izwi's explainer lines, recorded first so they always have a clip.
+add(GUIDE.map((g) => g.text), "anchor");
 
 // No narrator intro or loop joins: the SOC Lead speaks only inside Sev 1 and Sev 2 cases.
 for (const seg of desk?.segments ?? [])
@@ -67,10 +71,10 @@ for (const k of soc?.cases ?? []) {
     add([text], idOf(agent));
 }
 
-// The case thread: every analyst entry on an open case, in that analyst's voice.
+// The case thread: every analyst entry on every case, open or closed, in that analyst's voice,
+// so an older case is never read in the device's own voice.
 for (const k of soc?.cases ?? [])
-  if (k.state !== "Closed")
-    for (const r of k.thread ?? []) add([r.text], idOf(r.agent));
+  for (const r of k.thread ?? []) add([r.text], idOf(r.agent));
 
 mkdirSync(join(pub, "audio"), { recursive: true });
 writeFileSync(
