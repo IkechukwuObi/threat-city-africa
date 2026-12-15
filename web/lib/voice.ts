@@ -13,7 +13,7 @@ import { getLive } from './live';
 export type Voice = string;
 export type Cue =
   | string
-  | { text: string; voice: Voice; agent?: string; cite?: { label: string; url: string }; notes?: string[] };
+  | { text: string; voice: Voice; agent?: string; cite?: { label: string; url: string }; notes?: string[]; anyVoice?: boolean };
 
 /** For the device voice fallback: which South African voice suits each agent, and its pitch. */
 const PROFILE: Record<string, { za: 'female' | 'male'; pitch: number; rate: number }> = {
@@ -202,8 +202,10 @@ function speakOne(cue: Cue, mine: number, begin: () => void, onEnd: () => void) 
     return;
   }
   // No recorded clip and no South African voice on this device: show the line and stay quiet,
-  // never an American or British voice.
-  if (!za || !speechSupported()) {
+  // never an American or British voice. The guide is the one exception (anyVoice) until her
+  // clips are recorded, so she is never silent.
+  const anyVoice = typeof cue !== 'string' && cue.anyVoice === true;
+  if ((!za && !anyVoice) || !speechSupported()) {
     onStart();
     setTimeout(finish, Math.max(1800, line.split(/\s+/).length * 330));
     return;
