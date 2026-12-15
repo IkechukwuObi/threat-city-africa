@@ -1,0 +1,17 @@
+# For a Linux VPS (for example an Afrihost VPS). Copy to /etc/systemd/system/, then:
+#   sudo systemctl daemon-reload && sudo systemctl enable --now threatcity-refresh
+[Unit]
+Description=Threat City Africa refresh loop
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=threatcity
+WorkingDirectory=/opt/threat-city-africa
+EnvironmentFile=/opt/threat-city-africa/.env.local
+ExecStart=/opt/threat-city-africa/.venv/bin/python scripts/run_local.py --loop
+Restart=always
+RestartSec=30
+
+[Install]
+WantedBy=multi-user.target

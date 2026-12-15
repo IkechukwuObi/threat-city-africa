@@ -16,6 +16,13 @@ export const metadata: Metadata = {
   description:
     'AI driven Cyber Intelligence Centre for Africa: live intelligence fusion, medallion data pipeline, anomaly detection and an AI assisted analyst, in 3D.',
   robots: { index: false, follow: false },
+  metadataBase: new URL('https://threat-city-africa.vercel.app'),
+  openGraph: {
+    title: 'Threat City Africa',
+    description: 'A simulated SOC run by AI agents on real public threat feeds. It protects no network.',
+    images: [{ url: '/og.png', width: 1200, height: 630, alt: 'Threat City Africa, a SOC run by AI agents' }],
+  },
+  twitter: { card: 'summary_large_image', images: ['/og.png'] },
 };
 
 export const viewport: Viewport = { themeColor: '#150d09', width: 'device-width', initialScale: 1 };

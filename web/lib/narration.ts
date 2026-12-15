@@ -1,5 +1,5 @@
 import { categoryLabel } from './events';
-import type { Latest, ThreatEvent } from './types';
+import type { ThreatEvent } from './types';
 
 /** Spoken lines built on the site from the live data: a finding's card, and the fallback headline when the desk file has not loaded. The desk itself comes from the pipeline (see desk.ts). */
 

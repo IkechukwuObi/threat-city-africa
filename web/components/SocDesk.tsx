@@ -41,8 +41,8 @@ const SLA_TEXT: Record<string, string> = {
   "on track": "On track",
   "at risk": "At risk",
   breached: "Breached",
-  met: "Met",
-  "met late": "Met late",
+  met: "Response met",
+  "met late": "Responded late",
 };
 
 /** When the desk first went live on the public site. */
@@ -434,7 +434,11 @@ export default function SocDesk({
   const liveH = Math.floor((tick - new Date(LIVE_SINCE).getTime()) / 3_600_000);
   const approvals = soc?.approvals ?? [];
   const waiting = approvals.filter((a) => a.needs === "human");
+  // A few missed refreshes is "catching up"; only hours of silence is a real outage.
   const stale = ageMin > 30;
+  const outage = ageMin > 240;
+  const full = (iso: string) =>
+    new Intl.DateTimeFormat("en-ZA", { timeZone: SAST, dateStyle: "medium", timeStyle: "short" }).format(new Date(iso));
   // Minutes under an hour, then hours, then days.
   const ageText =
     ageMin < 60
@@ -447,7 +451,9 @@ export default function SocDesk({
       ? `next data in about ${Math.max(1, 15 - ageMin)} min`
       : ageMin <= 30
         ? "refreshing now"
-        : "late, check the pipeline";
+        : outage
+          ? "refresh overdue, check the pipeline"
+          : "next refresh is running late";
   const urgentCount = open.filter(
     (c) => c.severity === "critical" || c.severity === "high",
   ).length;
@@ -532,9 +538,13 @@ export default function SocDesk({
             A SOC run by AI agents
             {soc?.handover ? `, ${soc.handover.shift.toLowerCase()}` : ""}
           </p>
+          <p className="sd-intro">
+            Watch AI agents triage real public threat feeds. Start with the
+            open case below, or press City view to see findings on the map.
+          </p>
         </div>
         <p className="sd-live" role="status">
-          <span className="sd-dot" aria-hidden /> {stale ? "DELAYED" : "LIVE"}{" "}
+          <span className="sd-dot" aria-hidden /> {outage ? "DELAYED" : stale ? "CATCHING UP" : "LIVE"}{" "}
           <span className="num">
             Last pull {ageText} ago, at {clock(data.generated_at)} SAST
           </span>
@@ -552,7 +562,7 @@ export default function SocDesk({
             </button>
           )}
           {onCity && (
-            <button className="btn btn-ghost" onClick={onCity}>
+            <button className="btn btn-primary" onClick={onCity}>
               City view
             </button>
           )}
@@ -783,7 +793,7 @@ export default function SocDesk({
               {feed.map((e) => (
                 <li key={e.id}>
                   <button onClick={() => openEvent(e.id)}>
-                    <time className="num">
+                    <time className="num" title={full(e.first_seen ?? e.observed_at)}>
                       {when(e.first_seen ?? e.observed_at, today)}
                     </time>
                     <span className={`dot sev-${e.severity}`} aria-hidden />
@@ -826,6 +836,10 @@ export default function SocDesk({
             <p>
               <span className="num">{waiting.length}</span> waiting for a
               human analyst.
+            </p>
+            <p className="sd-sub">
+              This is a public demo, so no analyst is signed in and these
+              stay pending on purpose.
             </p>
             <ul>
               {waiting.slice(0, 5).map((a) => (
@@ -1005,7 +1019,11 @@ export default function SocDesk({
                       className={`sd-sla sla-${c.sla.state.replace(" ", "-")}`}
                     >
                       {SLA_TEXT[c.sla.state] ?? c.sla.state}
-                      <small className="num">{when(c.sla.due, today)}</small>
+                      {!c.sla.state.startsWith("met") && (
+                        <small className="num" title={full(c.sla.due)}>
+                          due {when(c.sla.due, today)}
+                        </small>
+                      )}
                     </span>
                   )}
                 </button>

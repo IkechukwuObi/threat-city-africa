@@ -6,6 +6,8 @@ Engineered by Martin Obi as a capability showpiece across data engineering, secu
 
 ## Architecture
 
+> **Current run mode:** the 15 minute refresh runs from a single machine with `scripts/run_local.py --loop`, not on GitHub Actions, and without the open model or voice clips. See [docs/RUNNING_THE_REFRESH.md](docs/RUNNING_THE_REFRESH.md). The diagram below shows the full design.
+
 ```mermaid
 flowchart LR
   subgraph Sources["Public sources"]

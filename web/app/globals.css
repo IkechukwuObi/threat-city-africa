@@ -1124,3 +1124,6 @@ html[data-skin="africa"] .btn-primary, html[data-skin="africa"] .btn.primary { b
   .city-headline { padding: 8px 10px; }
   .city-alerts { left: 8px; right: 8px; width: auto; bottom: 8px; max-height: 18vh; }
 }
+
+/* PM review: one-line intro under the title */
+.sd-intro { margin: 6px 0 0; max-width: 46ch; font-size: 13px; line-height: 1.45; opacity: .8; }
