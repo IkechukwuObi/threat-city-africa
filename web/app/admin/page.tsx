@@ -130,12 +130,45 @@ export default function Admin() {
   return (
     <main className="adm">
       <style>{CSS}</style>
-      <h1>Pipeline admin</h1>
+      <header className="adm-head">
+        <div className="adm-brand">
+          <svg viewBox="0 0 64 64" aria-hidden width="38" height="38">
+            <rect width="64" height="64" rx="14" fill="#150d09" />
+            <circle cx="32" cy="32" r="26" fill="none" stroke="#f4b942" strokeWidth="3" />
+            <path d="M14 46V36h6V28h7V46zM30 46V18h8v28zM41 46V30h7v16z" fill="#f4b942" />
+            <path d="M14 46h36" stroke="#c4452b" strokeWidth="3" />
+            <circle cx="46" cy="16" r="5" fill="#c4452b" />
+          </svg>
+          <div>
+            <h1>Pipeline control room</h1>
+            <small>Threat City Africa, source and engine health. Private to you.</small>
+          </div>
+        </div>
+        <nav>
+          <a href="/">Back to the SOC</a>
+          {token && (
+            <button
+              className="adm-ghost"
+              onClick={() => {
+                try {
+                  sessionStorage.removeItem(TOKEN);
+                } catch {}
+                setToken(null);
+                setData(null);
+                setSent(false);
+              }}
+            >
+              Sign out
+            </button>
+          )}
+        </nav>
+      </header>
+      <div className="adm-band" aria-hidden />
       {!token && (
         <section className="adm-card">
           {state === 'denied' && <p className="adm-bad">That session was not accepted or has expired. Sign in again.</p>}
           {sent ? (
-            <p>If that address is allowed, a sign in link is on its way. Open it on this device.</p>
+            <p>If that address is allowed, a sign in link is on its way. Open it in this same browser. If it lands on a page that will not load, the Supabase Site URL still needs to be this site's address.</p>
           ) : (
             <form onSubmit={signIn}>
               <label htmlFor="e">Email</label>
@@ -146,7 +179,7 @@ export default function Admin() {
           {msg && <p className="adm-bad">{msg}</p>}
         </section>
       )}
-      {token && state === 'empty' && <p className="adm-card">Signed in, but no health record exists yet. It appears after the next pipeline refresh.</p>}
+      {token && state === 'empty' && <p className="adm-card">Signed in. No health record yet: it is written at the end of each pipeline refresh. Run the refresh on your laptop and this fills in within a minute.</p>}
       {token && state === 'error' && <p className="adm-card adm-bad">Could not read the health record. It retries every minute.</p>}
       {data && (
         <>
@@ -225,27 +258,40 @@ export default function Admin() {
 }
 
 const CSS = `
-.adm { max-width: 1180px; margin: 0 auto; padding: 24px 16px 64px; color: var(--text); }
-.adm h1 { font-family: var(--cond); font-size: 28px; margin: 0 0 16px; }
-.adm-card { background: var(--solid); border: 1px solid var(--edge); border-radius: 8px; padding: 12px 14px; display: grid; gap: 4px; align-content: start; }
+.adm { position: fixed; inset: 0; overflow-y: auto; color: var(--text); padding: 20px 20px 72px; background: radial-gradient(1000px 500px at 10% -10%, rgba(196,69,43,.16), transparent 60%), radial-gradient(800px 400px at 100% 0%, rgba(244,185,66,.12), transparent 60%), var(--bg); font-family: var(--sans); }
+.adm > * { max-width: 1180px; margin-left: auto; margin-right: auto; }
+.adm-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.adm-brand { display: flex; align-items: center; gap: 12px; }
+.adm h1 { font-family: var(--cond); font-size: 26px; margin: 0; letter-spacing: .01em; }
+.adm-head small { color: var(--muted); font-size: 12px; }
+.adm-head nav { display: flex; align-items: center; gap: 10px; }
+.adm-head nav a { color: var(--amber); text-decoration: none; font-size: 13px; border: 1px solid var(--edge-strong); border-radius: 999px; padding: 6px 12px; }
+.adm-band { height: 12px; margin-bottom: 18px; border-radius: 3px; background: var(--band) repeat-x; background-size: 64px 12px; }
+.adm-card { background: var(--glass-strong); border: 1px solid var(--edge); border-top: 3px solid var(--amber); border-radius: 12px; padding: 12px 14px; display: grid; gap: 4px; align-content: start; box-shadow: var(--sheen); }
+.adm-top .adm-card:nth-child(3n) { border-top-color: #c4452b; }
+.adm-top .adm-card:nth-child(3n+1) { border-top-color: var(--green); }
+.adm-card b { font-size: 12px; color: var(--muted); font-weight: 500; text-transform: uppercase; letter-spacing: .06em; }
 .adm-card small, .adm-table small { display: block; color: var(--muted); font-size: 12px; }
-.adm-top { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin-bottom: 18px; }
-.adm form { display: grid; gap: 10px; max-width: 360px; }
-.adm input { padding: 10px; border-radius: 6px; border: 1px solid var(--edge); background: transparent; color: var(--text); font: inherit; }
-.adm button { padding: 10px 14px; border-radius: 6px; border: 1px solid var(--edge); background: var(--amber, #e9c46a); color: #0b0f16; font: inherit; font-weight: 600; cursor: pointer; }
+.adm-top { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 20px; }
+.adm form { display: grid; gap: 10px; max-width: 380px; }
+.adm label { font-size: 12px; color: var(--muted); }
+.adm input { padding: 11px 12px; border-radius: 8px; border: 1px solid var(--edge-strong); background: rgba(0,0,0,.25); color: var(--text); font: inherit; }
+.adm button { padding: 10px 16px; border-radius: 8px; border: 1px solid transparent; background: linear-gradient(180deg, #f7c85e, #e0a22c); color: #1b1006; font: inherit; font-weight: 700; cursor: pointer; }
+.adm button.adm-ghost { background: none; color: var(--text-2); border-color: var(--edge-strong); font-weight: 500; padding: 6px 12px; }
 .adm-bad { color: var(--critical, #f06257); }
-.adm-n { font-size: 26px; font-weight: 700; }
+.adm-n { font-size: 30px; font-weight: 700; font-family: var(--cond); }
 .adm-failing { color: var(--critical, #f06257); }
 .adm-degraded { color: var(--high, #f2994a); }
 .adm-quiet { color: #f4d35e; }
-.adm-healthy { color: var(--text-2); }
-.adm-table { width: 100%; border-collapse: collapse; font-size: 13px; }
-.adm-table th { text-align: left; color: var(--muted); font-weight: 500; padding: 6px 8px; border-bottom: 1px solid var(--edge); }
-.adm-table td { padding: 8px; border-bottom: 1px solid var(--edge); vertical-align: top; }
-.adm-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; background: currentColor; }
+.adm-healthy { color: var(--green); }
+.adm-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; background: var(--glass-strong); border: 1px solid var(--edge); border-radius: 12px; overflow: hidden; }
+.adm-table th { text-align: left; color: var(--muted); font-weight: 500; padding: 10px 12px; border-bottom: 1px solid var(--edge-strong); background: rgba(0,0,0,.2); font-size: 12px; text-transform: uppercase; letter-spacing: .05em; }
+.adm-table td { padding: 10px 12px; border-bottom: 1px solid var(--edge); vertical-align: top; }
+.adm-table tr:last-child td { border-bottom: 0; }
+.adm-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 7px; background: currentColor; box-shadow: 0 0 8px currentColor; }
 .adm-hist { display: inline-flex; gap: 1px; align-items: flex-end; height: 16px; }
 .adm-hist i { width: 3px; height: 14px; background: var(--edge); }
-.adm-hist i.ok { background: var(--text-2); }
+.adm-hist i.ok { background: var(--green); }
 .adm-hist i.miss { background: var(--critical, #f06257); }
 @media (max-width: 800px) { .adm-table { display: block; overflow-x: auto; } }
 `;
