@@ -147,77 +147,18 @@ function frame(
     const c = colourOf(s);
     const end = path[path.length - 1];
     if (i === feat) return;
-    if (still) {
-      trails.push({ path, color: [...c, 110], width: 2 });
-      rings.push({
-        p: end,
-        r: s.outcome === "through" ? 260 : 150,
-        a: 170,
-        c,
-        w: 2,
-      });
-      return;
-    }
-    const phase = (((t - i * STAGGER) % period) + period) % period;
-    if (phase < FLY) {
-      const f = phase / FLY;
-      const head = Math.max(1, Math.round((path.length - 1) * f));
-      const len = Math.round(path.length * 0.34);
-      // A faint track of the whole arc, so its shape reads before the comet arrives.
-      trails.push({ path, color: [...c, 28 * dim], width: 1.2 });
-      // A comet: three pieces of tail, fading out behind the head.
-      for (const [from, to, alpha, w] of [
-        [head - len, head - Math.round(len * 0.55), 50, 1.5],
-        [head - Math.round(len * 0.55), head - Math.round(len * 0.2), 130, 2.5],
-        [head - Math.round(len * 0.2), head, 245, 3.5 + s.weight * 1.5],
-      ] as const) {
-        const a = Math.max(0, from);
-        if (to - a >= 1)
-          trails.push({
-            path: path.slice(a, to + 1),
-            color: [...c, alpha * dim],
-            width: w,
-          });
-      }
-      heads.push({ p: path[head], c, r: 7 });
-      heads.push({ p: path[head], c: [255, 255, 255], r: 2.5 });
-    } else if (phase < FLY + RING) {
-      const r = (phase - FLY) / RING;
-      const big = s.outcome === "through";
-      const reach = (big ? 900 : 520) * (0.6 + s.weight * 0.4);
-      const ease = 1 - Math.pow(1 - r, 3);
-      // Impact: a bright flash on landing, then a shockwave and a second, slower ring behind it.
-      if (r < 0.3)
-        flashes.push({
-          p: end,
-          r: 60 + (r / 0.3) * (big ? 320 : 200),
-          a: 210 * (1 - r / 0.3) * dim,
-          c,
-        });
-      rings.push({
-        p: end,
-        r: 30 + ease * reach,
-        a: 255 * (1 - r) * dim,
-        c,
-        w: big ? 4 : 2.5,
-      });
-      if (r > 0.18)
-        rings.push({
-          p: end,
-          r: 30 + (r - 0.18) * reach * 0.85,
-          a: 190 * (1 - r) * dim,
-          c,
-          w: 2,
-        });
-      if (big && r > 0.36)
-        rings.push({
-          p: end,
-          r: 30 + (r - 0.36) * reach * 0.7,
-          a: 150 * (1 - r) * dim,
-          c,
-          w: 1.5,
-        });
-    }
+    // Calm alerts: every landing is a steady ring on the ground (it moves with the map); only the
+    // featured attack flies in. A slow pulse, never a swarm of comets.
+    const slow = still ? 0 : (((t / 2400 + i * 0.37) % 1) + 1) % 1;
+    const big = s.outcome === "through";
+    rings.push({
+      p: end,
+      r: (big ? 170 : 110) + slow * (big ? 260 : 150),
+      a: 200 * (1 - slow) * dim,
+      c,
+      w: big ? 3 : 2,
+    });
+    rings.push({ p: end, r: big ? 60 : 40, a: 150 * dim, c, w: 2 });
   });
   // The featured attack: a wide glowing line that runs in once, strikes, and leaves a beam of light
   // standing over the place it hit, with a shockwave that keeps pulsing until the next headline.
@@ -448,6 +389,7 @@ export default function CityView({
   }, [followId, shots]);
   const [focus, setFocus] = useState<string | null>(null);
   const [playing, setPlaying] = useState(true);
+  const manualPause = useRef(false);
   const [listen, setListen] = useState(false);
   const [still, setStill] = useState(false);
   const [ready, setReady] = useState(false);
@@ -579,6 +521,22 @@ export default function CityView({
       return;
     }
     mapRef.current = m;
+    // While you drag, zoom or rotate, nothing else moves the camera. Autoplay resumes after 30 seconds
+    // of leaving it alone, unless you paused it yourself.
+    let resume: number | undefined;
+    const hold = (e: { originalEvent?: unknown }) => {
+      if (!e.originalEvent) return;
+      m.stop();
+      setPlaying(false);
+      window.clearTimeout(resume);
+      resume = window.setTimeout(() => {
+        if (!manualPause.current) setPlaying(true);
+      }, 30000);
+    };
+    m.on("dragstart", hold);
+    m.on("zoomstart", hold);
+    m.on("rotatestart", hold);
+    m.on("pitchstart", hold);
     let fellBack = false;
     m.on("error", () => {
       if (!fellBack && !m.isStyleLoaded()) {
@@ -697,6 +655,7 @@ export default function CityView({
       "bottom-right",
     );
     return () => {
+      window.clearTimeout(resume);
       overlayRef.current = null;
       m.remove();
       mapRef.current = null;
@@ -750,7 +709,8 @@ export default function CityView({
       dbn: { shade: 0.8, lift: 2.0 },
       cpt: { shade: 0.45, lift: 0 },
     };
-    const r = relief[city.id] ?? relief.cpt;
+    // In daylight the map stays flat and crisp: terrain relief and hillshade soften the streets and labels.
+    const r = theme === "day" ? { shade: 0, lift: 0 } : (relief[city.id] ?? relief.cpt);
     try {
       if (m.getLayer("tc-hillshade")) m.setPaintProperty("tc-hillshade", "hillshade-exaggeration", r.shade);
       if (m.getSource("tc-dem")) {
@@ -760,7 +720,7 @@ export default function CityView({
     } catch {
       /* terrain is a nice to have */
     }
-  }, [city.id, ready, styleVer]);
+  }, [city.id, ready, styleVer, theme]);
 
   // Day and night: swap the base style; the style.load handler repaints and re-adds our layers.
   useEffect(() => {
@@ -1281,7 +1241,10 @@ export default function CityView({
             {!still && (
               <button
                 className="btn btn-ghost"
-                onClick={() => setPlaying((p) => !p)}
+                onClick={() => {
+                  manualPause.current = playing;
+                  setPlaying((p) => !p);
+                }}
                 aria-pressed={!playing}
               >
                 {playing ? "Pause" : "Play"}

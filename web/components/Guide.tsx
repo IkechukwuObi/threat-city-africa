@@ -5,6 +5,17 @@ import { GUIDE } from "@/lib/guide";
 import { speakLines, stopSpeaking, unlockSpeech } from "@/lib/voice";
 
 /** Izwi's guide: a see-through panel you can drag anywhere. Desktop only. */
+function setLook() {
+  const el = document.documentElement;
+  const next = el.dataset.skin === "classic" ? "africa" : "classic";
+  el.dataset.skin = next;
+  try {
+    localStorage.setItem("tc-skin", next);
+  } catch {
+    /* the look still changes for this visit */
+  }
+}
+
 const EXPLAIN: [string, string | ((el: Element) => string)][] = [
   [".sd-tiles button, .sd-tiles > *", (el) => (/buza|fact-checked/i.test(el.textContent ?? "") ? "buza" : "tiles")],
   [".sd-queue", "queue"],
@@ -21,23 +32,51 @@ const EXPLAIN: [string, string | ((el: Element) => string)][] = [
 /** Izwi as a small character: headset, bright eyes, a mouth that moves while she talks. */
 function IzwiFace() {
   return (
-    <svg viewBox="0 0 48 48" aria-hidden>
-      <circle cx="24" cy="24" r="23" fill="#142033" stroke="#e9c46a" strokeWidth="1.5" />
-      <path d="M8 46c1-9 8-12 16-12s15 3 16 12z" fill="#2b6f88" />
-      <rect x="20" y="30" width="8" height="6" rx="3" fill="#7a4a2f" />
-      <circle cx="24" cy="12.5" r="9.5" fill="#15110f" />
-      <ellipse cx="24" cy="22" rx="9" ry="10" fill="#8d5a3b" />
-      <path d="M15 17c3-6 15-6 18 0c-4-2-14-2-18 0z" fill="#15110f" />
-      <circle cx="20.3" cy="21.5" r="1.5" fill="#fff" />
-      <circle cx="27.7" cy="21.5" r="1.5" fill="#fff" />
-      <circle cx="20.6" cy="21.6" r=".7" fill="#0b0f16" />
-      <circle cx="28" cy="21.6" r=".7" fill="#0b0f16" />
-      <ellipse className="guide-mouth" cx="24" cy="28.5" rx="3" ry="1.4" fill="#4a1d1d" />
-      <path d="M13.5 22a10.5 10.5 0 0 1 21 0" fill="none" stroke="#e9c46a" strokeWidth="2" />
-      <rect x="11.5" y="20" width="3" height="6" rx="1.5" fill="#e9c46a" />
-      <rect x="33.5" y="20" width="3" height="6" rx="1.5" fill="#e9c46a" />
-      <path d="M35 25c0 4-4 6-8 6" fill="none" stroke="#e9c46a" strokeWidth="1.3" />
-      <circle cx="26.5" cy="31" r="1.4" fill="#e9c46a" />
+    <svg viewBox="0 0 56 56" aria-hidden>
+      <defs>
+        <radialGradient id="iz-skin" cx="45%" cy="38%" r="70%">
+          <stop offset="0" stopColor="#b57850" />
+          <stop offset="1" stopColor="#7a4a2f" />
+        </radialGradient>
+        <linearGradient id="iz-cloth" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#c4452b" />
+          <stop offset="1" stopColor="#f4b942" />
+        </linearGradient>
+      </defs>
+      <circle cx="28" cy="28" r="27" fill="#1c1209" stroke="#f4b942" strokeWidth="1.8" />
+      {/* shoulders in kitenge cloth */}
+      <path d="M7 54c1-11 9-15 21-15s20 4 21 15z" fill="url(#iz-cloth)" />
+      <path d="M14 52l4-6 4 6M26 52l4-6 4 6M38 52l4-6 4 6" fill="none" stroke="#fff4e2" strokeWidth="1.1" opacity=".8" />
+      <rect x="23.5" y="34" width="9" height="7" rx="3.5" fill="#7a4a2f" />
+      {/* hair: a full natural crown */}
+      <circle cx="28" cy="13" r="10" fill="#120d0a" />
+      <circle cx="19" cy="16" r="6.5" fill="#120d0a" />
+      <circle cx="37" cy="16" r="6.5" fill="#120d0a" />
+      <circle cx="23" cy="9" r="5.5" fill="#120d0a" />
+      <circle cx="33" cy="9" r="5.5" fill="#120d0a" />
+      {/* face */}
+      <ellipse cx="28" cy="25" rx="10" ry="11.5" fill="url(#iz-skin)" />
+      <path d="M18.5 20c3-5.5 16-5.5 19 0c-5-2.2-14-2.2-19 0z" fill="#120d0a" />
+      <path d="M21 19.6q2.4-1.4 4.8-.4M30.2 19.2q2.4-1 4.8.4" fill="none" stroke="#120d0a" strokeWidth="1.1" strokeLinecap="round" />
+      <ellipse cx="23.2" cy="24.2" rx="1.9" ry="2.1" fill="#fff" />
+      <ellipse cx="32.8" cy="24.2" rx="1.9" ry="2.1" fill="#fff" />
+      <circle cx="23.5" cy="24.4" r="1" fill="#1a0f08" />
+      <circle cx="33.1" cy="24.4" r="1" fill="#1a0f08" />
+      <circle cx="23.9" cy="24" r=".35" fill="#fff" />
+      <circle cx="33.5" cy="24" r=".35" fill="#fff" />
+      <circle cx="21" cy="29" r="2.2" fill="#d9633a" opacity=".28" />
+      <circle cx="35" cy="29" r="2.2" fill="#d9633a" opacity=".28" />
+      <path d="M28 25.5c-.8 1.6-.8 2.4.4 2.8" fill="none" stroke="#5e3721" strokeWidth=".9" strokeLinecap="round" />
+      <ellipse className="guide-mouth" cx="28" cy="31.4" rx="3.4" ry="1.5" fill="#5a1f1f" />
+      <path d="M24.6 31c1.2.8 5.6.8 6.8 0" fill="none" stroke="#fff" strokeWidth=".6" opacity=".7" />
+      {/* gold headset, mic and earrings */}
+      <path d="M16.2 25a11.8 11.8 0 0 1 23.6 0" fill="none" stroke="#f4b942" strokeWidth="2.2" />
+      <rect x="13.8" y="22.6" width="3.6" height="7" rx="1.8" fill="#f4b942" />
+      <rect x="38.6" y="22.6" width="3.6" height="7" rx="1.8" fill="#f4b942" />
+      <path d="M40 29c0 4.6-4.6 7-9.4 7" fill="none" stroke="#f4b942" strokeWidth="1.4" />
+      <circle cx="29.8" cy="36" r="1.6" fill="#f4b942" />
+      <circle cx="15.5" cy="33" r="1.3" fill="#f4b942" />
+      <circle cx="40.5" cy="33" r="1.3" fill="#f4b942" />
     </svg>
   );
 }
@@ -195,8 +234,16 @@ export default function Guide() {
           ))}
         </ul>
       )}
+      {open && (
+        <p className="guide-hint">
+          Look:{" "}
+          <button className="guide-look" onClick={() => setLook()}>
+            {typeof document !== "undefined" && document.documentElement.dataset.skin === "classic" ? "Classic (tap for Africa)" : "Africa (tap for Classic)"}
+          </button>
+        </p>
+      )}
       {open && <p className="guide-hint">{explain ? "ⓘ is on: rest your pointer on a tile, the queue, the map or the feed and I will explain it." : "ⓘ is off: pick a topic above."}</p>}
-      <style>{`.guide-hl{outline:2px dashed rgba(255,184,77,.85);outline-offset:3px;border-radius:6px}.guide-hint{margin:6px 10px 8px;font-size:12px;opacity:.8}`}</style>
+      <style>{`.guide-hl{outline:2px dashed rgba(255,184,77,.85);outline-offset:3px;border-radius:6px}.guide-hint{margin:6px 10px 8px;font-size:12px;opacity:.8}.guide-look{background:none;border:1px solid rgba(255,255,255,.2);color:inherit;border-radius:999px;padding:1px 8px;font:inherit;cursor:pointer}`}</style>
       {open && now && <p className="guide-text">{GUIDE.find((g) => g.id === now)?.text}</p>}
     </div>
   );

@@ -207,9 +207,11 @@ const CASE_CSS = `
 .guide-bar:active { cursor: grabbing; }
 .guide-bar b { font-size: 12px; flex: 1; }
 .guide-bar button { background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.14); color: var(--text-2); border-radius: 999px; padding: 1px 8px; cursor: pointer; font: inherit; font-size: 11px; }
-.guide-face { width: 44px; height: 44px; flex: none; display: inline-flex; filter: drop-shadow(0 2px 6px rgba(0,0,0,0.5)); }
+.guide-face { width: 54px; height: 54px; flex: none; display: inline-flex; border-radius: 50%; animation: guideGlow 2.6s ease-in-out infinite; cursor: pointer; }
+@keyframes guideGlow { 0%,100% { box-shadow: 0 0 10px 2px rgba(244,185,66,0.55), 0 0 26px 6px rgba(244,185,66,0.25); } 50% { box-shadow: 0 0 18px 5px rgba(244,185,66,0.85), 0 0 44px 12px rgba(244,185,66,0.38); } }
+.guide-speaking .guide-face { animation-duration: 0.9s; }
 .guide-face svg { width: 100%; height: 100%; }
-.guide-mouth { transform-origin: 24px 33px; }
+.guide-mouth { transform-origin: 28px 31.4px; }
 .guide-speaking .guide-mouth { animation: guideTalk .28s ease-in-out infinite alternate; }
 @keyframes guideTalk { from { transform: scaleY(0.5); } to { transform: scaleY(1.5); } }
 .guide-grip { display: none; }

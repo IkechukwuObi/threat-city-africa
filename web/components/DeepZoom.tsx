@@ -223,7 +223,7 @@ export function dayPaint(m: maplibregl.Map) {
         m.setPaintProperty(
           id,
           "fill-color",
-          water ? "#bcd7ee" : green ? "#d9e8d4" : "#f1f3f5",
+          water ? "#b4d3ee" : green ? "#d3e6cd" : "#f4f5f7",
         );
         if (/building/.test(id)) m.setPaintProperty(id, "fill-opacity", 0);
       }
@@ -234,17 +234,18 @@ export function dayPaint(m: maplibregl.Map) {
         m.setPaintProperty(
           id,
           "line-color",
-          water ? "#9ec5e6" : major ? "#b9c4d2" : road ? "#d9dee5" : "#dfe4ea",
+          water ? "#8bb7de" : major ? "#7f90a6" : road ? "#aab6c5" : "#c4cdd8",
         );
       }
       if (layer.type === "symbol") {
         m.setPaintProperty(
           id,
           "text-color",
-          /place|city|town|suburb/.test(id) ? "#1f2d40" : "#5b6b80",
+          /place|city|town|suburb/.test(id) ? "#0b1626" : "#2d3b4e",
         );
         m.setPaintProperty(id, "text-halo-color", "#ffffff");
-        m.setPaintProperty(id, "text-halo-width", 1.2);
+        m.setPaintProperty(id, "text-halo-width", 2);
+        m.setPaintProperty(id, "text-halo-blur", 0);
         if (/poi/.test(id)) m.setLayoutProperty(id, "visibility", "none");
       }
       if (layer.type === "fill-extrusion" && /building/.test(id))
