@@ -70,7 +70,7 @@ function naturalLook(m: maplibregl.Map, day: boolean) {
     try {
       if (day && l.type === "background") m.setPaintProperty(l.id, "background-color", "#bcc6cf");
       if (day && l.type === "fill" && !/water|ocean|lake|river|park|wood|forest|grass|landcover|building/.test(l.id))
-        m.setPaintProperty(l.id, "fill-color", "#c6cfd8");
+        m.setPaintProperty(l.id, "fill-color", "#bcc6cf");
       if (day && l.type === "fill" && /water|ocean|lake|river/.test(l.id)) m.setPaintProperty(l.id, "fill-color", "#8fb2d0");
       if (l.type === "fill" && /wood|forest/.test(l.id)) m.setPaintProperty(l.id, "fill-color", day ? "#9fbf92" : "#10281c");
       if (l.type === "fill" && /park|grass/.test(l.id)) m.setPaintProperty(l.id, "fill-color", day ? "#adc9a0" : "#0e2219");
@@ -222,17 +222,30 @@ function frame(
     const c = colourOf(s);
     const end = path[path.length - 1];
     if (i === feat) return;
-    // Calm alerts: every landing is a steady ring on the ground (it moves with the map); only the
-    // featured attack flies in. A slow pulse, never a swarm of comets.
-    const slow = still ? 0 : (((t / 2400 + i * 0.37) % 1) + 1) % 1;
+    // Every alert reads as an alert: a bright comet runs in along its path from where it came from,
+    // lands, and an impact ripple spreads from the spot. Each one has its own rhythm, so the
+    // screen is never a swarm and never still. A small steady ring marks the place between hits.
     const big = s.outcome === "through";
-    rings.push({
-      p: end,
-      r: (big ? 170 : 110) + slow * (big ? 260 : 150),
-      a: 200 * (1 - slow) * dim,
-      c,
-      w: big ? 3 : 2,
-    });
+    const CYCLE = 7000;
+    const u = still ? 0.5 : (((t / CYCLE + i * 0.173) % 1) + 1) % 1;
+    const FLY_PART = 0.4;
+    trails.push({ path, color: [...c, Math.round(28 * dim)], width: 2 });
+    if (u < FLY_PART) {
+      const f = 1 - Math.pow(1 - u / FLY_PART, 2);
+      const head = Math.max(1, Math.round((path.length - 1) * f));
+      const tail = Math.max(0, head - Math.round(path.length * 0.35));
+      trails.push({ path: path.slice(tail, head + 1), color: [...c, Math.round(235 * dim)], width: big ? 5 : 4 });
+      trails.push({ path: path.slice(tail, head + 1), color: [...c, Math.round(60 * dim)], width: big ? 16 : 12 });
+      heads.push({ p: path[head], c, r: big ? 11 : 9 });
+      heads.push({ p: path[head], c: [255, 255, 255], r: 4 });
+    } else {
+      const k = Math.min(1, (u - FLY_PART) / 0.35);
+      if (k < 1) {
+        rings.push({ p: end, r: 40 + k * (big ? 520 : 340), a: 230 * (1 - k) * dim, c, w: big ? 3 : 2 });
+        rings.push({ p: end, r: 20 + k * (big ? 260 : 170), a: 200 * (1 - k) * dim, c, w: 2 });
+      }
+      if (k < 0.25) flashes.push({ p: end, r: 70 + k * 300, a: 150 * (1 - k * 4) * dim, c });
+    }
     rings.push({ p: end, r: big ? 60 : 40, a: 150 * dim, c, w: 2 });
   });
   // The featured attack: a wide glowing line that runs in once, strikes, and leaves a beam of light
@@ -729,7 +742,7 @@ export default function CityView({
                 type: "color-relief",
                 source: "tc-dem",
                 paint: {
-                  "color-relief-opacity": day ? 0.35 : 0.5,
+                  "color-relief-opacity": day ? 0 : 0.5,
                   "color-relief-color": [
                     "interpolate",
                     ["linear"],
@@ -752,7 +765,7 @@ export default function CityView({
               source: "tc-dem",
               paint: {
                 "hillshade-shadow-color": day ? "#5f7088" : "#04070c",
-                "hillshade-highlight-color": day ? "#ffffff" : "#2a3a52",
+                "hillshade-highlight-color": day ? "#d9e0e8" : "#2a3a52",
                 "hillshade-accent-color": day ? "#7d8ea6" : "#06101a",
                 "hillshade-exaggeration": 0.6,
                 ...({ "hillshade-method": "multidirectional" } as object),
@@ -829,7 +842,7 @@ export default function CityView({
     });
     try {
       // Drawn on its own canvas above the map: interleaved mode shares the map's WebGL context and is the riskier path.
-      const overlay = new MapboxOverlay({ interleaved: true, layers: [] });
+      const overlay = new MapboxOverlay({ interleaved: false, layers: [] });
       m.addControl(overlay);
       overlayRef.current = overlay;
     } catch (err) {
@@ -918,12 +931,12 @@ export default function CityView({
     // Mountains and valleys read through shading alone. A lifted 3D terrain would pull the map up
     // and away from the alert lines drawn on top of it, so the ground stays flat.
     const base = relief[city.id] ?? relief.cpt;
-    const shade = theme === "day" ? Math.min(0.75, base.shade + 0.1) : base.shade;
+    const shade = theme === "day" ? Math.min(0.5, base.shade) : base.shade;
     try {
       if (m.getLayer("tc-hillshade")) {
         m.setPaintProperty("tc-hillshade", "hillshade-exaggeration", shade);
         m.setPaintProperty("tc-hillshade", "hillshade-shadow-color", theme === "day" ? "#6f7f95" : "#04070c");
-        m.setPaintProperty("tc-hillshade", "hillshade-highlight-color", theme === "day" ? "#ffffff" : "#2a3a52");
+        m.setPaintProperty("tc-hillshade", "hillshade-highlight-color", theme === "day" ? "#d9e0e8" : "#2a3a52");
       }
       m.setTerrain(null);
     } catch {
