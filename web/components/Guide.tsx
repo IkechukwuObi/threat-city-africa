@@ -5,13 +5,30 @@ import { GUIDE } from "@/lib/guide";
 import { speakLines, stopSpeaking, unlockSpeech } from "@/lib/voice";
 
 /** Izwi's guide: a see-through panel you can drag anywhere. Desktop only. */
+const EXPLAIN: [string, string | ((el: Element) => string)][] = [
+  [".sd-tiles button, .sd-tiles > *", (el) => (/buza|fact-checked/i.test(el.textContent ?? "") ? "buza" : "tiles")],
+  [".sd-queue", "queue"],
+  [".cf-stages, .stage-chip", "stages"],
+  [".sd-sev", "severity"],
+  [".sd-approval", "human"],
+  [".sd-map", "map"],
+  [".sd-feed, .feed-text", "feed"],
+  [".ticker", "news"],
+  [".sd-head", "fresh"],
+  [".sd-headlines", "story"],
+];
+
 export default function Guide() {
   const [ok, setOk] = useState(false);
   const [open, setOpen] = useState(true);
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
   const [now, setNow] = useState<string | null>(null);
+  const [explain, setExplain] = useState(true);
+  const nowRef = useRef<string | null>(null);
+  nowRef.current = now;
   const drag = useRef<{ dx: number; dy: number } | null>(null);
   const box = useRef<HTMLDivElement>(null);
+  const sayRef = useRef<(id: string) => void>(() => undefined);
 
   useEffect(() => {
     const q = window.matchMedia("(min-width: 1000px) and (pointer: fine)");
@@ -23,6 +40,45 @@ export default function Guide() {
       stopSpeaking();
     };
   }, []);
+
+  // Explain mode: rest the pointer on a part of the page and Izwi explains it.
+  useEffect(() => {
+    if (!ok || !explain) return;
+    let timer: number | undefined;
+    let lit: Element | null = null;
+    const clear = () => {
+      window.clearTimeout(timer);
+      lit?.classList.remove("guide-hl");
+      lit = null;
+    };
+    const over = (e: PointerEvent) => {
+      const t = e.target as Element | null;
+      if (!t || t.closest(".guide")) return clear();
+      let id: string | null = null;
+      let host: Element | null = null;
+      for (const [sel, key] of EXPLAIN) {
+        const h = t.closest(sel);
+        if (h) {
+          id = typeof key === "function" ? key(h) : key;
+          host = h;
+          break;
+        }
+      }
+      if (!id || !host) return clear();
+      if (host === lit) return;
+      clear();
+      lit = host;
+      lit.classList.add("guide-hl");
+      timer = window.setTimeout(() => {
+        if (nowRef.current !== id) sayRef.current(id!);
+      }, 700);
+    };
+    document.addEventListener("pointerover", over);
+    return () => {
+      document.removeEventListener("pointerover", over);
+      clear();
+    };
+  }, [ok, explain]);
 
   if (!ok) return null;
 
@@ -55,9 +111,10 @@ export default function Guide() {
     }
     unlockSpeech();
     setNow(id);
-    speakLines([{ text: g.text, voice: "anchor", agent: "Izwi" }], () => undefined, () => setNow(null));
+    speakLines([{ text: g.text, voice: "anchor", agent: "Izwi", anyVoice: true }], () => undefined, () => setNow(null));
   };
 
+  sayRef.current = say;
   const style: React.CSSProperties = pos
     ? { left: pos.x, top: pos.y }
     : { right: 24, bottom: 24 };
@@ -72,6 +129,18 @@ export default function Guide() {
         <span className="guide-grip" aria-hidden>
           drag me
         </span>
+        <button
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={() => {
+            setExplain((x) => !x);
+            stopSpeaking();
+            setNow(null);
+          }}
+          aria-pressed={explain}
+          title="Explain what I point at"
+        >
+          {explain ? "ⓘ on" : "ⓘ off"}
+        </button>
         <button
           onPointerDown={(e) => e.stopPropagation()}
           onClick={() => {
@@ -95,6 +164,8 @@ export default function Guide() {
           ))}
         </ul>
       )}
+      {open && <p className="guide-hint">{explain ? "ⓘ is on: rest your pointer on a tile, the queue, the map or the feed and I will explain it." : "ⓘ is off: pick a topic above."}</p>}
+      <style>{`.guide-hl{outline:2px dashed rgba(255,184,77,.85);outline-offset:3px;border-radius:6px}.guide-hint{margin:6px 10px 8px;font-size:12px;opacity:.8}`}</style>
       {open && now && <p className="guide-text">{GUIDE.find((g) => g.id === now)?.text}</p>}
     </div>
   );

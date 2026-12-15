@@ -603,6 +603,7 @@ export default function CityView({
       pitch: CITY_PITCH,
       bearing: city.bearing,
       duration: still ? 0 : 2200,
+      curve: 1.05,
     });
   }, [city, still]);
 
@@ -620,6 +621,7 @@ export default function CityView({
       bearing: city.bearing,
       pitch: CITY_PITCH,
       duration: still ? 0 : 2400,
+      curve: 1.05,
     });
     setFi(0);
   }, [city, hit, ready, still]);
@@ -628,6 +630,28 @@ export default function CityView({
     const m = mapRef.current;
     if (m && ready) showSatellite(m, sat);
   }, [sat, ready]);
+
+  // Johannesburg and Durban sit on gentler ground than Cape Town, so give their relief more
+  // weight: stronger shading, and a little lift on the terrain so the ridges read at night.
+  useEffect(() => {
+    const m = mapRef.current;
+    if (!m || !ready) return;
+    const relief: Record<string, { shade: number; lift: number }> = {
+      jhb: { shade: 0.85, lift: 2.4 },
+      dbn: { shade: 0.8, lift: 2.0 },
+      cpt: { shade: 0.45, lift: 0 },
+    };
+    const r = relief[city.id] ?? relief.cpt;
+    try {
+      if (m.getLayer("tc-hillshade")) m.setPaintProperty("tc-hillshade", "hillshade-exaggeration", r.shade);
+      if (m.getSource("tc-dem")) {
+        if (r.lift > 0) m.setTerrain({ source: "tc-dem", exaggeration: r.lift });
+        else m.setTerrain(null);
+      }
+    } catch {
+      /* terrain is a nice to have */
+    }
+  }, [city.id, ready]);
 
   // One case, close up: fly down to street level where it landed.
   const flyIn = useCallback(
@@ -646,6 +670,7 @@ export default function CityView({
         pitch: 72,
         bearing: m.getBearing() + 25,
         duration: still ? 0 : 3200,
+        curve: 1.05,
         essential: true,
       });
     },
@@ -668,12 +693,15 @@ export default function CityView({
         ? [(shot.pin.lng + land[0]) / 2, (shot.pin.lat + land[1]) / 2]
         : [shot.pin.lng, shot.pin.lat];
     m.stop();
-    m.flyTo({
+    // One steady camera: a gentle glide that never swings out and back in. Places that are not in
+    // the city (a feed from elsewhere in South Africa) sit in a mid zoom, not a country-wide view.
+    m.easeTo({
       center: centre,
-      zoom: shot.domestic ? 9.2 : cityZoom() + 0.6,
+      zoom: shot.domestic ? 11.6 : cityZoom() + 0.5,
       pitch: 58,
-      bearing: m.getBearing(),
-      duration: still ? 0 : SETTLE,
+      bearing: m.getBearing() + 6,
+      duration: still ? 0 : SETTLE + 600,
+      easing: (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2),
       essential: true,
     });
     featStart.current = performance.now() + (still ? 0 : SETTLE);
