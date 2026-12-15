@@ -122,10 +122,6 @@ const TERRAIN =
   "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png";
 const TERRAIN_CREDIT =
   '<a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank" rel="noopener">Terrain Tiles</a> by Mapzen, on AWS Open Data';
-// The volley: a new line leaves every STAGGER ms, flies for FLY ms, then rings out for RING ms.
-const STAGGER = 650;
-const FLY = 2600;
-const RING = 1500;
 // The headlines move to the next case this often (or when Izwi finishes speaking).
 const CAPTION_MS = 9000;
 // The featured attack: the camera settles first, then one bright line flies in and strikes.
@@ -213,8 +209,6 @@ function frame(
     a: number;
     c: RGB;
   }[] = [];
-  const n = shots.length;
-  const period = Math.max(n * STAGGER, FLY + RING + 400);
   // With one attack featured, the rest of the volley steps back so the eye goes to it.
   const dim = feat >= 0 ? 0.35 : 1;
   shots.forEach((s, i) => {
@@ -229,7 +223,6 @@ function frame(
     const CYCLE = 7000;
     const u = still ? 0.5 : (((t / CYCLE + i * 0.173) % 1) + 1) % 1;
     const FLY_PART = 0.4;
-    trails.push({ path, color: [...c, Math.round(28 * dim)], width: 2 });
     if (u < FLY_PART) {
       const f = 1 - Math.pow(1 - u / FLY_PART, 2);
       const head = Math.max(1, Math.round((path.length - 1) * f));
@@ -374,10 +367,24 @@ function glowPoints(city: City) {
   };
 }
 
-/** The city map opens dark. Day is one tap away. */
+/** The map follows South African time: light from 06:00 to 18:00, dark after. */
 function autoTheme(): "day" | "night" {
-  // The pale day map was too bright against the rest of the site: open on the dark map.
-  return "night";
+  try {
+    const h = Number(
+      new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Johannesburg", hour: "2-digit", hour12: false }).format(new Date()),
+    );
+    return h >= 6 && h < 18 ? "day" : "night";
+  } catch {
+    return "night";
+  }
+}
+
+/** A time as "11 Dec, 13:13 SAST". */
+function when(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  const f = new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Johannesburg", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false });
+  return `${f.format(d).replace(",", ",")} SAST`;
 }
 
 function towers(city: City, hit: Record<string, Shot["outcome"]>) {
@@ -486,6 +493,14 @@ export default function CityView({
   const [sat, setSat] = useState(false);
   const [theme, setTheme] = useState<"day" | "night">(autoTheme);
   const [styleVer, setStyleVer] = useState(0);
+  // Day and night follow the clock until you press the button yourself.
+  const manualTheme = useRef(false);
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      if (!manualTheme.current) setTheme(autoTheme());
+    }, 60_000);
+    return () => clearInterval(id);
+  }, []);
   const themeRef = useRef<"day" | "night">(theme);
   themeRef.current = theme;
   const loadedTheme = useRef<"day" | "night">(theme);
@@ -555,6 +570,9 @@ export default function CityView({
   const checked = shot?.eventId
     ? (events.find((e) => e.id === shot.eventId)?.checks ?? null)
     : null;
+  const evRow = shot?.eventId ? (events.find((e) => e.id === shot.eventId) ?? null) : null;
+  const published = evRow ? (evRow.first_seen ?? evRow.observed_at ?? null) : null;
+  const pulled = kase?.opened_at ?? null;
   const evidence = shot?.eventId ? (events.find((e) => e.id === shot.eventId)?.evidence ?? null) : null;
 
   useEffect(() => setStill(reducedMotion()), []);
@@ -886,6 +904,7 @@ export default function CityView({
 
   const backToCity = useCallback(() => {
     stopSpeaking();
+    setBrief(false);
     heldAt.current = 0;
     setFocus(null);
     mapRef.current?.flyTo({
@@ -904,6 +923,7 @@ export default function CityView({
     if (!m || !ready) return;
     setFocus(null);
     heldAt.current = 0;
+    if (!manualPause.current) setPlaying(true);
     m.flyTo({
       center: city.center,
       zoom: cityZoom(),
@@ -1170,6 +1190,33 @@ export default function CityView({
       const pulse = still ? 0 : (performance.now() % 1600) / 1600;
       const pinC: RGB = featured ? colourOf(featured) : STOPPED;
       overlay.setProps({
+        // A pointing hand over anything you can press, and a plain line saying what pressing does.
+        getCursor: ({ isHovering }: { isHovering: boolean }) => (isHovering ? "pointer" : "grab"),
+        getTooltip: (info: { object?: unknown; layer?: { id: string } | null }) => {
+          if (!info.object || !info.layer) return null;
+          const id = info.layer.id;
+          const o = info.object as { shot?: Shot; name?: string };
+          const what =
+            id === "pin" || id === "pin-label"
+              ? "Press to open the briefing"
+              : o.shot
+                ? `Press to open this alert: ${o.shot.caption.length > 70 ? `${o.shot.caption.slice(0, 68)}…` : o.shot.caption}`
+                : o.name
+                  ? `Press to open the alert at ${o.name}`
+                  : "Press to open this alert";
+          return {
+            text: what,
+            style: {
+              background: "rgba(14, 9, 6, 0.92)",
+              color: "#fff4e2",
+              border: "1px solid rgba(250, 222, 170, 0.4)",
+              borderRadius: "8px",
+              padding: "6px 10px",
+              fontSize: "12.5px",
+              maxWidth: "280px",
+            },
+          };
+        },
         layers: [
           new ScatterplotLayer({
             id: "shields",
@@ -1181,6 +1228,8 @@ export default function CityView({
             stroked: true,
             filled: true,
             pickable: true,
+            autoHighlight: true,
+            highlightColor: [255, 255, 255, 90],
             onClick: pick,
             getFillColor: (d) =>
               hit[d.id] ? [...THROUGH, 40] : [79, 216, 255, 22],
@@ -1191,12 +1240,26 @@ export default function CityView({
             updateTriggers: { getFillColor: [hit], getLineColor: [hit] },
           }),
           new ScatterplotLayer({
+            id: "landing-hit",
+            data: lands,
+            getPosition: (d) => d.p,
+            getRadius: 22,
+            radiusUnits: "pixels",
+            pickable: true,
+            autoHighlight: true,
+            highlightColor: [255, 255, 255, 90],
+            onClick: pick,
+            getFillColor: [255, 255, 255, 1],
+          }),
+          new ScatterplotLayer({
             id: "landings",
             data: lands,
             getPosition: (d) => d.p,
             getRadius: 4 + pulse * 2,
             radiusUnits: "pixels",
             pickable: true,
+            autoHighlight: true,
+            highlightColor: [255, 255, 255, 90],
             onClick: pick,
             getFillColor: (d: { shot: Shot }) =>
               [...colourOf(d.shot), 200] as [number, number, number, number],
@@ -1266,6 +1329,8 @@ export default function CityView({
             fontFamily: "Inter, system-ui, sans-serif",
             characterSet: "auto",
             pickable: true,
+            autoHighlight: true,
+            highlightColor: [255, 255, 255, 90],
             onClick: pick,
           }),
           new ScatterplotLayer({
@@ -1475,6 +1540,23 @@ export default function CityView({
         )}
       </div>
 
+      {shots.length > 1 && !brief && (
+        <ul className="city-alerts" aria-label="Choose an alert">
+          {shots.slice(0, 14).map((x) => (
+            <li key={x.id}>
+              <button
+                className={`${focus === x.id ? "on" : ""}`}
+                onClick={() => flyIn(x)}
+                title={x.caption}
+              >
+                <span className={`sev-dot sev-${x.severity ?? "blocked"}`} aria-hidden />
+                {x.caption.length > 46 ? `${x.caption.slice(0, 44)}…` : x.caption}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+
       {casesOpen && soc && (
         <SocPanel
           soc={soc}
@@ -1505,6 +1587,12 @@ export default function CityView({
                 aria-hidden
               />
               {shot.caption}
+            </p>
+          )}
+          {focus && (published || pulled) && (
+            <p className="city-times">
+              {published && <span>Published {when(published)}</span>}
+              {pulled && <span>Pulled into the SOC {when(pulled)}</span>}
             </p>
           )}
           {url && !withDesk && (
@@ -1584,7 +1672,10 @@ export default function CityView({
             </button>
             <button
               className="btn btn-ghost"
-              onClick={() => setTheme((t) => (t === "day" ? "night" : "day"))}
+              onClick={() => {
+                manualTheme.current = true;
+                setTheme((t) => (t === "day" ? "night" : "day"));
+              }}
               aria-pressed={theme === "day"}
             >
               {theme === "day" ? "Night" : "Day"}
@@ -1716,7 +1807,10 @@ export default function CityView({
             </button>
             <button
               className="btn btn-ghost"
-              onClick={() => setTheme((t) => (t === "day" ? "night" : "day"))}
+              onClick={() => {
+                manualTheme.current = true;
+                setTheme((t) => (t === "day" ? "night" : "day"));
+              }}
               aria-pressed={theme === "day"}
             >
               {theme === "day" ? "Night" : "Day"}

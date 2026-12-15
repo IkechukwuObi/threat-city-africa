@@ -1109,3 +1109,18 @@ html[data-skin="africa"] .sd-tiles > *:nth-child(3n) { border-top-color: var(--g
 html[data-skin="africa"] .sd-queue, html[data-skin="africa"] .sd-feed, html[data-skin="africa"] .sd-map, html[data-skin="africa"] .tile-panel { border-radius: 14px; }
 html[data-skin="africa"] h1, html[data-skin="africa"] h2, html[data-skin="africa"] h3 { letter-spacing: 0.01em; }
 html[data-skin="africa"] .btn-primary, html[data-skin="africa"] .btn.primary { background: linear-gradient(180deg, #f7c85e, #e0a22c); color: #1b1006; }
+
+/* City view panels: see-through, so the map and the alerts stay visible behind them. */
+.city-headline, .city-brief { background: rgba(14, 9, 6, 0.5); backdrop-filter: blur(3px); }
+.city-desk-pill, .city-desk-body { background: rgba(14, 9, 6, 0.42); backdrop-filter: blur(3px); }
+.city-times { margin: 0; display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--text-2); }
+.city-times span::before { content: ""; }
+.city-alerts { position: absolute; right: 64px; bottom: 48px; z-index: 3; list-style: none; margin: 0; padding: 6px; width: min(340px, 38vw); max-height: 36vh; overflow-y: auto; display: grid; gap: 2px; border-radius: var(--r-sm); background: rgba(14, 9, 6, 0.42); backdrop-filter: blur(3px); border: 1px solid var(--edge); }
+.city-alerts button { width: 100%; display: flex; align-items: center; gap: 8px; text-align: left; background: none; border: 0; color: var(--text-2); padding: 7px 8px; border-radius: 6px; cursor: pointer; font: inherit; font-size: 12.5px; }
+.city-alerts button:hover, .city-alerts button.on { background: rgba(255, 255, 255, 0.12); color: var(--text); }
+@media (max-width: 760px) {
+  .city-desk-body { max-height: 24vh; }
+  .city-brief { max-height: 40vh; }
+  .city-headline { padding: 8px 10px; }
+  .city-alerts { left: 8px; right: 8px; width: auto; bottom: 8px; max-height: 18vh; }
+}
