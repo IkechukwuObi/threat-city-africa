@@ -210,8 +210,53 @@ export function nightPaint(m: maplibregl.Map) {
   }
 }
 
+/** The day palette: pale ground, white roads, soft blue water, dark labels. */
+export function dayPaint(m: maplibregl.Map) {
+  for (const layer of m.getStyle().layers ?? []) {
+    const id = layer.id;
+    try {
+      if (layer.type === "background")
+        m.setPaintProperty(id, "background-color", "#eef2f6");
+      if (layer.type === "fill") {
+        const water = /water|ocean|lake|river/.test(id);
+        const green = /park|wood|forest|grass|landcover/.test(id);
+        m.setPaintProperty(
+          id,
+          "fill-color",
+          water ? "#bcd7ee" : green ? "#d9e8d4" : "#f1f3f5",
+        );
+        if (/building/.test(id)) m.setPaintProperty(id, "fill-opacity", 0);
+      }
+      if (layer.type === "line") {
+        const water = /water|river|stream/.test(id);
+        const major = /motorway|trunk|primary/.test(id);
+        const road = /road|street|highway|transport|bridge|tunnel|path/.test(id);
+        m.setPaintProperty(
+          id,
+          "line-color",
+          water ? "#9ec5e6" : major ? "#b9c4d2" : road ? "#d9dee5" : "#dfe4ea",
+        );
+      }
+      if (layer.type === "symbol") {
+        m.setPaintProperty(
+          id,
+          "text-color",
+          /place|city|town|suburb/.test(id) ? "#1f2d40" : "#5b6b80",
+        );
+        m.setPaintProperty(id, "text-halo-color", "#ffffff");
+        m.setPaintProperty(id, "text-halo-width", 1.2);
+        if (/poi/.test(id)) m.setLayoutProperty(id, "visibility", "none");
+      }
+      if (layer.type === "fill-extrusion" && /building/.test(id))
+        m.setLayoutProperty(id, "visibility", "none");
+    } catch {
+      /* a layer without that property */
+    }
+  }
+}
+
 /** 3D buildings from the OpenMapTiles building layer, lit in the severity colour near the marker. */
-export function addBuildings(m: maplibregl.Map) {
+export function addBuildings(m: maplibregl.Map, day = false) {
   const source = Object.keys(m.getStyle().sources ?? {}).find((s) =>
     /openmaptiles|vector/.test(s),
   );
@@ -232,11 +277,11 @@ export function addBuildings(m: maplibregl.Map) {
           ["linear"],
           ["coalesce", ["get", "render_height"], 6],
           0,
-          "#141c2a",
+          day ? "#d5dce5" : "#141c2a",
           40,
-          "#1d2a3e",
+          day ? "#bcc7d5" : "#1d2a3e",
           120,
-          "#2a3c57",
+          day ? "#a3b2c6" : "#2a3c57",
         ],
         "fill-extrusion-height": [
           "interpolate",

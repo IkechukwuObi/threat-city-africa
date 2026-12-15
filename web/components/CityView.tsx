@@ -30,6 +30,7 @@ import {
   STYLE_FALLBACK,
   addBuildings,
   addSatellite,
+  dayPaint,
   hasEsri,
   nightPaint,
   showSatellite,
@@ -290,6 +291,76 @@ function frame(
   return { trails: [...trails, ...glow], heads, rings, flashes };
 }
 
+/** Unnamed skyline towers (heights are rough) so Johannesburg and Durban read as cities at night. */
+const SKYLINE: Record<string, [number, number, number][]> = {
+  jhb: [
+    [28.0494, -26.2054, 223],
+    [28.0449, -26.1932, 270],
+    [28.064, -26.1953, 173],
+    [28.047, -26.204, 150],
+    [28.0432, -26.2012, 120],
+    [28.0515, -26.2075, 110],
+    [28.04, -26.203, 95],
+    [28.056, -26.2, 100],
+    [28.0385, -26.2068, 85],
+  ],
+  dbn: [
+    [31.0275, -29.853, 140],
+    [31.0235, -29.8575, 110],
+    [31.0198, -29.861, 95],
+    [31.0312, -29.862, 125],
+    [31.0255, -29.8505, 100],
+    [31.0215, -29.8545, 85],
+    [31.034, -29.857, 90],
+  ],
+};
+
+function skyline(cityId: string) {
+  const list = SKYLINE[cityId] ?? [];
+  return {
+    type: "FeatureCollection" as const,
+    features: list.map(([lng, lat, height], i) => ({
+      type: "Feature" as const,
+      properties: { height },
+      geometry: {
+        type: "Polygon" as const,
+        coordinates: [footprint({ lat, lng } as Parameters<typeof footprint>[0], 38 + (i % 3) * 8)],
+      },
+    })),
+  };
+}
+
+function glowPoints(city: City) {
+  const pts: [number, number][] = [
+    ...(SKYLINE[city.id] ?? []).map(([lng, lat]) => [lng, lat] as [number, number]),
+    ...city.buildings.map((b) => [b.lng, b.lat] as [number, number]),
+  ];
+  return {
+    type: "FeatureCollection" as const,
+    features: pts.map(([lng, lat]) => ({
+      type: "Feature" as const,
+      properties: {},
+      geometry: { type: "Point" as const, coordinates: [lng, lat] },
+    })),
+  };
+}
+
+/** The map follows South African time: light from 06:00 to 18:00, dark after. */
+function autoTheme(): "day" | "night" {
+  try {
+    const h = Number(
+      new Intl.DateTimeFormat("en-GB", {
+        timeZone: "Africa/Johannesburg",
+        hour: "2-digit",
+        hour12: false,
+      }).format(new Date()),
+    );
+    return h >= 6 && h < 18 ? "day" : "night";
+  } catch {
+    return "night";
+  }
+}
+
 function towers(city: City, hit: Record<string, Shot["outcome"]>) {
   return {
     type: "FeatureCollection" as const,
@@ -382,6 +453,11 @@ export default function CityView({
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
   const [sat, setSat] = useState(false);
+  const [theme, setTheme] = useState<"day" | "night">(autoTheme);
+  const [styleVer, setStyleVer] = useState(0);
+  const themeRef = useRef<"day" | "night">(theme);
+  themeRef.current = theme;
+  const loadedTheme = useRef<"day" | "night">(theme);
   // Headlines by default; the full briefing opens from the pin (or the Briefing button).
   const [brief, setBrief] = useState(false);
   // The agent desk shows on arrival, as on the globe; on a phone it starts folded so the map leads.
@@ -485,7 +561,7 @@ export default function CityView({
     try {
       m = new maplibregl.Map({
         container: box.current,
-        style: STYLE_DARK,
+        style: themeRef.current === "day" ? STYLE_FALLBACK : STYLE_DARK,
         center: city.center,
         zoom: cityZoom(),
         pitch: CITY_PITCH,
@@ -511,10 +587,12 @@ export default function CityView({
       }
     });
     m.on("style.load", () => {
-      nightPaint(m);
+      const day = themeRef.current === "day";
+      if (day) dayPaint(m);
+      else nightPaint(m);
       addSatellite(m);
       showSatellite(m, false);
-      addBuildings(m);
+      addBuildings(m, day);
       try {
         if (!m.getSource("tc-dem")) {
           m.addSource("tc-dem", {
@@ -530,8 +608,8 @@ export default function CityView({
               type: "hillshade",
               source: "tc-dem",
               paint: {
-                "hillshade-shadow-color": "#04070c",
-                "hillshade-highlight-color": "#2a3a52",
+                "hillshade-shadow-color": day ? "#8a99ad" : "#04070c",
+                "hillshade-highlight-color": day ? "#ffffff" : "#2a3a52",
                 "hillshade-exaggeration": 0.45,
               },
             },
@@ -563,6 +641,36 @@ export default function CityView({
         });
       }
       try {
+        if (!m.getSource("tc-skyline")) {
+          m.addSource("tc-skyline", { type: "geojson", data: skyline("none") });
+          m.addSource("tc-glow", { type: "geojson", data: glowPoints({ id: "none", buildings: [] } as unknown as City) });
+          m.addLayer({
+            id: "tc-glow",
+            type: "circle",
+            source: "tc-glow",
+            paint: {
+              "circle-radius": ["interpolate", ["linear"], ["zoom"], 12, 14, 16, 70],
+              "circle-color": "#ffb84d",
+              "circle-blur": 1,
+              "circle-opacity": day ? 0 : 0.34,
+            },
+          });
+          m.addLayer({
+            id: "tc-skyline",
+            type: "fill-extrusion",
+            source: "tc-skyline",
+            paint: {
+              "fill-extrusion-color": day ? "#9fb0c6" : "#3a5073",
+              "fill-extrusion-height": ["get", "height"],
+              "fill-extrusion-opacity": 0.92,
+              "fill-extrusion-vertical-gradient": true,
+            },
+          });
+        }
+      } catch {
+        /* skyline is a nice to have */
+      }
+      try {
         m.setSky?.({
           "sky-color": "#060a11",
           "horizon-color": "#0d1a2b",
@@ -574,6 +682,7 @@ export default function CityView({
         /* older renderer */
       }
       setReady(true);
+      setStyleVer((v) => v + 1);
     });
     try {
       // Drawn on its own canvas above the map: interleaved mode shares the map's WebGL context and is the riskier path.
@@ -651,7 +760,29 @@ export default function CityView({
     } catch {
       /* terrain is a nice to have */
     }
-  }, [city.id, ready]);
+  }, [city.id, ready, styleVer]);
+
+  // Day and night: swap the base style; the style.load handler repaints and re-adds our layers.
+  useEffect(() => {
+    const m = mapRef.current;
+    if (!m || !ready || loadedTheme.current === theme) return;
+    loadedTheme.current = theme;
+    m.setStyle(theme === "day" ? STYLE_FALLBACK : STYLE_DARK);
+  }, [theme, ready]);
+
+  // The skyline, its glow and the towers follow the city (and survive a style swap).
+  useEffect(() => {
+    const m = mapRef.current;
+    if (!m || !ready) return;
+    (m.getSource("tc-skyline") as maplibregl.GeoJSONSource | undefined)?.setData(skyline(city.id));
+    (m.getSource("tc-glow") as maplibregl.GeoJSONSource | undefined)?.setData(glowPoints(city));
+    (m.getSource("tc-targets") as maplibregl.GeoJSONSource | undefined)?.setData(towers(city, hit));
+  }, [city, hit, ready, styleVer]);
+
+  useEffect(() => {
+    const m = mapRef.current;
+    if (m && ready) showSatellite(m, sat);
+  }, [styleVer]);
 
   // One case, close up: fly down to street level where it landed.
   const flyIn = useCallback(
@@ -1186,6 +1317,13 @@ export default function CityView({
             >
               {sat ? "Night map" : "Satellite"}
             </button>
+            <button
+              className="btn btn-ghost"
+              onClick={() => setTheme((t) => (t === "day" ? "night" : "day"))}
+              aria-pressed={theme === "day"}
+            >
+              {theme === "day" ? "Night" : "Day"}
+            </button>
           </div>
         </div>
       )}
@@ -1310,6 +1448,13 @@ export default function CityView({
               aria-pressed={sat}
             >
               {sat ? "Night map" : "Satellite"}
+            </button>
+            <button
+              className="btn btn-ghost"
+              onClick={() => setTheme((t) => (t === "day" ? "night" : "day"))}
+              aria-pressed={theme === "day"}
+            >
+              {theme === "day" ? "Night" : "Day"}
             </button>
           </div>
         </div>

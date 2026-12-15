@@ -201,18 +201,25 @@ const CASE_CSS = `
 .ticker .ticker-track { display: block; flex: 1 1 0; min-width: 0; padding-left: 0; gap: 0; animation: none; overflow: hidden; }
 .ticker .ticker-run { display: inline-flex; width: max-content; animation: ticker 150s linear infinite; }
 .ticker .ticker-run:hover { animation-play-state: paused; }
-.guide { position: fixed; z-index: 60; width: 280px; background: rgba(8, 11, 17, 0.72); backdrop-filter: blur(10px); border: 1px solid var(--edge); border-radius: 10px; color: var(--text); box-shadow: 0 8px 30px rgba(0,0,0,0.45); touch-action: none; }
-.guide-bar { display: flex; align-items: center; gap: 8px; padding: 8px 10px; cursor: grab; user-select: none; border-bottom: 1px solid var(--edge); }
+.guide { position: fixed; z-index: 60; width: 232px; background: rgba(8, 11, 17, 0.42); backdrop-filter: blur(6px); border: 1px solid rgba(255,255,255,0.12); border-radius: 14px; color: var(--text); box-shadow: 0 6px 22px rgba(0,0,0,0.3); touch-action: none; opacity: 0.92; transition: opacity .2s; }
+.guide:hover { opacity: 1; }
+.guide-bar { display: flex; align-items: center; gap: 6px; padding: 5px 8px; cursor: grab; user-select: none; }
 .guide-bar:active { cursor: grabbing; }
-.guide-bar b { font-size: 13px; flex: 1; }
-.guide-bar button { background: none; border: 1px solid var(--edge); color: var(--text-2); border-radius: 6px; padding: 2px 8px; cursor: pointer; font: inherit; font-size: 12px; }
-.guide-face { width: 24px; height: 24px; border-radius: 50%; background: #f1f5f9; color: #0b0f16; font-size: 11px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
-.guide-grip { font-size: 11px; color: var(--muted); }
-.guide-list { list-style: none; margin: 0; padding: 6px; display: grid; gap: 2px; max-height: 40vh; overflow: auto; }
-.guide-list button { width: 100%; text-align: left; background: none; border: 0; color: var(--text-2); padding: 6px 8px; border-radius: 6px; cursor: pointer; font: inherit; font-size: 13px; }
-.guide-list button:hover, .guide-list button.on { background: rgba(255,255,255,0.08); color: var(--text); }
-.guide-text { margin: 0; padding: 8px 12px 12px; font-size: 12px; line-height: 1.45; color: var(--text-2); border-top: 1px solid var(--edge); }
-.guide-min { width: auto; }
+.guide-bar b { font-size: 12px; flex: 1; }
+.guide-bar button { background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.14); color: var(--text-2); border-radius: 999px; padding: 1px 8px; cursor: pointer; font: inherit; font-size: 11px; }
+.guide-face { width: 44px; height: 44px; flex: none; display: inline-flex; filter: drop-shadow(0 2px 6px rgba(0,0,0,0.5)); }
+.guide-face svg { width: 100%; height: 100%; }
+.guide-mouth { transform-origin: 24px 33px; }
+.guide-speaking .guide-mouth { animation: guideTalk .28s ease-in-out infinite alternate; }
+@keyframes guideTalk { from { transform: scaleY(0.5); } to { transform: scaleY(1.5); } }
+.guide-grip { display: none; }
+.guide-list { list-style: none; margin: 0; padding: 4px 6px 6px; display: grid; gap: 1px; max-height: 34vh; overflow: auto; }
+.guide-list button { width: 100%; text-align: left; background: none; border: 0; color: var(--text-2); padding: 4px 8px; border-radius: 6px; cursor: pointer; font: inherit; font-size: 12px; }
+.guide-list button:hover, .guide-list button.on { background: rgba(255,255,255,0.1); color: var(--text); }
+.guide-text { margin: 0; padding: 6px 10px 10px; font-size: 11px; line-height: 1.4; color: var(--text-2); border-top: 1px solid rgba(255,255,255,0.1); }
+.guide-min { width: auto; background: transparent; border-color: transparent; box-shadow: none; backdrop-filter: none; }
+.guide-min .guide-bar { padding: 0; }
+.guide-min .guide-bar b, .guide-min .guide-bar button { display: none; }
 .tick-age { color: var(--text-2); font-variant-numeric: tabular-nums; }
 .sd-tiles { margin: 12px 0 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
 .sd-tiles .tile { text-align: left; cursor: pointer; display: grid; gap: 2px; align-content: start; background: var(--solid); color: var(--text); border: 1px solid var(--edge); border-top: 3px solid var(--text-2); border-radius: var(--r-sm); padding: 8px 12px; font: inherit; }
