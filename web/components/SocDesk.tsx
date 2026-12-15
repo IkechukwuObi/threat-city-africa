@@ -10,6 +10,7 @@ import type {
 } from "@/lib/types";
 import { colourOf, does, styleOf, titled } from "@/lib/titles";
 import { speakLines, stopSpeaking, unlockSpeech } from "@/lib/voice";
+import Guide from "./Guide";
 import ContextMap, { isFresh } from "./ContextMap";
 
 const SEV: Record<string, { n: number; label: string }> = {
@@ -116,11 +117,18 @@ function Agent({ name }: { name: string }) {
 function Ticker({
   items,
 }: {
-  items: { id: string; title: string; outlet?: string; url?: string; sa?: boolean }[];
+  items: { id: string; title: string; outlet?: string; url?: string; sa?: boolean; published?: string }[];
 }) {
   const [paused, setPaused] = useState(false);
   if (!items.length) return null;
-  const row = items.map((n) => (
+  const age = (iso?: string) => {
+    const t = iso ? Date.parse(iso) : NaN;
+    if (Number.isNaN(t)) return "";
+    const m = Math.max(0, Math.round((Date.now() - t) / 60000));
+    return m < 60 ? `${Math.max(1, m)} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`;
+  };
+  const newest = [...items].sort((a, b) => (Date.parse(b.published ?? "") || 0) - (Date.parse(a.published ?? "") || 0));
+  const row = newest.map((n) => (
     <span key={n.id} className={`tick ${n.sa ? "tick-za" : ""}`}>
       {n.url ? (
         <a href={n.url} target="_blank" rel="noreferrer">
@@ -130,6 +138,7 @@ function Ticker({
         n.title
       )}
       {n.outlet ? <small>{n.outlet}</small> : null}
+      {age(n.published) ? <small className="tick-age">{age(n.published)}</small> : null}
     </span>
   ));
   return (
@@ -188,6 +197,23 @@ const CASE_CSS = `
 .cf-time .tag { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; border: 1px solid var(--text-2); border-radius: 999px; padding: 0 7px; margin-left: 6px; }
 @media (max-width: 760px) { .cf-stages { grid-template-columns: repeat(3, 1fr); } }
 :root { --medium: #f4d35e; }
+.ticker { width: 100%; box-sizing: border-box; }
+.ticker .ticker-track { display: block; flex: 1 1 0; min-width: 0; padding-left: 0; gap: 0; animation: none; overflow: hidden; }
+.ticker .ticker-run { display: inline-flex; width: max-content; animation: ticker 150s linear infinite; }
+.ticker .ticker-run:hover { animation-play-state: paused; }
+.guide { position: fixed; z-index: 60; width: 280px; background: rgba(8, 11, 17, 0.72); backdrop-filter: blur(10px); border: 1px solid var(--edge); border-radius: 10px; color: var(--text); box-shadow: 0 8px 30px rgba(0,0,0,0.45); touch-action: none; }
+.guide-bar { display: flex; align-items: center; gap: 8px; padding: 8px 10px; cursor: grab; user-select: none; border-bottom: 1px solid var(--edge); }
+.guide-bar:active { cursor: grabbing; }
+.guide-bar b { font-size: 13px; flex: 1; }
+.guide-bar button { background: none; border: 1px solid var(--edge); color: var(--text-2); border-radius: 6px; padding: 2px 8px; cursor: pointer; font: inherit; font-size: 12px; }
+.guide-face { width: 24px; height: 24px; border-radius: 50%; background: #f1f5f9; color: #0b0f16; font-size: 11px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
+.guide-grip { font-size: 11px; color: var(--muted); }
+.guide-list { list-style: none; margin: 0; padding: 6px; display: grid; gap: 2px; max-height: 40vh; overflow: auto; }
+.guide-list button { width: 100%; text-align: left; background: none; border: 0; color: var(--text-2); padding: 6px 8px; border-radius: 6px; cursor: pointer; font: inherit; font-size: 13px; }
+.guide-list button:hover, .guide-list button.on { background: rgba(255,255,255,0.08); color: var(--text); }
+.guide-text { margin: 0; padding: 8px 12px 12px; font-size: 12px; line-height: 1.45; color: var(--text-2); border-top: 1px solid var(--edge); }
+.guide-min { width: auto; }
+.tick-age { color: var(--text-2); font-variant-numeric: tabular-nums; }
 .sd-tiles { margin: 12px 0 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
 .sd-tiles .tile { text-align: left; cursor: pointer; display: grid; gap: 2px; align-content: start; background: var(--solid); color: var(--text); border: 1px solid var(--edge); border-top: 3px solid var(--text-2); border-radius: var(--r-sm); padding: 8px 12px; font: inherit; }
 .sd-tiles .tile:hover, .sd-tiles .tile:focus-visible { border-color: var(--text-2); }
@@ -398,6 +424,13 @@ export default function SocDesk({
   const approvals = soc?.approvals ?? [];
   const waiting = approvals.filter((a) => a.needs === "human");
   const stale = ageMin > 30;
+  // Minutes under an hour, then hours, then days.
+  const ageText =
+    ageMin < 60
+      ? `${ageMin} min`
+      : ageMin < 1440
+        ? `${Math.round(ageMin / 60)} h`
+        : `${Math.round(ageMin / 1440)} d`;
   const nextText =
     ageMin <= 15
       ? `next data in about ${Math.max(1, 15 - ageMin)} min`
@@ -441,8 +474,9 @@ export default function SocDesk({
         outlet?: string;
         url?: string;
         sa?: boolean;
+        published?: string;
       };
-      return { id: n.id, title: n.title, outlet: n.outlet, url: n.url, sa: n.sa };
+      return { id: n.id, title: n.title, outlet: n.outlet, url: n.url, sa: n.sa, published: n.published };
     });
 
   const hear = () => {
@@ -489,15 +523,15 @@ export default function SocDesk({
           </p>
         </div>
         <p className="sd-live" role="status">
-          <span className="sd-dot" aria-hidden /> LIVE{" "}
+          <span className="sd-dot" aria-hidden /> {stale ? "DELAYED" : "LIVE"}{" "}
           <span className="num">
-            Last pull {ageMin} min ago, at {clock(data.generated_at)} SAST
+            Last pull {ageText} ago, at {clock(data.generated_at)} SAST
           </span>
           <span className="num sd-since">
             Live since 12 Dec, {Math.floor(liveH / 24)} d {liveH % 24} h
           </span>
           {stale && (
-            <span className="sd-stale">Last refresh {ageMin} minutes ago</span>
+            <span className="sd-stale">Last refresh {ageText} ago</span>
           )}
         </p>
         <div className="sd-actions">
@@ -543,7 +577,7 @@ export default function SocDesk({
           {
             id: "age",
             label: "Data last pulled",
-            value: `${ageMin} min ago`,
+            value: `${ageText} ago`,
             note: nextText,
           },
         ].map((t) => (
@@ -672,7 +706,7 @@ export default function SocDesk({
               <p>
                 The pipeline pulls the public feeds about every 15 minutes, and a run
                 takes around 9 minutes. The data on this page was published at{" "}
-                {clock(data.generated_at)} SAST, {ageMin} minutes ago. {nextText}.
+                {clock(data.generated_at)} SAST, {ageText} ago. {nextText}.
               </p>
               <p>
                 If it passes 30 minutes, a warning appears at the top of the page.
@@ -702,6 +736,7 @@ export default function SocDesk({
       )}
 
       <Ticker items={news} />
+      <Guide />
 
       <p className="sd-note">
         A simulated SOC run by AI agents on public threat feeds, to show what
