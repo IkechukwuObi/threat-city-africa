@@ -466,6 +466,8 @@ export default function CityView({
     if (k >= 0) setFi(k);
   }, [followId, shots]);
   const [focus, setFocus] = useState<string | null>(null);
+  const focusIdRef = useRef<string | null>(null);
+  focusIdRef.current = focus;
   const [playing, setPlaying] = useState(true);
   const manualPause = useRef(false);
   const [listen, setListen] = useState(false);
@@ -883,6 +885,7 @@ export default function CityView({
   );
 
   const backToCity = useCallback(() => {
+    stopSpeaking();
     heldAt.current = 0;
     setFocus(null);
     mapRef.current?.flyTo({
@@ -969,6 +972,8 @@ export default function CityView({
   // One case, close up: fly down to street level where it landed.
   const flyIn = useCallback(
     (s: Shot) => {
+      unlockSpeech();
+      setListen(false);
       setFocus(s.id);
       const m = mapRef.current;
       if (!m) return;
@@ -1122,6 +1127,7 @@ export default function CityView({
       return true;
     };
     const featured = shot;
+    const focusedShot = focusIdRef.current ? shots.find((x) => x.id === focusIdRef.current) : undefined;
     const featIdx = featured ? shots.indexOf(featured) : -1;
     const openPin = () => {
       openBriefRef.current();
@@ -1247,9 +1253,7 @@ export default function CityView({
             id: "names",
             // The pinned building's name is on the pin label already, and the three names fan out
             // up and down so they never sit on top of each other when the map is zoomed out.
-            data: city.buildings.filter(
-              (b) => !featured || b.name !== featured.pin.label,
-            ),
+            data: focusedShot ? city.buildings.filter((b) => b.id === focusedShot.target.id) : [],
             getPosition: (d) => [d.lng, d.lat, d.height + 40],
             getPixelOffset: (d) => [0, (city.buildings.indexOf(d) - 1) * 28],
             updateTriggers: { getPixelOffset: [city] },
@@ -1299,7 +1303,7 @@ export default function CityView({
           }),
           new TextLayer({
             id: "pin-label",
-            data: featured ? [featured] : [],
+            data: focusedShot ? [focusedShot] : [],
             getPosition: (d) => [d.pin.lng, d.pin.lat, 0],
             getText: (d) => `${d.pin.label}  ·  tap for the briefing`,
             getSize: 14,
@@ -1328,12 +1332,38 @@ export default function CityView({
       cancelAnimationFrame(raf);
       c.base = now();
     };
-  }, [shots, paths, city, hit, ready, playing, still, shot, roadsV]);
+  }, [shots, paths, city, hit, ready, playing, still, shot, roadsV, focus]);
 
   const url = shot?.source ? safeSourceUrl(shot.source.url) : null;
   const through = shot?.outcome === "through";
   // Tone by severity: only a critical finding gets the breaking treatment; the rest stay calm.
   const breaking = shot?.severity === "critical";
+  // Choosing an alert plays its whole brief, each beat in its own voice: what happened, the read,
+  // the case team's own words, what to do, and where the source is. Nothing plays until you choose.
+  const chosenRun = useRef<number | undefined>(undefined);
+  const [briefDone, setBriefDone] = useState(false);
+  useEffect(() => {
+    setBriefDone(false);
+    if (!focus) return;
+    const s = shots.find((x) => x.id === focus);
+    if (!s) return;
+    const idOfName = (name: string) =>
+      desk?.roster.find((r) => r.name === name.replace(/ agent$/, ""))?.id ?? "anchor";
+    const cues: { text: string; voice: string; agent?: string }[] = [
+      { text: (s.severity === "critical" ? "Breaking. " : "") + s.anchor, voice: "anchor", agent: "Izwi" },
+      { text: `${s.why} ${readOf(s)}`, voice: "sentinel", agent: "Khetha" },
+    ];
+    const k = s.eventId ? (soc?.cases.find((c) => c.event_id === s.eventId) ?? null) : null;
+    const chk = s.eventId ? (events.find((e) => e.id === s.eventId)?.checks ?? null) : null;
+    if (k) for (const [agent, text] of caseTeamLines(k, chk)) cues.push({ text, voice: idOfName(agent), agent });
+    cues.push({ text: `What to do: ${s.action}`, voice: "marshal", agent: "Lungisa" });
+    if (s.source) cues.push({ text: `The source is ${s.source.label}. Tap Open source to read it.`, voice: "anchor", agent: "Izwi" });
+    const mine = speakLines(cues, () => undefined, () => setBriefDone(true));
+    chosenRun.current = mine;
+    return () => stopSpeaking(mine);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focus]);
+
   // Every agent on the case briefs in its own voice: what each one did, latest word first per agent.
   const hearTeam = () => {
     if (!kase) return;
@@ -1488,6 +1518,19 @@ export default function CityView({
             </a>
           )}
           <div className="city-controls">
+            {focus && url && (
+              <button
+                className={`btn btn-primary ${briefDone ? "pulse" : ""}`}
+                onClick={() => window.open(url, "_blank", "noopener,noreferrer")}
+              >
+                Open source
+              </button>
+            )}
+            {focus && (
+              <button className="btn btn-ghost" onClick={backToCity}>
+                Back to the city
+              </button>
+            )}
             <button className="btn btn-primary" onClick={() => setBrief(true)}>
               Briefing
             </button>
