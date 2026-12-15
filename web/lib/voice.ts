@@ -116,6 +116,34 @@ export function southAfricanVoice(voices: SpeechSynthesisVoice[], voice: Voice =
   return (profile(voice).za === 'male' ? male : female) ?? za[0] ?? null;
 }
 
+/** The nicest English voice on this device for the agent: a South African one, then the neural
+ * "Natural" voices Edge and Windows ship, then Google's, then whatever English voice there is. */
+export function bestVoice(voices: SpeechSynthesisVoice[], gender: 'female' | 'male'): SpeechSynthesisVoice | null {
+  const female = /female|zira|hazel|susan|libby|sonia|natasha|aria|jenny|leah|emma|michelle|ana\b|clara|maisie|olivia|samantha|karen|moira|tessa|fiona/i;
+  const male = /\bmale|david|mark\b|george|ryan|thomas|guy\b|christopher|eric|roger|steffan|luke|liam|brian|andrew|davis|daniel|oliver|arthur/i;
+  let best: SpeechSynthesisVoice | null = null;
+  let top = -1;
+  for (const v of voices) {
+    const lang = (v.lang ?? '').toLowerCase().replace('_', '-');
+    if (!lang.startsWith('en')) continue;
+    let sc = 0;
+    if (lang === 'en-za') sc += 100;
+    else if (lang === 'en-gb' || lang === 'en-au' || lang === 'en-ie') sc += 12;
+    else if (lang === 'en-us') sc += 6;
+    if (/natural|neural|online|premium|enhanced/i.test(v.name)) sc += 60;
+    if (/google/i.test(v.name)) sc += 25;
+    if (/espeak|compact/i.test(v.name)) sc -= 40;
+    const isFemale = female.test(v.name) && !/\bmale\b/i.test(v.name.replace(/female/i, ''));
+    const isMale = male.test(v.name) && !isFemale;
+    if (gender === 'female' ? isFemale : isMale) sc += 30;
+    if (sc > top) {
+      top = sc;
+      best = v;
+    }
+  }
+  return best;
+}
+
 function zaNow(voice: Voice): SpeechSynthesisVoice | null {
   return speechSupported() ? southAfricanVoice(window.speechSynthesis.getVoices(), voice) : null;
 }
@@ -204,22 +232,14 @@ function speakOne(cue: Cue, mine: number, begin: () => void, onEnd: () => void) 
   // No recorded clip and no South African voice on this device: show the line and stay quiet,
   // never an American or British voice. The guide is the one exception (anyVoice) until her
   // clips are recorded, so she is never silent.
-  const anyVoice = typeof cue !== 'string' && cue.anyVoice === true;
-  if ((!za && !anyVoice) || !speechSupported()) {
+  if (!speechSupported()) {
     onStart();
     setTimeout(finish, Math.max(1800, line.split(/\s+/).length * 330));
     return;
   }
   ensureVoice();
   const u = new SpeechSynthesisUtterance(line);
-  // The guide's fallback: a female English voice for a female agent, so Izwi sounds like Izwi.
-  const female =
-    anyVoice && profile(voice).za === 'female'
-      ? window.speechSynthesis
-          .getVoices()
-          .find((x) => /^en[-_](gb|za|au|ie)/i.test(x.lang) && /hazel|susan|libby|sonia|natasha|female/i.test(x.name))
-      : undefined;
-  const v = za ?? female ?? chosen;
+  const v = za ?? bestVoice(window.speechSynthesis.getVoices(), profile(voice).za) ?? chosen;
   if (v) {
     u.voice = v;
     u.lang = v.lang;
@@ -227,7 +247,7 @@ function speakOne(cue: Cue, mine: number, begin: () => void, onEnd: () => void) 
     u.lang = 'en-ZA';
   }
   u.pitch = profile(voice).pitch;
-  u.rate = profile(voice).rate;
+  u.rate = Math.min(1, profile(voice).rate) * 0.97;
   u.onstart = () => mine === run && onStart();
   u.onend = finish;
   u.onerror = finish;

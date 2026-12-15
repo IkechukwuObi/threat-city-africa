@@ -68,8 +68,12 @@ function naturalLook(m: maplibregl.Map, day: boolean) {
   const layers = m.getStyle().layers ?? [];
   for (const l of layers) {
     try {
-      if (l.type === "fill" && /wood|forest/.test(l.id)) m.setPaintProperty(l.id, "fill-color", day ? "#b7d4a9" : "#10281c");
-      if (l.type === "fill" && /park|grass/.test(l.id)) m.setPaintProperty(l.id, "fill-color", day ? "#c8e2ba" : "#0e2219");
+      if (day && l.type === "background") m.setPaintProperty(l.id, "background-color", "#bcc6cf");
+      if (day && l.type === "fill" && !/water|ocean|lake|river|park|wood|forest|grass|landcover|building/.test(l.id))
+        m.setPaintProperty(l.id, "fill-color", "#c6cfd8");
+      if (day && l.type === "fill" && /water|ocean|lake|river/.test(l.id)) m.setPaintProperty(l.id, "fill-color", "#8fb2d0");
+      if (l.type === "fill" && /wood|forest/.test(l.id)) m.setPaintProperty(l.id, "fill-color", day ? "#9fbf92" : "#10281c");
+      if (l.type === "fill" && /park|grass/.test(l.id)) m.setPaintProperty(l.id, "fill-color", day ? "#adc9a0" : "#0e2219");
     } catch {
       /* a layer without that property */
     }
@@ -357,20 +361,10 @@ function glowPoints(city: City) {
   };
 }
 
-/** The map follows South African time: light from 06:00 to 18:00, dark after. */
+/** The city map opens dark. Day is one tap away. */
 function autoTheme(): "day" | "night" {
-  try {
-    const h = Number(
-      new Intl.DateTimeFormat("en-GB", {
-        timeZone: "Africa/Johannesburg",
-        hour: "2-digit",
-        hour12: false,
-      }).format(new Date()),
-    );
-    return h >= 6 && h < 18 ? "day" : "night";
-  } catch {
-    return "night";
-  }
+  // The pale day map was too bright against the rest of the site: open on the dark map.
+  return "night";
 }
 
 function towers(city: City, hit: Record<string, Shot["outcome"]>) {
@@ -735,7 +729,7 @@ export default function CityView({
                 type: "color-relief",
                 source: "tc-dem",
                 paint: {
-                  "color-relief-opacity": day ? 0.6 : 0.55,
+                  "color-relief-opacity": day ? 0.35 : 0.5,
                   "color-relief-color": [
                     "interpolate",
                     ["linear"],
