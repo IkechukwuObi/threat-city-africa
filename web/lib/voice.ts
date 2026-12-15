@@ -212,7 +212,14 @@ function speakOne(cue: Cue, mine: number, begin: () => void, onEnd: () => void) 
   }
   ensureVoice();
   const u = new SpeechSynthesisUtterance(line);
-  const v = za ?? chosen;
+  // The guide's fallback: a female English voice for a female agent, so Izwi sounds like Izwi.
+  const female =
+    anyVoice && profile(voice).za === 'female'
+      ? window.speechSynthesis
+          .getVoices()
+          .find((x) => /^en[-_](gb|za|au|ie)/i.test(x.lang) && /hazel|susan|libby|sonia|natasha|female/i.test(x.name))
+      : undefined;
+  const v = za ?? female ?? chosen;
   if (v) {
     u.voice = v;
     u.lang = v.lang;
