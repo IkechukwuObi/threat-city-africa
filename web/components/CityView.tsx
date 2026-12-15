@@ -43,6 +43,80 @@ import ViewSwitch from "./ViewSwitch";
  * at the shield or gets through, with the reason in one plain sentence.
  */
 
+/** Evenly spaced points along a polyline, so something riding it moves at a steady speed. */
+function resample(pts: [number, number][], n: number): [number, number, number][] {
+  const kx = 111_320 * Math.cos((pts[0][1] * Math.PI) / 180);
+  const ky = 110_574;
+  const cum = [0];
+  for (let i = 1; i < pts.length; i++)
+    cum.push(cum[i - 1] + Math.hypot((pts[i][0] - pts[i - 1][0]) * kx, (pts[i][1] - pts[i - 1][1]) * ky));
+  const total = cum[cum.length - 1] || 1;
+  const out: [number, number, number][] = [];
+  let j = 1;
+  for (let i = 0; i <= n; i++) {
+    const d = (i / n) * total;
+    while (j < pts.length - 1 && cum[j] < d) j++;
+    const seg = cum[j] - cum[j - 1] || 1;
+    const u = Math.min(1, Math.max(0, (d - cum[j - 1]) / seg));
+    out.push([pts[j - 1][0] + (pts[j][0] - pts[j - 1][0]) * u, pts[j - 1][1] + (pts[j][1] - pts[j - 1][1]) * u, 0]);
+  }
+  return out;
+}
+
+/** Calmer, more natural map: only the big well known places are named, mountains and green land read. */
+function naturalLook(m: maplibregl.Map, day: boolean) {
+  const hide = /label_other|label_village|place_other|place_suburb|place_village|highway-name|highway_name|highway-shield|road_shield|waterway_line_label|water_name_line|road_oneway/;
+  const layers = m.getStyle().layers ?? [];
+  for (const l of layers) {
+    try {
+      if (l.type === "symbol" && hide.test(l.id)) m.setLayoutProperty(l.id, "visibility", "none");
+      if (l.type === "symbol" && /label_town|place_town|label_city|place_city/.test(l.id)) {
+        m.setLayoutProperty(l.id, "text-size", /town/.test(l.id) ? 14 : 17);
+        m.setLayoutProperty(l.id, "text-padding", 30);
+      }
+      if (l.type === "fill" && /wood|forest/.test(l.id)) m.setPaintProperty(l.id, "fill-color", day ? "#b7d4a9" : "#10281c");
+      if (l.type === "fill" && /park|grass/.test(l.id)) m.setPaintProperty(l.id, "fill-color", day ? "#c8e2ba" : "#0e2219");
+    } catch {
+      /* a layer without that property */
+    }
+  }
+  // Named peaks, so the mountains are named as well as shaded.
+  try {
+    const source = Object.keys(m.getStyle().sources ?? {}).find((k) => /openmaptiles|vector/.test(k));
+    const font = layers.map((l) => (l.type === "symbol" ? m.getLayoutProperty(l.id, "text-font") : null)).find(Boolean);
+    if (source && !m.getLayer("tc-peaks")) {
+      const filter: maplibregl.FilterSpecification = ["all", ["has", "name"], ["<=", ["coalesce", ["get", "rank"], 9], 3]];
+      m.addLayer({
+        id: "tc-peaks-dot",
+        type: "circle",
+        source,
+        "source-layer": "mountain_peak",
+        minzoom: 8,
+        filter,
+        paint: { "circle-radius": 3, "circle-color": day ? "#7a5a3a" : "#c9a36a", "circle-stroke-color": day ? "#ffffff" : "#060a11", "circle-stroke-width": 1 },
+      });
+      m.addLayer({
+        id: "tc-peaks",
+        type: "symbol",
+        source,
+        "source-layer": "mountain_peak",
+        minzoom: 8,
+        filter,
+        layout: {
+          "text-field": ["coalesce", ["get", "name:en"], ["get", "name"]],
+          "text-size": 12,
+          "text-offset": [0, 0.9],
+          "text-anchor": "top",
+          ...(font ? { "text-font": font as string[] } : {}),
+        },
+        paint: { "text-color": day ? "#5a4128" : "#e3c999", "text-halo-color": day ? "#ffffff" : "#060a11", "text-halo-width": 1.6 },
+      });
+    }
+  } catch {
+    /* peaks are a nice to have */
+  }
+}
+
 const TERRAIN =
   "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png";
 const TERRAIN_CREDIT =
@@ -394,7 +468,8 @@ export default function CityView({
   const [still, setStill] = useState(false);
   const [ready, setReady] = useState(false);
   // The real road at each alert's location, found from the map's own street tiles once they are drawn.
-  const roadsRef = useRef<Record<string, [number, number, number][]>>({});
+  const roadsRef = useRef<Record<string, { path: [number, number, number][]; approach: [number, number, number][] }>>({});
+  const findRoadsRef = useRef<() => void>(() => undefined);
   const [roadsV, setRoadsV] = useState(0);
   const shotsRef = useRef(shots);
   shotsRef.current = shots;
@@ -568,7 +643,7 @@ export default function CityView({
         const px = m.project([lng, lat]);
         const cv = m.getCanvas();
         if (px.x < 0 || px.y < 0 || px.x > cv.clientWidth || px.y > cv.clientHeight) continue;
-        const R = 70;
+        const R = 120;
         const fs = m.queryRenderedFeatures(
           [
             [px.x - R, px.y - R],
@@ -591,28 +666,39 @@ export default function CityView({
           }
         }
         const b = best as { line: [number, number][]; k: number; d: number } | null;
-        if (!b || b.d > 400) continue;
-        // About 700 metres of that road each way from the spot.
+        if (!b || b.d > 600) continue;
+        // About 1.2 km of that road each way from the spot, clipped so a long straight stretch cannot run away.
+        const LIM = 1200;
         const walk = (dir: 1 | -1) => {
-          const out: [number, number, number][] = [];
+          const out: [number, number][] = [];
           let acc = 0;
-          for (let i = b.k + dir; i >= 0 && i < b.line.length && acc < 700; i += dir) {
+          for (let i = b.k + dir; i >= 0 && i < b.line.length && acc < LIM; i += dir) {
             const a = b.line[i - dir];
             const c2 = b.line[i];
-            acc += Math.hypot((c2[0] - a[0]) * kx, (c2[1] - a[1]) * ky);
-            out.push([c2[0], c2[1], 0]);
+            const seg = Math.hypot((c2[0] - a[0]) * kx, (c2[1] - a[1]) * ky);
+            if (acc + seg > LIM) {
+              const u = (LIM - acc) / seg;
+              out.push([a[0] + (c2[0] - a[0]) * u, a[1] + (c2[1] - a[1]) * u]);
+              break;
+            }
+            acc += seg;
+            out.push([c2[0], c2[1]]);
           }
           return out;
         };
-        const here = b.line[b.k];
-        const path = [...walk(-1).reverse(), [here[0], here[1], 0] as [number, number, number], ...walk(1)];
-        if (path.length >= 2) {
-          roadsRef.current[sh.id] = path;
+        const here = b.line[b.k] as [number, number];
+        const before = walk(-1).reverse();
+        const after = walk(1);
+        const approachPts: [number, number][] = [...before, here];
+        const fullPts: [number, number][] = [...before, here, ...after];
+        if (fullPts.length >= 2 && approachPts.length >= 2) {
+          roadsRef.current[sh.id] = { path: resample(fullPts, 80), approach: resample(approachPts, 90) };
           added = true;
         }
       }
       if (added) setRoadsV((v) => v + 1);
     };
+    findRoadsRef.current = findRoads;
     m.on("idle", findRoads);
     let fellBack = false;
     m.on("error", () => {
@@ -628,6 +714,7 @@ export default function CityView({
       addSatellite(m);
       showSatellite(m, false);
       addBuildings(m, day);
+      naturalLook(m, day);
       try {
         if (!m.getSource("tc-dem")) {
           m.addSource("tc-dem", {
@@ -784,10 +871,11 @@ export default function CityView({
     const relief: Record<string, { shade: number; lift: number }> = {
       jhb: { shade: 0.85, lift: 2.4 },
       dbn: { shade: 0.8, lift: 2.0 },
-      cpt: { shade: 0.45, lift: 0 },
+      cpt: { shade: 0.6, lift: 1.7 },
     };
-    // In daylight the map stays flat and crisp: terrain relief and hillshade soften the streets and labels.
-    const r = theme === "day" ? { shade: 0, lift: 0 } : (relief[city.id] ?? relief.cpt);
+    // Mountains and valleys show by day as well as night.
+    const base = relief[city.id] ?? relief.cpt;
+    const r = theme === "day" ? { shade: Math.min(0.75, base.shade), lift: Math.max(1.6, base.lift * 0.8) } : base;
     try {
       if (m.getLayer("tc-hillshade")) m.setPaintProperty("tc-hillshade", "hillshade-exaggeration", r.shade);
       if (m.getSource("tc-dem")) {
@@ -855,27 +943,39 @@ export default function CityView({
   useEffect(() => {
     const m = mapRef.current;
     if (!m || !ready || !shot || focus) return;
-    const land = paths[shots.indexOf(shot)]?.at(-1);
-    const centre: [number, number] =
-      shot.domestic && land
-        ? [(shot.pin.lng + land[0]) / 2, (shot.pin.lat + land[1]) / 2]
-        : [shot.pin.lng, shot.pin.lat];
     const held = Date.now() - heldAt.current < 30000;
-    featStart.current = performance.now() + (still ? 0 : SETTLE);
-    if (held) return;
-    m.stop();
-    // One steady camera: a gentle glide that never swings out and back in. Places that are not in
-    // the city (a feed from elsewhere in South Africa) sit in a mid zoom, not a country-wide view.
-    m.easeTo({
-      center: centre,
-      zoom: shot.domestic ? 11.6 : cityZoom() + 0.5,
-      pitch: 58,
-      bearing: m.getBearing() + 6,
-      duration: still ? 0 : SETTLE + 600,
-      easing: (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2),
-      essential: true,
-    });
-    featStart.current = performance.now() + (still ? 0 : SETTLE);
+    // Hold the strike until the street under it is drawn, then a car drives in along that road.
+    featStart.current = performance.now() + 60000;
+    const id = shot.id;
+    let live = true;
+    const begin = (tries: number) => {
+      if (!live) return;
+      findRoadsRef.current();
+      if (roadsRef.current[id] || tries >= 8) {
+        featStart.current = performance.now() + (still ? 0 : 300);
+        return;
+      }
+      window.setTimeout(() => begin(tries + 1), 450);
+    };
+    if (held) {
+      begin(0);
+    } else {
+      m.stop();
+      // A steady glide, close enough to the street that the car is easy to follow.
+      m.easeTo({
+        center: [shot.land.lng, shot.land.lat],
+        zoom: 13.1,
+        pitch: 58,
+        bearing: m.getBearing() + 6,
+        duration: still ? 0 : SETTLE + 600,
+        easing: (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2),
+        essential: true,
+      });
+      m.once("moveend", () => begin(0));
+    }
+    return () => {
+      live = false;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shot?.id, ready]);
 
@@ -980,9 +1080,11 @@ export default function CityView({
         featStart.current == null
           ? null
           : performance.now() - featStart.current;
+      const fa = featured ? roadsRef.current[featured.id]?.approach : undefined;
+      const drive = fa && featIdx >= 0 ? paths.map((pp, i) => (i === featIdx ? fa : pp)) : paths;
       const { trails, heads, rings, flashes } = frame(
         shots,
-        paths,
+        drive,
         now(),
         still,
         featIdx,
@@ -991,13 +1093,14 @@ export default function CityView({
       // Alerts that run along the real road at each location: a soft halo, a bright core and a runner.
       const tNow = performance.now();
       shots.forEach((sh, i) => {
-        const road = roadsRef.current[sh.id];
+        const road = roadsRef.current[sh.id]?.path;
         if (!road) return;
         const col = colourOf(sh);
         const dimR = featIdx >= 0 && i !== featIdx ? 0.6 : 1;
         trails.push({ path: road, color: [...col, Math.round(70 * dimR)], width: 16 });
         trails.push({ path: road, color: [...col, Math.round(235 * dimR)], width: 4 });
-        const u = still ? 0.5 : (((tNow / 2200 + i * 0.29) % 1) + 1) % 1;
+        if (i === featIdx && ft != null && ft >= 0 && ft < FEATURE_FLY) return;
+        const u = still ? 0.5 : (((tNow / 3400 + i * 0.29) % 1) + 1) % 1;
         const at = Math.min(road.length - 1, Math.floor(u * (road.length - 1)));
         heads.push({ p: road[at], c: col, r: 11 });
         heads.push({ p: road[at], c: [255, 255, 255], r: 4 });
