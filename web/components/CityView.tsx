@@ -608,7 +608,8 @@ export default function CityView({
       if (!e.originalEvent) return;
       heldAt.current = Date.now();
       touchedAt.current = Date.now();
-      m.stop();
+      // No map.stop() here: it resets the gesture that is starting and kills the drag after a few
+      // pixels. Your own drag, zoom or rotate already interrupts any camera glide by itself.
       setPlaying(false);
       window.clearTimeout(resume);
       resume = window.setTimeout(() => {
