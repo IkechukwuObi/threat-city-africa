@@ -65,20 +65,9 @@ function resample(pts: [number, number][], n: number): [number, number, number][
 
 /** Calmer, more natural map: only the big well known places are named, mountains and green land read. */
 function naturalLook(m: maplibregl.Map, day: boolean) {
-  const hide = /highway-name|highway_name|highway-shield|road_shield|waterway_line_label|water_name_line|road_oneway/;
   const layers = m.getStyle().layers ?? [];
   for (const l of layers) {
     try {
-      if (l.type === "symbol" && hide.test(l.id)) m.setLayoutProperty(l.id, "visibility", "none");
-      if (l.type === "symbol" && /label_town|place_town|label_city|place_city/.test(l.id)) {
-        m.setLayoutProperty(l.id, "text-size", /town/.test(l.id) ? 14 : 18);
-        m.setLayoutProperty(l.id, "text-padding", 14);
-      }
-      // Suburbs and villages come in only once you are close, so the wide map shows the big names.
-      if (l.type === "symbol" && /label_other|label_village|place_other|place_suburb|place_village/.test(l.id)) {
-        m.setLayerZoomRange(l.id, 10.2, 24);
-        m.setLayoutProperty(l.id, "text-padding", 10);
-      }
       if (l.type === "fill" && /wood|forest/.test(l.id)) m.setPaintProperty(l.id, "fill-color", day ? "#b7d4a9" : "#10281c");
       if (l.type === "fill" && /park|grass/.test(l.id)) m.setPaintProperty(l.id, "fill-color", day ? "#c8e2ba" : "#0e2219");
     } catch {
@@ -733,22 +722,48 @@ export default function CityView({
             tiles: [TERRAIN],
             encoding: "terrarium",
             tileSize: 256,
-            maxzoom: 11,
+            maxzoom: 12,
           });
+          const beforeId = (m.getStyle().layers ?? []).find((l: { type: string }) => l.type === "line")?.id;
+          // Colour by height first (lowland green, highveld tan, high ground pale), so ridges and
+          // valleys read as land and not only as grey shade.
+          try {
+            m.addLayer(
+              {
+                id: "tc-relief-colour",
+                type: "color-relief",
+                source: "tc-dem",
+                paint: {
+                  "color-relief-opacity": day ? 0.6 : 0.55,
+                  "color-relief-color": [
+                    "interpolate",
+                    ["linear"],
+                    ["elevation"],
+                    ...(day
+                      ? [0, "#cfe5c6", 500, "#d8e7c6", 1000, "#e6e8c8", 1500, "#efe4c4", 2000, "#ecd8bb", 2600, "#e2cdbd", 3300, "#f5f2ef"]
+                      : [0, "#0b1e17", 500, "#10241a", 1000, "#182a1c", 1500, "#222a1e", 2000, "#2d2a22", 2600, "#3a342f", 3300, "#4a4748"]),
+                  ],
+                },
+              } as unknown as maplibregl.LayerSpecification,
+              beforeId,
+            );
+          } catch {
+            /* colour relief needs a newer renderer */
+          }
           m.addLayer(
             {
               id: "tc-hillshade",
               type: "hillshade",
               source: "tc-dem",
               paint: {
-                "hillshade-shadow-color": day ? "#8a99ad" : "#04070c",
+                "hillshade-shadow-color": day ? "#5f7088" : "#04070c",
                 "hillshade-highlight-color": day ? "#ffffff" : "#2a3a52",
-                "hillshade-exaggeration": 0.45,
+                "hillshade-accent-color": day ? "#7d8ea6" : "#06101a",
+                "hillshade-exaggeration": 0.6,
+                ...({ "hillshade-method": "multidirectional" } as object),
               },
             },
-            (m.getStyle().layers ?? []).find(
-              (l: { type: string }) => l.type === "line",
-            )?.id,
+            beforeId,
           );
         }
       } catch {
@@ -819,7 +834,7 @@ export default function CityView({
     });
     try {
       // Drawn on its own canvas above the map: interleaved mode shares the map's WebGL context and is the riskier path.
-      const overlay = new MapboxOverlay({ interleaved: false, layers: [] });
+      const overlay = new MapboxOverlay({ interleaved: true, layers: [] });
       m.addControl(overlay);
       overlayRef.current = overlay;
     } catch (err) {
@@ -876,9 +891,6 @@ export default function CityView({
   useEffect(() => {
     const m = mapRef.current;
     if (!m || !ready) return;
-    (
-      m.getSource("tc-targets") as maplibregl.GeoJSONSource | undefined
-    )?.setData(towers(city, hit));
     setFocus(null);
     heldAt.current = 0;
     m.flyTo({
@@ -890,7 +902,8 @@ export default function CityView({
       curve: 1.05,
     });
     setFi(0);
-  }, [city, hit, ready, still]);
+    // Only a different city moves the camera. Fresh incident data must never pull it back.
+  }, [city.id, ready, still]);
 
   useEffect(() => {
     const m = mapRef.current;
@@ -910,7 +923,7 @@ export default function CityView({
     // Mountains and valleys read through shading alone. A lifted 3D terrain would pull the map up
     // and away from the alert lines drawn on top of it, so the ground stays flat.
     const base = relief[city.id] ?? relief.cpt;
-    const shade = theme === "day" ? Math.min(0.7, base.shade) : base.shade;
+    const shade = theme === "day" ? Math.min(0.75, base.shade + 0.1) : base.shade;
     try {
       if (m.getLayer("tc-hillshade")) {
         m.setPaintProperty("tc-hillshade", "hillshade-exaggeration", shade);
