@@ -1,0 +1,64 @@
+/** What Izwi says in the on-screen guide. The same list feeds the pipeline, so each line is
+ * recorded in Izwi's voice ahead of time and playing one costs nothing. */
+export const GUIDE: { id: string; label: string; text: string }[] = [
+  {
+    id: "intro",
+    label: "What is this?",
+    text: "I'm Izwi, the SOC lead. This is a simulated security desk run by thirteen AI agents on public threat feeds. Pick a topic and I'll explain it.",
+  },
+  {
+    id: "tiles",
+    label: "The five tiles",
+    text: "The five tiles at the top show the desk at a glance: urgent cases, today's cases, how many findings Buza fact-checked, what waits on a human, and how old the data is. Tap any tile for the detail.",
+  },
+  {
+    id: "queue",
+    label: "The triage queue",
+    text: "The triage queue lists every open case, most urgent first. The chip on each card shows the stage that case has reached.",
+  },
+  {
+    id: "stages",
+    label: "Case stages",
+    text: "Every case moves through six stages: new, triaged, investigating, response, monitoring, and closed. The bar at the top of a case fills as it moves along.",
+  },
+  {
+    id: "severity",
+    label: "Red, orange, yellow",
+    text: "Red is critical, orange is high, yellow is medium, and grey is neutral. Severity comes from the evidence, not from how long a case has been open.",
+  },
+  {
+    id: "buza",
+    label: "Who is Buza?",
+    text: "Buza is the verification agent. He is rule code, not an AI model, and he checks every finding against nine tests before anything is built on it.",
+  },
+  {
+    id: "feed",
+    label: "The live feed",
+    text: "The live event feed shows the newest findings first. The places named are listed addresses on public blocklists, not victims.",
+  },
+  {
+    id: "map",
+    label: "The map",
+    text: "The map shows where listed addresses sit across South African provinces. Address locations are never finer than a city.",
+  },
+  {
+    id: "fresh",
+    label: "Why things repeat",
+    text: "The pipeline refreshes about every fifteen minutes. Many findings come from slow sources, such as the government list of exploited vulnerabilities, so the same items can stay on the board for a day.",
+  },
+  {
+    id: "human",
+    label: "Waiting on a human",
+    text: "The agents prepare each case, but a human analyst approves anything that changes the outcome. Those cases show under the waiting on a human tile.",
+  },
+  {
+    id: "news",
+    label: "The news banner",
+    text: "The news banner carries South African and global cyber stories, newest first, with their age. Open a story to read it at the source.",
+  },
+  {
+    id: "story",
+    label: "Hear a case",
+    text: "Open a case and press hear the case story to listen to each agent on that case, in their own voice.",
+  },
+];
