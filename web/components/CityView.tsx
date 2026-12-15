@@ -65,14 +65,19 @@ function resample(pts: [number, number][], n: number): [number, number, number][
 
 /** Calmer, more natural map: only the big well known places are named, mountains and green land read. */
 function naturalLook(m: maplibregl.Map, day: boolean) {
-  const hide = /label_other|label_village|place_other|place_suburb|place_village|highway-name|highway_name|highway-shield|road_shield|waterway_line_label|water_name_line|road_oneway/;
+  const hide = /highway-name|highway_name|highway-shield|road_shield|waterway_line_label|water_name_line|road_oneway/;
   const layers = m.getStyle().layers ?? [];
   for (const l of layers) {
     try {
       if (l.type === "symbol" && hide.test(l.id)) m.setLayoutProperty(l.id, "visibility", "none");
       if (l.type === "symbol" && /label_town|place_town|label_city|place_city/.test(l.id)) {
-        m.setLayoutProperty(l.id, "text-size", /town/.test(l.id) ? 14 : 17);
-        m.setLayoutProperty(l.id, "text-padding", 30);
+        m.setLayoutProperty(l.id, "text-size", /town/.test(l.id) ? 14 : 18);
+        m.setLayoutProperty(l.id, "text-padding", 14);
+      }
+      // Suburbs and villages come in only once you are close, so the wide map shows the big names.
+      if (l.type === "symbol" && /label_other|label_village|place_other|place_suburb|place_village/.test(l.id)) {
+        m.setLayerZoomRange(l.id, 10.2, 24);
+        m.setLayoutProperty(l.id, "text-padding", 10);
       }
       if (l.type === "fill" && /wood|forest/.test(l.id)) m.setPaintProperty(l.id, "fill-color", day ? "#b7d4a9" : "#10281c");
       if (l.type === "fill" && /park|grass/.test(l.id)) m.setPaintProperty(l.id, "fill-color", day ? "#c8e2ba" : "#0e2219");
@@ -116,6 +121,9 @@ function naturalLook(m: maplibregl.Map, day: boolean) {
     /* peaks are a nice to have */
   }
 }
+
+/** Alerts follow the street they land on. Off: the flying lines are the look people asked for. */
+const USE_ROADS = false;
 
 const TERRAIN =
   "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png";
@@ -475,6 +483,7 @@ export default function CityView({
   shotsRef.current = shots;
   // When you last moved the map yourself: nothing else moves the camera for 30 seconds after.
   const heldAt = useRef(0);
+  const touchedAt = useRef(0);
   const [failed, setFailed] = useState(false);
   const [sat, setSat] = useState(false);
   const [theme, setTheme] = useState<"day" | "night">(autoTheme);
@@ -609,6 +618,7 @@ export default function CityView({
     const hold = (e: { originalEvent?: unknown }) => {
       if (!e.originalEvent) return;
       heldAt.current = Date.now();
+      touchedAt.current = Date.now();
       m.stop();
       setPlaying(false);
       window.clearTimeout(resume);
@@ -616,8 +626,9 @@ export default function CityView({
         if (!manualPause.current) setPlaying(true);
       }, 30000);
     };
-    m.dragPan.enable();
+    m.dragPan.enable({ linearity: 0.2, deceleration: 2200, maxSpeed: 2800 });
     m.dragRotate.enable();
+    m.setMinZoom(1);
     m.touchZoomRotate.enable();
     m.on("dragstart", hold);
     m.on("moveend", () => {
@@ -628,7 +639,7 @@ export default function CityView({
     m.on("pitchstart", hold);
     // Alerts run along the street where they happen: look up the nearest road under each landing.
     const findRoads = () => {
-      if (!m.isStyleLoaded()) return;
+      if (!USE_ROADS || !m.isStyleLoaded()) return;
       const layers = (m.getStyle().layers ?? [])
         .filter((l) => {
           const sl = (l as { "source-layer"?: string })["source-layer"];
@@ -722,7 +733,7 @@ export default function CityView({
             tiles: [TERRAIN],
             encoding: "terrarium",
             tileSize: 256,
-            maxzoom: 14,
+            maxzoom: 11,
           });
           m.addLayer(
             {
@@ -827,7 +838,29 @@ export default function CityView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Out to the whole country or the whole world, and back. The camera stays where you put it.
+  const goWide = useCallback(
+    (where: "africa" | "world") => {
+      const m = mapRef.current;
+      if (!m) return;
+      heldAt.current = Date.now() + 60 * 60 * 1000;
+      touchedAt.current = Date.now();
+      setPlaying(false);
+      m.flyTo({
+        center: where === "africa" ? [24.5, -29] : [15, 12],
+        zoom: where === "africa" ? 4.9 : 1.6,
+        pitch: 0,
+        bearing: 0,
+        duration: still ? 0 : 2800,
+        curve: 1.2,
+        essential: true,
+      });
+    },
+    [still],
+  );
+
   const backToCity = useCallback(() => {
+    heldAt.current = 0;
     setFocus(null);
     mapRef.current?.flyTo({
       center: city.center,
@@ -847,6 +880,7 @@ export default function CityView({
       m.getSource("tc-targets") as maplibregl.GeoJSONSource | undefined
     )?.setData(towers(city, hit));
     setFocus(null);
+    heldAt.current = 0;
     m.flyTo({
       center: city.center,
       zoom: cityZoom(),
@@ -869,19 +903,21 @@ export default function CityView({
     const m = mapRef.current;
     if (!m || !ready) return;
     const relief: Record<string, { shade: number; lift: number }> = {
-      jhb: { shade: 0.85, lift: 2.4 },
-      dbn: { shade: 0.8, lift: 2.0 },
-      cpt: { shade: 0.6, lift: 1.7 },
+      jhb: { shade: 0.8, lift: 0 },
+      dbn: { shade: 0.8, lift: 0 },
+      cpt: { shade: 0.65, lift: 0 },
     };
-    // Mountains and valleys show by day as well as night.
+    // Mountains and valleys read through shading alone. A lifted 3D terrain would pull the map up
+    // and away from the alert lines drawn on top of it, so the ground stays flat.
     const base = relief[city.id] ?? relief.cpt;
-    const r = theme === "day" ? { shade: Math.min(0.75, base.shade), lift: Math.max(1.6, base.lift * 0.8) } : base;
+    const shade = theme === "day" ? Math.min(0.7, base.shade) : base.shade;
     try {
-      if (m.getLayer("tc-hillshade")) m.setPaintProperty("tc-hillshade", "hillshade-exaggeration", r.shade);
-      if (m.getSource("tc-dem")) {
-        if (r.lift > 0) m.setTerrain({ source: "tc-dem", exaggeration: r.lift });
-        else m.setTerrain(null);
+      if (m.getLayer("tc-hillshade")) {
+        m.setPaintProperty("tc-hillshade", "hillshade-exaggeration", shade);
+        m.setPaintProperty("tc-hillshade", "hillshade-shadow-color", theme === "day" ? "#6f7f95" : "#04070c");
+        m.setPaintProperty("tc-hillshade", "hillshade-highlight-color", theme === "day" ? "#ffffff" : "#2a3a52");
       }
+      m.setTerrain(null);
     } catch {
       /* terrain is a nice to have */
     }
@@ -943,39 +979,26 @@ export default function CityView({
   useEffect(() => {
     const m = mapRef.current;
     if (!m || !ready || !shot || focus) return;
-    const held = Date.now() - heldAt.current < 30000;
-    // Hold the strike until the street under it is drawn, then a car drives in along that road.
-    featStart.current = performance.now() + 60000;
-    const id = shot.id;
-    let live = true;
-    const begin = (tries: number) => {
-      if (!live) return;
-      findRoadsRef.current();
-      if (roadsRef.current[id] || tries >= 8) {
-        featStart.current = performance.now() + (still ? 0 : 300);
-        return;
-      }
-      window.setTimeout(() => begin(tries + 1), 450);
-    };
-    if (held) {
-      begin(0);
-    } else {
-      m.stop();
-      // A steady glide, close enough to the street that the car is easy to follow.
-      m.easeTo({
-        center: [shot.land.lng, shot.land.lat],
-        zoom: 13.1,
-        pitch: 58,
-        bearing: m.getBearing() + 6,
-        duration: still ? 0 : SETTLE + 600,
-        easing: (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2),
-        essential: true,
-      });
-      m.once("moveend", () => begin(0));
-    }
-    return () => {
-      live = false;
-    };
+    const land = paths[shots.indexOf(shot)]?.at(-1);
+    const centre: [number, number] =
+      shot.domestic && land
+        ? [(shot.pin.lng + land[0]) / 2, (shot.pin.lat + land[1]) / 2]
+        : [shot.pin.lng, shot.pin.lat];
+    featStart.current = performance.now() + (still ? 0 : SETTLE);
+    // Never take the camera back while you are moving it or looking at the wider map.
+    if (Date.now() - heldAt.current < 30000 || m.getZoom() < 9) return;
+    m.stop();
+    // One steady camera: a gentle glide that never swings out and back in. Places that are not in
+    // the city (a feed from elsewhere in South Africa) sit in a mid zoom, not a country-wide view.
+    m.easeTo({
+      center: centre,
+      zoom: shot.domestic ? 11.6 : cityZoom() + 0.5,
+      pitch: 58,
+      bearing: m.getBearing() + 6,
+      duration: still ? 0 : SETTLE + 600,
+      easing: (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2),
+      essential: true,
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shot?.id, ready]);
 
@@ -1032,6 +1055,18 @@ export default function CityView({
   }, [listen, shot?.id]);
   useEffect(() => () => stopSpeaking(run.current ?? -1), []);
 
+  // Zoomed out, the map keeps moving by itself: a slow steady pan, which stops the moment you touch it.
+  useEffect(() => {
+    const m = mapRef.current;
+    if (!m || !ready || still) return;
+    const id = window.setInterval(() => {
+      if (m.isMoving() || m.getZoom() >= 7 || Date.now() - touchedAt.current < 6000) return;
+      const c = m.getCenter();
+      m.easeTo({ center: [c.lng + 14, c.lat], duration: 7000, easing: (x: number) => x, essential: true });
+    }, 7200);
+    return () => clearInterval(id);
+  }, [ready, still]);
+
   // A slow drift of the camera while it plays, so the city never sits dead still.
   useEffect(() => {
     const m = mapRef.current;
@@ -1080,7 +1115,7 @@ export default function CityView({
         featStart.current == null
           ? null
           : performance.now() - featStart.current;
-      const fa = featured ? roadsRef.current[featured.id]?.approach : undefined;
+      const fa = USE_ROADS && featured ? roadsRef.current[featured.id]?.approach : undefined;
       const drive = fa && featIdx >= 0 ? paths.map((pp, i) => (i === featIdx ? fa : pp)) : paths;
       const { trails, heads, rings, flashes } = frame(
         shots,
@@ -1470,6 +1505,12 @@ export default function CityView({
                 Next
               </button>
             )}
+            <button className="btn btn-ghost" onClick={() => goWide("africa")}>
+              Africa
+            </button>
+            <button className="btn btn-ghost" onClick={() => goWide("world")}>
+              World
+            </button>
             <button
               className="btn btn-ghost"
               onClick={() => setSat((v) => !v)}
