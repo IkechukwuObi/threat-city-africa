@@ -87,6 +87,7 @@ export default function Guide() {
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
   const [now, setNow] = useState<string | null>(null);
   const [explain, setExplain] = useState(true);
+  const [dragging, setDragging] = useState(false);
   const nowRef = useRef<string | null>(null);
   nowRef.current = now;
   const drag = useRef<{ dx: number; dy: number; sx: number; sy: number } | null>(null);
@@ -134,7 +135,7 @@ export default function Guide() {
       lit.classList.add("guide-hl");
       timer = window.setTimeout(() => {
         if (nowRef.current !== id) sayRef.current(id!);
-      }, 700);
+      }, 250);
     };
     document.addEventListener("pointerover", over);
     return () => {
@@ -156,6 +157,7 @@ export default function Guide() {
   const down = (e: React.PointerEvent) => {
     const r = box.current!.getBoundingClientRect();
     drag.current = { dx: e.clientX - r.left, dy: e.clientY - r.top, sx: e.clientX, sy: e.clientY };
+    setDragging(true);
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
   };
   const move = (e: React.PointerEvent) => {
@@ -164,6 +166,7 @@ export default function Guide() {
   const up = (e: React.PointerEvent) => {
     const d = drag.current;
     drag.current = null;
+    setDragging(false);
     // A tap on her face (no drag) opens or folds the panel.
     if (d && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 5 && (e.target as Element).closest(".guide-face")) {
       setOpen((o) => !o);
@@ -190,7 +193,7 @@ export default function Guide() {
     : { right: 24, bottom: 24 };
 
   return (
-    <div ref={box} className={`guide ${open ? "" : "guide-min"} ${now ? "guide-speaking" : ""}`} style={style} role="complementary" aria-label="Guide">
+    <div ref={box} className={`guide ${open ? "" : "guide-min"} ${now ? "guide-speaking" : ""} ${dragging ? "guide-dragging" : ""}`} style={style} role="complementary" aria-label="Guide">
       <div className="guide-bar" onPointerDown={down} onPointerMove={move} onPointerUp={up}>
         <span className="guide-face" title="Izwi: tap me, or drag me anywhere">
           <IzwiFace />

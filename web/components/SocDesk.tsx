@@ -201,8 +201,9 @@ const CASE_CSS = `
 .ticker .ticker-track { display: block; flex: 1 1 0; min-width: 0; padding-left: 0; gap: 0; animation: none; overflow: hidden; }
 .ticker .ticker-run { display: inline-flex; width: max-content; animation: ticker 150s linear infinite; }
 .ticker .ticker-run:hover { animation-play-state: paused; }
-.guide { position: fixed; z-index: 60; width: 232px; background: rgba(8, 11, 17, 0.42); backdrop-filter: blur(6px); border: 1px solid rgba(255,255,255,0.12); border-radius: 14px; color: var(--text); box-shadow: 0 6px 22px rgba(0,0,0,0.3); touch-action: none; opacity: 0.92; transition: opacity .2s; }
-.guide:hover { opacity: 1; }
+.guide { position: fixed; z-index: 60; width: 232px; background: rgba(8, 11, 17, 0.14); border: 1px solid rgba(255,255,255,0.08); border-radius: 14px; color: var(--text); text-shadow: 0 1px 3px rgba(0,0,0,0.85); touch-action: none; transition: background .15s, border-color .15s; }
+.guide:hover { background: rgba(8, 11, 17, 0.3); }
+.guide-dragging, .guide-dragging:hover { background: transparent; border-color: rgba(255,255,255,0.04); }
 .guide-bar { display: flex; align-items: center; gap: 6px; padding: 5px 8px; cursor: grab; user-select: none; }
 .guide-bar:active { cursor: grabbing; }
 .guide-bar b { font-size: 12px; flex: 1; }

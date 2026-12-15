@@ -393,6 +393,13 @@ export default function CityView({
   const [listen, setListen] = useState(false);
   const [still, setStill] = useState(false);
   const [ready, setReady] = useState(false);
+  // The real road at each alert's location, found from the map's own street tiles once they are drawn.
+  const roadsRef = useRef<Record<string, [number, number, number][]>>({});
+  const [roadsV, setRoadsV] = useState(0);
+  const shotsRef = useRef(shots);
+  shotsRef.current = shots;
+  // When you last moved the map yourself: nothing else moves the camera for 30 seconds after.
+  const heldAt = useRef(0);
   const [failed, setFailed] = useState(false);
   const [sat, setSat] = useState(false);
   const [theme, setTheme] = useState<"day" | "night">(autoTheme);
@@ -526,6 +533,7 @@ export default function CityView({
     let resume: number | undefined;
     const hold = (e: { originalEvent?: unknown }) => {
       if (!e.originalEvent) return;
+      heldAt.current = Date.now();
       m.stop();
       setPlaying(false);
       window.clearTimeout(resume);
@@ -533,10 +541,79 @@ export default function CityView({
         if (!manualPause.current) setPlaying(true);
       }, 30000);
     };
+    m.dragPan.enable();
+    m.dragRotate.enable();
+    m.touchZoomRotate.enable();
     m.on("dragstart", hold);
+    m.on("moveend", () => {
+      if (Date.now() - heldAt.current < 1000) heldAt.current = Date.now();
+    });
     m.on("zoomstart", hold);
     m.on("rotatestart", hold);
     m.on("pitchstart", hold);
+    // Alerts run along the street where they happen: look up the nearest road under each landing.
+    const findRoads = () => {
+      if (!m.isStyleLoaded()) return;
+      const layers = (m.getStyle().layers ?? [])
+        .filter((l) => {
+          const sl = (l as { "source-layer"?: string })["source-layer"];
+          return sl === "transportation" && l.type === "line" && !/rail|ferry|path|pedestrian|aerial|casing|track|steps/i.test(l.id);
+        })
+        .map((l) => l.id);
+      if (!layers.length) return;
+      let added = false;
+      for (const sh of shotsRef.current) {
+        if (roadsRef.current[sh.id]) continue;
+        const { lng, lat } = sh.land;
+        const px = m.project([lng, lat]);
+        const cv = m.getCanvas();
+        if (px.x < 0 || px.y < 0 || px.x > cv.clientWidth || px.y > cv.clientHeight) continue;
+        const R = 70;
+        const fs = m.queryRenderedFeatures(
+          [
+            [px.x - R, px.y - R],
+            [px.x + R, px.y + R],
+          ],
+          { layers },
+        );
+        const kx = 111_320 * Math.cos((lat * Math.PI) / 180);
+        const ky = 110_574;
+        let best: { line: [number, number][]; k: number; d: number } | null = null;
+        for (const f of fs) {
+          const g = f.geometry;
+          const lines: [number, number][][] =
+            g.type === "LineString" ? [g.coordinates as [number, number][]] : g.type === "MultiLineString" ? (g.coordinates as [number, number][][]) : [];
+          for (const line of lines) {
+            line.forEach((pt, k) => {
+              const d = Math.hypot((pt[0] - lng) * kx, (pt[1] - lat) * ky);
+              if (!best || d < best.d) best = { line, k, d };
+            });
+          }
+        }
+        const b = best as { line: [number, number][]; k: number; d: number } | null;
+        if (!b || b.d > 400) continue;
+        // About 700 metres of that road each way from the spot.
+        const walk = (dir: 1 | -1) => {
+          const out: [number, number, number][] = [];
+          let acc = 0;
+          for (let i = b.k + dir; i >= 0 && i < b.line.length && acc < 700; i += dir) {
+            const a = b.line[i - dir];
+            const c2 = b.line[i];
+            acc += Math.hypot((c2[0] - a[0]) * kx, (c2[1] - a[1]) * ky);
+            out.push([c2[0], c2[1], 0]);
+          }
+          return out;
+        };
+        const here = b.line[b.k];
+        const path = [...walk(-1).reverse(), [here[0], here[1], 0] as [number, number, number], ...walk(1)];
+        if (path.length >= 2) {
+          roadsRef.current[sh.id] = path;
+          added = true;
+        }
+      }
+      if (added) setRoadsV((v) => v + 1);
+    };
+    m.on("idle", findRoads);
     let fellBack = false;
     m.on("error", () => {
       if (!fellBack && !m.isStyleLoaded()) {
@@ -783,6 +860,9 @@ export default function CityView({
       shot.domestic && land
         ? [(shot.pin.lng + land[0]) / 2, (shot.pin.lat + land[1]) / 2]
         : [shot.pin.lng, shot.pin.lat];
+    const held = Date.now() - heldAt.current < 30000;
+    featStart.current = performance.now() + (still ? 0 : SETTLE);
+    if (held) return;
     m.stop();
     // One steady camera: a gentle glide that never swings out and back in. Places that are not in
     // the city (a feed from elsewhere in South Africa) sit in a mid zoom, not a country-wide view.
@@ -857,7 +937,7 @@ export default function CityView({
     const m = mapRef.current;
     if (!m || !ready || still || !playing || focus) return;
     const id = window.setInterval(() => {
-      if (!m.isMoving())
+      if (!m.isMoving() && Date.now() - heldAt.current > 30000)
         m.easeTo({
           bearing: m.getBearing() + 5,
           duration: 7800,
@@ -908,6 +988,20 @@ export default function CityView({
         featIdx,
         playing ? ft : null,
       );
+      // Alerts that run along the real road at each location: a soft halo, a bright core and a runner.
+      const tNow = performance.now();
+      shots.forEach((sh, i) => {
+        const road = roadsRef.current[sh.id];
+        if (!road) return;
+        const col = colourOf(sh);
+        const dimR = featIdx >= 0 && i !== featIdx ? 0.6 : 1;
+        trails.push({ path: road, color: [...col, Math.round(70 * dimR)], width: 16 });
+        trails.push({ path: road, color: [...col, Math.round(235 * dimR)], width: 4 });
+        const u = still ? 0.5 : (((tNow / 2200 + i * 0.29) % 1) + 1) % 1;
+        const at = Math.min(road.length - 1, Math.floor(u * (road.length - 1)));
+        heads.push({ p: road[at], c: col, r: 11 });
+        heads.push({ p: road[at], c: [255, 255, 255], r: 4 });
+      });
       const pulse = still ? 0 : (performance.now() % 1600) / 1600;
       const pinC: RGB = featured ? colourOf(featured) : STOPPED;
       overlay.setProps({
@@ -1075,7 +1169,7 @@ export default function CityView({
       cancelAnimationFrame(raf);
       c.base = now();
     };
-  }, [shots, paths, city, hit, ready, playing, still, shot]);
+  }, [shots, paths, city, hit, ready, playing, still, shot, roadsV]);
 
   const url = shot?.source ? safeSourceUrl(shot.source.url) : null;
   const through = shot?.outcome === "through";
