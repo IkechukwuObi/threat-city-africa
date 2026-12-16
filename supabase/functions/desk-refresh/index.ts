@@ -29,10 +29,10 @@ const FEEDS: Feed[] = [
   ["Information Regulator", "https://inforegulator.org.za/feed/", "official", false, 24 * 45],
   ["SABRIC", "https://www.sabric.co.za/feed/", "official", true, 24 * 45],
   ["SA Government", "https://www.gov.za/news-feed", "official", true, 24 * 7],
-  ["MyBroadband", "https://mybroadband.co.za/news/feed", "local", true, 72],
+  ["MyBroadband", ["https://mybroadband.co.za/news/feed", "https://news.google.com/rss/search?q=site:mybroadband.co.za+(cyber+OR+hack+OR+breach+OR+ransomware+OR+fraud)&hl=en-ZA&gl=ZA&ceid=ZA:en"], "local", true, 72],
   ["TechCentral", "https://techcentral.co.za/feed/", "local", true, 72],
   ["ITWeb", "https://www.itweb.co.za/rss", "local", true, 72],
-  ["BusinessTech", "https://businesstech.co.za/news/feed/", "local", true, 72],
+  ["BusinessTech", ["https://businesstech.co.za/news/feed/", "https://news.google.com/rss/search?q=site:businesstech.co.za+(cyber+OR+hack+OR+breach+OR+ransomware+OR+fraud)&hl=en-ZA&gl=ZA&ceid=ZA:en"], "local", true, 72],
   ["Daily Maverick", "https://www.dailymaverick.co.za/dmrss/", "local", true, 72],
   ["Moneyweb", "https://www.moneyweb.co.za/feed/", "local", true, 72],
   ["TimesLIVE", "https://www.timeslive.co.za/arc/outboundfeeds/rss/category/news/", "local", true, 72],
@@ -135,11 +135,19 @@ async function sanren(now: Date): Promise<Item[]> {
 }
 
 // ---------- breaches.py ----------
-const BREACH = /\b(data breach|breach(?:ed|es)?|data leak|leak(?:ed|s)?|ransomware|cyber ?-?attack(?:s|ed)?|hack(?:ed|ers?)?|compromised|exposed (?:data|records|customer)|stolen data|extortion|cyber incident|security incident|breached accounts|systems? (?:down|offline))\b/i;
+const BREACH = /\b(data breach|breach(?:ed|es)?|data leak|leak(?:ed|s)?|ransomware|cyber ?-?attack(?:s|ed)?|hacked|compromised|exposed (?:data|records|customer)|stolen data|extortion|cyber incident|security incident|breached accounts|systems? (?:down|offline))\b/i;
 const NOT_INCIDENT = /\b(how to|tips|what is|explained|webinar|podcast|breach of contract|opinion|guide to|lessons from|sponsored|partner content|is your)\b|\?$/i;
 const OFFICIAL = new Set(["Information Regulator", "SABRIC", "SANReN CSIRT", "SA Government"]);
 const STOP = new Set(`a an the and or of in on at to for from with by after as into over amid via new news south africa african sa global world report reports reported says said confirms confirmed hit hits hackers hacker breach breaches data leak leaks ransomware attack attacks cyber cyberattack incident security millions million thousands customers users accounts records exposed stolen alleged probe police government department minister city hospital bank banks company group firm us uk eu china russia north korea iran chinese russian microsoft windows google apple linux android ios chrome monday tuesday wednesday thursday friday saturday sunday january february march april may june july august september october november december top big major largest biggest`.split(/\s+/));
-const isIncident = (n: Item) => n.outlet === "Have I Been Pwned" || (BREACH.test(`${n.title} ${n.summary}`) && !NOT_INCIDENT.test(n.title));
+const LEAK = /\b(data breach|breach(?:ed|es)?|data leak|leak(?:ed|s)?|ransomware|stolen data|exposed (?:data|records|customer)|extortion|breached accounts|customer data|personal (?:data|information))\b/i;
+const VULN_ONLY = /\b(exploit\w*|vulnerab\w*|flaw|cve-\d+|patch\w*|zero[- ]day|worm|botnet|malware campaign)\b/i;
+const isIncident = (n: Item) => {
+  if (n.outlet === "Have I Been Pwned") return true;
+  const blob = `${n.title} ${n.summary}`;
+  if (!BREACH.test(blob) || NOT_INCIDENT.test(n.title)) return false;
+  // A story about a flaw or a worm is a vulnerability story unless it names stolen or leaked data.
+  return !(VULN_ONLY.test(n.title) && !LEAK.test(n.title));
+};
 function orgOf(title: string): string | null {
   if (title.includes(" - ") && title.trimEnd().endsWith("accounts")) return title.split(" - ")[0].trim() || null;
   const words = title.match(/[A-Za-z][\w&.'-]*/g) ?? [];
@@ -308,8 +316,9 @@ function lindela(prev: any, status: any[], news: any, now: Date, attackAt: strin
     s.status = s.consecutive_failures >= 3 ? "failing" : s.consecutive_failures > 0 ? "degraded" : (s.last_change && (+new Date(s.last_attempt) - +new Date(s.last_change)) / 3600e3 > (s.expect_hours ?? 72) ? "quiet" : "healthy");
     state[f.outlet] = s;
   }
-  const seq = { ...(prev?.seq ?? {}) };
-  const open = new Map<string, any>((prev?.cases ?? []).filter((c: any) => c.state === "Open").map((c: any) => [c.key, c]));
+  const seq: Record<string, number> = { ...(prev?.seq ?? {}) };
+  for (const c of prev?.cases ?? []) { const m = /^HC-(\d{8})-(\d{3})$/.exec(c.id ?? ""); if (m) seq[m[1]] = Math.max(seq[m[1]] ?? 0, +m[2]); }
+  const open = new Map<string, any>((prev?.cases ?? []).filter((c: any) => c.state === "Open").map((c: any) => [c.key ?? (c.source ? `source:${c.source}` : `case:${c.id}`), c]));
   const closed = (prev?.cases ?? []).filter((c: any) => c.state === "Closed");
   const newId = () => { const d = at.slice(0, 10).replace(/-/g, ""); seq[d] = (seq[d] ?? 0) + 1; return `HC-${d}-${String(seq[d]).padStart(3, "0")}`; };
   const openCase = (key: string, title: string, severity: string, note: string) => open.set(key, { id: newId(), key, title, severity, state: "Open", opened_at: at, updated_at: at, owner: "Lindela", history: [{ at, agent: "Lindela", state: "Open", note }] });
@@ -384,6 +393,8 @@ Deno.serve(async (req) => {
       try {
         let got = await parse(await get(r), outlet, origin, filtered, keep, now);
         if (r.includes("news.google.com")) got = got.map((g) => ({ ...g, title: g.title.replace(new RegExp(`\\s+-\\s+${outlet}$`), ""), via: "Google News" }));
+        // An answer with nothing in it after a refusal: try the next route before settling for empty.
+        if (!got.length && i > 0 && i < routes.length - 1) { errors.push("empty"); continue; }
         status.push({ outlet, ok: true, items: got.length, ...(i ? { route: `fallback ${i}${r.includes("news.google.com") ? ", Google News" : ""}`, primary_error: errors[0] } : {}) });
         return got;
       } catch (e) { errors.push(why(e)); }
@@ -417,8 +428,10 @@ Deno.serve(async (req) => {
   const openN = cases.filter((c: Case) => c.state !== "Closed").length;
   const socOut = { ...s0, cases: cases.slice(0, 60), seq, approvals, desk_refreshed_at: at, counts: { ...(s0.counts ?? {}), open: openN, breach_opened: tally.opened, breach_advanced: tally.advanced, breach_closed: tally.closed } };
   // Before the first run there is no sources.json in the warehouse: start from the copy built into the site.
-  const prevSources = sources ?? await fetch(`${SITE}/data/sources.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  const prevSources = sources ?? await fetch(`${SITE}/data/sources.json`, { headers: { "User-Agent": UA } }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
   const src = lindela(prevSources, status, news, now, latest?.generated_at ?? null);
-  await writeFiles({ "news.json": news, "events.json": ev, "soc.json": socOut, "sources.json": src }, at);
+  const files: Record<string, any> = { "news.json": news, "events.json": ev, "soc.json": socOut };
+  if (src.groups.length) files["sources.json"] = src;
+  await writeFiles(files, at);
   return new Response(JSON.stringify({ ok: true, at, feeds: status.length, answered: status.filter((f) => f.ok).length, stories: uniq.length, breach_findings: found.length, ...tally }), { headers: { "Content-Type": "application/json" } });
 });
