@@ -1,6 +1,6 @@
 // Izwi's voice step: renders new desk lines with ElevenLabs, the primary voice.
 // Runs on its own pg_cron schedule (10, 25, 40 and 55 past each hour), after the refreshes.
-// - Lines: the SOC Lead line, then every line of the open critical and high cases, then each open
+// - Lines: the SOC Lead line, the hover guide's explanations, then every line of the open critical and high cases, then each open
 //   case's brief, each in its agent's ElevenLabs voice (pipeline/threatcity/eleven_voices.json).
 // - Cache: one mp3 per agent voice and text, named by a hash, in the public "voice" storage
 //   bucket. A line already voiced is never paid for again.
@@ -10,7 +10,7 @@
 //   pre-rendered free clips (Microsoft Leah and Luke, Kokoro), else the browser's South African voice.
 // The key is read from the ELEVENLABS_API_KEY secret and never written anywhere.
 
-import { beatsFor } from "./agents.ts";
+import { beatsFor, guideLines } from "./agents.ts";
 
 const UA = "threat-city-pipeline/0.1 (portfolio research project)";
 const URL_ = Deno.env.get("SUPABASE_URL")!;
@@ -26,6 +26,7 @@ const H: Record<string, string> = KEY.startsWith("sb_")
   : { apikey: KEY, Authorization: `Bearer ${KEY}`, "Content-Type": "application/json" };
 const EL_KEY = Deno.env.get("ELEVENLABS_API_KEY") ?? "";
 const MODEL = Deno.env.get("ELEVENLABS_MODEL") ?? "eleven_flash_v2_5";
+const GUIDE_URL = "https://raw.githubusercontent.com/IkechukwuObi/threat-city-africa/main/web/lib/guide.ts";
 const VOICES_URL = "https://raw.githubusercontent.com/IkechukwuObi/threat-city-africa/main/pipeline/threatcity/eleven_voices.json";
 const DAILY_CAP = Number(Deno.env.get("ELEVENLABS_DAILY_CHARS") ?? 20000);
 const RUN_CAP = 6000;
@@ -57,7 +58,7 @@ async function sha(text: string) {
 
 type Line = { key: string; agent: string; text: string; why: string };
 
-function linesFrom(soc: any, onlyCase: string | null): Line[] {
+function linesFrom(soc: any, onlyCase: string | null, guide: string[] = []): Line[] {
   const out: Line[] = [];
   const add = (agent: string, text: string, why: string) => {
     const k = VOICE_KEY[agent];
@@ -72,6 +73,8 @@ function linesFrom(soc: any, onlyCase: string | null): Line[] {
     return out;
   }
   if (soc?.lead?.text) add("Izwi", soc.lead.text, "SOC Lead line");
+  // The hover guide: short fixed lines, voiced once and kept.
+  for (const g of guide) add("Izwi", g, "hover guide");
   for (const c of open.filter((c: any) => c.severity === "critical" || c.severity === "high"))
     for (const t of c.thread ?? []) add(t.agent, t.text, `case ${c.id}`);
   for (const c of open) { const b = (c.thread ?? []).find((t: any) => t.kind === "brief"); if (b) add(b.agent, b.text, `brief ${c.id}`); }
@@ -90,7 +93,8 @@ Deno.serve(async (req) => {
   const today = usage.today?.day === day ? usage.today : { day, chars: 0 };
   const thisMonth = usage.month?.month === month ? usage.month : { month, chars: 0 };
   const runCap = Math.min(RUN_CAP, Number(u.searchParams.get("max") ?? RUN_CAP));
-  const lines = linesFrom(soc, u.searchParams.get("case"));
+  const guide = await fetch(GUIDE_URL, { headers: { "User-Agent": UA } }).then((r) => (r.ok ? r.text() : "")).then(guideLines).catch(() => [] as string[]);
+  const lines = linesFrom(soc, u.searchParams.get("case"), guide);
   let sent = 0, voiced = 0, cached = 0, failed = 0, credits = 0;
   let stopped: string | null = EL_KEY ? null : "no ElevenLabs key set";
   const voices: Record<string, string> = EL_KEY ? await fetch(VOICES_URL, { headers: { "User-Agent": UA } }).then((r) => (r.ok ? r.json() : {})).catch(() => ({})) : {};
@@ -134,7 +138,7 @@ Deno.serve(async (req) => {
   }
   today.chars += sent; thisMonth.chars += sent;
   // Keep the clips for lines still on the desk, plus the newest 300.
-  const live = new Set(linesFrom(soc, null).map((l) => `${l.key}|${l.text}`));
+  const live = new Set(linesFrom(soc, null, guide).map((l) => `${l.key}|${l.text}`));
   const keep = Object.fromEntries(Object.entries(clips).filter(([k], i, all) => live.has(k) || i >= all.length - 300));
   const run = { at, lines: lines.length, voiced, cached, failed, chars: sent, elevenlabs_charge: credits, stopped };
   const body = {

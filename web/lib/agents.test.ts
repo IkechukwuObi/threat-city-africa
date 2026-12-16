@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { agentCases, beatsFor, PLAN, supervise, type Beat } from "./agents";
+import { agentCases, beatsFor, guideLines, PLAN, supervise, type Beat } from "./agents";
+import { GUIDE } from "./guide";
 
 const now = new Date("2026-12-16T12:34:00Z");
 const ago = (m: number) => new Date(+now - m * 6e4).toISOString();
@@ -57,6 +58,13 @@ describe("supervisor", () => {
     expect(s1.cases[0]).toMatchObject({ key: "agent:Tolk:attack-refresh", state: "Open", severity: "high" });
     const s2 = agentCases(s1, supervise(all(5), now), now);
     expect(s2.cases[0].state).toBe("Closed");
+  });
+});
+
+describe("guide lines for the voice step", () => {
+  it("reads every guide line from the source, exactly as the site speaks it", () => {
+    const src = readFileSync(join(__dirname, "guide.ts"), "utf8");
+    expect(guideLines(src)).toEqual(GUIDE.map((g) => g.text));
   });
 });
 

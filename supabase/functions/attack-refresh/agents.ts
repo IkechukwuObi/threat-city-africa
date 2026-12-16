@@ -109,3 +109,12 @@ export function agentCases(sources: Any, sup: ReturnType<typeof supervise>, now:
   const openHc = cs.filter((c) => c.state === "Open");
   return { ...sources, seq, cases: [...openHc, ...cs.filter((c) => c.state !== "Open" && +now - +new Date(c.updated_at) <= 48 * 36e5).slice(0, 10)] };
 }
+
+/** Izwi's guide lines, read from the source of web/lib/guide.ts, so the voice step can record them. */
+export function guideLines(source: string): string[] {
+  const out: string[] = [];
+  for (const m of source.matchAll(/\btext:\s*"((?:[^"\\]|\\.)*)"/g)) {
+    try { out.push(JSON.parse(`"${m[1]}"`)); } catch { /* skip a line that does not parse */ }
+  }
+  return out;
+}
