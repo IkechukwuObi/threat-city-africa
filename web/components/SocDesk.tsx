@@ -421,9 +421,19 @@ const FEEDS_CSS = `
 .sd-feeds.bad{border-color:#c4452b;color:#f3b4a6}
 .sd-feeds.bad .sd-dot{background:#e5533a}
 .sd-feeds-go{margin-left:auto;text-decoration:underline;opacity:.85}
-.sd-status{margin:12px 0 0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-.sd-status .sd-feeds{margin:0}
-@media (max-width:1180px){.sd-status{grid-template-columns:1fr}}
+.sd-flow{display:flex;align-items:center;flex-wrap:wrap;gap:4px 0;margin:10px 0 0;font-size:13px}
+.sd-flow-stage{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 6px;color:inherit;text-decoration:none;border-radius:8px}
+.sd-flow-stage:hover b{text-decoration:underline}
+.sd-flow-stage span:last-child{color:var(--text-2,#9aa7b4)}
+.sd-flow-stage.bad b,.sd-flow-stage.bad span:last-child{color:#f3b4a6}
+.sd-flow-dot{width:9px;height:9px;border-radius:50%;background:#3fb27f;box-shadow:0 0 0 0 rgba(63,178,127,.6);animation:sd-live 2s ease-in-out infinite}
+.sd-flow-stage.bad .sd-flow-dot{background:#e5533a;box-shadow:0 0 0 0 rgba(229,83,58,.6)}
+.sd-flow-pipe{position:relative;width:40px;height:2px;background:rgba(255,255,255,.18);overflow:hidden;margin:0 4px}
+.sd-flow-pipe i{position:absolute;top:-1px;left:-10%;width:4px;height:4px;border-radius:50%;background:#e9c46a;animation:ip-run 1.8s linear infinite}
+.sd-flow-pipe i:nth-child(2){animation-delay:.9s}
+.sd-flow-stage:focus-visible{outline:2px solid var(--amber,#e9c46a);outline-offset:2px}
+@keyframes sd-live{50%{box-shadow:0 0 0 5px rgba(63,178,127,0)}}
+@media (max-width:760px){.sd-flow-pipe{display:none}.sd-flow{flex-direction:column;align-items:flex-start}}
 .sd-feeds:focus-visible{outline:2px solid var(--amber,#e9c46a);outline-offset:2px}
 `;
 
@@ -738,63 +748,6 @@ export default function SocDesk({
         </div>
       </header>
 
-      {/* Pipeline and agent health lead the desk: if the data or an agent is off, you see it first. */}
-      <div className="sd-status" role="group" aria-label="Pipeline and agent health">
-          {sources && (() => {
-          const items = sources.groups.flatMap((g) => g.items).filter((i) => i.status !== "planned");
-          const ok = items.filter((i) => i.status === "healthy" || i.status === "quiet").length;
-          const down = items.filter((i) => i.status === "failing" || i.status === "degraded");
-          const cases = sources.cases.filter((c) => c.state === "Open").length;
-          return (
-            <a href="/admin" onClick={(e) => { if (onAdmin) { e.preventDefault(); onAdmin(); } }} className={`sd-feeds ${down.length ? "bad" : ""}`}>
-              <span className="sd-dot" aria-hidden />
-              {ok} of {items.length} feeds healthy
-              {down.length ? `, ${down.map((d) => d.name).join(", ")} ${down.length === 1 ? "is" : "are"} down` : ""}
-              {cases ? `. ${cases} health case${cases === 1 ? "" : "s"} open` : ""}
-              <span className="sd-feeds-go">Source health</span>
-            </a>
-          );
-        })()}
-        {agents && (
-          <a href="/admin" onClick={(e) => { if (onAdmin) { e.preventDefault(); onAdmin(); } }} className={`sd-feeds ${agents.ok && agentsFresh ? "" : "bad"}`}>
-            <span className="sd-dot" aria-hidden />
-            {agentsFresh
-              ? agents.summary
-              : `The agent supervisor last checked in ${Math.round((tick - new Date(agents.at).getTime()) / 60000)} min ago.`}
-            <span className="sd-feeds-go">Agent status</span>
-          </a>
-        )}
-        {consistencyN > 0 && (
-          <span className={`sd-feeds ${consistencyOk === consistencyN ? "" : "bad"}`}>
-            <span className="sd-dot" aria-hidden />
-            {consistencyOk} of {consistencyN} consistency checks passed, Sarah reads every line back
-          </span>
-        )}
-      </div>
-      {urgent && leadLine ? (
-        <section
-          className={`sd-lead sev-${urgent.severity}`}
-          aria-label="SOC Lead"
-        >
-          <span className="sd-sev">{sevOf(urgent.severity).label}</span>
-          <p>
-            <Agent name="Izwi" /> {leadLine}
-          </p>
-          <button className="btn btn-ghost" onClick={() => openCase(urgent.id)}>
-            Open {urgent.id}
-          </button>
-        </section>
-      ) : leadBad && urgentOpen.length ? (
-        <p className="sd-quiet sd-held" role="status">
-          {urgentOpen.length} critical or high case{urgentOpen.length === 1 ? " is" : "s are"} open. Lindela held
-          back the SOC Lead&apos;s line because it did not match the case data; open the
-          queue for the cases themselves.
-        </p>
-      ) : (
-        <p className="sd-quiet">
-          No critical or high cases open, so the SOC Lead stays quiet.
-        </p>
-      )}
 
       <div className="sd-tiles" role="group" aria-label="Summary, select a tile to see what is behind it">
         {[
@@ -989,6 +942,30 @@ export default function SocDesk({
       )}
 
       <Ticker items={news} />
+      {/* The pipeline at a glance, under the alerts and the news: feeds in, agents working, every line checked. */}
+      {(() => {
+        const items = sources ? sources.groups.flatMap((g) => g.items).filter((x) => x.status !== "planned") : [];
+        const ok = items.filter((x) => x.status === "healthy" || x.status === "quiet").length;
+        const down = items.filter((x) => x.status === "failing" || x.status === "degraded");
+        const agentsOk = !!agents && agents.ok && agentsFresh;
+        const go = (e: React.MouseEvent) => { if (onAdmin) { e.preventDefault(); onAdmin(); } };
+        const stage = (key: string, good: boolean, label: string, detail: string) => (
+          <a key={key} href="/admin" onClick={go} className={`sd-flow-stage ${good ? "" : "bad"}`} title={detail}>
+            <span className="sd-flow-dot" aria-hidden />
+            <b>{label}</b>
+            <span>{detail}</span>
+          </a>
+        );
+        return (
+          <nav className="sd-flow" aria-label="Pipeline health, open the admin section for detail">
+            {sources && stage("feeds", !down.length, `${ok} of ${items.length} feeds`, down.length ? `${down.map((d) => d.name).join(", ")} down` : "all answering")}
+            <span className="sd-flow-pipe" aria-hidden><i /><i /></span>
+            {agents && stage("agents", agentsOk, agentsFresh ? (agents.summary.match(/^\d+ of \d+ agents/)?.[0] ?? "Agents") : "Supervisor late", agentsFresh ? (agents.ok ? "on schedule" : agents.summary.replace(/^[^;]*;\s*/, "")) : `last check ${Math.round((tick - new Date(agents.at).getTime()) / 60000)} min ago`)}
+            <span className="sd-flow-pipe" aria-hidden><i /><i /></span>
+            {consistencyN > 0 && stage("checks", consistencyOk === consistencyN, `${consistencyOk} of ${consistencyN} checks`, "Sarah reads every line back")}
+          </nav>
+        );
+      })()}
       <Guide />
 
       <p className="sd-note">
@@ -996,6 +973,31 @@ export default function SocDesk({
         It analyses public attack feeds, exploited flaws and breach news, not a
         client's own network. Counts are addresses on public blocklists, not victims.
       </p>
+
+      {urgent && leadLine ? (
+        <section
+          className={`sd-lead sev-${urgent.severity}`}
+          aria-label="SOC Lead"
+        >
+          <span className="sd-sev">{sevOf(urgent.severity).label}</span>
+          <p>
+            <Agent name="Izwi" /> {leadLine}
+          </p>
+          <button className="btn btn-ghost" onClick={() => openCase(urgent.id)}>
+            Open {urgent.id}
+          </button>
+        </section>
+      ) : leadBad && urgentOpen.length ? (
+        <p className="sd-quiet sd-held" role="status">
+          {urgentOpen.length} critical or high case{urgentOpen.length === 1 ? " is" : "s are"} open. Lindela held
+          back the SOC Lead&apos;s line because it did not match the case data; open the
+          queue for the cases themselves.
+        </p>
+      ) : (
+        <p className="sd-quiet">
+          No critical or high cases open, so the SOC Lead stays quiet.
+        </p>
+      )}
 
 
       {failed.length > 0 && (

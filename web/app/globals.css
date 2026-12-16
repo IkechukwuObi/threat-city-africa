@@ -982,17 +982,27 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--cyan); outline-
 .intro-list { margin: 10px 0 0; padding: 0; list-style: none; display: grid; gap: 6px; }
 .intro-list li { font-size: 13.5px; line-height: 1.35; color: #fff; padding: 6px 8px; border-left: 3px solid var(--amber); background: rgba(255,255,255,0.06); border-radius: 4px; animation: iw-in 500ms ease-out both; }
 .iw { display: inline-block; white-space: pre; animation: iw-in 420ms cubic-bezier(.2,.7,.2,1) both; }
+@keyframes iw-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes ip-blink { 0%, 100% { opacity: 0.2; } 50% { opacity: 1; } }
+@keyframes intro-fade { to { opacity: 0; } }
 @keyframes iw-in { from { opacity: 0; transform: translateY(8px); filter: blur(3px); } to { opacity: 1; transform: none; filter: none; } }
-.intro-loader { width: 18px; height: 18px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.2); border-top-color: var(--amber); animation: intro-spin 900ms linear infinite; flex: none; }
-.intro-loader.paused { animation-play-state: paused; }
+/* The loader: a data pipeline. Each stage lights as its agent finishes; packets run along the live segment. */
+.intro-pipe { display: flex; align-items: flex-start; flex: 1 1 100%; gap: 0; }
+.ip-node { position: relative; flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.ip-dot { position: relative; z-index: 1; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 9px; font-weight: 700; color: #06101a; background: rgba(255,255,255,0.14); border: 2px solid rgba(255,255,255,0.25); transition: background 400ms ease, border-color 400ms ease, transform 400ms ease; }
+.ip-node.done .ip-dot { background: var(--green, #3fb27f); border-color: var(--green, #3fb27f); }
+.ip-node.now .ip-dot { width: 28px; height: 28px; margin-top: -3px; background: var(--amber); border-color: #fff; animation: ip-pulse 1.2s ease-in-out infinite; }
+.ip-label { font-size: 11px; color: var(--text-2); }
+.ip-node.now .ip-label, .ip-node.done .ip-label { color: #fff; }
+.ip-line { position: absolute; top: 10px; right: 50%; width: 100%; height: 2px; background: rgba(255,255,255,0.18); overflow: hidden; }
+.ip-node.done .ip-line, .ip-node.now .ip-line { background: rgba(233,196,106,0.45); }
+.ip-line i { position: absolute; top: -2px; left: -10%; width: 6px; height: 6px; border-radius: 50%; background: #fff; box-shadow: 0 0 8px var(--amber); animation: ip-run 1.5s linear infinite; }
+.ip-line i:nth-child(2) { animation-delay: 0.5s; }
+.ip-line i:nth-child(3) { animation-delay: 1s; }
+.intro-pipe.paused .ip-line i, .intro-pipe.paused .ip-dot { animation-play-state: paused; }
+@keyframes ip-run { from { left: -10%; } to { left: 100%; } }
+@keyframes ip-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(233,196,106,0.6); } 50% { box-shadow: 0 0 0 8px rgba(233,196,106,0); } }
 .intro-loading { font-size: 13px; color: var(--text-2); flex: 1 1 160px; }
-@keyframes intro-spin { to { transform: rotate(360deg); } }
-.intro-steps { display: flex; gap: 6px; flex: 1 1 100%; margin: 0; padding: 0; list-style: none; order: 9; }
-.intro-steps li { position: relative; flex: 1; height: 4px; border-radius: 2px; background: rgba(255,255,255,0.18); overflow: hidden; }
-.intro-steps li.done { background: var(--amber); }
-.intro-steps li.now::after { content: ""; position: absolute; inset: 0; background: var(--amber); transform-origin: left; animation: intro-meter linear forwards; animation-duration: inherit; }
-.intro-steps li.now.paused::after { animation-play-state: paused; }
-@keyframes intro-meter { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 @media (max-width: 760px) { .intro-card { left: 12px; right: 12px; width: auto; bottom: 150px; } }
 
 @media (max-width: 1180px) {
@@ -1011,10 +1021,13 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--cyan); outline-
 }
 @media (prefers-reduced-motion: reduce) {
   .intro-card, .iw, .intro-kicker, .intro-list li { animation: none; }
-  .intro-titles { transition: none; }
-  .intro:has(.intro-titles.leaving) { animation: none; }
-  .intro-loader { animation: none; }
-  .intro-steps li.now::after { animation: none; transform: scaleX(1); }
+  .intro-titles { transition: opacity 600ms ease !important; }
+  .intro-titles.leaving { transform: none; filter: none; }
+  /* With reduced motion the intro keeps soft fades (opacity only), so it never cuts in hard. */
+  .intro .iw, .intro .intro-kicker, .intro .intro-list li { animation: iw-fade 500ms ease both !important; }
+  .intro .ip-line i { animation: ip-blink 1.5s ease-in-out infinite !important; left: 45%; }
+  .intro .ip-node.now .ip-dot { animation: none !important; }
+  .intro:has(.intro-titles.leaving) { animation: intro-fade 700ms ease forwards !important; }
 }
 
 /* ---------- desk round 2: stats, headlines, ticker, feed, agents ---------- */

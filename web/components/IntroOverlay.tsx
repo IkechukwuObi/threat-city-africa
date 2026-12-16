@@ -4,6 +4,14 @@ import { useEffect, useRef, useState } from "react";
 import type { Latest, Soc, ThreatEvent } from "../lib/types";
 
 const BEAT_MS = 4600;
+/** The loader is the pipeline itself: each beat is a stage, and its agent carries the data along the line. */
+const STAGES = [
+  { label: "Pull", agent: "Vuna", doing: "is pulling tonight's feeds" },
+  { label: "Clean", agent: "Pieter", doing: "is turning raw rows into one format" },
+  { label: "Place", agent: "Ndawo", doing: "is placing addresses on the map" },
+  { label: "Check", agent: "Buza", doing: "is checking every line against its source" },
+  { label: "Brief", agent: "Izwi", doing: "is writing the brief for the desk" },
+];
 const EXIT_MS = 700;
 
 type NewsFile = { items?: { title: string; outlet?: string; published?: string; sa?: boolean }[] } | null;
@@ -81,11 +89,10 @@ export default function IntroOverlay({
   const [leaving, setLeaving] = useState(false);
   const left = useRef(BEAT_MS);
   const started = useRef(0);
-  const calm = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   const leave = () => {
     if (leaving) return;
     setLeaving(true);
-    window.setTimeout(onDone, calm ? 0 : EXIT_MS);
+    window.setTimeout(onDone, EXIT_MS);
   };
   useEffect(() => {
     if (paused || leaving) return;
@@ -118,17 +125,25 @@ export default function IntroOverlay({
         )}
       </div>
       <div className="intro-bar">
-        <span className={`intro-loader ${paused ? "paused" : ""}`} aria-hidden />
-        <span className="intro-loading">{leaving ? "Opening the SOC desk" : `Loading the SOC desk, ${pct} percent`}</span>
-        <ol className="intro-steps" aria-label={`Part ${i + 1} of ${beats.length}`}>
-          {beats.map((x, k) => (
-            <li
-              key={x.kicker}
-              className={k < i ? "done" : k === i ? (paused ? "now paused" : "now") : ""}
-              style={k === i ? { animationDuration: `${BEAT_MS}ms` } : undefined}
-            />
-          ))}
-        </ol>
+        <div className={`intro-pipe ${paused ? "paused" : ""}`} aria-hidden>
+          {beats.map((x, k) => {
+            const st = STAGES[k % STAGES.length];
+            return (
+              <div key={x.kicker} className={`ip-node ${k < i ? "done" : k === i ? "now" : ""}`}>
+                {k > 0 && (
+                  <span className="ip-line">
+                    {k === i && <><i /><i /><i /></>}
+                  </span>
+                )}
+                <span className="ip-dot">{k === i ? st.agent.slice(0, 2) : ""}</span>
+                <span className="ip-label">{st.label}</span>
+              </div>
+            );
+          })}
+        </div>
+        <span className="intro-loading">
+          {leaving ? "Handing over to the SOC desk" : `${STAGES[i % STAGES.length].agent} ${STAGES[i % STAGES.length].doing}`}
+        </span>
         <button className="btn btn-ghost" onClick={() => setPaused((p) => !p)} aria-pressed={paused}>
           {paused ? "Play" : "Pause"}
         </button>
