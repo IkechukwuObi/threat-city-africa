@@ -1,7 +1,6 @@
 // Izwi's voice step: renders new desk lines with ElevenLabs, the primary voice.
 // Runs on its own pg_cron schedule (10, 25, 40 and 55 past each hour), after the refreshes.
-// - Lines: the SOC Lead line, the hover guide's explanations, then every line of the open critical and high cases, then each open
-//   case's brief, each in its agent's ElevenLabs voice (pipeline/threatcity/eleven_voices.json).
+// - Lines: the SOC Lead line, the hover guide's explanations, then every line of the open critical and high cases, each in its agent's ElevenLabs voice (pipeline/threatcity/eleven_voices.json).
 // - Cache: one mp3 per agent voice and text, named by a hash, in the public "voice" storage
 //   bucket. A line already voiced is never paid for again.
 // - Cost: characters sent to ElevenLabs are logged per run in voice.json, with today's and this
@@ -77,7 +76,7 @@ function linesFrom(soc: any, onlyCase: string | null, guide: string[] = []): Lin
   for (const g of guide) add("Izwi", g, "hover guide");
   for (const c of open.filter((c: any) => c.severity === "critical" || c.severity === "high"))
     for (const t of c.thread ?? []) add(t.agent, t.text, `case ${c.id}`);
-  for (const c of open) { const b = (c.thread ?? []).find((t: any) => t.kind === "brief"); if (b) add(b.agent, b.text, `brief ${c.id}`); }
+  // Other cases play with the browser's voice until the cap is raised.
   return out;
 }
 
