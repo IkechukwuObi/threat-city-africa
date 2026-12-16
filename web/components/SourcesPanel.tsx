@@ -77,8 +77,9 @@ export default function SourcesPanel({
                       : s.status === "failing"
                         ? `, ${s.fails} pulls in a row`
                         : typeof s.count === "number"
-                          ? `, ${s.count.toLocaleString("en-ZA")} this pull`
+                          ? `, ${s.count.toLocaleString("en-ZA")} items in the latest pull`
                           : ""}
+                    {s.last_ok && s.status !== "planned" ? `, last answered ${at(s.last_ok)}` : ""}
                     {s.route ? `, via ${s.route}` : ""}
                   </span>
                 </li>

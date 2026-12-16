@@ -53,8 +53,15 @@ Deno.serve(async (req) => {
   const day = await fetch(`${URL_}/rest/v1/agent_runs?select=agent,refresh,started_at,finished_at,items,errors&finished_at=gte.${new Date(+now - 864e5).toISOString()}&limit=20000`, { headers: H }).then((x) => (x.ok ? x.json() : [])).catch(() => []) as Beat[];
   const [soc, vj] = await Promise.all([readFile("soc.json"), readFile("voice.json")]);
   const byAgent = new Map<string, { runs: number; clean: number; secs: number; items: number }>();
+  // Runs logged before the renames count under the agent's current name.
+  const RENAMED: Record<string, string> = { Lungisa: "Johan", Qiniso: "Sarah", Tolk: "Pieter" };
+  const byRefresh = new Map<string, { runs: Set<string>; secs: number; n: number }>();
   for (const b of day) {
     if (b.agent === "Supervisor" || b.agent.endsWith("-refresh")) continue;
+    b.agent = RENAMED[b.agent] ?? b.agent;
+    const rf = byRefresh.get(b.refresh) ?? { runs: new Set<string>(), secs: 0, n: 0 };
+    if (!rf.runs.has(b.started_at)) { rf.runs.add(b.started_at); rf.secs += Math.max(0, (+new Date(b.finished_at) - +new Date(b.started_at)) / 1000); rf.n++; }
+    byRefresh.set(b.refresh, rf);
     const m = byAgent.get(b.agent) ?? { runs: 0, clean: 0, secs: 0, items: 0 };
     m.runs++; if (!b.errors) m.clean++;
     m.secs += Math.max(0, (+new Date(b.finished_at) - +new Date(b.started_at)) / 1000);
@@ -67,11 +74,14 @@ Deno.serve(async (req) => {
   const chars = vj?.usage?.today?.chars ?? 0;
   const metrics = {
     window: "last 24 hours",
+    at,
     agents: [...byAgent.entries()].map(([agent, m]) => ({
       agent, runs: m.runs, clean_rate: m.runs ? m.clean / m.runs : 0, avg_seconds: m.runs ? m.secs / m.runs : 0, items_per_run: m.runs ? m.items / m.runs : 0,
       // The only paid model is ElevenLabs (Izwi's voice); the other agents run on code and public feeds, at no model cost.
       cost_chars_per_case: agent === "Izwi" && urgent ? chars / urgent : 0,
     })).sort((a, b) => a.agent.localeCompare(b.agent)),
+    // How long each scheduled job takes from start to finish, averaged over its runs today.
+    jobs: [...byRefresh.entries()].map(([refresh, r]) => ({ refresh, runs: r.n, avg_seconds: r.n ? r.secs / r.n : 0 })).sort((a, b) => a.refresh.localeCompare(b.refresh)),
     quality: {
       buza_pass_rate: bz.checks ? (bz.passed ?? 0) / bz.checks : null,
       consistency: cons?.total ? cons.passed / cons.total : null,

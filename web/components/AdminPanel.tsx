@@ -23,17 +23,6 @@ type Source = {
   last_error: string | null;
   expect_hours: number;
 };
-type Health = {
-  generated_at: string;
-  sources: Record<string, Source>;
-  summary: Record<string, number>;
-  engine: {
-    runs_24h?: number | null;
-    failed_24h?: number | null;
-    minutes_since_success?: number | null;
-    last_run_seconds?: number | null;
-  };
-};
 
 type Waiting = {
   case: string;
@@ -47,13 +36,6 @@ type Waiting = {
 };
 type Decision = { case_id: string; decision: string; note: string | null; decided_at: string };
 
-const ORDER = ['failing', 'degraded', 'quiet', 'healthy'] as const;
-const LABEL: Record<string, string> = {
-  failing: 'Failing',
-  degraded: 'Missed last pull',
-  quiet: 'Answering, nothing new',
-  healthy: 'Healthy',
-};
 
 function ago(iso: string | null | undefined): string {
   if (!iso) return 'never';
@@ -70,7 +52,6 @@ export default function AdminPanel({ onBack }: { onBack?: () => void } = {}) {
   const [email, setEmail] = useState('');
   const [sent, setSent] = useState(false);
   const [msg, setMsg] = useState('');
-  const [data, setData] = useState<Health | null>(null);
   const [state, setState] = useState<'idle' | 'loading' | 'denied' | 'empty' | 'error'>('idle');
   const [lane, setLane] = useState<Waiting[]>([]);
   const [done, setDone] = useState<Decision[]>([]);
@@ -127,12 +108,7 @@ export default function AdminPanel({ onBack }: { onBack?: () => void } = {}) {
         return;
       }
       if (!r.ok) throw new Error(String(r.status));
-      const rows = (await r.json()) as { body: Health }[];
-      if (!rows.length) {
-        setState('empty');
-        return;
-      }
-      setData(rows[0].body);
+      // The old Python engine record is no longer shown: the live refresh on Supabase is the one source of truth.
       setState('idle');
       // The approval lane is public in soc.json; decisions are private to this account.
       const [soc, dec] = await Promise.all([
@@ -194,12 +170,6 @@ export default function AdminPanel({ onBack }: { onBack?: () => void } = {}) {
     if (!r.ok && r.status >= 500) setMsg('The sign in service did not answer. Try again in a minute.');
   }
 
-  const rows = data
-    ? Object.entries(data.sources).sort(
-        (a, b) => ORDER.indexOf(a[1].status) - ORDER.indexOf(b[1].status) || a[0].localeCompare(b[0]),
-      )
-    : [];
-  const old = data ? Date.now() - Date.parse(data.generated_at) > 45 * 60000 : false;
 
   return (
     <main className="adm">
@@ -232,7 +202,6 @@ export default function AdminPanel({ onBack }: { onBack?: () => void } = {}) {
                   sessionStorage.removeItem(TOKEN);
                 } catch {}
                 setToken(null);
-                setData(null);
                 setSent(false);
               }}
             >
@@ -257,8 +226,7 @@ export default function AdminPanel({ onBack }: { onBack?: () => void } = {}) {
           {msg && <p className="adm-bad">{msg}</p>}
         </section>
       )}
-      {token && state === 'empty' && <p className="adm-card">Signed in. The engine record from the Python pipeline is not there yet; the live source health above comes from the Supabase refresh every 15 minutes.</p>}
-      {token && state === 'error' && <p className="adm-card adm-bad">Could not read the health record. It retries every minute.</p>}
+      {token && state === 'error' && <p className="adm-card adm-bad">Could not read the sign off lane. It retries every minute.</p>}
       {token && agents && (
         <section className="adm-card adm-agents" aria-label="Agent status">
           <h2>Agents</h2>
@@ -285,36 +253,56 @@ export default function AdminPanel({ onBack }: { onBack?: () => void } = {}) {
       {token && agents && (
         <section className="adm-card adm-lf" aria-label="Agent quality, speed and cost">
           <h2>Agent quality, speed and cost</h2>
-          <p className={agents.langfuse?.configured ? 'adm-ok' : 'adm-sub'}>
+          {agents.metrics ? (() => {
+            const m = agents.metrics;
+            const flaky = m.agents.filter((a) => a.clean_rate < 1).sort((x, y) => x.clean_rate - y.clean_rate);
+            const clean = m.agents.length - flaky.length;
+            return (
+              <>
+                <p className="adm-lead">
+                  In the last 24 hours, {clean} of {m.agents.length} agents finished every run with no errors.{' '}
+                  {flaky.length
+                    ? flaky.map((a) => `${a.agent} had errors in ${a.runs - Math.round(a.clean_rate * a.runs)} of ${a.runs} runs`).join('; ') + '.'
+                    : 'None had an error.'}{' '}
+                  Worked out by the supervisor from every run it logged, at {sast(m.at ?? agents.at)} SAST.
+                </p>
+                <div className="adm-lf-kpis">
+                  <div><b>{pct(m.quality.buza_pass_rate)}</b><span>of Buza&apos;s checks passed in the latest refresh</span></div>
+                  <div><b>{pct(m.quality.consistency)}</b><span>of lines matched when Sarah read the site back</span></div>
+                  <div><b>{m.cost.urgent_cases ? Math.round(m.cost.elevenlabs_chars_today / m.cost.urgent_cases).toLocaleString('en-ZA') : '0'}</b><span>ElevenLabs characters per open critical or high case today ({m.cost.elevenlabs_chars_today.toLocaleString('en-ZA')} across {m.cost.urgent_cases})</span></div>
+                </div>
+                <div className="adm-lf-charts">
+                  <Chart title="Accuracy: share of runs with no errors" rows={[...m.agents].sort((x, y) => x.clean_rate - y.clean_rate).map((a) => ({ label: a.agent, value: a.clean_rate, text: pct(a.clean_rate) }))} max={1} />
+                  {m.jobs && m.jobs.length > 0 && (
+                    <Chart title="Speed: seconds per run of each job" rows={m.jobs.map((j) => ({ label: JOB[j.refresh] ?? j.refresh, value: j.avg_seconds, text: `${j.avg_seconds.toFixed(1)} s` }))} wide />
+                  )}
+                </div>
+                <table className="adm-table adm-work">
+                  <thead><tr><th>Agent</th><th>Runs</th><th>Items per run</th><th>Runs with errors</th></tr></thead>
+                  <tbody>
+                    {m.agents.map((a) => (
+                      <tr key={a.agent}><td>{a.agent}</td><td>{a.runs}</td><td>{Math.round(a.items_per_run).toLocaleString('en-ZA')}</td><td className={a.clean_rate < 1 ? 'adm-bad' : ''}>{a.runs - Math.round(a.clean_rate * a.runs)}</td></tr>
+                    ))}
+                  </tbody>
+                </table>
+                <p className="adm-sub">Only Izwi&apos;s voice uses a paid model (ElevenLabs). The other agents run on code and public feeds, so they cost nothing per case.</p>
+              </>
+            );
+          })() : (
+            <p className="adm-sub">The supervisor has not written its first numbers yet. It runs every 15 minutes.</p>
+          )}
+          <p className="adm-sub">
             {agents.langfuse?.configured ? (
-              <>Every refresh is traced to Langfuse: one trace per run, a span per agent, scores for Buza&apos;s checks and the consistency check, and the ElevenLabs characters as a generation.{' '}
-                {agents.langfuse.landed?.ok
-                  ? `Langfuse holds ${agents.langfuse.landed.count?.toLocaleString('en-ZA')} traces; the newest is ${agents.langfuse.landed.names?.[0]?.name ?? 'none yet'}${agents.langfuse.landed.names?.[0]?.at ? ` at ${new Date(agents.langfuse.landed.names[0].at).toLocaleTimeString('en-ZA', { timeZone: 'Africa/Johannesburg', hour: '2-digit', minute: '2-digit' })} SAST` : ''}. `
-                  : agents.langfuse.landed?.reason ? `Could not read traces back: ${agents.langfuse.landed.reason}. ` : ''}
-                <a href={agents.langfuse.host} target="_blank" rel="noopener noreferrer">Open Langfuse</a></>
+              agents.langfuse.landed?.ok && agents.langfuse.landed.names?.length ? (
+                <>Langfuse is receiving every run. At {sast(agents.at)} SAST the supervisor read back the newest traces: {agents.langfuse.landed.names.slice(0, 3).map((n) => `${n.name} at ${sast(n.at)}`).join(', ')}.{' '}
+                  <a href={agents.langfuse.host} target="_blank" rel="noopener noreferrer">Open Langfuse</a></>
+              ) : (
+                `Langfuse keys are set, but the supervisor could not read traces back at ${sast(agents.at)} SAST${agents.langfuse.landed?.reason ? `: ${agents.langfuse.landed.reason}` : ''}.`
+              )
             ) : (
-              'Langfuse is ready but has no keys yet. Add LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY and LANGFUSE_HOST as Supabase secrets and the next refresh starts sending traces. Until then these charts read the supervisor\'s own record of the same runs.'
+              'Langfuse has no keys on Supabase, so runs are not traced there.'
             )}
           </p>
-          {agents.metrics ? (
-            <>
-              <div className="adm-lf-kpis">
-                <div><b>{pct(agents.metrics.quality.buza_pass_rate)}</b><span>Buza&apos;s checks passed, last refresh</span></div>
-                <div><b>{pct(agents.metrics.quality.consistency)}</b><span>Consistency check, every line read back</span></div>
-                <div><b>{agents.metrics.cost.urgent_cases ? Math.round(agents.metrics.cost.elevenlabs_chars_today / agents.metrics.cost.urgent_cases).toLocaleString('en-ZA') : '0'}</b><span>ElevenLabs characters per critical or high case today</span></div>
-              </div>
-              <div className="adm-lf-charts">
-                <Chart title="Accuracy: runs with no errors" rows={agents.metrics.agents.map((a) => ({ label: a.agent, value: a.clean_rate, text: pct(a.clean_rate) }))} max={1} />
-                <Chart title="Speed: seconds per run" rows={agents.metrics.agents.map((a) => ({ label: a.agent, value: a.avg_seconds, text: `${a.avg_seconds.toFixed(1)} s` }))} />
-                <Chart title="Work: items per run" rows={agents.metrics.agents.map((a) => ({ label: a.agent, value: a.items_per_run, text: Math.round(a.items_per_run).toLocaleString('en-ZA') }))} />
-              </div>
-              <p className="adm-sub">
-                {agents.metrics.window}. Speed is the length of the refresh each agent ran in. Only Izwi&apos;s voice uses a paid model (ElevenLabs); the other agents run on code and public feeds, so their model cost per case is zero.
-              </p>
-            </>
-          ) : (
-            <p className="adm-sub">The supervisor has not written its first metrics yet. They appear within 15 minutes.</p>
-          )}
         </section>
       )}
       {token && sources && (
@@ -322,129 +310,64 @@ export default function AdminPanel({ onBack }: { onBack?: () => void } = {}) {
           <SourcesPanel sources={sources} stale={false} />
         </section>
       )}
-      {data && (
-        <>
-          <section className="adm-top">
-            <div className="adm-card">
-              <b>Record updated</b>
-              <span className={old ? 'adm-bad' : ''}>{ago(data.generated_at)}</span>
-              {old && <small>The pipeline has not reported for over 45 minutes.</small>}
-            </div>
-            <div className="adm-card">
-              <b>Engine, last 24 h</b>
-              <span>
-                {data.engine.runs_24h ?? '?'} runs, {data.engine.failed_24h ?? '?'} failed
-              </span>
-              <small>
-                Last success{' '}
-                {data.engine.minutes_since_success != null ? `${data.engine.minutes_since_success} min ago` : 'unknown'}
-                {data.engine.last_run_seconds ? `, run took ${Math.round(data.engine.last_run_seconds / 60)} min` : ''}
-              </small>
-            </div>
-            {ORDER.map((k) => (
-              <div className="adm-card" key={k}>
-                <b>{LABEL[k]}</b>
-                <span className={`adm-n adm-${k}`}>{data.summary[k] ?? 0}</span>
+      {token && state !== 'denied' && (
+        <section className="adm-lane" aria-labelledby="adm-lane-h">
+          <h2 id="adm-lane-h">Cases waiting for your sign off: {lane.length}</h2>
+          <p className="adm-sub">
+            The SOC Manager agent pre-approved these. Your decision is recorded here and the next refresh moves the case, with your note as the reason.
+          </p>
+          {said && <p role="status">{said}</p>}
+          {lane.length === 0 && <p className="adm-ok">Nothing is waiting for you. A case lands here only when the SOC Manager agent needs a human decision.</p>}
+          {lane.map((a) => (
+            <div className="adm-card adm-item" key={a.case}>
+              <b>
+                {a.case}, {a.severity}
+              </b>
+              <span>{a.title}</span>
+              <small>Proposed: {a.action}</small>
+              {a.why_human && a.why_human.length > 0 && <small>Needs you because {a.why_human.join(' and ')}.</small>}
+              <label htmlFor={`n-${a.case}`}>Your reason (shown on the case)</label>
+              <input
+                id={`n-${a.case}`}
+                maxLength={280}
+                value={notes[a.case] ?? ''}
+                onChange={(e) => setNotes({ ...notes, [a.case]: e.target.value })}
+              />
+              <div className="adm-btns">
+                <button disabled={saving === a.case} onClick={() => decide(a.case, 'approve')}>
+                  Approve
+                </button>
+                <button className="adm-ghost" disabled={saving === a.case} onClick={() => decide(a.case, 'send_back')}>
+                  Send back
+                </button>
+                <button className="adm-ghost" disabled={saving === a.case} onClick={() => decide(a.case, 'close')}>
+                  Close the case
+                </button>
               </div>
-            ))}
-          </section>
-          <section className="adm-lane" aria-labelledby="adm-lane-h">
-            <h2 id="adm-lane-h">Waiting for your sign off</h2>
-            <p className="adm-sub">
-              The SOC Manager agent pre-approved these. Your decision is recorded here and the next refresh moves the case, with your note as the reason.
-            </p>
-            {said && <p role="status">{said}</p>}
-            {lane.length === 0 && <p>Nothing is waiting for you.</p>}
-            {lane.map((a) => (
-              <div className="adm-card adm-item" key={a.case}>
-                <b>
-                  {a.case}, {a.severity}
-                </b>
-                <span>{a.title}</span>
-                <small>Proposed: {a.action}</small>
-                {a.why_human && a.why_human.length > 0 && <small>Needs you because {a.why_human.join(' and ')}.</small>}
-                <label htmlFor={`n-${a.case}`}>Your reason (shown on the case)</label>
-                <input
-                  id={`n-${a.case}`}
-                  maxLength={280}
-                  value={notes[a.case] ?? ''}
-                  onChange={(e) => setNotes({ ...notes, [a.case]: e.target.value })}
-                />
-                <div className="adm-btns">
-                  <button disabled={saving === a.case} onClick={() => decide(a.case, 'approve')}>
-                    Approve
-                  </button>
-                  <button className="adm-ghost" disabled={saving === a.case} onClick={() => decide(a.case, 'send_back')}>
-                    Send back
-                  </button>
-                  <button className="adm-ghost" disabled={saving === a.case} onClick={() => decide(a.case, 'close')}>
-                    Close the case
-                  </button>
-                </div>
-              </div>
-            ))}
-            {done.length > 0 && (
-              <details>
-                <summary>Your recent decisions</summary>
-                <ul>
-                  {done.map((d) => (
-                    <li key={d.case_id + d.decided_at}>
-                      {d.case_id}: {d.decision.replace('_', ' ')}
-                      {d.note ? `, ${d.note}` : ''} ({ago(d.decided_at)})
-                    </li>
-                  ))}
-                </ul>
-              </details>
-            )}
-          </section>
-          <table className="adm-table">
-            <thead>
-              <tr>
-                <th>Source</th>
-                <th>Status</th>
-                <th>Last answered</th>
-                <th>Last new item</th>
-                <th>Recent pulls</th>
-                <th>Why we need it</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map(([name, s]) => (
-                <tr key={name}>
-                  <td>
-                    <b>{name}</b>
-                    <small>{s.kind}</small>
-                  </td>
-                  <td>
-                    <span className={`adm-dot adm-${s.status}`} aria-hidden />
-                    {LABEL[s.status]}
-                    {s.last_error && s.consecutive_failures > 0 && (
-                      <small className="adm-bad">
-                        {s.last_error}, {s.consecutive_failures} in a row
-                      </small>
-                    )}
-                  </td>
-                  <td>{ago(s.last_ok)}</td>
-                  <td>
-                    {ago(s.last_change)}
-                    <small>normally within {s.expect_hours >= 48 ? `${Math.round(s.expect_hours / 24)} d` : `${s.expect_hours} h`}</small>
-                  </td>
-                  <td>
-                    <span className="adm-hist" aria-label={`${s.history.split('0').length - 1} missed in the last ${s.history.length} pulls`}>
-                      {s.history.split('').map((c, i) => (
-                        <i key={i} className={c === '1' ? 'ok' : 'miss'} />
-                      ))}
-                    </span>
-                  </td>
-                  <td>{s.why}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </>
+            </div>
+          ))}
+          {done.length > 0 && (
+            <details>
+              <summary>Your recent decisions</summary>
+              <ul>
+                {done.map((d) => (
+                  <li key={d.case_id + d.decided_at}>
+                    {d.case_id}: {d.decision.replace('_', ' ')}
+                    {d.note ? `, ${d.note}` : ''} ({ago(d.decided_at)})
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </section>
       )}
     </main>
   );
+}
+
+const JOB: Record<string, string> = { 'attack-refresh': 'Attack feeds', 'desk-refresh': 'News and desk', 'voice-render': 'Voice lines' };
+function sast(iso: string) {
+  return new Date(iso).toLocaleTimeString('en-ZA', { timeZone: 'Africa/Johannesburg', hour: '2-digit', minute: '2-digit' });
 }
 
 function pct(v: number | null | undefined) {
@@ -452,10 +375,10 @@ function pct(v: number | null | undefined) {
 }
 
 /** A plain horizontal bar chart: one row per agent. */
-function Chart({ title, rows, max }: { title: string; rows: { label: string; value: number; text: string }[]; max?: number }) {
+function Chart({ title, rows, max, wide }: { title: string; rows: { label: string; value: number; text: string }[]; max?: number; wide?: boolean }) {
   const top = max ?? Math.max(1e-9, ...rows.map((r) => r.value));
   return (
-    <figure className="adm-chart">
+    <figure className={`adm-chart${wide ? ' adm-chart-wide' : ''}`}>
       <figcaption>{title}</figcaption>
       <ul>
         {rows.map((r) => (
@@ -475,6 +398,8 @@ type Agents = {
   langfuse?: { configured: boolean; host: string; landed?: { ok: boolean; count?: number; names?: { name: string; at: string }[]; reason?: string } };
   metrics?: {
     window: string;
+    at?: string;
+    jobs?: { refresh: string; runs: number; avg_seconds: number }[];
     agents: { agent: string; runs: number; clean_rate: number; avg_seconds: number; items_per_run: number; cost_chars_per_case: number }[];
     quality: { buza_pass_rate: number | null; consistency: number | null };
     cost: { elevenlabs_chars_today: number; urgent_cases: number };
@@ -498,6 +423,9 @@ const CSS = `
 .adm-chart ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .adm-chart li { display: grid; grid-template-columns: 70px 1fr 74px; align-items: center; gap: 8px; font-size: 12.5px; }
 .adm-chart li b { text-align: right; font-weight: 600; }
+.adm-chart-wide li { grid-template-columns: 110px 1fr 60px; }
+.adm-lead { font-size: 15px; line-height: 1.5; margin: 6px 0 4px; }
+.adm-work { margin-top: 12px; }
 .adm-bar { height: 8px; border-radius: 4px; background: rgba(255,255,255,.08); overflow: hidden; }
 .adm-bar i { display: block; height: 100%; border-radius: 4px; background: linear-gradient(90deg, #2fb3d4, #7fe7f5); }
 .adm-strip { list-style: none; margin: 8px 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }

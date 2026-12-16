@@ -200,13 +200,6 @@ const CITY_PITCH = 55;
 const STOPPED: [number, number, number] = [116, 194, 189];
 const THROUGH: [number, number, number] = [240, 98, 87];
 
-function reducedMotion() {
-  return (
-    typeof window !== "undefined" &&
-    !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
-  );
-}
-
 type RGB = [number, number, number];
 
 /** The analyst read, beat two: technique, confidence and source, from the shot's own record. */
@@ -657,19 +650,15 @@ export default function CityView({
   const pulled = kase?.opened_at ?? null;
   const evidence = shot?.eventId ? (events.find((e) => e.id === shot.eventId)?.evidence ?? null) : null;
 
-  // Motion follows the device's reduce-motion setting unless the visitor chose, which is remembered.
-  // With motion reduced the camera holds still and the alerts do not fly, so say so on screen.
-  const [osReduced, setOsReduced] = useState(false);
+  // Motion is on by default; pausing it is the visitor's choice, which is remembered on this device.
   useEffect(() => {
-    const os = reducedMotion();
-    setOsReduced(os);
     let pick: string | null = null;
-    try { pick = localStorage.getItem("tc-motion"); } catch { /* */ }
-    setStill(pick === "on" ? false : pick === "off" ? true : os);
+    try { pick = localStorage.getItem("tc-motion-v2"); } catch { /* */ }
+    setStill(pick === "paused");
   }, []);
   const toggleMotion = () =>
     setStill((s) => {
-      try { localStorage.setItem("tc-motion", s ? "on" : "off"); } catch { /* */ }
+      try { localStorage.setItem("tc-motion-v2", s ? "on" : "paused"); } catch { /* */ }
       return !s;
     });
 
@@ -1763,10 +1752,10 @@ export default function CityView({
         <button
           className={`btn btn-ghost city-motion ${still ? "is-still" : ""}`}
           onClick={toggleMotion}
-          aria-pressed={!still}
-          title={still ? (osReduced ? "Your device asks for reduced motion, so the city is holding still" : "Motion is off") : "Motion is on"}
+          aria-pressed={still}
+          title={still ? "Motion is paused" : "Motion is on. Press to pause it"}
         >
-          {still ? (osReduced ? "Motion reduced on this device. Turn on" : "Motion off. Turn on") : "Motion on"}
+          {still ? "Motion paused. Play" : "Pause motion"}
         </button>
         <div className="city-score" aria-label="Tonight's score">
           <span className="score-stop">
