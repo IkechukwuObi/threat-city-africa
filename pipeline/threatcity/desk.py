@@ -208,7 +208,7 @@ def finding_lines(e: dict, case: dict | None, cycle: int, lead: bool, now: datet
         read = f"{title}{at}. " + read
     lines.append(_line("sentinel", read, src, url))
 
-    # 3. Lungisa, the action: one line for a person or a business.
+    # 3. Johan, the action: one line for a person or a business.
     if e["kind"] == "exploited":
         product = title.replace(" under active exploitation", "")
         act = (

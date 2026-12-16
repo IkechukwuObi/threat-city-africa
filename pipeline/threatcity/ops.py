@@ -8,7 +8,7 @@ Run as the last step before publishing:  python -m threatcity.ops ../web/public/
   attempt number above one).
 - Cost: what this refresh spent, line by line. Everything runs on free tiers, so it is zero; the
   panel says why for each line rather than only showing the total.
-- Evals: Qiniso's pass rate, the share of open model lines that passed their checks, and the
+- Evals: Sarah's pass rate, the share of open model lines that passed their checks, and the
   share of analyst write-ups that passed theirs.
 - Feeds: which sources answered.
 

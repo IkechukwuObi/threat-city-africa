@@ -1,7 +1,7 @@
 """How the desk runs day to day, the way a real SOC does: a tiered queue, standard case states,
 SLA clocks, MITRE ATT&CK mapping, and a shift handover note.
 
-The agents work the tiers: Khetha triages at L1, Khaya and Dumo investigate at L2, Lungisa and
+The agents work the tiers: Khetha triages at L1, Khaya and Dumo investigate at L2, Johan and
 Indaba hold L3 (response and threat intelligence), Gcina runs the queue and writes the handover.
 Everything here is derived from the case history the desk already keeps; nothing is invented.
 """
@@ -26,7 +26,7 @@ TIER = {"New": "L1", "Triaged": "L1", "Investigating": "L2", "Monitoring": "L2",
 TIER_ROLE = {
     "L1": "Triage (Khetha)",
     "L2": "Investigation (Khaya, Dumo)",
-    "L3": "Response and threat intelligence (Lungisa, Indaba)",
+    "L3": "Response and threat intelligence (Johan, Indaba)",
 }
 # Time to triage, then time to a response decision, by severity.
 SLA = {
@@ -423,7 +423,7 @@ def thread(c: dict, e: dict) -> list[dict]:
                 if "Critical" in note
                 else note.replace("Response recommended: ", "I recommended a response because ")
             )
-            add(at, "Lungisa", "action", lead + first)
+            add(at, "Johan", "action", lead + first)
             from .governance import gate
 
             why = gate(c, (pb or {}).get("steps") or [])
@@ -463,8 +463,8 @@ def thread(c: dict, e: dict) -> list[dict]:
                 "story",
                 note if note.startswith("Closed") else f"Closed. {note}",
             )
-        elif h.get("agent") == "Qiniso":
-            add(at, "Qiniso", "qa", note)
+        elif h.get("agent") == "Sarah":
+            add(at, "Sarah", "qa", note)
         else:
             add(at, h.get("agent") or "Gcina", "story", note)
 

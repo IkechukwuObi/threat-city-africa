@@ -98,14 +98,14 @@ const MITRE: Record<string, [string, string]> = {
   T1566: ["Phishing", "Initial Access"], T1071: ["Application Layer Protocol", "Command and Control"],
 };
 const SLA_H: Record<string, [number, number]> = { critical: [0.25, 1], high: [0.5, 4], medium: [4, 24] };
-const TITLE: Record<string, string> = { Gcina: "Case Manager, Gcina", Khetha: "Tier 1 Triage, Khetha", Khaya: "Tier 2 Hunter, Khaya", Lungisa: "Response, Lungisa", Izwi: "SOC Manager, Izwi", Martin: "Human analyst, Martin", Buza: "Verification, Buza", Ndawo: "Enrichment, Ndawo" };
+const TITLE: Record<string, string> = { Gcina: "Case Manager, Gcina", Khetha: "Tier 1 Triage, Khetha", Khaya: "Tier 2 Hunter, Khaya", Johan: "Response, Johan", Izwi: "SOC Manager, Izwi", Martin: "Human analyst, Martin", Buza: "Verification, Buza", Ndawo: "Enrichment, Ndawo" };
 const STAGES = ["New", "Triaged", "Investigating", "Response recommended", "Monitoring", "Closed"];
 const QUEUE: Record<string, string> = { New: "New", Triaged: "Triaged", Investigating: "Investigating", Monitoring: "Investigating", "Response recommended": "Escalated", Closed: "Closed" };
 const TIER: Record<string, string> = { New: "L1", Triaged: "L1", Investigating: "L2", Monitoring: "L2", "Response recommended": "L3" };
-const OWNER: Record<string, string> = { New: "Gcina", Triaged: "Khetha", Investigating: "Khaya", "Response recommended": "Lungisa", Monitoring: "Gcina", Closed: "Gcina" };
+const OWNER: Record<string, string> = { New: "Gcina", Triaged: "Khetha", Investigating: "Khaya", "Response recommended": "Johan", Monitoring: "Gcina", Closed: "Gcina" };
 const NEXT: Record<string, [string | null, string]> = {
   Triaged: ["Khaya", "Widen the hunt to related sources if it is still on the feeds next refresh."],
-  Investigating: ["Lungisa", "Recommend a response when it is high, more than one source agrees, and the evidence stands on more than one leg."],
+  Investigating: ["Johan", "Recommend a response when it is high, more than one source agrees, and the evidence stands on more than one leg."],
   "Response recommended": ["Izwi", "The SOC Manager pre-approves; a human gives the final yes on containment for critical and high cases."],
   Monitoring: ["Gcina", "Close once it is off the feeds for two refreshes; a human can also close it with a reason."],
   Closed: [null, "No further action."],
@@ -412,7 +412,7 @@ function analyse(events: Any[], rows: Row[], series: Record<string, number[]>, n
       lines.push(`The behaviour agent found ${share >= 95 ? "nearly all" : `about ${share} percent`} of these addresses on more than one attack list, which is typical of automated tooling.`);
     }
     if (SPOKEN_ACTION[e.category]) lines.push(`My recommendation: ${SPOKEN_ACTION[e.category]}`);
-    const speaker = (l: string) => { const x = l.toLowerCase(); return x.startsWith("my recommendation") ? "Lungisa" : x.includes("behaviour agent") ? "Lwazi" : x.includes("anomaly agent") || x.includes("baseline") ? "Dumo" : "Khetha"; };
+    const speaker = (l: string) => { const x = l.toLowerCase(); return x.startsWith("my recommendation") ? "Johan" : x.includes("behaviour agent") ? "Lwazi" : x.includes("anomaly agent") || x.includes("baseline") ? "Dumo" : "Khetha"; };
     let za: number | null = null;
     if (e.kind !== "exploited") za = new Set(rows.filter((r) => r.iso2 === "ZA" && (!e.category || ["Scanning", "Compromised host"].includes(e.category) || r.cats.includes(e.category))).map((r) => r.ip)).size;
     e.analysis = { za_sources: za, anomaly: a, behaviour: b, signals, trend: a?.state ?? null, z: a?.z ?? null, assessment, confidence, action: ACTION[e.category] ?? "Review and block the listed sources.", lines, speakers: lines.map(speaker) };
@@ -560,7 +560,7 @@ function updateCases(prev: Any[], seqIn: Record<string, number>, events: Any[], 
       } else if (c.state === "Investigating") {
         const legs = legsOf(e);
         if ((e.severity === "critical" || e.severity === "high") && legs.length) {
-          step(c, "Response recommended", "Lungisa", `Response recommended: it is ${e.severity}, and ${legs.join("; ")}.`, at, "action", legs);
+          step(c, "Response recommended", "Johan", `Response recommended: it is ${e.severity}, and ${legs.join("; ")}.`, at, "action", legs);
           c.approval = { needs: "human", status: "waiting", why: [`it is containment on a ${e.severity} case`], since: at };
           step(c, "Response recommended", "Izwi", `Pre-approved. A human analyst gives the final yes, because it is containment on a ${e.severity} case.`, at, "approval");
           tally.advanced++;
@@ -822,7 +822,7 @@ async function main(req: Request): Promise<Response> {
   const sOrder: Record<string, number> = { critical: 0, high: 1, medium: 2 };
   cases.sort((a, b) => Number(a.state === "Closed") - Number(b.state === "Closed") || (sOrder[a.severity] ?? 3) - (sOrder[b.severity] ?? 3) || String(a.opened_at).localeCompare(String(b.opened_at)));
   const approvals = cases.filter((c) => c.approval && c.state !== "Closed" && c.approval.needs === "human").map((c) => ({
-    case: c.id, title: c.title, severity: c.severity, agent: "Lungisa", action: c.playbook?.steps?.[0] ?? "", pre_approved_by: "Izwi", needs: "human",
+    case: c.id, title: c.title, severity: c.severity, agent: "Johan", action: c.playbook?.steps?.[0] ?? "", pre_approved_by: "Izwi", needs: "human",
     why_human: c.approval.why, decision: c.approval.status, decided_by: c.approval.by ?? null, decided_at: c.approval.at ?? null, decision_note: c.approval.note ?? null,
     status: c.approval.status === "waiting" ? "Pre-approved by the SOC Manager, waiting for the human analyst" : c.approval.status === "approved" ? "Approved by Martin" : "Sent back by the human analyst for more evidence",
     since: c.approval.since,
@@ -896,17 +896,17 @@ async function main(req: Request): Promise<Response> {
   const homeEv = events.find((e) => e.id === "home-za");
   await writeBeats(beatsFor("attack-refresh", at, new Date().toISOString(), {
     Vuna: { items: listRows + (kev?.recs.length ?? 0), errors: status.filter((f) => !f.ok && f.outlet !== "DB-IP Lite").length, note: lists.feeds.length + " lists, KEV " + (kev ? "answered" : "missing") },
-    Tolk: { items: rows.length, note: `${fmt(listRows)} raw rows into ${fmt(rows.length)} address records` },
+    Pieter: { items: rows.length, note: `${fmt(listRows)} raw rows into ${fmt(rows.length)} address records` },
     Ndawo: { items: located, note: `${latest.totals.located_pct} percent located` },
     Dumo: { items: events.filter((e) => e.analysis?.anomaly).length },
     Lwazi: { items: events.filter((e) => e.analysis?.behaviour).length },
     Khetha: { items: events.length },
     Khaya: { items: zaRows.length, note: `${homeEv?.towns?.length ?? 0} towns with 3 or more addresses` },
-    Lungisa: { items: openNow.filter((c) => c.playbook).length },
+    Johan: { items: openNow.filter((c) => c.playbook).length },
     Gcina: { items: openNow.length, note: `${tally.opened} opened, ${tally.advanced} moved, ${tally.closed} closed` },
     Buza: { items: socOut.false_positives?.this_refresh?.checks ?? 0 },
     Izwi: { items: cases.filter((c) => (c.thread ?? []).some((t: Any) => t.kind === "brief")).length + (socOut.lead ? 1 : 0) },
-    Qiniso: { items: consistency.total, errors: consistency.total - consistency.passed, note: consistency.checks.filter((c) => !c.ok).map((c) => c.detail).join(" ").slice(0, 300) || undefined },
+    Sarah: { items: consistency.total, errors: consistency.total - consistency.passed, note: consistency.checks.filter((c) => !c.ok).map((c) => c.detail).join(" ").slice(0, 300) || undefined },
     Lindela: { items: srcOut ? Object.keys(srcOut.state?.sources ?? {}).length : 0 },
   }));
   return new Response(JSON.stringify({ ok: true, at, addresses: rows.length, located_pct: latest.totals.located_pct, countries: countries.length, za: latest.totals.za_sources, events: events.length, ...tally, consistency: `${consistency.passed} of ${consistency.total}`, failed: consistency.checks.filter((c) => !c.ok).map((c) => c.detail), status }), { headers: { "Content-Type": "application/json" } });

@@ -467,7 +467,7 @@ def test_case_thread_tells_the_story_in_order_with_why():
             },
             {
                 "at": "2026-12-12T11:00:00+00:00",
-                "agent": "Lungisa",
+                "agent": "Johan",
                 "state": "Response recommended",
                 "note": "Critical, so escalated straight to response.",
             },

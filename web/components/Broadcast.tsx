@@ -491,7 +491,7 @@ export default function Broadcast({
           const stamp = deskRef.current?.generated_at ?? null;
           const fresh = stamp !== playedStamp.current;
           playedStamp.current = stamp;
-          // Qiniso reports what it checked before air, then the anchor goes round again.
+          // Sarah reports what it checked before air, then the anchor goes round again.
           const audit = deskRef.current?.audit?.line;
           const tally: DeskCue[] = audit
             ? [

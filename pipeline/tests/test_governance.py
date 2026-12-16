@@ -29,16 +29,16 @@ CASE = {
     "state": "Monitoring",
     "history": [
         {"at": "t1", "state": "New", "agent": "Gcina", "note": "Opened."},
-        {"at": "t2", "state": "Response recommended", "agent": "Lungisa", "note": "Escalated."},
+        {"at": "t2", "state": "Response recommended", "agent": "Johan", "note": "Escalated."},
         {"at": "t3", "state": "Monitoring", "agent": "Gcina", "note": "Watching."},
     ],
 }
 
 
 def test_autonomy_dial_keeps_containment_at_recommend():
-    assert governance.autonomy("Lungisa")["level"] == "recommend"
+    assert governance.autonomy("Johan")["level"] == "recommend"
     assert governance.autonomy("Indaba")["level"] == "observe"
-    assert governance.autonomy("Qiniso")["level"] == "act"
+    assert governance.autonomy("Sarah")["level"] == "act"
 
 
 def test_verdict_card_carries_evidence_confidence_and_steps():

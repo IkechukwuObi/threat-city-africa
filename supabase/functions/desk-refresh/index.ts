@@ -214,7 +214,7 @@ async function breachFindings(items: Item[]) {
 
 // ---------- soc.py, the evidence rules for breach cases ----------
 type Case = Record<string, any>;
-const TITLE: Record<string, string> = { Gcina: "Case Manager, Gcina", Khetha: "Tier 1 Triage, Khetha", Khaya: "Tier 2 Hunter, Khaya", Lungisa: "Response, Lungisa", Izwi: "SOC Manager, Izwi", Indaba: "Threat Intel, Indaba", Buza: "Verification, Buza", Martin: "Human analyst, Martin" };
+const TITLE: Record<string, string> = { Gcina: "Case Manager, Gcina", Khetha: "Tier 1 Triage, Khetha", Khaya: "Tier 2 Hunter, Khaya", Johan: "Response, Johan", Izwi: "SOC Manager, Izwi", Indaba: "Threat Intel, Indaba", Buza: "Verification, Buza", Martin: "Human analyst, Martin" };
 const PLAYBOOK = { name: "Advisory: reported breach", steps: [
   "Reset passwords that staff reused on the breached service, turn on multi factor sign-in there, and warn staff that phishing may use the leaked data.",
   "Under POPIA section 22, a confirmed compromise of personal data must be reported to the Information Regulator and to the people affected.",
@@ -227,10 +227,10 @@ function breachAdvisory(e: any) {
   if ((e?.outlets ?? []).includes("Have I Been Pwned")) steps.push("Check your organisation's email domain against the breach at https://haveibeenpwned.com/DomainSearch.");
   return { name: `Advisory: reported breach${org ? ` at ${org}` : ""}`, steps: [...steps, ...PLAYBOOK.steps] };
 }
-const OWNER: Record<string, string> = { New: "Gcina", Triaged: "Khetha", Investigating: "Khaya", "Response recommended": "Lungisa", Monitoring: "Gcina", Closed: "Gcina" };
+const OWNER: Record<string, string> = { New: "Gcina", Triaged: "Khetha", Investigating: "Khaya", "Response recommended": "Johan", Monitoring: "Gcina", Closed: "Gcina" };
 const NEXT: Record<string, [string | null, string]> = {
   Triaged: ["Khaya", "Investigate only when new evidence arrives: a second outlet, an official notice or a higher severity."],
-  Investigating: ["Lungisa", "Recommend a response when it is high, more than one source agrees, and an official notice or several outlets confirm it."],
+  Investigating: ["Johan", "Recommend a response when it is high, more than one source agrees, and an official notice or several outlets confirm it."],
   "Response recommended": ["Izwi", "The SOC Manager pre-approves; a human gives the final yes before it moves on."],
   Monitoring: ["Gcina", "Close once no outlet carries it for two refreshes; a human can also close it with a reason."],
   Closed: [null, "No further action."],
@@ -289,7 +289,7 @@ function breachCases(prev: Case[], seqIn: Record<string, number>, found: any[], 
       if (c.state === "Triaged" && (ev.length || (legs && e.iso2 === "ZA"))) {
         step(c, "Investigating", "Khaya", `Moved to investigating: ${ev.length ? ev.join("; ") : "more than one source confirms it and it concerns South Africa"}.`, at); tally.advanced++;
       } else if (c.state === "Investigating" && e.severity === "high" && legs) {
-        step(c, "Response recommended", "Lungisa", `I recommended a response because it is high and ${e.evidence === "Official notice" ? "an official notice confirms it" : `${e.metric} outlets report it`}.`, at, "action");
+        step(c, "Response recommended", "Johan", `I recommended a response because it is high and ${e.evidence === "Official notice" ? "an official notice confirms it" : `${e.metric} outlets report it`}.`, at, "action");
         c.approval = { needs: "human", status: "waiting", why: ["it is containment on a Sev 2 case"], since: at };
         step(c, "Response recommended", "Izwi", "Pre-approved. A human analyst gives the final yes, because it is containment on a Sev 2 case.", at, "approval");
         tally.advanced++;
@@ -435,7 +435,7 @@ async function main(req: Request): Promise<Response> {
   const s0 = soc ?? { cases: [], seq: {}, approvals: [], counts: {} };
   const { cases, seq, tally } = breachCases(s0.cases ?? [], s0.seq ?? {}, found, dec, now);
   const approvals = [...(s0.approvals ?? []).filter((a: any) => !cases.some((c: Case) => c.id === a.case && (c.event_id ?? "").startsWith("breach-"))),
-    ...cases.filter((c: Case) => (c.event_id ?? "").startsWith("breach-") && c.approval && c.state !== "Closed").map((c: Case) => ({ case: c.id, title: c.title, severity: c.severity, agent: "Lungisa", action: PLAYBOOK.steps[0], pre_approved_by: "Izwi", needs: "human", why_human: c.approval.why, decision: c.approval.status, decided_by: c.approval.by ?? null, decided_at: c.approval.at ?? null, decision_note: c.approval.note ?? null, status: c.approval.status === "waiting" ? "Pre-approved by the SOC Manager, waiting for the human analyst" : c.approval.status === "approved" ? "Approved by Martin" : "Sent back by the human analyst for more evidence", since: c.approval.since }))];
+    ...cases.filter((c: Case) => (c.event_id ?? "").startsWith("breach-") && c.approval && c.state !== "Closed").map((c: Case) => ({ case: c.id, title: c.title, severity: c.severity, agent: "Johan", action: PLAYBOOK.steps[0], pre_approved_by: "Izwi", needs: "human", why_human: c.approval.why, decision: c.approval.status, decided_by: c.approval.by ?? null, decided_at: c.approval.at ?? null, decision_note: c.approval.note ?? null, status: c.approval.status === "waiting" ? "Pre-approved by the SOC Manager, waiting for the human analyst" : c.approval.status === "approved" ? "Approved by Martin" : "Sent back by the human analyst for more evidence", since: c.approval.since }))];
   const order: Record<string, number> = { critical: 0, high: 1, medium: 2 };
   cases.sort((a: Case, b: Case) => Number(a.state === "Closed") - Number(b.state === "Closed") || (order[a.severity] ?? 3) - (order[b.severity] ?? 3) || a.opened_at.localeCompare(b.opened_at));
   const openN = cases.filter((c: Case) => c.state !== "Closed").length;
@@ -453,7 +453,7 @@ async function main(req: Request): Promise<Response> {
     // A single missed feed is normal; Indaba reports an error only for a feed Lindela calls failing (3 misses in a row).
     Indaba: { items: uniq.length, errors: status.filter((f) => src.state?.sources?.[f.outlet]?.status === "failing").length, note: `${status.filter((f) => f.ok).length} of ${status.length} feeds answered` },
     Gcina: { items: cases.filter((c: Case) => c.state !== "Closed" && (c.event_id ?? "").startsWith("breach-")).length, note: `${tally.opened} opened, ${tally.advanced} moved, ${tally.closed} closed` },
-    Qiniso: { items: consistency.total, errors: consistency.total - consistency.passed, note: consistency.checks.filter((c) => !c.ok).map((c) => c.detail).join(" ").slice(0, 300) || undefined },
+    Sarah: { items: consistency.total, errors: consistency.total - consistency.passed, note: consistency.checks.filter((c) => !c.ok).map((c) => c.detail).join(" ").slice(0, 300) || undefined },
     Lindela: { items: Object.keys(src.state?.sources ?? {}).length },
   }));
   return new Response(JSON.stringify({ ok: true, at, feeds: status.length, answered: status.filter((f) => f.ok).length, stories: uniq.length, breach_findings: found.length, ...tally, consistency: `${consistency.passed} of ${consistency.total}`, failed: consistency.checks.filter((c) => !c.ok).map((c) => c.detail) }), { headers: { "Content-Type": "application/json" } });

@@ -260,7 +260,7 @@ def speaker(line: str) -> str:
     """The SOC agent accountable for one spoken analysis line, shown on screen while it plays."""
     low = line.lower()
     if low.startswith("my recommendation"):
-        return "Lungisa"
+        return "Johan"
     if "behaviour agent" in low:
         return "Lwazi"
     if "anomaly agent" in low or "baseline" in low:

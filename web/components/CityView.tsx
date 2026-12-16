@@ -1203,7 +1203,7 @@ export default function CityView({
       {
         text: `What to do: ${shot.action}`,
         voice: "marshal",
-        agent: "Lungisa",
+        agent: "Johan",
       },
     ];
     const mine = speakLines(
@@ -1578,7 +1578,7 @@ export default function CityView({
       for (const [agent, text] of caseTeamLines(k, chk)) cues.push({ text, voice: idOfName(agent), agent });
     } else {
       if (k) for (const [agent, text] of caseTeamLines(k, chk)) cues.push({ text, voice: idOfName(agent), agent });
-      cues.push({ text: `What to do: ${s.action}`, voice: "marshal", agent: "Lungisa" });
+      cues.push({ text: `What to do: ${s.action}`, voice: "marshal", agent: "Johan" });
     }
     if (s.source) cues.push({ text: `The source is ${s.source.label}. Tap Open source to read it.`, voice: "anchor", agent: "Izwi" });
     const mine = speakLines(cues, () => undefined, () => setBriefDone(true));

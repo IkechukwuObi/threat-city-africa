@@ -9,16 +9,16 @@ export const PLAIN: Record<string, string> = {
   Izwi: 'the voice: reads the briefing out loud',
   Indaba: 'the gathering: scouts the news and advisories, South Africa first',
   Vuna: 'the harvest: pulls in the threat feeds',
-  Tolk: 'the interpreter: turns raw data into one standard format',
+  Pieter: 'the translator: turns raw data into one standard format',
   Ndawo: 'the place: works out where each attack comes from',
   Dumo: 'the thunder: spots sudden spikes in attacks',
   Lwazi: 'the knowledge: learns normal behaviour and flags what is odd',
   Khetha: 'the chooser: scores and ranks the risk',
   Gcina: 'the keeper: opens and tracks the cases',
   Khaya: 'home: hunts threats in South African networks',
-  Lungisa: 'the fixer: recommends how to contain each threat',
+  Johan: 'the responder: recommends how to contain each threat',
   Buza: 'the question: challenges every finding before it is published, and never adds a fact',
-  Qiniso: 'the truth: checks every line against its source before it is spoken',
+  Sarah: 'the auditor: checks every line against its source before it is spoken',
 };
 
 /** The SOC desk on screen: every agent, the one speaking lit up, the one accountable for the current case marked. */

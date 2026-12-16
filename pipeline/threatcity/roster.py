@@ -40,7 +40,7 @@ ROSTER = [
     ),
     (
         "translator",
-        "Tolk",
+        "Pieter",
         "Data Engineer: maps records to OCSF",
         "Precise. Talks schemas and records, nothing else.",
         "bf_lily",
@@ -110,7 +110,7 @@ ROSTER = [
     ),
     (
         "marshal",
-        "Lungisa",
+        "Johan",
         "Tier 3 IR: the containment call",
         "Practical. Says what to do now, in order.",
         "am_adam",
@@ -120,7 +120,7 @@ ROSTER = [
     ),
     (
         "auditor",
-        "Qiniso",
+        "Sarah",
         "QA Review: checks every line against the sources",
         "Dry and exact. Trusts nothing it cannot trace to a source, and says what it struck out.",
         "af_nicole",
@@ -146,7 +146,7 @@ ID_OF = {r[1]: r[0] for r in ROSTER}
 
 RENAMED = {
     "Ingestion agent": "Vuna",
-    "Normalisation agent": "Tolk",
+    "Normalisation agent": "Pieter",
     "Enrichment agent": "Ndawo",
     "Anomaly agent": "Dumo",
     "Detection agent": "Dumo",
@@ -154,20 +154,20 @@ RENAMED = {
     "Triage agent": "Khetha",
     "Case manager": "Gcina",
     "Hunt agent": "Khaya",
-    "Response agent": "Lungisa",
+    "Response agent": "Johan",
     "Briefing agent": "Izwi",
     "Anchor": "Izwi",
     "Lookout": "Indaba",
     "Harvester": "Vuna",
-    "Translator": "Tolk",
+    "Translator": "Pieter",
     "Cartographer": "Ndawo",
     "Seismograph": "Dumo",
     "Profiler": "Lwazi",
     "Sentinel": "Khetha",
     "Custodian": "Gcina",
     "Tracker": "Khaya",
-    "Marshal": "Lungisa",
-    "Auditor": "Qiniso",
+    "Marshal": "Johan",
+    "Auditor": "Sarah",
     "Skeptic": "Buza",
 }
 

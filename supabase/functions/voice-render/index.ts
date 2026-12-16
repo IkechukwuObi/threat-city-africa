@@ -31,8 +31,8 @@ const DAILY_CAP = Number(Deno.env.get("ELEVENLABS_DAILY_CHARS") ?? 8000);
 const RUN_CAP = 6000;
 // Agent name on the desk to its voice key in eleven_voices.json.
 const VOICE_KEY: Record<string, string> = {
-  Izwi: "anchor", Indaba: "lookout", Vuna: "harvester", Tolk: "translator", Ndawo: "cartographer", Dumo: "seismograph",
-  Lwazi: "profiler", Khetha: "sentinel", Gcina: "custodian", Khaya: "tracker", Lungisa: "marshal", Qiniso: "auditor", Buza: "skeptic",
+  Izwi: "anchor", Indaba: "lookout", Vuna: "harvester", Pieter: "translator", Ndawo: "cartographer", Dumo: "seismograph",
+  Lwazi: "profiler", Khetha: "sentinel", Gcina: "custodian", Khaya: "tracker", Johan: "marshal", Sarah: "auditor", Buza: "skeptic",
 };
 
 async function keyOk(req: Request) {

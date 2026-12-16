@@ -54,7 +54,7 @@ jobs:
           SUPABASE_URL: https://zrzcjwnqibgowgodeimx.supabase.co
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
         run: python -m threatcity.run --mode live
-      - name: Read corrections; only what Qiniso can trace reaches the open model
+      - name: Read corrections; only what Sarah can trace reaches the open model
         working-directory: pipeline
         continue-on-error: true
         env:
@@ -107,7 +107,7 @@ jobs:
           if [ "$WRITEUP_NEEDED" = "true" ]; then
             python -m threatcity.writeup web/public/data/events.json web/public/data/writeups.json
           fi
-      - name: Apply this refresh's checked desk lines, then run Qiniso again
+      - name: Apply this refresh's checked desk lines, then run Sarah again
         run: python -m threatcity.desk_ai --apply web/public/data/desk.json web/public/data/desk_ai.json
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:

@@ -2,9 +2,9 @@
 logs what it did, and hands off to the next agent. Cases persist between refreshes in soc.json and
 move through states as the evidence changes.
 
-Indaba (news and advisories) > Vuna (ingestion) > Tolk (normalisation) > Ndawo
+Indaba (news and advisories) > Vuna (ingestion) > Pieter (normalisation) > Ndawo
 (enrichment) > Dumo (anomaly) > Lwazi (behaviour) > Khetha (triage) > Gcina (cases) >
-Khaya (hunt) > Lungisa (response) > Izwi (briefing). Call signs and roles are in roster.py.
+Khaya (hunt) > Johan (response) > Izwi (briefing). Call signs and roles are in roster.py.
 
 All of it is deterministic: rules, statistics and the analyst agents in analyst.py. The log says
 exactly what each agent did with this refresh's data.
@@ -30,7 +30,7 @@ OWNER = {
     "New": "Gcina",
     "Triaged": "Khetha",
     "Investigating": "Khaya",
-    "Response recommended": "Lungisa",
+    "Response recommended": "Johan",
     "Monitoring": "Gcina",
     "Closed": "Gcina",
 }
@@ -42,7 +42,7 @@ NEXT = {
         "a spike, or a second source that touches South Africa.",
     ),
     "Investigating": (
-        "Lungisa",
+        "Johan",
         "Recommend a response only when it is high or critical, has more than one source, and the "
         "evidence holds (a spike, addresses on several lists, or exploitation confirmed by CISA).",
     ),
@@ -180,7 +180,7 @@ def advance(c: dict, e: dict, at: str, decision: dict | None) -> bool:
             _step(
                 c,
                 "Response recommended",
-                "Lungisa",
+                "Johan",
                 f"Response recommended: it is {e['severity']}, has more than one source, and {'; '.join(legs)}.",
                 at,
                 legs,
@@ -312,7 +312,7 @@ def update_cases(
 
     for eid, e in live.items():
         c = cases.get(eid)
-        # QA: Qiniso re-checks closed Sev 1 and Sev 2 cases. One that closed within a day and whose
+        # QA: Sarah re-checks closed Sev 1 and Sev 2 cases. One that closed within a day and whose
         # finding is back on the feeds was closed too early, so QA reopens it rather than starting
         # a new case. A sample of half the cases, chosen by case number, stands for a random draw.
         if (
@@ -329,7 +329,7 @@ def update_cases(
                 {
                     "at": at,
                     "state": "Investigating",
-                    "agent": "Qiniso",
+                    "agent": "Sarah",
                     "note": "Reopened by QA: the finding came back on the feeds within a day of closing, "
                     "so the close was early. Back to Tier 2 to hunt.",
                 }
@@ -371,7 +371,7 @@ def update_cases(
                     {
                         "at": at,
                         "state": "Response recommended",
-                        "agent": "Lungisa",
+                        "agent": "Johan",
                         "note": "Critical on arrival, so escalated straight to response.",
                     }
                 )
@@ -541,10 +541,10 @@ def build(
             "Vuna",
             "Collects threat intelligence",
             f"Pulled {net.height:,} indicators from {len(feeds) or 'the'} open feed{'' if len(feeds) == 1 else 's'} and {vulns.height:,} CISA KEV entries.",
-            "Tolk",
+            "Pieter",
         ),
         agent(
-            "Tolk",
+            "Pieter",
             "Maps data to OCSF",
             f"Wrote {net.height:,} Network Activity and {vulns.height:,} Vulnerability Finding records to the silver layer.",
             "Ndawo",
@@ -583,10 +583,10 @@ def build(
             "Khaya",
             "Hunts South African address space",
             f"Swept every feed for South African addresses: {za.height:,} listed, {za_multi:,} on more than one list.",
-            "Lungisa",
+            "Johan",
         ),
         agent(
-            "Lungisa",
+            "Johan",
             "Recommends containment",
             f"Issued {actions} response recommendations, critical cases first.",
             "Izwi",
@@ -617,7 +617,7 @@ def build(
     )
     agents.append(
         agent(
-            "Qiniso",
+            "Sarah",
             "Verifies every line against the fetched sources before it is spoken",
             "Checks every briefing line against this refresh's fetched records before it airs.",
             None,

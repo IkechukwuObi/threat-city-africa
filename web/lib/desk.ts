@@ -13,15 +13,15 @@ export const AGENTS: Record<string, { name: string; role: string }> = {
   anchor: { name: 'Izwi', role: 'Presents the briefing' },
   lookout: { name: 'Indaba', role: 'Scouts the news and advisories' },
   harvester: { name: 'Vuna', role: 'Collects threat intelligence' },
-  translator: { name: 'Tolk', role: 'Maps data to OCSF' },
+  translator: { name: 'Pieter', role: 'Maps data to OCSF' },
   cartographer: { name: 'Ndawo', role: 'Adds geolocation and context' },
   seismograph: { name: 'Dumo', role: 'Statistical spike detection' },
   profiler: { name: 'Lwazi', role: 'Behavioural analytics' },
   sentinel: { name: 'Khetha', role: 'Scores and ranks risk' },
   custodian: { name: 'Gcina', role: 'Opens and tracks cases' },
   tracker: { name: 'Khaya', role: 'Hunts South African address space' },
-  marshal: { name: 'Lungisa', role: 'Recommends containment' },
-  auditor: { name: 'Qiniso', role: 'Verifies every line against the sources' },
+  marshal: { name: 'Johan', role: 'Recommends containment' },
+  auditor: { name: 'Sarah', role: 'Verifies every line against the sources' },
   skeptic: { name: 'Buza', role: 'Challenges every finding before it publishes' },
 };
 

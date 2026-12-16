@@ -7,16 +7,16 @@ export const TEAM: Record<
   Izwi: { title: "SOC Lead", does: "Shift manager. Speaks up only on Sev 1 and Sev 2.", colour: "#f1f5f9", voice: "Calm, brief, sets the stakes." },
   Indaba: { title: "Threat Intel", does: "Reads the news and official advisories, South Africa first, and always names the source.", colour: "#f9a8d4", voice: "Cites every source." },
   Vuna: { title: "Feed Engineer", does: "Pulls in the public threat feeds every 15 minutes.", colour: "#86efac", voice: "Counts what came in." },
-  Tolk: { title: "Data Engineer", does: "Maps raw records to the OCSF schema.", colour: "#93c5fd", voice: "Talks schemas only." },
+  Pieter: { title: "Data Engineer", does: "Maps raw records to the OCSF schema.", colour: "#93c5fd", voice: "Talks schemas only." },
   Ndawo: { title: "Enrichment", does: "Says where the addresses sit, never finer than the data allows.", colour: "#5eead4", voice: "Places, and how sure." },
   Dumo: { title: "Detection Engineer", does: "Flags spikes against each country's baseline.", colour: "#a3e635", voice: "Numbers first." },
   Lwazi: { title: "Behaviour Analyst", does: "Finds the same addresses doing more than one thing.", colour: "#f472b6", voice: "Patterns across lists." },
   Khetha: { title: "Tier 1 Triage", does: "Scores, ranks and assigns every new finding.", colour: "#60a5fa", voice: "Terse: score, severity, reason." },
   Gcina: { title: "Case Manager", does: "Owns the queue, the SLA clocks and the shift handover.", colour: "#e2c799", voice: "Orderly status notes." },
   Khaya: { title: "Tier 2 Hunter", does: "Investigates and hunts, South African address space first.", colour: "#34d399", voice: "Investigative: what else is linked." },
-  Lungisa: { title: "Tier 3 IR", does: "Makes the containment call and sets the playbook steps.", colour: "#fda4af", voice: "Decisive: the call and the first step." },
+  Johan: { title: "Tier 3 IR", does: "Makes the containment call and sets the playbook steps.", colour: "#fda4af", voice: "Decisive: the call and the first step." },
   Buza: { title: "Verification", does: "Challenges every finding before it publishes.", colour: "#d6d3d1", voice: "Sceptical: what passed, what did not." },
-  Qiniso: { title: "QA Review", does: "Checks every line against the sources before it airs.", colour: "#bef264", voice: "Checks, then signs off." },
+  Sarah: { title: "QA Review", does: "Checks every line against the sources before it airs.", colour: "#bef264", voice: "Checks, then signs off." },
 };
 
 const bare = (name: string) => name.replace(/ agent$/, "");

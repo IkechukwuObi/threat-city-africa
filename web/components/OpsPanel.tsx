@@ -72,7 +72,7 @@ export default function OpsPanel({ ops, onClose }: { ops: Ops; onClose: () => vo
       <h3>Eval scores</h3>
       <ul className="ops-list">
         <li>
-          <span>Qiniso: lines traced to a fetched source</span>
+          <span>Sarah: lines traced to a fetched source</span>
           <span className="num">
             {ev.auditor.checked != null ? `${(ev.auditor.checked ?? 0) - (ev.auditor.struck ?? 0)} of ${ev.auditor.checked}` : 'n/a'}
           </span>
@@ -118,7 +118,7 @@ export default function OpsPanel({ ops, onClose }: { ops: Ops; onClose: () => vo
 
       <h3>Corrections</h3>
       <p className="ops-note">
-        {ev.feedback ? `${ev.feedback.accepted} accepted, ${ev.feedback.held} held. ` : ''}A correction only reaches an agent once Qiniso traces it to a source this refresh fetched.{' '}
+        {ev.feedback ? `${ev.feedback.accepted} accepted, ${ev.feedback.held} held. ` : ''}A correction only reaches an agent once Sarah traces it to a source this refresh fetched.{' '}
         <a href="https://github.com/IkechukwuObi/threat-city-africa/issues/new?template=correction.yml" target="_blank" rel="noopener noreferrer">
           Suggest a correction
         </a>

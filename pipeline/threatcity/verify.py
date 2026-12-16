@@ -1,4 +1,4 @@
-"""Qiniso: checks every desk line against the records this refresh fetched, before it is spoken.
+"""Sarah: checks every desk line against the records this refresh fetched, before it is spoken.
 
 A finding's evidence is its event (the counts, the place, the source list), the analysis numbers
 behind it (baseline, overlap, South African share) and its case. A news story's evidence is the
@@ -12,7 +12,7 @@ headline, summary, outlet and date Indaba fetched. A line passes when:
 - it adds no trend or certainty word ("rising", "likely") that the evidence does not carry.
 
 A line that fails is struck out. If the open model wrote it, the checked template line takes its
-place instead. If the headline itself fails, the whole segment is dropped. Qiniso then says
+place instead. If the headline itself fails, the whole segment is dropped. Sarah then says
 on air how many lines it checked, against how many sources, and how many it struck.
 """
 
@@ -140,7 +140,7 @@ def check_line(line: dict, evidence: tuple[str, set[str], set[str]]) -> str | No
 
 
 def run(desk: dict, events: dict, news: list[dict], soc: dict, now: datetime) -> dict:
-    """Check every line in place; returns Qiniso's tally, also stored on the desk."""
+    """Check every line in place; returns Sarah's tally, also stored on the desk."""
     by_event = {e["id"]: e for e in events.get("events", [])}
     by_news = {n["id"]: n for n in news}
     cases = {c["event_id"]: c for c in soc.get("cases", [])}

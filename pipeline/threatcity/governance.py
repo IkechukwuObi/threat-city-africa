@@ -16,19 +16,19 @@ LEVELS = ["observe", "recommend", "act"]
 AUTONOMY = {
     "Indaba": ("observe", "Reads public news and advisories."),
     "Vuna": ("observe", "Downloads open threat feeds."),
-    "Tolk": ("observe", "Maps records to OCSF."),
+    "Pieter": ("observe", "Maps records to OCSF."),
     "Ndawo": ("observe", "Adds geolocation."),
     "Dumo": ("observe", "Flags spikes against a baseline."),
     "Lwazi": ("observe", "Measures behaviour across lists."),
     "Khetha": ("recommend", "Proposes a risk score and rank."),
     "Khaya": ("recommend", "Proposes where to widen the hunt."),
-    "Lungisa": (
+    "Johan": (
         "recommend",
         "Proposes containment; the SOC Manager pre-approves and a human signs off the gated ones.",
     ),
     "Gcina": ("act", "Opens, moves and closes cases inside the desk."),
     "Buza": ("act", "Holds any finding it cannot prove from this refresh's records."),
-    "Qiniso": ("act", "Strikes any line it cannot trace before it airs."),
+    "Sarah": ("act", "Strikes any line it cannot trace before it airs."),
     "Izwi": ("act", "SOC Manager: pre-approves containment and rules when agents disagree."),
 }
 
@@ -137,7 +137,7 @@ def approvals(cases: list[dict], events: dict[str, dict], at: str) -> list[dict]
                     "case": c["id"],
                     "title": c["title"],
                     "severity": c["severity"],
-                    "agent": "Lungisa",
+                    "agent": "Johan",
                     "action": action,
                     "pre_approved_by": "Izwi",
                     "needs": "human" if why else "agents",

@@ -11,8 +11,8 @@ const all = (minutes: number, items = 10): Beat[] =>
 
 describe("heartbeats", () => {
   it("writes one row per agent on a refresh, and flags an agent with no count", () => {
-    const b = beatsFor("desk-refresh", ago(1), ago(0), { Indaba: { items: 108 }, Gcina: { items: 4 }, Qiniso: { items: 10 } });
-    expect(b.map((x) => x.agent)).toEqual(["Indaba", "Gcina", "Qiniso", "Lindela"]);
+    const b = beatsFor("desk-refresh", ago(1), ago(0), { Indaba: { items: 108 }, Gcina: { items: 4 }, Sarah: { items: 10 } });
+    expect(b.map((x) => x.agent)).toEqual(["Indaba", "Gcina", "Sarah", "Lindela"]);
     expect(b.find((x) => x.agent === "Lindela")).toMatchObject({ items: 0, errors: 1, note: "no count reported" });
   });
 });
@@ -36,11 +36,11 @@ describe("supervisor", () => {
   });
 
   it("catches an agent that never ran, one that produced nothing, and one with errors", () => {
-    const runs = all(5).filter((r) => r.agent !== "Tolk");
+    const runs = all(5).filter((r) => r.agent !== "Pieter");
     runs.find((r) => r.agent === "Khetha")!.items = 0;
     runs.find((r) => r.agent === "Indaba")!.errors = 2;
     const s = supervise(runs, now);
-    expect(s.agents.find((a) => a.agent === "Tolk")!.status).toBe("never ran");
+    expect(s.agents.find((a) => a.agent === "Pieter")!.status).toBe("never ran");
     expect(s.agents.find((a) => a.agent === "Khetha")!.status).toBe("produced nothing");
     expect(s.agents.find((a) => a.agent === "Indaba")!.status).toBe("errors");
     expect(s.ok).toBe(false);
@@ -48,14 +48,14 @@ describe("supervisor", () => {
 
   it("lets an agent whose work can be empty report zero", () => {
     const runs = all(5);
-    runs.find((r) => r.agent === "Lungisa")!.items = 0;
-    expect(supervise(runs, now).agents.find((a) => a.agent === "Lungisa")!.status).toBe("on schedule");
+    runs.find((r) => r.agent === "Johan")!.items = 0;
+    expect(supervise(runs, now).agents.find((a) => a.agent === "Johan")!.status).toBe("on schedule");
   });
 
   it("opens a health case for Lindela, then closes it when the agent is back", () => {
-    const bad = supervise(all(5).filter((r) => r.agent !== "Tolk"), now);
+    const bad = supervise(all(5).filter((r) => r.agent !== "Pieter"), now);
     const s1 = agentCases({ groups: [1], cases: [], seq: {} }, bad, now);
-    expect(s1.cases[0]).toMatchObject({ key: "agent:Tolk:attack-refresh", state: "Open", severity: "high" });
+    expect(s1.cases[0]).toMatchObject({ key: "agent:Pieter:attack-refresh", state: "Open", severity: "high" });
     const s2 = agentCases(s1, supervise(all(5), now), now);
     expect(s2.cases[0].state).toBe("Closed");
   });
