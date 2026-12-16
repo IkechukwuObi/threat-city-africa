@@ -92,7 +92,7 @@ export type Severity = "critical" | "high" | "medium";
 
 export type ThreatEvent = {
   id: string;
-  kind: "wave" | "home" | "network" | "exploited";
+  kind: "wave" | "home" | "network" | "exploited" | "breach";
   score: number;
   severity: Severity;
   title: string;

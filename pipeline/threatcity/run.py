@@ -13,7 +13,7 @@ from pathlib import Path
 
 import polars as pl
 
-from . import analyst, changes, desk, gold, lindela, skeptic, soc, verify
+from . import analyst, breaches, changes, desk, gold, lindela, skeptic, soc, verify
 from .config import CACHE_DIR, DSHIELD_MIN_AGE_MINUTES, LAKE_DIR, REFRESH_MINUTES, WEB_DATA_DIR
 from .feeds import blocklists, dshield, geocity, geoip, kev, news, sample
 from .lake import Lake
@@ -156,6 +156,14 @@ def run(
     stories = _news(mode, out_dir / "news.json", real)
     story_doubts = skeptic.review_news(stories, real, news.KEEP_HOURS)
     skeptic.write(out_dir / "skeptic.json", doubts, story_doubts)
+    # Breach headlines become findings, so a reported breach opens a case, not only a ticker line.
+    pool = stories.pop("pool", None) or stories["items"]
+    found = breaches.build(pool, real)
+    events["events"] = [e for e in events["events"] if e.get("kind") != "breach"] + found
+    events["events"].sort(key=lambda e: e["score"], reverse=True)
+    lead = [e["id"] for e in found if e.get("iso2") == "ZA"][:2]
+    events["headline"] = lead + [i for i in events.get("headline", []) if i not in lead]
+    print(f"Indaba: {len(found)} breach findings from {len(pool)} stories")
     c = doubts["counts"]
     print(f"Buza: {c['passed']} passed, {c['capped']} capped at high, {c['held']} held")
     soc_out = soc.build(

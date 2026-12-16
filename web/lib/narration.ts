@@ -77,6 +77,8 @@ export function storyBody(e: ThreatEvent, now: Date = new Date()): string[] {
   const art = /^(SSH|[aeiou])/.test(cat) ? 'An' : 'A';
   const where = countryPhrase(e.country);
   switch (e.kind) {
+    case 'breach':
+      return [`${e.title}.`, `Reported by ${(e as ThreatEvent & { outlets?: string[] }).outlets?.join(', ') ?? e.source_name}.`];
     case 'wave':
       return [
         `${art} ${cat} surge originating in ${where}.`,

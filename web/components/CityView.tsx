@@ -1464,7 +1464,7 @@ export default function CityView({
   }
 
   return (
-    <section className="city" aria-label={`${city.name} city view`}>
+    <section className={`city ${withDesk ? "city-intro" : ""}`} aria-label={`${city.name} city view`}>
       <div ref={box} className="city-map" />
       <div className={`city-top ${withDesk ? 'with-desk' : ''}`}>
         {!withDesk && (

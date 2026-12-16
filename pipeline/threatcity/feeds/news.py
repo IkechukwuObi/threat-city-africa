@@ -34,6 +34,9 @@ FEEDS = [
     ("TechCentral", "https://techcentral.co.za/feed/", "local", True, 72),
     ("ITWeb", "https://www.itweb.co.za/rss", "local", True, 72),
     ("BusinessTech", "https://businesstech.co.za/news/feed/", "local", True, 72),
+    ("Daily Maverick", "https://www.dailymaverick.co.za/dmrss/", "local", True, 72),
+    ("Moneyweb", "https://www.moneyweb.co.za/feed/", "local", True, 72),
+    ("TimesLIVE", "https://www.timeslive.co.za/arc/outboundfeeds/rss/category/news/", "local", True, 72),
     (
         "News24",
         # Routes tried in order. The old feeds host stopped answering on 15 Dec 2026 ("connection
@@ -55,6 +58,15 @@ FEEDS = [
     ("The Record", "https://therecord.media/feed", "world", False, 72),
     ("SecurityWeek", "https://www.securityweek.com/feed/", "world", False, 72),
     ("BBC News", "https://feeds.bbci.co.uk/news/technology/rss.xml", "world", True, 72),
+    # Breach trackers: every item is an incident, so no topic filter.
+    ("DataBreaches.net", "https://databreaches.net/feed/", "world", False, 72),
+    (
+        "Have I Been Pwned",
+        "https://feeds.feedburner.com/HaveIBeenPwnedLatestBreaches",
+        "world",
+        False,
+        24 * 14,
+    ),
 ]
 
 SECURITY = re.compile(
@@ -302,4 +314,5 @@ def fetch(now: datetime | None = None) -> dict:
             status.append({"outlet": "SANReN CSIRT", "ok": False, "error": "robots.txt asks us not to"})
     except Exception as exc:  # noqa: BLE001 - a failed page is skipped
         status.append({"outlet": "SANReN CSIRT", "ok": False, "error": why(exc)})
-    return {"fetched_at": now.isoformat(), "items": rank(items, now), "feeds": status}
+    # The ticker carries a ranked few; the breach finder reads every story that came in.
+    return {"fetched_at": now.isoformat(), "items": rank(items, now), "feeds": status, "pool": items}

@@ -24,11 +24,32 @@ LATE_AFTER = timedelta(minutes=45)  # a refresh is due every 15 minutes; 45 is t
 KEEP_CLOSED = timedelta(hours=48)
 
 GROUPS = [
-    ("South African news", ["ITWeb", "MyBroadband", "TechCentral", "BusinessTech", "News24"]),
+    (
+        "South African news",
+        [
+            "ITWeb",
+            "MyBroadband",
+            "TechCentral",
+            "BusinessTech",
+            "News24",
+            "Daily Maverick",
+            "Moneyweb",
+            "TimesLIVE",
+        ],
+    ),
     ("South African official", ["SANReN CSIRT", "SABRIC", "Information Regulator", "SA Government"]),
     (
         "World news and advisories",
-        ["CISA advisories", "BleepingComputer", "The Hacker News", "The Record", "SecurityWeek", "BBC News"],
+        [
+            "CISA advisories",
+            "BleepingComputer",
+            "The Hacker News",
+            "The Record",
+            "SecurityWeek",
+            "BBC News",
+            "DataBreaches.net",
+            "Have I Been Pwned",
+        ],
     ),
     ("Attack data and exploited flaws", ["Open blocklists", "SANS ISC DShield", "CISA KEV", "DB-IP Lite"]),
 ]

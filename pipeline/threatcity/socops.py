@@ -149,6 +149,16 @@ def apply(cases: list[dict], events: list[dict], now: datetime) -> dict:
 # Playbooks: the steps an analyst follows for each kind of finding. Written for a team that owns
 # the network; on this desk they show what the work would be, since it protects no network itself.
 PLAYBOOKS = {
+    "Data breach": (
+        "PB-BREACH-01 Reported breach",
+        [
+            "Check whether your organisation or a supplier is the one named in the reports.",
+            "If it is a supplier, ask what data of yours it held and when it will notify you.",
+            "Reset shared passwords and warn staff and customers about phishing that uses the leak.",
+            "Under POPIA, a confirmed compromise of personal data must be reported to the "
+            "Information Regulator.",
+        ],
+    ),
     "Web attack": (
         "PB-WEB-01 Web exploitation",
         [

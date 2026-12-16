@@ -11,6 +11,7 @@ export const KIND_LABEL: Record<ThreatEvent["kind"], string> = {
   home: "Local exposure",
   network: "Reconnaissance",
   exploited: "Known exploited vulnerability",
+  breach: "Reported breach",
 };
 
 /** The headline events in order, skipping any id that is missing from the list. */
@@ -85,6 +86,28 @@ const ALLOWED_HOSTS = [
   "isc.sans.edu",
   "nvd.nist.gov",
   "www.cisa.gov",
+  // News and breach reports behind breach cases.
+  "mybroadband.co.za",
+  "www.itweb.co.za",
+  "techcentral.co.za",
+  "businesstech.co.za",
+  "www.news24.com",
+  "news.google.com",
+  "www.dailymaverick.co.za",
+  "www.moneyweb.co.za",
+  "www.timeslive.co.za",
+  "databreaches.net",
+  "haveibeenpwned.com",
+  "www.bleepingcomputer.com",
+  "therecord.media",
+  "www.securityweek.com",
+  "thehackernews.com",
+  "inforegulator.org.za",
+  "www.sabric.co.za",
+  "csirt.sanren.ac.za",
+  "www.gov.za",
+  "www.bbc.co.uk",
+  "www.bbc.com",
 ];
 
 export function safeSourceUrl(url: string): string | null {

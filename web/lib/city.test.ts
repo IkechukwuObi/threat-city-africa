@@ -66,15 +66,16 @@ describe("city shots", () => {
     );
   });
 
-  it("draws stopped shots to the shield edge, not the building", () => {
+  it("lands stopped traffic on the city edge facing its source, never on a building", () => {
     const s = shots.find((x) => x.outcome === "stopped" && x.from.name)!;
     const end = shotPath(s).at(-1)!;
-    const dx =
-      (end[0] - s.target.lng) *
-      111_320 *
-      Math.cos((s.target.lat * Math.PI) / 180);
-    const dy = (end[1] - s.target.lat) * 110_574;
-    expect(Math.round(Math.hypot(dx, dy))).toBeCloseTo(SHIELD_M, -1);
+    expect(end[0]).toBeCloseTo(s.land.lng, 6);
+    expect(end[1]).toBeCloseTo(s.land.lat, 6);
+    expect(s.land.z).toBe(0);
+    for (const b of CITIES[0].buildings) {
+      const d = Math.hypot((s.land.lng - b.lng) * 111_320, (s.land.lat - b.lat) * 110_574);
+      expect(d).toBeGreaterThan(SHIELD_M);
+    }
   });
 
   it("points the line toward the attackers", () => {
@@ -159,7 +160,10 @@ describe("city entry points", () => {
     } as ThreatEvent;
     const shots = shotsFor(jhb, [], [ev]);
     const home = shots.filter((s) => s.domestic);
-    expect(home.length).toBe(2);
+    expect(home.length).toBe(1);
+    // It lands where DB-IP places the addresses, not on a building.
+    expect(home[0].land.lng).toBeCloseTo(27.8379, 4);
+    expect(home[0].land.lat).toBeCloseTo(-26.7117, 4);
     const p = shotPath(home[0], land);
     expect(p[0][0]).toBeCloseTo(27.8379, 4);
     expect(p[0][1]).toBeCloseTo(-26.7117, 4);

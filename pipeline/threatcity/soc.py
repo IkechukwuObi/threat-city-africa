@@ -116,7 +116,10 @@ def evidence(c: dict, e: dict) -> list[str]:
     if isinstance(s0, (int, float)) and s1 - s0 >= 10:
         out.append(f"its score rose from {s0} to {s1}")
     m0, m1 = c.get("metric"), e.get("metric")
-    if isinstance(m0, (int, float)) and isinstance(m1, (int, float)) and m0 > 0 and m1 >= 1.25 * m0:
+    if e.get("kind") == "breach":
+        if isinstance(m0, (int, float)) and isinstance(m1, (int, float)) and m1 > m0:
+            out.append(f"{m1:.0f} outlets now report it, up from {m0:.0f}")
+    elif isinstance(m0, (int, float)) and isinstance(m1, (int, float)) and m0 > 0 and m1 >= 1.25 * m0:
         out.append(f"the count grew from {m0:,.0f} to {m1:,.0f}")
     a = e.get("analysis") or {}
     if (a.get("anomaly") or {}).get("state") in ("spike", "rising"):
@@ -131,6 +134,12 @@ def _corroborated(e: dict) -> list[str]:
     out = []
     if e.get("kind") == "exploited":
         out.append("CISA lists it as exploited in the wild")
+    if e.get("kind") == "breach" and ((e.get("metric") or 0) >= 2 or e.get("evidence") == "Official notice"):
+        out.append(
+            f"{e.get('metric')} outlets report it"
+            if e.get("evidence") != "Official notice"
+            else "an official notice confirms it"
+        )
     if (beh.get("sources") or 0) and (beh.get("multi_vector") or 0) / beh["sources"] >= 0.5:
         out.append("most of its addresses sit on more than one attack list")
     if (a.get("anomaly") or {}).get("state") in ("spike", "rising"):
