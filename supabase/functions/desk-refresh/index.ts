@@ -18,7 +18,11 @@ const KEY = (() => {
   } catch { /* fall through */ }
   return Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 })();
-const H = { apikey: KEY, Authorization: `Bearer ${KEY}`, "Content-Type": "application/json" };
+// New secret keys (sb_secret_) go in the apikey header only; a legacy service role key is a JWT.
+const H: Record<string, string> = KEY.startsWith("sb_")
+  ? { apikey: KEY, "Content-Type": "application/json" }
+  : { apikey: KEY, Authorization: `Bearer ${KEY}`, "Content-Type": "application/json" };
+const SITE = "https://threat-city-africa.vercel.app";
 
 type Feed = [string, string | string[], "official" | "local" | "world", boolean, number];
 const FEEDS: Feed[] = [
@@ -412,7 +416,9 @@ Deno.serve(async (req) => {
   cases.sort((a: Case, b: Case) => Number(a.state === "Closed") - Number(b.state === "Closed") || (order[a.severity] ?? 3) - (order[b.severity] ?? 3) || a.opened_at.localeCompare(b.opened_at));
   const openN = cases.filter((c: Case) => c.state !== "Closed").length;
   const socOut = { ...s0, cases: cases.slice(0, 60), seq, approvals, desk_refreshed_at: at, counts: { ...(s0.counts ?? {}), open: openN, breach_opened: tally.opened, breach_advanced: tally.advanced, breach_closed: tally.closed } };
-  const src = lindela(sources, status, news, now, latest?.generated_at ?? null);
+  // Before the first run there is no sources.json in the warehouse: start from the copy built into the site.
+  const prevSources = sources ?? await fetch(`${SITE}/data/sources.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  const src = lindela(prevSources, status, news, now, latest?.generated_at ?? null);
   await writeFiles({ "news.json": news, "events.json": ev, "soc.json": socOut, "sources.json": src }, at);
   return new Response(JSON.stringify({ ok: true, at, feeds: status.length, answered: status.filter((f) => f.ok).length, stories: uniq.length, breach_findings: found.length, ...tally }), { headers: { "Content-Type": "application/json" } });
 });
