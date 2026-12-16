@@ -11,14 +11,20 @@ describe("Langfuse tracing", () => {
     expect(await sendTrace(() => undefined, "attack-refresh", "a", "b", [beat("Buza")])).toEqual({ sent: false, reason: "no Langfuse keys set" });
   });
   it("builds one trace, a span and a clean_run score per agent, and extra scores on the agent's span", () => {
-    const { traceId, batch } = traceBatch("attack-refresh", "s", "f", [beat("Buza"), beat("Khaya", 1)], [{ name: "buza_pass_rate", value: 0.97, agent: "Buza" }]);
-    expect(batch.filter((b) => b.type === "trace-create")).toHaveLength(1);
-    const spans = batch.filter((b) => b.type === "span-create") as { body: { id: string; traceId: string; level: string } }[];
-    expect(spans).toHaveLength(2);
-    expect(spans.every((s) => s.body.traceId === traceId)).toBe(true);
-    expect(spans[1].body.level).toBe("ERROR");
-    const pass = batch.find((b) => (b.body as { name?: string }).name === "buza_pass_rate") as { body: { observationId: string } };
-    expect(pass.body.observationId).toBe(spans[0].body.id);
+    const { traceId, otel, batch } = traceBatch("attack-refresh", "2026-12-16T21:00:00Z", "2026-12-16T21:00:09Z", [beat("Buza"), beat("Khaya", 1)], [{ name: "buza_pass_rate", value: 0.97, agent: "Buza" }]);
+    const spans = otel.resourceSpans[0].scopeSpans[0].spans;
+    expect(traceId).toMatch(/^[0-9a-f]{32}$/);
+    expect(spans).toHaveLength(3);
+    const [root, buza, khaya] = spans;
+    expect(root.attributes.find((a) => a.key === "langfuse.trace.name")?.value.stringValue).toBe("attack-refresh");
+    expect(buza.parentSpanId).toBe(root.spanId);
+    expect(spans.every((s) => s.traceId === traceId)).toBe(true);
+    expect(khaya.attributes.find((a) => a.key === "langfuse.observation.level")?.value.stringValue).toBe("ERROR");
+    expect(root.startTimeUnixNano).toBe(`${Date.parse("2026-12-16T21:00:00Z")}000000`);
+    expect(batch.every((b) => b.type === "score-create")).toBe(true);
+    const pass = batch.find((b) => (b.body as { name?: string }).name === "buza_pass_rate") as { body: { observationId: string; traceId: string } };
+    expect(pass.body.observationId).toBe(buza.spanId);
+    expect(pass.body.traceId).toBe(traceId);
   });
   it("is the same file in every Supabase function", () => {
     const here = readFileSync(join(__dirname, "tracing.ts"), "utf8");

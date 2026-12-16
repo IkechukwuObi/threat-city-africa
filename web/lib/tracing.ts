@@ -1,5 +1,5 @@
 /**
- * Langfuse tracing for the agents. Each refresh becomes one trace; each agent's work in it is a span
+ * Langfuse tracing for the agents. Each refresh becomes one trace (sent as OpenTelemetry spans); each agent's work in it is a span
  * with its items, errors and timing; scores record decision quality (Buza's checks, the consistency
  * check, each agent's clean run); the voice step adds a generation with the ElevenLabs characters it
  * used. Keys come from Supabase secrets (LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY, LANGFUSE_HOST or
@@ -19,15 +19,18 @@ export async function recentTraces(env: (k: string) => string | undefined, limit
     // Newer Langfuse versions retire the v1 traces list (410), so try the newer routes first.
     let r: Response | null = null;
     const tried: string[] = [];
-    for (const path of [`/api/public/v2/traces?limit=${limit}`, `/api/public/v2/observations?limit=${limit}`, `/api/public/traces?limit=${limit}`, `/api/public/observations?limit=${limit}`]) {
+    for (const path of [`/api/public/v2/observations?limit=${Math.min(limit * 10, 100)}`, `/api/public/v2/traces?limit=${limit}`, `/api/public/traces?limit=${limit}`, `/api/public/observations?limit=${limit}`]) {
       r = await fetch(`${cfg.host}${path}`, { headers: { Authorization: `Basic ${btoa(`${cfg.pub}:${cfg.sec}`)}` }, signal: AbortSignal.timeout(10000) });
       tried.push(`${path.split("?")[0]} ${r.status}`);
       if (r.ok) break;
     }
     if (!r || !r.ok) return { ok: false, reason: `Langfuse answered ${tried.join(", ")}` };
     const j = await r.json();
-    const data = (j?.data ?? []) as { name?: string; timestamp?: string; startTime?: string; traceName?: string }[];
-    return { ok: true, count: j?.meta?.totalItems ?? data.length, names: data.map((t) => ({ name: String(t.traceName ?? t.name ?? ""), at: String(t.timestamp ?? t.startTime ?? "") })) };
+    const rows = (j?.data ?? []) as { name?: string; timestamp?: string; startTime?: string; traceName?: string; traceId?: string; parentObservationId?: string | null }[];
+    // The observations list has one row per span: keep the top span of each trace.
+    const seen = new Set<string>();
+    const data = rows.filter((t) => !t.parentObservationId && !(t.traceId && seen.has(t.traceId)) && (t.traceId ? seen.add(t.traceId) : true));
+    return { ok: true, count: data.length, names: data.map((t) => ({ name: String(t.traceName ?? t.name ?? ""), at: String(t.timestamp ?? t.startTime ?? "") })) };
   } catch (e) {
     return { ok: false, reason: (e instanceof Error ? e.message : String(e)).slice(0, 160) };
   }
@@ -39,44 +42,79 @@ export function langfuseConfig(env: (k: string) => string | undefined) {
   return pub && sec && /^https:\/\//.test(host) ? { pub, sec, host } : null;
 }
 
-const uid = () => crypto.randomUUID();
+const hex = (bytes: number) => Array.from(crypto.getRandomValues(new Uint8Array(bytes)), (b) => b.toString(16).padStart(2, "0")).join("");
+const nanos = (iso: string) => { const ms = Date.parse(iso); return `${Number.isFinite(ms) ? ms : Date.now()}000000`; };
+type Attr = { key: string; value: { stringValue?: string; intValue?: string; doubleValue?: number; arrayValue?: { values: { stringValue: string }[] } } };
+const str = (key: string, v: string): Attr => ({ key, value: { stringValue: v } });
+const num = (key: string, v: number): Attr => (Number.isInteger(v) ? { key, value: { intValue: String(v) } } : { key, value: { doubleValue: v } });
 
-/** The Langfuse ingestion batch for one refresh. Pure, so it can be tested. */
+/**
+ * One refresh as OpenTelemetry spans (Langfuse retired its old trace and span events in Nov 2026;
+ * spans now go to its OTLP endpoint) plus the scores, which still go to the ingestion API.
+ * Pure, so it can be tested.
+ */
 export function traceBatch(refresh: string, startedAt: string, finishedAt: string, beats: TraceBeat[], scores: TraceScore[] = [], gens: TraceGeneration[] = []) {
-  const traceId = uid();
-  const ts = finishedAt;
-  const batch: Record<string, unknown>[] = [
-    { id: uid(), type: "trace-create", timestamp: ts, body: { id: traceId, name: refresh, timestamp: startedAt, tags: ["threat-city", refresh], metadata: { agents: beats.length } } },
-  ];
+  const traceId = hex(16), rootId = hex(8);
+  const span = (spanId: string, name: string, start: string, end: string, attributes: Attr[], parentSpanId?: string, error = false) => ({
+    traceId, spanId, ...(parentSpanId ? { parentSpanId } : {}), name, kind: 1,
+    startTimeUnixNano: nanos(start), endTimeUnixNano: nanos(end), attributes, status: { code: error ? 2 : 1 },
+  });
+  const spans = [span(rootId, refresh, startedAt, finishedAt, [
+    str("langfuse.trace.name", refresh),
+    { key: "langfuse.trace.tags", value: { arrayValue: { values: [{ stringValue: "threat-city" }, { stringValue: refresh }] } } },
+    num("langfuse.trace.metadata.agents", beats.length),
+  ])];
   const spanOf = new Map<string, string>();
   for (const b of beats) {
-    const id = uid();
+    const id = hex(8);
     spanOf.set(b.agent, id);
-    batch.push({
-      id: uid(), type: "span-create", timestamp: ts,
-      body: { id, traceId, name: b.agent, startTime: b.started_at, endTime: b.finished_at, metadata: { items: b.items, errors: b.errors }, level: b.errors ? "ERROR" : "DEFAULT", statusMessage: b.note ?? undefined },
-    });
-    batch.push({ id: uid(), type: "score-create", timestamp: ts, body: { id: uid(), traceId, observationId: id, name: "clean_run", value: b.errors ? 0 : 1, dataType: "NUMERIC" } });
+    spans.push(span(id, b.agent, b.started_at, b.finished_at, [
+      str("langfuse.observation.type", "agent"),
+      num("langfuse.observation.metadata.items", b.items),
+      num("langfuse.observation.metadata.errors", b.errors),
+      str("langfuse.observation.level", b.errors ? "ERROR" : "DEFAULT"),
+      ...(b.note ? [str("langfuse.observation.status_message", b.note)] : []),
+    ], rootId, b.errors > 0));
   }
-  for (const s of scores)
-    batch.push({ id: uid(), type: "score-create", timestamp: ts, body: { id: uid(), traceId, observationId: s.agent ? spanOf.get(s.agent) : undefined, name: s.name, value: Math.round(s.value * 1000) / 1000, comment: s.comment, dataType: "NUMERIC" } });
   for (const g of gens)
-    batch.push({
-      id: uid(), type: "generation-create", timestamp: ts,
-      body: { id: uid(), traceId, name: g.name, model: g.model, startTime: g.startTime, endTime: g.endTime, input: g.input, output: g.output, usage: { input: g.units, unit: g.unit, ...(g.costUsd != null ? { totalCost: g.costUsd } : {}) } },
-    });
-  return { traceId, batch };
+    spans.push(span(hex(8), g.name, g.startTime, g.endTime, [
+      str("langfuse.observation.type", "generation"),
+      str("langfuse.observation.model.name", g.model),
+      str("langfuse.observation.usage_details", JSON.stringify({ input: g.units })),
+      ...(g.costUsd != null ? [str("langfuse.observation.cost_details", JSON.stringify({ total: g.costUsd }))] : []),
+      ...(g.input ? [str("langfuse.observation.input", g.input)] : []),
+      ...(g.output ? [str("langfuse.observation.output", g.output)] : []),
+      str("langfuse.observation.metadata.unit", g.unit),
+    ], rootId));
+  const otel = { resourceSpans: [{ resource: { attributes: [str("service.name", "threat-city")] }, scopeSpans: [{ scope: { name: "threat-city-pipeline" }, spans }] }] };
+  const ts = finishedAt;
+  const batch: Record<string, unknown>[] = [];
+  const score = (name: string, value: number, observationId?: string, comment?: string) =>
+    batch.push({ id: crypto.randomUUID(), type: "score-create", timestamp: ts, body: { id: crypto.randomUUID(), traceId, ...(observationId ? { observationId } : {}), name, value: Math.round(value * 1000) / 1000, ...(comment ? { comment } : {}), dataType: "NUMERIC" } });
+  for (const b of beats) score("clean_run", b.errors ? 0 : 1, spanOf.get(b.agent));
+  for (const s of scores) score(s.name, s.value, s.agent ? spanOf.get(s.agent) : undefined, s.comment);
+  return { traceId, otel, batch };
 }
 
 /** Send one refresh to Langfuse. Returns what happened; never throws. */
 export async function sendTrace(env: (k: string) => string | undefined, refresh: string, startedAt: string, finishedAt: string, beats: TraceBeat[], scores: TraceScore[] = [], gens: TraceGeneration[] = []): Promise<TraceResult> {
   const cfg = langfuseConfig(env);
   if (!cfg) return { sent: false, reason: "no Langfuse keys set" };
+  const auth = `Basic ${btoa(`${cfg.pub}:${cfg.sec}`)}`;
   try {
-    const { batch } = traceBatch(refresh, startedAt, finishedAt, beats, scores, gens);
+    const { otel, batch } = traceBatch(refresh, startedAt, finishedAt, beats, scores, gens);
+    const spans = otel.resourceSpans[0].scopeSpans[0].spans.length;
+    const o = await fetch(`${cfg.host}/api/public/otel/v1/traces`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: auth, "x-langfuse-ingestion-version": "4" },
+      body: JSON.stringify(otel),
+      signal: AbortSignal.timeout(10000),
+    });
+    const otext = await o.text();
+    if (!o.ok) return { sent: false, status: o.status, events: spans, reason: `spans: ${otext.slice(0, 150)}` };
     const r = await fetch(`${cfg.host}/api/public/ingestion`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Basic ${btoa(`${cfg.pub}:${cfg.sec}`)}` },
+      headers: { "Content-Type": "application/json", Authorization: auth },
       body: JSON.stringify({ batch }),
       signal: AbortSignal.timeout(10000),
     });
@@ -89,7 +127,7 @@ export async function sendTrace(env: (k: string) => string | undefined, refresh:
       first = j?.errors?.[0] ? String(j.errors[0].message ?? j.errors[0].error ?? "").slice(0, 160) : undefined;
     } catch { /* not JSON */ }
     const ok = (r.ok || r.status === 207) && rejected === 0;
-    return { sent: ok, status: r.status, events: batch.length, ...(rejected ? { rejected } : {}), ...(ok ? {} : { reason: first ?? text.slice(0, 160) }) };
+    return { sent: ok, status: r.status, events: spans + batch.length, ...(rejected ? { rejected } : {}), ...(ok ? {} : { reason: `scores: ${first ?? text.slice(0, 150)}` }) };
   } catch (e) {
     return { sent: false, reason: (e instanceof Error ? e.message : String(e)).slice(0, 160) };
   }
