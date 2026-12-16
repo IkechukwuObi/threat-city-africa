@@ -33,6 +33,18 @@ type Health = {
   };
 };
 
+type Waiting = {
+  case: string;
+  title: string;
+  severity: string;
+  action: string;
+  needs: string;
+  why_human?: string[];
+  decision?: string;
+  since: string;
+};
+type Decision = { case_id: string; decision: string; note: string | null; decided_at: string };
+
 const ORDER = ['failing', 'degraded', 'quiet', 'healthy'] as const;
 const LABEL: Record<string, string> = {
   failing: 'Failing',
@@ -56,6 +68,11 @@ export default function Admin() {
   const [msg, setMsg] = useState('');
   const [data, setData] = useState<Health | null>(null);
   const [state, setState] = useState<'idle' | 'loading' | 'denied' | 'empty' | 'error'>('idle');
+  const [lane, setLane] = useState<Waiting[]>([]);
+  const [done, setDone] = useState<Decision[]>([]);
+  const [notes, setNotes] = useState<Record<string, string>>({});
+  const [saving, setSaving] = useState<string | null>(null);
+  const [said, setSaid] = useState('');
 
   // The sign in link brings the visitor back here with the session in the address fragment.
   useEffect(() => {
@@ -95,6 +112,21 @@ export default function Admin() {
       }
       setData(rows[0].body);
       setState('idle');
+      // The approval lane is public in soc.json; decisions are private to this account.
+      const [soc, dec] = await Promise.all([
+        fetch(`${URL_}/rest/v1/site_files?select=body&name=eq.soc.json`, { headers: { apikey: KEY }, cache: 'no-store' })
+          .then((x) => (x.ok ? x.json() : []))
+          .catch(() => []),
+        fetch(`${URL_}/rest/v1/case_decisions?select=case_id,decision,note,decided_at&order=decided_at.desc&limit=20`, {
+          headers: { apikey: KEY, Authorization: `Bearer ${t}` },
+          cache: 'no-store',
+        })
+          .then((x) => (x.ok ? x.json() : []))
+          .catch(() => []),
+      ]);
+      const approvals = ((soc as { body: { approvals?: Waiting[] } }[])[0]?.body?.approvals ?? []) as Waiting[];
+      setLane(approvals.filter((a) => a.needs === 'human' && (a.decision ?? 'waiting') === 'waiting'));
+      setDone(dec as Decision[]);
     } catch {
       setState('error');
     }
@@ -106,6 +138,26 @@ export default function Admin() {
     const id = setInterval(() => load(token), 60000);
     return () => clearInterval(id);
   }, [token, load]);
+
+  async function decide(caseId: string, decision: 'approve' | 'send_back' | 'close') {
+    if (!token) return;
+    setSaving(caseId);
+    setSaid('');
+    try {
+      const r = await fetch(`${URL_}/rest/v1/case_decisions`, {
+        method: 'POST',
+        headers: { apikey: KEY, Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+        body: JSON.stringify({ case_id: caseId, decision, note: (notes[caseId] || '').slice(0, 280) || null }),
+      });
+      if (!r.ok) throw new Error(String(r.status));
+      setSaid(`Recorded for ${caseId}. The next refresh applies it to the case.`);
+      load(token);
+    } catch {
+      setSaid(`Could not record the decision for ${caseId}. Sign in again and retry.`);
+    } finally {
+      setSaving(null);
+    }
+  }
 
   async function signIn(e: React.FormEvent) {
     e.preventDefault();
@@ -207,6 +259,55 @@ export default function Admin() {
               </div>
             ))}
           </section>
+          <section className="adm-lane" aria-labelledby="adm-lane-h">
+            <h2 id="adm-lane-h">Waiting for your sign off</h2>
+            <p className="adm-sub">
+              The SOC Manager agent pre-approved these. Your decision is recorded here and the next refresh moves the case, with your note as the reason.
+            </p>
+            {said && <p role="status">{said}</p>}
+            {lane.length === 0 && <p>Nothing is waiting for you.</p>}
+            {lane.map((a) => (
+              <div className="adm-card adm-item" key={a.case}>
+                <b>
+                  {a.case}, {a.severity}
+                </b>
+                <span>{a.title}</span>
+                <small>Proposed: {a.action}</small>
+                {a.why_human && a.why_human.length > 0 && <small>Needs you because {a.why_human.join(' and ')}.</small>}
+                <label htmlFor={`n-${a.case}`}>Your reason (shown on the case)</label>
+                <input
+                  id={`n-${a.case}`}
+                  maxLength={280}
+                  value={notes[a.case] ?? ''}
+                  onChange={(e) => setNotes({ ...notes, [a.case]: e.target.value })}
+                />
+                <div className="adm-btns">
+                  <button disabled={saving === a.case} onClick={() => decide(a.case, 'approve')}>
+                    Approve
+                  </button>
+                  <button className="adm-ghost" disabled={saving === a.case} onClick={() => decide(a.case, 'send_back')}>
+                    Send back
+                  </button>
+                  <button className="adm-ghost" disabled={saving === a.case} onClick={() => decide(a.case, 'close')}>
+                    Close the case
+                  </button>
+                </div>
+              </div>
+            ))}
+            {done.length > 0 && (
+              <details>
+                <summary>Your recent decisions</summary>
+                <ul>
+                  {done.map((d) => (
+                    <li key={d.case_id + d.decided_at}>
+                      {d.case_id}: {d.decision.replace('_', ' ')}
+                      {d.note ? `, ${d.note}` : ''} ({ago(d.decided_at)})
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+          </section>
           <table className="adm-table">
             <thead>
               <tr>
@@ -293,5 +394,12 @@ const CSS = `
 .adm-hist i { width: 3px; height: 14px; background: var(--edge); }
 .adm-hist i.ok { background: var(--green); }
 .adm-hist i.miss { background: var(--critical, #f06257); }
+.adm-lane { display: grid; gap: 10px; margin-bottom: 20px; }
+.adm-lane h2 { font-family: var(--cond); font-size: 20px; margin: 0; }
+.adm-sub { color: var(--muted); font-size: 13px; margin: 0; }
+.adm-item label { font-size: 12px; color: var(--muted); margin-top: 6px; }
+.adm-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.adm-btns button { min-height: 44px; }
+.adm-lane summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; }
 @media (max-width: 800px) { .adm-table { display: block; overflow-x: auto; } }
 `;

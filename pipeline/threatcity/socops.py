@@ -411,7 +411,7 @@ def thread(c: dict, e: dict) -> list[dict]:
             lead = (
                 "Because it was critical, I took it straight to response."
                 if "Critical" in note
-                else ("I issued the response.")
+                else note.replace("Response recommended: ", "I recommended a response because ")
             )
             add(at, "Lungisa", "action", lead + first)
             from .governance import gate
@@ -428,14 +428,31 @@ def thread(c: dict, e: dict) -> list[dict]:
         elif state == "Investigating":
             add(
                 at,
-                "Khaya",
-                "story",
-                "It was still on the feeds at the next refresh, so I widened the search to related sources.",
+                h.get("agent") or "Khaya",
+                "approval" if h.get("agent") == "Martin" else "story",
+                note
+                if note.startswith(("Moved to", "Sent back"))
+                else "It was still on the feeds at the next refresh, "
+                "so I widened the search to related sources.",
             )
+        elif state == "Triaged" and note.startswith("Re-checked"):
+            add(at, h.get("agent") or "Gcina", "story", note)
         elif state == "Monitoring":
-            add(at, "Gcina", "story", "The recommendation went out. We are watching each refresh for change.")
+            add(
+                at,
+                h.get("agent") or "Gcina",
+                "approval" if h.get("agent") in ("Martin", "Izwi") else "story",
+                note
+                if note.startswith("Approved")
+                else "The recommendation went out. We are watching each refresh for change.",
+            )
         elif state == "Closed":
-            add(at, "Gcina", "story", f"Closed. {note}")
+            add(
+                at,
+                h.get("agent") or "Gcina",
+                "story",
+                note if note.startswith("Closed") else f"Closed. {note}",
+            )
         elif h.get("agent") == "Qiniso":
             add(at, "Qiniso", "qa", note)
         else:

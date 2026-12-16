@@ -70,6 +70,9 @@ def observations(latest: dict, news: dict) -> list[dict]:
                 "error": None if f.get("mode") == "live" else f"mode {f.get('mode')}",
                 "fp": _fp(f.get("rows"), f.get("version")),
                 "at": latest.get("generated_at"),
+                # A feed that carries its own release date (CISA KEV) is judged by that date, the
+                # same way the freshness check judges it, so the two health views agree.
+                "data_date": _date_of(f.get("version")),
             }
         )
     by_outlet: dict[str, list[str]] = {}
@@ -90,13 +93,25 @@ def observations(latest: dict, news: dict) -> list[dict]:
     return out
 
 
+def _date_of(version: object) -> str | None:
+    """2026.12.11 or 2026-12-11 as an ISO timestamp at midnight UTC, else None."""
+    try:
+        d = datetime.strptime(str(version).replace(".", "-")[:10], "%Y-%m-%d")
+    except ValueError:
+        return None
+    return d.replace(tzinfo=UTC).isoformat()
+
+
 def status_of(s: dict, now: datetime) -> str:
     if s["consecutive_failures"] >= FAILING_AFTER:
         return "failing"
     if s["consecutive_failures"] > 0:
         return "degraded"
     changed = s.get("last_change")
-    if changed and now - datetime.fromisoformat(changed) > timedelta(hours=s["expect_hours"]):
+    # Judged at the last pull, so a stopped refresh shows as a refresh problem, not as every source
+    # going quiet at once.
+    seen = datetime.fromisoformat(s["last_attempt"]) if s.get("last_attempt") else now
+    if changed and min(now, seen) - datetime.fromisoformat(changed) > timedelta(hours=s["expect_hours"]):
         return "quiet"
     return "healthy"
 
@@ -126,7 +141,9 @@ def merge(prior: dict | None, obs: list[dict], now: datetime, engine: dict | Non
         s["history"] = (s["history"] + ("1" if o["ok"] else "0"))[-KEEP:]
         if o["ok"]:
             s["consecutive_failures"], s["last_ok"], s["last_error"] = 0, stamp, None
-            if s["fp"] is not None and s["fp"] != o["fp"]:
+            if o.get("data_date"):
+                s["last_change"] = o["data_date"]
+            elif s["fp"] is not None and s["fp"] != o["fp"]:
                 s["last_change"] = stamp
             elif s["last_change"] is None:
                 s["last_change"] = stamp  # first sight counts as the starting point
@@ -148,9 +165,21 @@ def merge(prior: dict | None, obs: list[dict], now: datetime, engine: dict | Non
     }
 
 
+def _run_ok(r: dict) -> bool:
+    """A recorded run passed when it says so, or when every step it lists passed."""
+    if "ok" in r:
+        return bool(r["ok"])
+    steps = r.get("steps") or []
+    return bool(steps) and all(st.get("ok") for st in steps)
+
+
 def engine_from(ops: dict, now: datetime) -> dict:
     rel = ops.get("reliability", {})
-    runs = [r for r in ops.get("runs", []) if r.get("ok")]
+    runs = [r for r in ops.get("runs", []) if r.get("at") and _run_ok(r)]
+    # This refresh got far enough to write ops.json, so it counts as the latest success.
+    cur = ops.get("current") or {}
+    if cur.get("at") and _run_ok(cur):
+        runs.append(cur)
     last = max((r["at"] for r in runs), default=None)
     age = None
     if last:
@@ -160,7 +189,7 @@ def engine_from(ops: dict, now: datetime) -> dict:
         "failed_24h": rel.get("failed_24h"),
         "last_success": last,
         "minutes_since_success": age,
-        "last_run_seconds": (ops.get("current") or {}).get("seconds"),
+        "last_run_seconds": cur.get("seconds"),
     }
 
 

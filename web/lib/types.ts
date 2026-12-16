@@ -206,13 +206,32 @@ export interface Approval {
   pre_approved_by?: string;
   /** Why a human must give the final yes; empty when agents go ahead alone. */
   why_human?: string[];
+  /** The human decision once recorded: waiting, approved or sent back. */
+  decision?: string;
+  decided_by?: string | null;
+  decided_at?: string | null;
+  decision_note?: string | null;
 }
 
 export interface SocCaseStep {
   at: string;
   state: string;
   agent: string;
+  /** The reason for this move, in plain words. */
   note: string;
+  /** The new evidence behind the move, when there was some. */
+  evidence?: string[];
+}
+
+/** The human sign off on a recommended response. */
+export interface CaseApproval {
+  needs: 'human' | 'agents';
+  status: 'waiting' | 'approved' | 'sent back';
+  why?: string[];
+  since?: string;
+  by?: string;
+  at?: string;
+  note?: string;
 }
 
 export interface SocCase {
@@ -226,6 +245,9 @@ export interface SocCase {
   updated_at: string;
   trend?: string;
   history: SocCaseStep[];
+  approval?: CaseApproval;
+  /** Why the case closed, when it has. */
+  close_reason?: string;
   /** The agent accountable for the case in its current state. */
   owner?: string;
   next_agent?: string | null;
@@ -418,3 +440,39 @@ export type Ops = {
   feeds: { name: string; ok: boolean; rows: number | null; error?: string }[];
   runs: OpsRun[];
 };
+
+/** Lindela, the pipeline health analyst: every source's status and the health cases she opened. */
+export interface SourceItem {
+  name: string;
+  status: 'healthy' | 'quiet' | 'degraded' | 'failing' | 'planned';
+  say: string;
+  count?: number | null;
+  why?: string;
+  last_ok?: string | null;
+  last_new?: string | null;
+  fails?: number;
+  error?: string | null;
+  route?: string | null;
+  history?: string;
+  waiting_on?: string;
+}
+
+export interface HealthCase {
+  id: string;
+  title: string;
+  severity: 'high' | 'medium' | 'low';
+  state: 'Open' | 'Closed';
+  opened_at: string;
+  updated_at: string;
+  close_reason?: string;
+  history: { at: string; agent: string; state: string; note: string }[];
+}
+
+export interface Sources {
+  generated_at: string;
+  agent: { name: string; role: string; action: string };
+  groups: { name: string; items: SourceItem[] }[];
+  counts: Record<string, number>;
+  refresh: { previous: string | null; gap_minutes: number | null };
+  cases: HealthCase[];
+}

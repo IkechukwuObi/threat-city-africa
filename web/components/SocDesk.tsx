@@ -6,8 +6,10 @@ import type {
   Latest,
   Soc,
   SocCase,
+  Sources,
   ThreatEvent,
 } from "@/lib/types";
+import SourcesPanel, { SOURCES_CSS } from "./SourcesPanel";
 import { colourOf, does, styleOf, titled } from "@/lib/titles";
 import { speakLines, stopSpeaking, unlockSpeech } from "@/lib/voice";
 import Guide from "./Guide";
@@ -166,11 +168,11 @@ function Ticker({
 const STAGES = ["New", "Triaged", "Investigating", "Response", "Monitoring", "Closed"];
 const STAGE_HELP = [
   "The case was just opened from a new finding and is waiting for triage.",
-  "Tier 1 scored and ranked it. It is waiting for an investigator.",
-  "An analyst agent is checking what else is linked to it.",
-  "A response action is recommended and waiting to be issued.",
-  "The action is issued. The agents re-check it every refresh and close the case when it leaves the feeds.",
-  "The finding left the feeds, so the case is closed. The resolution is above.",
+  "Tier 1 scored and ranked it. It moves on only when new evidence arrives, not because time passes.",
+  "New evidence came in, written on the case. An analyst agent is checking what else is linked to it.",
+  "High or critical, with more than one source agreeing. The SOC Manager pre-approves; a human signs off before it moves on.",
+  "The response is approved, by the SOC Manager or the human analyst. The case closes when the finding leaves every feed.",
+  "Closed, with the reason written down. The resolution is above.",
 ];
 
 const CASE_CSS = `
@@ -189,6 +191,9 @@ const CASE_CSS = `
 .cf-box { border: 1px solid var(--edge); border-radius: var(--r-sm); padding: 10px 12px; }
 .cf-box p { margin: 0 0 6px; font-size: 13.5px; }
 .cf-box ul { margin: 0; padding-left: 18px; font-size: 13px; color: var(--text-2); }
+.cf-approval { border-left: 4px solid var(--amber); }
+.cf-approved { border-left-color: var(--green); }
+.cf-sent-back { border-left-color: var(--high, #f2994a); }
 .cf-time ol { list-style: none; margin: 0; padding: 0 0 0 14px; border-left: 2px solid var(--edge); display: grid; gap: 10px; }
 .cf-time li { position: relative; font-size: 13.5px; }
 .cf-time li::before { content: ""; position: absolute; left: -20px; top: 6px; width: 10px; height: 10px; border-radius: 50%; background: var(--bg); border: 2px solid var(--text-2); }
@@ -308,6 +313,20 @@ function CaseFile({ kase, today }: { kase: SocCase; today: string }) {
       <p className="cf-help">
         <b>{STAGES[stage]}.</b> {STAGE_HELP[stage]}
       </p>
+      {kase.approval?.needs === "human" && !closed && (
+        <div className={`cf-box cf-approval cf-${kase.approval.status.replace(" ", "-")}`}>
+          <h3>Human sign off</h3>
+          <p>
+            {kase.approval.status === "waiting"
+              ? "Pre-approved by Izwi, the SOC Manager. Waiting for Martin, the human analyst, because " +
+                (kase.approval.why ?? []).join(" and ") +
+                "."
+              : kase.approval.status === "approved"
+                ? `Approved by ${kase.approval.by ?? "Martin"}${kase.approval.note ? `: ${kase.approval.note}` : "."}`
+                : `Sent back by ${kase.approval.by ?? "Martin"}${kase.approval.note ? `: ${kase.approval.note}` : "."}`}
+          </p>
+        </div>
+      )}
       {closed && (
         <div className="cf-resolution">
           <h3>Resolution</h3>
@@ -365,6 +384,7 @@ export default function SocDesk({
   headline,
   soc,
   desk,
+  sources = null,
   onCity,
   onReplayIntro,
 }: {
@@ -373,6 +393,7 @@ export default function SocDesk({
   headline: ThreatEvent[];
   soc: Soc | null;
   desk: Desk | null;
+  sources?: Sources | null;
   onCity?: () => void;
   onReplayIntro?: () => void;
 }) {
@@ -433,7 +454,12 @@ export default function SocDesk({
   );
   const liveH = Math.floor((tick - new Date(LIVE_SINCE).getTime()) / 3_600_000);
   const approvals = soc?.approvals ?? [];
-  const waiting = approvals.filter((a) => a.needs === "human");
+  const waiting = approvals.filter(
+    (a) => a.needs === "human" && (a.decision ?? "waiting") === "waiting",
+  );
+  const decided = approvals.filter(
+    (a) => a.needs === "human" && a.decision && a.decision !== "waiting",
+  );
   // A few missed refreshes is "catching up"; only hours of silence is a real outage.
   const stale = ageMin > 30;
   const outage = ageMin > 240;
@@ -530,7 +556,7 @@ export default function SocDesk({
 
   return (
     <div className="socdesk">
-      <style>{CASE_CSS}</style>
+      <style>{CASE_CSS + SOURCES_CSS}</style>
       <header className="sd-head">
         <div className="sd-brand">
           <h1>Threat City Africa</h1>
@@ -838,9 +864,16 @@ export default function SocDesk({
               human analyst.
             </p>
             <p className="sd-sub">
-              This is a public demo, so no analyst is signed in and these
-              stay pending on purpose.
+              Martin, the human analyst, signs these off on a private admin
+              page. The next refresh applies the decision to the case, with
+              his reason.
             </p>
+            {decided.length > 0 && (
+              <p>
+                <span className="num">{decided.length}</span> decided by a
+                human so far.
+              </p>
+            )}
             <ul>
               {waiting.slice(0, 5).map((a) => (
                 <li key={a.case + a.action}>
@@ -851,6 +884,7 @@ export default function SocDesk({
               ))}
             </ul>
           </section>
+          <SourcesPanel sources={sources} stale={outage} />
           {soc?.handover && (
             <div className="sd-handover">
               <h3>Shift handover</h3>

@@ -50,7 +50,8 @@ def test_verdict_card_carries_evidence_confidence_and_steps():
 
 
 def test_containment_waits_in_the_approval_lane():
-    lane = governance.approvals([CASE], {EVENT["id"]: EVENT}, "now")
+    waiting = {**CASE, "state": "Response recommended"}
+    lane = governance.approvals([waiting], {EVENT["id"]: EVENT}, "now")
     # The SOC Manager agent pre-approves; a Sev 1 or 2 containment still waits for a human.
     assert lane[0]["pre_approved_by"] == "Izwi"
     if CASE["severity"] in ("critical", "high"):

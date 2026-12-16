@@ -57,3 +57,31 @@ def test_why_names_the_http_status_not_a_number_in_the_address():
     )
     assert why(RuntimeError("GET failed: Read timed out")) == "timed out"
     assert why(ValueError("boom")) == "ValueError"
+
+
+def test_engine_finds_the_last_success_from_its_steps():
+    from datetime import UTC, datetime
+
+    from threatcity import health
+
+    now = datetime(2026, 12, 16, 9, 0, tzinfo=UTC)
+    ops = {
+        "runs": [{"at": "2026-12-16T08:00:00+00:00", "steps": [{"ok": True}]}],
+        "current": {"at": "2026-12-16T08:45:00+00:00", "steps": [{"ok": True}], "seconds": 400},
+    }
+    e = health.engine_from(ops, now)
+    assert e["last_success"] == "2026-12-16T08:45:00+00:00" and e["minutes_since_success"] == 15
+
+
+def test_kev_is_judged_by_its_catalogue_date():
+    from datetime import UTC, datetime
+
+    from threatcity import health
+
+    now = datetime(2026, 12, 16, 2, 0, tzinfo=UTC)
+    latest = {
+        "generated_at": now.isoformat(),
+        "feeds": [{"name": "CISA KEV", "rows": 1826, "version": "2026.12.11", "mode": "live"}],
+    }
+    doc = health.merge(None, health.observations(latest, {}), now)
+    assert doc["sources"]["CISA KEV"]["status"] == "quiet"
