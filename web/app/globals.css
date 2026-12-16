@@ -968,20 +968,19 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--cyan); outline-
 .intro-bar { position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); width: min(560px, calc(100% - 32px)); display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px 16px; border-radius: var(--r); background: var(--glass-strong); border: 1px solid var(--edge); backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); overflow: hidden; }
 .intro-bar p { margin: 0; flex: 1 1 220px; font-size: 14px; color: var(--text-2); }
 .intro-bar .btn { min-height: 44px; }
-.intro-titles { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(to top right, rgba(6,10,17,0.62), rgba(6,10,17,0) 55%); transition: opacity 700ms ease, transform 700ms ease, filter 700ms ease; }
+.intro-titles { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse 60% 55% at 0% 100%, rgba(6,10,17,0.7), rgba(6,10,17,0) 70%); transition: opacity 700ms ease, transform 700ms ease, filter 700ms ease; }
 .intro-titles.leaving { opacity: 0; transform: scale(1.04); filter: blur(6px); }
 /* The whole intro, map included, lifts away to reveal the SOC desk underneath. */
-.intro:has(.intro-titles.leaving) { animation: intro-out 700ms ease forwards; }
 @keyframes intro-out { to { opacity: 0; transform: scale(1.06); filter: blur(4px); } }
 .intro-titles .intro-bar { pointer-events: auto; }
 /* Lower left, see-through, so the middle of the map (where the alerts land) stays clear. */
-.intro-card { position: absolute; left: 24px; bottom: 104px; width: min(460px, calc(100% - 48px)); padding: 16px 18px; border-radius: var(--r); background: rgba(6,10,17,0.42); border: 1px solid rgba(255,255,255,0.10); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
-.intro-kicker { margin: 0 0 6px; font-size: 12.5px; letter-spacing: 0.08em; color: var(--amber); font-weight: 600; animation: iw-in 400ms ease-out both; }
-.intro-title { margin: 0; font-size: clamp(26px, 3.6vw, 40px); line-height: 1.08; font-weight: 700; color: #fff; text-shadow: 0 2px 18px rgba(0,0,0,0.5); }
-.intro-line { margin: 10px 0 0; font-size: clamp(14px, 1.6vw, 16px); line-height: 1.45; color: rgba(255,255,255,0.9); }
+.intro-card { position: absolute; left: 32px; bottom: 150px; width: min(560px, calc(100% - 64px)); }
+.intro-kicker { margin: 0 0 6px; font-size: 13px; letter-spacing: 0.08em; color: var(--amber); font-weight: 700; text-shadow: 0 1px 2px #000, 0 0 14px rgba(0,0,0,0.9); }
+.intro-title { margin: 0; font-size: clamp(30px, 4.4vw, 52px); line-height: 1.05; font-weight: 800; color: #fff; text-shadow: 0 2px 4px rgba(0,0,0,0.9), 0 0 24px rgba(0,0,0,0.85), 0 0 48px rgba(6,10,17,0.7); }
+.intro-line { margin: 12px 0 0; max-width: 520px; font-size: clamp(15px, 1.7vw, 18px); line-height: 1.45; font-weight: 500; color: #fff; text-shadow: 0 1px 3px #000, 0 0 16px rgba(0,0,0,0.95); }
 .intro-list { margin: 10px 0 0; padding: 0; list-style: none; display: grid; gap: 6px; }
-.intro-list li { font-size: 13.5px; line-height: 1.35; color: #fff; padding: 6px 8px; border-left: 3px solid var(--amber); background: rgba(255,255,255,0.06); border-radius: 4px; animation: iw-in 500ms ease-out both; }
-.iw { display: inline-block; white-space: pre; animation: iw-in 600ms cubic-bezier(.2,.7,.2,1) both; }
+.intro-list li { font-size: 14px; line-height: 1.35; color: #fff; padding: 2px 0 2px 10px; border-left: 3px solid var(--amber); text-shadow: 0 1px 3px #000, 0 0 14px rgba(0,0,0,0.95); }
+.iw { display: inline-block; white-space: pre; }
 @keyframes iw-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes ip-blink { 0%, 100% { opacity: 0.2; } 50% { opacity: 1; } }
 @keyframes intro-fade { to { opacity: 0; } }
@@ -1008,6 +1007,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--cyan); outline-
 @keyframes ip-wave { to { background-position: 40px 0, 0 0; } }
 @keyframes ip-spin { to { transform: rotate(360deg); } }
 .intro-loading { font-size: 13px; color: var(--text-2); flex: 1 1 160px; }
+.intro-water { display: block; flex: 1 1 100%; width: 100%; height: 50px; }
 @media (max-width: 760px) { .intro-card { left: 12px; right: 12px; width: auto; bottom: 150px; } }
 
 @media (max-width: 1180px) {
@@ -1029,10 +1029,8 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--cyan); outline-
   .intro-titles { transition: opacity 600ms ease !important; }
   .intro-titles.leaving { transform: none; filter: none; }
   /* With reduced motion the intro keeps soft fades (opacity only), so it never cuts in hard. */
-  .intro .iw, .intro .intro-kicker, .intro .intro-list li { animation: iw-fade 500ms ease both !important; }
   .intro .ip-stage.now .ip-flow { animation: ip-fill 4600ms linear forwards !important; }
   .intro .ip-water { transition: top 900ms ease !important; }
-  .intro:has(.intro-titles.leaving) { animation: intro-fade 700ms ease forwards !important; }
 }
 
 /* ---------- desk round 2: stats, headlines, ticker, feed, agents ---------- */

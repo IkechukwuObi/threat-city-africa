@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { Latest, Soc, ThreatEvent } from "../lib/types";
+import WaterPipe from "./WaterPipe";
 
 const BEAT_MS = 4600;
 const EXIT_MS = 700;
@@ -13,7 +14,7 @@ function Words({ text, start = 0 }: { text: string; start?: number }) {
   return (
     <>
       {text.split(" ").map((w, i) => (
-        <span key={`${w}-${i}`} className="iw" style={{ animationDelay: `${start + i * 55}ms` }}>
+        <span key={`${w}-${i}`} className="iw" data-delay={start + i * 70}>
           {w}{" "}
         </span>
       ))}
@@ -83,66 +84,77 @@ export default function IntroOverlay({
   const [i, setI] = useState(0);
   const [paused, setPaused] = useState(false);
   const [leaving, setLeaving] = useState(false);
-  const left = useRef(BEAT_MS);
-  const started = useRef(0);
+  const root = useRef<HTMLDivElement>(null);
+  const card = useRef<HTMLDivElement>(null);
+  // Water position along the pipe, 0 to 1, advanced each frame; title k shows while the water runs
+  // from stage k to stage k + 1, so each stage lights exactly when its title arrives.
+  const progress = useRef(0);
+  const clock = useRef({ beat: 0, into: 0, last: 0 });
   const leave = () => {
     if (leaving) return;
     setLeaving(true);
+    const wrap = root.current?.closest(".intro") as HTMLElement | null;
+    // Fade and lift the whole intro away to reveal the desk (Web Animations, so it always runs).
+    wrap?.animate([{ opacity: 1, transform: "scale(1)", filter: "blur(0)" }, { opacity: 0, transform: "scale(1.06)", filter: "blur(6px)" }], { duration: EXIT_MS, easing: "ease-in", fill: "forwards" });
     window.setTimeout(onDone, EXIT_MS);
   };
   useEffect(() => {
-    if (paused || leaving) return;
-    started.current = performance.now();
-    const t = window.setTimeout(() => {
-      left.current = BEAT_MS;
-      if (i >= beats.length - 1) leave();
-      else setI(i + 1);
-    }, left.current);
-    return () => {
-      clearTimeout(t);
-      left.current = Math.max(400, left.current - (performance.now() - started.current));
+    let raf = 0;
+    const tick = (now: number) => {
+      const c = clock.current;
+      if (!c.last) c.last = now;
+      const dt = now - c.last;
+      c.last = now;
+      if (!paused && !leaving) {
+        c.into += dt;
+        if (c.into >= BEAT_MS) {
+          c.into = 0;
+          if (c.beat >= beats.length - 1) { progress.current = 1; leave(); }
+          else { c.beat += 1; setI(c.beat); }
+        }
+      }
+      if (!leaving) progress.current = (c.beat + Math.min(1, c.into / BEAT_MS)) / beats.length;
+      raf = requestAnimationFrame(tick);
     };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [i, paused, leaving]);
+  }, [paused, leaving]);
+  // Words fade and drop in, one after another, each time a title arrives.
+  useEffect(() => {
+    const el = card.current;
+    if (!el) return;
+    const calm = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    const drop = calm ? 8 : 26;
+    el.querySelectorAll<HTMLElement>(".iw, .intro-kicker, .intro-list li").forEach((w, k) => {
+      const delay = Number(w.dataset.delay ?? (w.classList.contains("intro-kicker") ? 0 : 600 + k * 90));
+      w.animate(
+        [
+          { opacity: 0, transform: `translateY(-${drop}px)`, filter: "blur(6px)" },
+          { opacity: 1, transform: "translateY(3px)", filter: "blur(0)", offset: 0.75 },
+          { opacity: 1, transform: "translateY(0)", filter: "blur(0)" },
+        ],
+        { duration: 750, delay, easing: "cubic-bezier(.2,.8,.2,1)", fill: "backwards" },
+      );
+    });
+  }, [i]);
   const b = beats[i];
-  const pct = Math.round(((i + 1) / beats.length) * 100);
   return (
-    <div className={`intro-titles ${leaving ? "leaving" : ""}`} aria-live="polite">
-      <div className="intro-card" key={i}>
+    <div ref={root} className="intro-titles" aria-live="polite">
+      <div ref={card} className="intro-card" key={i}>
         <p className="intro-kicker">{b.kicker}</p>
         <h2 className="intro-title"><Words text={b.title} /></h2>
         <p className="intro-line"><Words text={b.line} start={220} /></p>
         {b.list && (
           <ul className="intro-list">
             {b.list.map((h, k) => (
-              <li key={h} style={{ animationDelay: `${500 + k * 260}ms` }}>{h}</li>
+              <li key={h}>{h}</li>
             ))}
           </ul>
         )}
       </div>
       <div className="intro-bar">
-        <div className={`intro-pipe ${paused ? "paused" : ""}`} aria-hidden>
-          {beats.map((x, k) => (
-            <div key={x.kicker} className={`ip-stage ${k < i ? "done" : k === i ? "now" : ""}`}>
-              <div className="ip-node">
-                <span className="ip-tank"><span className="ip-water" /></span>
-                <span className="ip-label">{x.stage}</span>
-              </div>
-              <span className="ip-pipe">
-                <span
-                  className="ip-flow"
-                  style={k === i ? { animationDuration: `${BEAT_MS}ms, 1.6s` } : undefined}
-                />
-              </span>
-            </div>
-          ))}
-          <div className={`ip-stage ip-end ${leaving ? "done" : ""}`}>
-            <div className="ip-node">
-              <span className="ip-tank"><span className="ip-water" /></span>
-              <span className="ip-label">Live</span>
-            </div>
-          </div>
-        </div>
+        <WaterPipe stages={[...beats.map((x) => x.stage), "Live"]} progressRef={progress} active={leaving ? beats.length : i} />
         <span className="intro-loading">
           {leaving ? "The desk is live" : `${b.agent} ${b.doing}`}
         </span>

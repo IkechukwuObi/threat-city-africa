@@ -428,9 +428,10 @@ const FEEDS_CSS = `
 .sd-flow-stage.bad b,.sd-flow-stage.bad span:last-child{color:#f3b4a6}
 .sd-flow-dot{width:9px;height:9px;border-radius:50%;background:#3fb27f;box-shadow:0 0 0 0 rgba(63,178,127,.6);animation:sd-live 2s ease-in-out infinite}
 .sd-flow-stage.bad .sd-flow-dot{background:#e5533a;box-shadow:0 0 0 0 rgba(229,83,58,.6)}
-.sd-flow-pipe{position:relative;width:40px;height:2px;background:rgba(255,255,255,.18);overflow:hidden;margin:0 4px}
-.sd-flow-pipe i{position:absolute;top:-1px;left:-10%;width:4px;height:4px;border-radius:50%;background:#e9c46a;animation:ip-run 1.8s linear infinite}
-.sd-flow-pipe i:nth-child(2){animation-delay:.9s}
+.sd-flow-pipe{position:relative;width:64px;height:6px;border-radius:3px;background:rgba(95,211,230,.12);border:1px solid rgba(95,211,230,.35);overflow:hidden;margin:0 6px}
+.sd-flow-pipe i{position:absolute;top:0;left:-20%;width:14px;height:4px;border-radius:2px;background:linear-gradient(90deg,rgba(127,231,245,0),#7fe7f5);box-shadow:0 0 6px #7fe7f5;animation:sd-run 1.6s linear infinite}
+.sd-flow-pipe i:nth-child(2){animation-delay:.8s}
+@keyframes sd-run{from{left:-20%}to{left:100%}}
 .sd-flow-stage:focus-visible{outline:2px solid var(--amber,#e9c46a);outline-offset:2px}
 @keyframes sd-live{50%{box-shadow:0 0 0 5px rgba(63,178,127,0)}}
 @media (max-width:760px){.sd-flow-pipe{display:none}.sd-flow{flex-direction:column;align-items:flex-start}}
