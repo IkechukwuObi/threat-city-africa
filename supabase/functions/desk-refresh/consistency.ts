@@ -94,8 +94,9 @@ export function socLead(cases: Any[], events: Any[], now: Date): { case_id: stri
 /** Gcina's shift handover, named by Johannesburg time. */
 export function handover(cases: Any[], now: Date) {
   const hour = +new Intl.DateTimeFormat("en-ZA", { timeZone: "Africa/Johannesburg", hour: "2-digit", hour12: false }).format(now) % 24;
-  const name = hour >= 22 || hour < 6 ? "Night shift" : hour >= 14 ? "Evening shift" : "Day shift";
-  const startHour = name === "Day shift" ? 6 : name === "Evening shift" ? 14 : 22;
+  // Bands: morning 06 to 12, afternoon 12 to 18, evening 18 to 22, night 22 to 06.
+  const [name, startHour] =
+    hour >= 22 || hour < 6 ? ["Night shift", 22] : hour >= 18 ? ["Evening shift", 18] : hour >= 12 ? ["Afternoon shift", 12] : ["Morning shift", 6];
   const start = new Date(+now - (((hour - startHour + 24) % 24) * 36e5 + now.getUTCMinutes() * 6e4));
   const open = cases.filter(isOpen);
   const tiers: Record<string, number> = { L1: 0, L2: 0, L3: 0 };

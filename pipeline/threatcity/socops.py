@@ -42,7 +42,7 @@ MITRE = {
     "T1566": ("Phishing", "Initial Access"),
     "T1071": ("Application Layer Protocol", "Command and Control"),
 }
-SHIFTS = [(6, "Day shift"), (14, "Evening shift"), (22, "Night shift")]
+SHIFTS = [(6, "Morning shift"), (12, "Afternoon shift"), (18, "Evening shift"), (22, "Night shift")]
 
 
 def _first(c: dict, states: tuple[str, ...]) -> datetime | None:

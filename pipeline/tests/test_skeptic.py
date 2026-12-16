@@ -249,4 +249,4 @@ def test_soc_runs_like_a_real_desk_tiers_states_sla_mitre_and_handover():
     assert (a["tier"], a["queue_state"], a["sla"]["state"]) == ("L1", "New", "breached")  # 30 min to triage
     assert (b["tier"], b["queue_state"], b["sla"]["state"]) == ("L3", "Escalated", "met")
     assert a["mitre"]["tactic"] == "Initial Access" and b["mitre"]["technique"] == "Brute Force"
-    assert h["shift"] == "Day shift" and h["tiers"] == {"L1": 1, "L2": 0, "L3": 1} and "A" in h["text"]
+    assert h["shift"] == "Morning shift" and h["tiers"] == {"L1": 1, "L2": 0, "L3": 1} and "A" in h["text"]
