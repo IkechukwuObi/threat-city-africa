@@ -450,7 +450,8 @@ async function main(req: Request): Promise<Response> {
   if (src.groups.length) files["sources.json"] = src;
   await writeFiles(files, at);
   await writeBeats(beatsFor("desk-refresh", at, new Date().toISOString(), {
-    Indaba: { items: uniq.length, errors: status.filter((f) => !f.ok).length, note: `${status.filter((f) => f.ok).length} of ${status.length} feeds answered` },
+    // A single missed feed is normal; Indaba reports an error only for a feed Lindela calls failing (3 misses in a row).
+    Indaba: { items: uniq.length, errors: status.filter((f) => src.state?.sources?.[f.outlet]?.status === "failing").length, note: `${status.filter((f) => f.ok).length} of ${status.length} feeds answered` },
     Gcina: { items: cases.filter((c: Case) => c.state !== "Closed" && (c.event_id ?? "").startsWith("breach-")).length, note: `${tally.opened} opened, ${tally.advanced} moved, ${tally.closed} closed` },
     Qiniso: { items: consistency.total, errors: consistency.total - consistency.passed, note: consistency.checks.filter((c) => !c.ok).map((c) => c.detail).join(" ").slice(0, 300) || undefined },
     Lindela: { items: Object.keys(src.state?.sources ?? {}).length },
