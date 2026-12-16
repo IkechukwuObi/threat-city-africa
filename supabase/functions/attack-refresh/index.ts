@@ -312,7 +312,7 @@ function advisoryFor(e: Any): { name: string; steps: string[] } | null {
     const kev = KEV_BY_CVE.get(e.cve) ?? {};
     const adv = ADV[e.cve] ?? { fixed: [], refs: [] };
     const steps: string[] = [];
-    if (adv.fixed?.length) steps.push(`Upgrade ${product} to a fixed release: NVD lists ${adv.fixed.map((f: Any) => (f.before ? `versions before ${f.before}` : `versions up to ${f.through}`)).join(" and ")} as affected (${e.cve}).`);
+    if (adv.fixed?.length) steps.push(`Upgrade ${product} to a fixed release: NVD lists ${[...new Set(adv.fixed.map((f: Any) => (f.before ? `versions before ${f.before}` : `versions up to ${f.through}`)))].slice(0, 4).join(", ")} as affected (${e.cve}).`);
     const links = [...new Set([...(String(kev.notes ?? "").match(/https:\/\/[^\s;]+/g) ?? []), ...(adv.refs ?? [])])].filter((u) => !u.includes("nvd.nist.gov")).slice(0, 2);
     if (links.length) steps.push(`Apply the vendor's fix or mitigation for ${e.cve} as published at ${links.join(" and ")}.`);
     if (kev.required_action) steps.push(`CISA's required action for ${e.cve}: ${String(kev.required_action).replace(/\.$/, "")}.`);
