@@ -3,19 +3,38 @@
 import { useEffect, useRef, useState } from "react";
 import type { Latest, Soc, ThreatEvent } from "../lib/types";
 
-const BEAT_MS = 4200;
+const BEAT_MS = 4600;
+const EXIT_MS = 700;
 
-/** The opening titles over the live city map: five short beats built from today's real numbers,
- * with a pause and a skip. Nothing here is scripted data: every figure comes from the feeds. */
+type NewsFile = { items?: { title: string; outlet?: string; published?: string; sa?: boolean }[] } | null;
+
+/** One line whose words arrive one after another. */
+function Words({ text, start = 0 }: { text: string; start?: number }) {
+  return (
+    <>
+      {text.split(" ").map((w, i) => (
+        <span key={`${w}-${i}`} className="iw" style={{ animationDelay: `${start + i * 55}ms` }}>
+          {w}{" "}
+        </span>
+      ))}
+    </>
+  );
+}
+
+/** The opening titles over the live city map. Every figure and headline comes from the latest
+ * refresh, so the intro changes as the data does. The text sits in a see-through panel in the lower
+ * left, away from the middle where the alerts land. Pause, skip, a loader and a fade into the desk. */
 export default function IntroOverlay({
   data,
   soc,
   events,
+  news,
   onDone,
 }: {
   data: Latest;
   soc: Soc | null;
   events: ThreatEvent[];
+  news?: NewsFile;
   onDone: () => void;
 }) {
   const n = (v: number) => v.toLocaleString("en-ZA");
@@ -25,46 +44,55 @@ export default function IntroOverlay({
     .slice(0, 3)
     .map((t) => t.town);
   const open = (soc?.cases ?? []).filter((c) => c.state !== "Closed");
-  const urgent = open.filter((c) => c.severity === "critical" || c.severity === "high").length;
-  const beats: { kicker: string; title: string; line: string }[] = [
+  const urgent = open.filter((c) => c.severity === "critical" || c.severity === "high");
+  // Today's headlines: the newest news first (South African stories ahead), then the top open case.
+  const heads = [...(news?.items ?? [])]
+    .sort((a, b) => Number(!!b.sa) - Number(!!a.sa) || +new Date(b.published ?? 0) - +new Date(a.published ?? 0))
+    .slice(0, 2)
+    .map((x) => `${x.outlet ?? "News"}: ${x.title}`);
+  if (urgent[0]) heads.push(`Desk: ${urgent[0].title}`);
+  const beats: { kicker: string; title: string; line: string; list?: string[] }[] = [
     {
       kicker: "Johannesburg, live",
       title: "Threat City Africa",
       line: "A security operations centre run by AI agents, working from real public threat feeds.",
     },
     {
-      kicker: "Tonight's feeds",
-      title: `${n(data.totals.sources)} addresses`,
-      line: `Listed for attacks on the public feeds, from ${n(data.totals.countries)} countries.`,
+      kicker: "What a SOC does",
+      title: "Watch, decide, act",
+      line: "A SOC watches for attacks, decides which ones matter and says what to do. Here the agents do the watching and the first call, and a person signs off.",
     },
     {
-      kicker: "South Africa",
-      title: `${n(data.totals.za_sources)} at home`,
-      line: towns.length
-        ? `DB-IP places the most in ${towns.join(", ")}. Town locations are approximate.`
-        : "DB-IP places each by its internet provider's town, which is approximate.",
+      kicker: "Tonight's feeds",
+      title: `${n(data.totals.sources)} addresses`,
+      line: `Listed for attacks on the public feeds, from ${n(data.totals.countries)} countries. ${n(data.totals.za_sources)} are in South Africa${towns.length ? `, most in ${towns.join(", ")} (approximate, ISP location)` : ""}.`,
     },
+    ...(heads.length
+      ? [{ kicker: "Latest headlines", title: "On the desk now", line: "From the news feeds and the case queue, refreshed every 15 minutes.", list: heads }]
+      : []),
     {
       kicker: "The desk",
       title: `${n(open.length)} cases open`,
-      line: `${urgent ? `${n(urgent)} of them critical or high. ` : ""}Agents triage, Buza checks every line, and a person signs off.`,
-    },
-    {
-      kicker: "Next",
-      title: "The SOC desk",
-      line: "Open a case to hear the team brief it, or come back to the city map at any time.",
+      line: `${urgent.length ? `${n(urgent.length)} critical or high. ` : ""}Agents triage, Buza checks every line, and Martin signs off.`,
     },
   ];
   const [i, setI] = useState(0);
   const [paused, setPaused] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   const left = useRef(BEAT_MS);
   const started = useRef(0);
+  const calm = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  const leave = () => {
+    if (leaving) return;
+    setLeaving(true);
+    window.setTimeout(onDone, calm ? 0 : EXIT_MS);
+  };
   useEffect(() => {
-    if (paused) return;
+    if (paused || leaving) return;
     started.current = performance.now();
     const t = window.setTimeout(() => {
       left.current = BEAT_MS;
-      if (i >= beats.length - 1) onDone();
+      if (i >= beats.length - 1) leave();
       else setI(i + 1);
     }, left.current);
     return () => {
@@ -72,16 +100,26 @@ export default function IntroOverlay({
       left.current = Math.max(400, left.current - (performance.now() - started.current));
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [i, paused]);
+  }, [i, paused, leaving]);
   const b = beats[i];
+  const pct = Math.round(((i + 1) / beats.length) * 100);
   return (
-    <div className="intro-titles" aria-live="polite">
+    <div className={`intro-titles ${leaving ? "leaving" : ""}`} aria-live="polite">
       <div className="intro-card" key={i}>
         <p className="intro-kicker">{b.kicker}</p>
-        <h2 className="intro-title">{b.title}</h2>
-        <p className="intro-line">{b.line}</p>
+        <h2 className="intro-title"><Words text={b.title} /></h2>
+        <p className="intro-line"><Words text={b.line} start={220} /></p>
+        {b.list && (
+          <ul className="intro-list">
+            {b.list.map((h, k) => (
+              <li key={h} style={{ animationDelay: `${500 + k * 260}ms` }}>{h}</li>
+            ))}
+          </ul>
+        )}
       </div>
       <div className="intro-bar">
+        <span className={`intro-loader ${paused ? "paused" : ""}`} aria-hidden />
+        <span className="intro-loading">{leaving ? "Opening the SOC desk" : `Loading the SOC desk, ${pct} percent`}</span>
         <ol className="intro-steps" aria-label={`Part ${i + 1} of ${beats.length}`}>
           {beats.map((x, k) => (
             <li
@@ -94,7 +132,7 @@ export default function IntroOverlay({
         <button className="btn btn-ghost" onClick={() => setPaused((p) => !p)} aria-pressed={paused}>
           {paused ? "Play" : "Pause"}
         </button>
-        <button className="btn btn-primary" onClick={onDone} autoFocus>
+        <button className="btn btn-primary" onClick={leave} autoFocus>
           Skip to the SOC desk
         </button>
       </div>

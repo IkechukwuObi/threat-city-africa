@@ -14,6 +14,7 @@ import { colourOf, does, styleOf, titled } from "@/lib/titles";
 import { preloadCues, setCaseReading, speakLines, stopSpeaking, unlockSpeech } from "@/lib/voice";
 import Guide from "./Guide";
 import { checkDesk, socLead } from "@/lib/consistency";
+import { safeSourceUrl } from "@/lib/events";
 import { getLive } from "@/lib/live";
 import ContextMap, { isFresh } from "./ContextMap";
 
@@ -199,6 +200,7 @@ const CASE_CSS = `
 .cf-resolution h3, .cf-box h3, .cf-time h3 { margin: 0 0 6px; font-family: var(--cond); font-size: 16px; }
 .cf-box { border: 1px solid var(--edge); border-radius: var(--r-sm); padding: 10px 12px; }
 .cf-box p { margin: 0 0 6px; font-size: 13.5px; }
+.cf-how { margin-top: 8px; } .cf-how summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; } .cf-how ul { margin: 4px 0 0; padding-left: 18px; font-size: 13.5px; } .cf-how li { margin: 0 0 6px; } .cf-how a { color: var(--amber); }
 .cf-box ul { margin: 0; padding-left: 18px; font-size: 13px; color: var(--text-2); }
 .cf-approval { border-left: 4px solid var(--amber); }
 .cf-approved { border-left-color: var(--green); }
@@ -358,6 +360,32 @@ function CaseFile({ kase, today }: { kase: SocCase; today: string }) {
               ))}
             </ul>
           )}
+          {v.findings.length > 0 && (
+            <details className="cf-how">
+              <summary>How the call was made</summary>
+              <p className="sd-sub">
+                Each agent adds one view. The live feeds decide; behaviour and the baseline
+                sharpen the call; news intel adds context and a small lift, and never opens or
+                escalates a case by itself.
+              </p>
+              <ul>
+                {v.findings.map((f) => (
+                  <li key={f.agent + f.text}>
+                    <b>{titled(f.agent)}:</b> {f.text}
+                    {f.cites?.map((c) => {
+                      const u = safeSourceUrl(c.url);
+                      return u ? (
+                        <span key={c.url}>
+                          {" "}
+                          <a href={u} target="_blank" rel="noopener noreferrer">{c.label}</a>
+                        </span>
+                      ) : null;
+                    })}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
           {!closed && (kase.next_step || v.action) && (
             <p style={{ marginTop: 8 }}>
               <b>Advisory:</b> {kase.playbook?.steps?.[0] ?? v.action}
@@ -393,6 +421,9 @@ const FEEDS_CSS = `
 .sd-feeds.bad{border-color:#c4452b;color:#f3b4a6}
 .sd-feeds.bad .sd-dot{background:#e5533a}
 .sd-feeds-go{margin-left:auto;text-decoration:underline;opacity:.85}
+.sd-status{margin:12px 0 0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.sd-status .sd-feeds{margin:0}
+@media (max-width:1180px){.sd-status{grid-template-columns:1fr}}
 .sd-feeds:focus-visible{outline:2px solid var(--amber,#e9c46a);outline-offset:2px}
 `;
 
@@ -707,6 +738,64 @@ export default function SocDesk({
         </div>
       </header>
 
+      {/* Pipeline and agent health lead the desk: if the data or an agent is off, you see it first. */}
+      <div className="sd-status" role="group" aria-label="Pipeline and agent health">
+          {sources && (() => {
+          const items = sources.groups.flatMap((g) => g.items).filter((i) => i.status !== "planned");
+          const ok = items.filter((i) => i.status === "healthy" || i.status === "quiet").length;
+          const down = items.filter((i) => i.status === "failing" || i.status === "degraded");
+          const cases = sources.cases.filter((c) => c.state === "Open").length;
+          return (
+            <a href="/admin" onClick={(e) => { if (onAdmin) { e.preventDefault(); onAdmin(); } }} className={`sd-feeds ${down.length ? "bad" : ""}`}>
+              <span className="sd-dot" aria-hidden />
+              {ok} of {items.length} feeds healthy
+              {down.length ? `, ${down.map((d) => d.name).join(", ")} ${down.length === 1 ? "is" : "are"} down` : ""}
+              {cases ? `. ${cases} health case${cases === 1 ? "" : "s"} open` : ""}
+              <span className="sd-feeds-go">Source health</span>
+            </a>
+          );
+        })()}
+        {agents && (
+          <a href="/admin" onClick={(e) => { if (onAdmin) { e.preventDefault(); onAdmin(); } }} className={`sd-feeds ${agents.ok && agentsFresh ? "" : "bad"}`}>
+            <span className="sd-dot" aria-hidden />
+            {agentsFresh
+              ? agents.summary
+              : `The agent supervisor last checked in ${Math.round((tick - new Date(agents.at).getTime()) / 60000)} min ago.`}
+            <span className="sd-feeds-go">Agent status</span>
+          </a>
+        )}
+        {consistencyN > 0 && (
+          <span className={`sd-feeds ${consistencyOk === consistencyN ? "" : "bad"}`}>
+            <span className="sd-dot" aria-hidden />
+            {consistencyOk} of {consistencyN} consistency checks passed, Sarah reads every line back
+          </span>
+        )}
+      </div>
+      {urgent && leadLine ? (
+        <section
+          className={`sd-lead sev-${urgent.severity}`}
+          aria-label="SOC Lead"
+        >
+          <span className="sd-sev">{sevOf(urgent.severity).label}</span>
+          <p>
+            <Agent name="Izwi" /> {leadLine}
+          </p>
+          <button className="btn btn-ghost" onClick={() => openCase(urgent.id)}>
+            Open {urgent.id}
+          </button>
+        </section>
+      ) : leadBad && urgentOpen.length ? (
+        <p className="sd-quiet sd-held" role="status">
+          {urgentOpen.length} critical or high case{urgentOpen.length === 1 ? " is" : "s are"} open. Lindela held
+          back the SOC Lead&apos;s line because it did not match the case data; open the
+          queue for the cases themselves.
+        </p>
+      ) : (
+        <p className="sd-quiet">
+          No critical or high cases open, so the SOC Lead stays quiet.
+        </p>
+      )}
+
       <div className="sd-tiles" role="group" aria-label="Summary, select a tile to see what is behind it">
         {[
           {
@@ -908,30 +997,6 @@ export default function SocDesk({
         client's own network. Counts are addresses on public blocklists, not victims.
       </p>
 
-      {urgent && leadLine ? (
-        <section
-          className={`sd-lead sev-${urgent.severity}`}
-          aria-label="SOC Lead"
-        >
-          <span className="sd-sev">{sevOf(urgent.severity).label}</span>
-          <p>
-            <Agent name="Izwi" /> {leadLine}
-          </p>
-          <button className="btn btn-ghost" onClick={() => openCase(urgent.id)}>
-            Open {urgent.id}
-          </button>
-        </section>
-      ) : leadBad && urgentOpen.length ? (
-        <p className="sd-quiet sd-held" role="status">
-          {urgentOpen.length} critical or high case{urgentOpen.length === 1 ? " is" : "s are"} open. Lindela held
-          back the SOC Lead&apos;s line because it did not match the case data; open the
-          queue for the cases themselves.
-        </p>
-      ) : (
-        <p className="sd-quiet">
-          No critical or high cases open, so the SOC Lead stays quiet.
-        </p>
-      )}
 
       {failed.length > 0 && (
         <section className="sd-warn" role="alert" aria-label="Consistency check">
@@ -1025,30 +1090,6 @@ export default function SocDesk({
               ))}
             </ul>
           </section>
-          {sources && (() => {
-            const items = sources.groups.flatMap((g) => g.items).filter((i) => i.status !== "planned");
-            const ok = items.filter((i) => i.status === "healthy" || i.status === "quiet").length;
-            const down = items.filter((i) => i.status === "failing" || i.status === "degraded");
-            const cases = sources.cases.filter((c) => c.state === "Open").length;
-            return (
-              <a href="/admin" onClick={(e) => { if (onAdmin) { e.preventDefault(); onAdmin(); } }} className={`sd-feeds ${down.length ? "bad" : ""}`}>
-                <span className="sd-dot" aria-hidden />
-                {ok} of {items.length} feeds healthy
-                {down.length ? `, ${down.map((d) => d.name).join(", ")} ${down.length === 1 ? "is" : "are"} down` : ""}
-                {cases ? `. ${cases} health case${cases === 1 ? "" : "s"} open` : ""}
-                <span className="sd-feeds-go">Source health</span>
-              </a>
-            );
-          })()}
-          {agents && (
-            <a href="/admin" onClick={(e) => { if (onAdmin) { e.preventDefault(); onAdmin(); } }} className={`sd-feeds ${agents.ok && agentsFresh ? "" : "bad"}`}>
-              <span className="sd-dot" aria-hidden />
-              {agentsFresh
-                ? agents.summary
-                : `The agent supervisor last checked in ${Math.round((tick - new Date(agents.at).getTime()) / 60000)} min ago.`}
-              <span className="sd-feeds-go">Agent status</span>
-            </a>
-          )}
           {soc?.handover && (
             <div className="sd-handover">
               <h3>Shift handover</h3>

@@ -26,6 +26,7 @@ async function loadCountries() {
 }
 
 const UA = "threat-city-pipeline/0.1 (portfolio research project)";
+import { newsIntel, type NewsItem } from "./intel.ts";
 import { finishDesk, healthCases } from "./consistency.ts";
 import { beatsFor, type Beat } from "./agents.ts";
 
@@ -364,7 +365,7 @@ function anomalyText(a: Any | null, where: string) {
   const words: Record<string, string> = { spike: "a statistically significant spike", rising: "rising above normal", falling: "dropping below normal", steady: "within normal range" };
   return `${where}: ${fmt(a.value)} malicious sources now against a median of ${fmt(a.median)} over the last ${a.points} refreshes, ${rel} baseline (robust z ${a.z}), ${words[a.state]}.`;
 }
-function analyse(events: Any[], rows: Row[], series: Record<string, number[]>, now: Date) {
+function analyse(events: Any[], rows: Row[], series: Record<string, number[]>, now: Date, news: NewsItem[] = []) {
   const ranked = [...events].sort((a, b) => b.score - a.score);
   const rank = new Map(ranked.map((e, i) => [e.id, i + 1]));
   for (const e of events) {
@@ -415,7 +416,10 @@ function analyse(events: Any[], rows: Row[], series: Record<string, number[]>, n
     const speaker = (l: string) => { const x = l.toLowerCase(); return x.startsWith("my recommendation") ? "Johan" : x.includes("behaviour agent") ? "Lwazi" : x.includes("anomaly agent") || x.includes("baseline") ? "Dumo" : "Khetha"; };
     let za: number | null = null;
     if (e.kind !== "exploited") za = new Set(rows.filter((r) => r.iso2 === "ZA" && (!e.category || ["Scanning", "Compromised host"].includes(e.category) || r.cats.includes(e.category))).map((r) => r.ip)).size;
-    e.analysis = { za_sources: za, anomaly: a, behaviour: b, signals, trend: a?.state ?? null, z: a?.z ?? null, assessment, confidence, action: ACTION[e.category] ?? "Review and block the listed sources.", lines, speakers: lines.map(speaker) };
+    // Indaba's news intel, the slow lane: context and a small lift in confidence, never a trigger.
+    const intel = newsIntel(e, news, now);
+    if (intel.note) signals.push({ agent: "Indaba", finding: intel.note, cites: intel.matched.map((m) => ({ label: `${m.outlet}: ${m.title}`, url: m.url })) });
+    e.analysis = { za_sources: za, anomaly: a, behaviour: b, signals, intel, trend: a?.state ?? null, z: a?.z ?? null, assessment, confidence, action: ACTION[e.category] ?? "Review and block the listed sources.", lines, speakers: lines.map(speaker) };
   }
 }
 
@@ -519,14 +523,21 @@ function finish(c: Any, e: Any | undefined, now: Date) {
   if (pb) c.playbook = pb;
   const an = e.analysis ?? {};
   c.trend = an.trend ?? null;
-  const conf = an.confidence === "high" ? 0.8 : an.confidence === "medium" ? 0.6 : 0.4;
+  const base = an.confidence === "high" ? 0.8 : an.confidence === "medium" ? 0.6 : 0.4;
+  const conf = Math.min(0.9, Math.round((base + (an.intel?.boost ?? 0)) * 100) / 100);
   const b = an.behaviour;
+  const multi = b?.sources ? Math.round((100 * b.multi_vector) / b.sources) : null;
   c.verdict = {
     call: e.kind === "exploited" ? "Exploitation confirmed by CISA" : `${CATEGORY_LABEL[e.category] ?? e.category} activity confirmed on public feeds`,
     confidence: conf,
-    factors: [`Analyst agents rate this ${an.confidence ?? "medium"} confidence`, ...(b?.sources ? [`${Math.round((100 * b.multi_vector) / b.sources)} percent of addresses sit on more than one attack list`] : [])],
-    evidence: [{ label: e.source_name, url: e.source_url }],
-    findings: (an.signals ?? []).map((s: Any) => ({ agent: s.agent, text: s.finding })),
+    factors: [
+      `Analyst agents rate this ${an.confidence ?? "medium"} confidence (${Math.round(base * 100)} percent)`,
+      ...(multi !== null ? [`Lwazi, behaviour: ${multi} percent of ${fmt(b.sources)} addresses sit on more than one attack list${multi >= 5 ? ", the pattern of automated tooling" : ""}`] : []),
+      ...(an.anomaly?.state ? [`Dumo, baseline: ${an.anomaly.state === "spike" ? "a spike" : an.anomaly.state === "rising" ? "rising" : an.anomaly.state === "falling" ? "easing" : "steady"} against the recent baseline`] : []),
+      ...(an.intel?.note ? [`Indaba, news intel: ${an.intel.note}${an.intel.boost ? ` Adds ${Math.round(an.intel.boost * 100)} points.` : ""}`] : []),
+    ],
+    evidence: [{ label: e.source_name, url: e.source_url }, ...((an.intel?.matched ?? []).map((m: Any) => ({ label: `${m.outlet}: ${m.title}`, url: m.url })))],
+    findings: (an.signals ?? []).map((s: Any) => ({ agent: s.agent, text: s.finding, ...(s.cites?.length ? { cites: s.cites } : {}) })),
     steps: c.history, action: c.playbook?.steps?.[0] ?? an.action,
   };
 }
@@ -603,6 +614,7 @@ async function main(req: Request): Promise<Response> {
   const [prevLatest, prevHist, prevEvents, prevSoc, prevSources, dec, prevAdv] = await Promise.all([
     readFile("latest.json"), readFile("history.json"), readFile("events.json"), readFile("soc.json"), readFile("sources.json"), decisions(), readFile("advisories.json"),
   ]);
+  const newsFile = await readFile("news.json");
   const [lists, ds, kev] = await Promise.all([fetchLists(status), fetchDshield(prevLatest, now, status), fetchKev(status), loadCountries()]);
   if (!lists.byIp.size) {
     return new Response(JSON.stringify({ ok: false, at, reason: "no attack list answered", status }), { status: 502, headers: { "Content-Type": "application/json" } });
@@ -791,7 +803,7 @@ async function main(req: Request): Promise<Response> {
     ageDown(e, prior.get(e.id), now);
     e.checks = checks(e, e.kind === "exploited" ? !!kev : e.kind === "network" ? ds.subnets.length > 0 : !!listOk.get(e.category), locShare);
   }
-  analyse(events, rows, hist.series, now);
+  analyse(events, rows, hist.series, now, (newsFile?.items ?? []) as NewsItem[]);
   const breaches = (prevEvents?.events ?? []).filter((e: Any) => e.kind === "breach");
   const all = [...events, ...breaches].sort((a, b) => b.score - a.score);
   const sevRank: Record<string, number> = { critical: 2, high: 1, medium: 0 };

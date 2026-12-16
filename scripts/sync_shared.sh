@@ -10,3 +10,4 @@ for fn in attack-refresh desk-refresh; do
 done
 cp web/lib/agents.ts supabase/functions/agent-supervisor/agents.ts
 cp web/lib/agents.ts supabase/functions/voice-render/agents.ts
+cp web/lib/intel.ts supabase/functions/attack-refresh/intel.ts

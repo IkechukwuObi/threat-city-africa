@@ -289,7 +289,7 @@ export default function Experience() {
                 withDesk
               />
             </SafeBoundary>
-            <IntroOverlay data={data} soc={soc} events={events?.events ?? []} onDone={endIntro} />
+            <IntroOverlay data={data} soc={soc} events={events?.events ?? []} news={news} onDone={endIntro} />
           </div>
         )}
         <Boot ready={!!data} />

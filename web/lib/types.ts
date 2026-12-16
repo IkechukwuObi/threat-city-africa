@@ -190,7 +190,7 @@ export interface Verdict {
   confidence: number;
   factors: string[];
   evidence: { label: string; url: string }[];
-  findings: { agent: string; text: string }[];
+  findings: { agent: string; text: string; cites?: { label: string; url: string }[] }[];
   steps: SocCaseStep[];
   action?: string | null;
 }

@@ -968,19 +968,32 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--cyan); outline-
 .intro-bar { position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); width: min(560px, calc(100% - 32px)); display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px 16px; border-radius: var(--r); background: var(--glass-strong); border: 1px solid var(--edge); backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); overflow: hidden; }
 .intro-bar p { margin: 0; flex: 1 1 220px; font-size: 14px; color: var(--text-2); }
 .intro-bar .btn { min-height: 44px; }
-.intro-titles { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 45%, rgba(6,10,17,0.15), rgba(6,10,17,0.72) 75%); }
+.intro-titles { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(to top right, rgba(6,10,17,0.62), rgba(6,10,17,0) 55%); transition: opacity 700ms ease, transform 700ms ease, filter 700ms ease; }
+.intro-titles.leaving { opacity: 0; transform: scale(1.04); filter: blur(6px); }
+/* The whole intro, map included, lifts away to reveal the SOC desk underneath. */
+.intro:has(.intro-titles.leaving) { animation: intro-out 700ms ease forwards; }
+@keyframes intro-out { to { opacity: 0; transform: scale(1.06); filter: blur(4px); } }
 .intro-titles .intro-bar { pointer-events: auto; }
-.intro-card { position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); width: min(640px, calc(100% - 32px)); text-align: center; animation: intro-in 700ms ease-out both; }
-.intro-kicker { margin: 0 0 10px; font-size: 13px; letter-spacing: 0.08em; color: var(--amber); font-weight: 600; }
-.intro-title { margin: 0; font-size: clamp(34px, 6vw, 64px); line-height: 1.05; font-weight: 700; color: #fff; text-shadow: 0 2px 24px rgba(0,0,0,0.55); }
-.intro-line { margin: 14px auto 0; max-width: 520px; font-size: clamp(15px, 2vw, 18px); line-height: 1.45; color: rgba(255,255,255,0.88); text-shadow: 0 1px 12px rgba(0,0,0,0.6); }
-@keyframes intro-in { from { opacity: 0; transform: translate(-50%, -44%); } to { opacity: 1; transform: translate(-50%, -50%); } }
-.intro-steps { display: flex; gap: 6px; flex: 1 1 160px; margin: 0; padding: 0; list-style: none; }
+/* Lower left, see-through, so the middle of the map (where the alerts land) stays clear. */
+.intro-card { position: absolute; left: 24px; bottom: 104px; width: min(460px, calc(100% - 48px)); padding: 16px 18px; border-radius: var(--r); background: rgba(6,10,17,0.42); border: 1px solid rgba(255,255,255,0.10); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+.intro-kicker { margin: 0 0 6px; font-size: 12.5px; letter-spacing: 0.08em; color: var(--amber); font-weight: 600; animation: iw-in 400ms ease-out both; }
+.intro-title { margin: 0; font-size: clamp(26px, 3.6vw, 40px); line-height: 1.08; font-weight: 700; color: #fff; text-shadow: 0 2px 18px rgba(0,0,0,0.5); }
+.intro-line { margin: 10px 0 0; font-size: clamp(14px, 1.6vw, 16px); line-height: 1.45; color: rgba(255,255,255,0.9); }
+.intro-list { margin: 10px 0 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.intro-list li { font-size: 13.5px; line-height: 1.35; color: #fff; padding: 6px 8px; border-left: 3px solid var(--amber); background: rgba(255,255,255,0.06); border-radius: 4px; animation: iw-in 500ms ease-out both; }
+.iw { display: inline-block; white-space: pre; animation: iw-in 420ms cubic-bezier(.2,.7,.2,1) both; }
+@keyframes iw-in { from { opacity: 0; transform: translateY(8px); filter: blur(3px); } to { opacity: 1; transform: none; filter: none; } }
+.intro-loader { width: 18px; height: 18px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.2); border-top-color: var(--amber); animation: intro-spin 900ms linear infinite; flex: none; }
+.intro-loader.paused { animation-play-state: paused; }
+.intro-loading { font-size: 13px; color: var(--text-2); flex: 1 1 160px; }
+@keyframes intro-spin { to { transform: rotate(360deg); } }
+.intro-steps { display: flex; gap: 6px; flex: 1 1 100%; margin: 0; padding: 0; list-style: none; order: 9; }
 .intro-steps li { position: relative; flex: 1; height: 4px; border-radius: 2px; background: rgba(255,255,255,0.18); overflow: hidden; }
 .intro-steps li.done { background: var(--amber); }
 .intro-steps li.now::after { content: ""; position: absolute; inset: 0; background: var(--amber); transform-origin: left; animation: intro-meter linear forwards; animation-duration: inherit; }
 .intro-steps li.now.paused::after { animation-play-state: paused; }
 @keyframes intro-meter { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@media (max-width: 760px) { .intro-card { left: 12px; right: 12px; width: auto; bottom: 150px; } }
 
 @media (max-width: 1180px) {
   .sd-grid { grid-template-columns: minmax(260px, 320px) minmax(0, 1fr); }
@@ -997,7 +1010,10 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--cyan); outline-
   .sd-brand h1 { font-size: 24px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .intro-card { animation: none; }
+  .intro-card, .iw, .intro-kicker, .intro-list li { animation: none; }
+  .intro-titles { transition: none; }
+  .intro:has(.intro-titles.leaving) { animation: none; }
+  .intro-loader { animation: none; }
   .intro-steps li.now::after { animation: none; transform: scaleX(1); }
 }
 
