@@ -1,0 +1,91 @@
+# CodeRabbit review settings for Threat City Africa.
+# Reference: https://docs.coderabbit.ai/reference/configuration
+language: en-GB
+tone_instructions: "Plain, direct review comments. Lead with the risk, then the fix."
+early_access: false
+
+reviews:
+  profile: assertive
+  request_changes_workflow: false
+  high_level_summary: true
+  poem: false
+  review_status: true
+  collapse_walkthrough: true
+  sequence_diagrams: false
+  auto_review:
+    enabled: true
+    drafts: false
+    base_branches:
+      - main
+      - "review-base-.*"
+  # Generated data, vendored and binary files are not reviewed.
+  path_filters:
+    - "!web/public/data/**"
+    - "!web/public/audio/**"
+    - "!web/public/maplibre/**"
+    - "!pipeline/reference/**"
+    - "!**/*.csv"
+    - "!**/*.csv.gz"
+    - "!**/*.mmdb"
+    - "!**/*.mp3"
+    - "!**/package-lock.json"
+    - "!**/node_modules/**"
+    - "!**/.next/**"
+    - "!**/out/**"
+    # The Supabase functions carry a copy of these two shared files; review the originals in web/lib.
+    - "!supabase/functions/*/consistency.ts"
+    - "!supabase/functions/*/agents.ts"
+  path_instructions:
+    - path: "supabase/functions/**"
+      instructions: |
+        Supabase Edge Functions on the free tier (2 s CPU, 150 s wall clock). Check for:
+        secrets or keys written to logs or responses; the x-desk-key check before any work;
+        unvalidated input reaching SQL or URLs; writes that could overwrite another refresh's
+        data; unbounded loops or fetches; error paths that skip the heartbeat to agent_runs.
+    - path: "web/lib/consistency.ts"
+      instructions: |
+        The desk's consistency check. Every agent line must be built only from case and finding
+        fields, and checkDesk must catch any line that disagrees. Flag invented facts, weak
+        checks, and rules that could pass when the data says otherwise.
+    - path: "web/lib/agents.ts"
+      instructions: |
+        The agent plan and the supervisor. Flag any agent that could stop running without the
+        supervisor noticing, and any status that could read healthy when it is not.
+    - path: "web/app/admin/**"
+      instructions: |
+        The private admin page. Check that decisions and health records need the owner's
+        session, that no service key or secret reaches the browser, and that the publishable
+        key is the only key used.
+    - path: "web/**/*.tsx"
+      instructions: |
+        Accessibility: 44 px touch targets, a pause control for anything that moves, reduced
+        motion respected, sentence case. No secrets in client code.
+    - path: "pipeline/**/*.py"
+      instructions: |
+        Python pipeline. Check feed parsing against hostile input, timeouts on every request,
+        and that no personal data or keys are written to published files.
+  tools:
+    gitleaks:
+      enabled: true
+    semgrep:
+      enabled: true
+    eslint:
+      enabled: true
+    ruff:
+      enabled: true
+    shellcheck:
+      enabled: true
+    actionlint:
+      enabled: true
+    markdownlint:
+      enabled: false
+    languagetool:
+      enabled: false
+
+chat:
+  auto_reply: true
+
+knowledge_base:
+  opt_out: false
+  learnings:
+    scope: local

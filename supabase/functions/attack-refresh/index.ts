@@ -27,6 +27,7 @@ async function loadCountries() {
 
 const UA = "threat-city-pipeline/0.1 (portfolio research project)";
 import { finishDesk, healthCases } from "./consistency.ts";
+import { beatsFor, type Beat } from "./agents.ts";
 
 const URL_ = Deno.env.get("SUPABASE_URL")!;
 const KEY = (() => {
@@ -535,7 +536,7 @@ function updateCases(prev: Any[], seqIn: Record<string, number>, events: Any[], 
   return { cases: [...keep, ...others], seq, tally };
 }
 // ---------- the run ----------
-Deno.serve(async (req) => {
+async function main(req: Request): Promise<Response> {
   if (!(await cronKeyOk(req))) return new Response("forbidden", { status: 403 });
   const now = new Date();
   const at = now.toISOString();
@@ -828,5 +829,41 @@ Deno.serve(async (req) => {
   if (kevOut) files["kev.json"] = kevOut;
   if (srcOut) files["sources.json"] = healthCases(srcOut, consistency, now);
   await writeFiles(files, at);
+  // Each agent's heartbeat for the supervisor: what it handled on this run.
+  const openNow = cases.filter((c) => c.state !== "Closed" && !(c.event_id ?? "").startsWith("breach-"));
+  const homeEv = events.find((e) => e.id === "home-za");
+  await writeBeats(beatsFor("attack-refresh", at, new Date().toISOString(), {
+    Vuna: { items: listRows + (kev?.recs.length ?? 0), errors: status.filter((f) => !f.ok && f.outlet !== "DB-IP Lite").length, note: lists.feeds.length + " lists, KEV " + (kev ? "answered" : "missing") },
+    Tolk: { items: rows.length, note: `${fmt(listRows)} raw rows into ${fmt(rows.length)} address records` },
+    Ndawo: { items: located, note: `${latest.totals.located_pct} percent located` },
+    Dumo: { items: events.filter((e) => e.analysis?.anomaly).length },
+    Lwazi: { items: events.filter((e) => e.analysis?.behaviour).length },
+    Khetha: { items: events.length },
+    Khaya: { items: zaRows.length, note: `${homeEv?.towns?.length ?? 0} towns with 3 or more addresses` },
+    Lungisa: { items: openNow.filter((c) => c.playbook).length },
+    Gcina: { items: openNow.length, note: `${tally.opened} opened, ${tally.advanced} moved, ${tally.closed} closed` },
+    Buza: { items: socOut.false_positives?.this_refresh?.checks ?? 0 },
+    Izwi: { items: cases.filter((c) => (c.thread ?? []).some((t: Any) => t.kind === "brief")).length + (socOut.lead ? 1 : 0) },
+    Qiniso: { items: consistency.total, errors: consistency.total - consistency.passed, note: consistency.checks.filter((c) => !c.ok).map((c) => c.detail).join(" ").slice(0, 300) || undefined },
+    Lindela: { items: srcOut ? Object.keys(srcOut.state?.sources ?? {}).length : 0 },
+  }));
   return new Response(JSON.stringify({ ok: true, at, addresses: rows.length, located_pct: latest.totals.located_pct, countries: countries.length, za: latest.totals.za_sources, events: events.length, ...tally, consistency: `${consistency.passed} of ${consistency.total}`, failed: consistency.checks.filter((c) => !c.ok).map((c) => c.detail), status }), { headers: { "Content-Type": "application/json" } });
+}
+
+// The supervisor's heartbeats: one row per agent per run, and a row for the refresh itself when it fails.
+async function writeBeats(beats: Beat[]) {
+  const r = await fetch(`${URL_}/rest/v1/agent_runs`, { method: "POST", headers: { ...H, Prefer: "return=minimal" }, body: JSON.stringify(beats) });
+  if (!r.ok) console.error(`agent_runs write ${r.status} ${await r.text()}`);
+}
+Deno.serve(async (req) => {
+  const started = new Date().toISOString();
+  try {
+    const res = await main(req);
+    if (res.status >= 500) await writeBeats([{ agent: "attack-refresh", refresh: "attack-refresh", started_at: started, finished_at: new Date().toISOString(), items: 0, errors: 1, note: (await res.clone().text()).slice(0, 300) }]);
+    return res;
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    await writeBeats([{ agent: "attack-refresh", refresh: "attack-refresh", started_at: started, finished_at: new Date().toISOString(), items: 0, errors: 1, note: msg.slice(0, 300) }]);
+    return new Response(JSON.stringify({ ok: false, error: msg }), { status: 500, headers: { "Content-Type": "application/json" } });
+  }
 });

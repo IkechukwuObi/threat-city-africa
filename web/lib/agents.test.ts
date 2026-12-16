@@ -1,0 +1,70 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { agentCases, beatsFor, PLAN, supervise, type Beat } from "./agents";
+
+const now = new Date("2026-12-16T12:34:00Z");
+const ago = (m: number) => new Date(+now - m * 6e4).toISOString();
+const all = (minutes: number, items = 10): Beat[] =>
+  PLAN.filter((p) => p.refresh !== "agent-supervisor").map((p) => ({ agent: p.agent, refresh: p.refresh, started_at: ago(minutes + 1), finished_at: ago(minutes), items, errors: 0 }));
+
+describe("heartbeats", () => {
+  it("writes one row per agent on a refresh, and flags an agent with no count", () => {
+    const b = beatsFor("desk-refresh", ago(1), ago(0), { Indaba: { items: 108 }, Gcina: { items: 4 }, Qiniso: { items: 10 } });
+    expect(b.map((x) => x.agent)).toEqual(["Indaba", "Gcina", "Qiniso", "Lindela"]);
+    expect(b.find((x) => x.agent === "Lindela")).toMatchObject({ items: 0, errors: 1, note: "no count reported" });
+  });
+});
+
+describe("supervisor", () => {
+  it("is happy when every agent ran in the last refresh", () => {
+    const s = supervise(all(5), now);
+    expect(s.ok).toBe(true);
+    expect(s.summary).toBe(`All ${s.agents_total} agents ran on schedule in the last 35 minutes.`);
+  });
+
+  it("catches a refresh that stopped: its agents go late, with the failure note", () => {
+    const runs = all(5).filter((r) => r.refresh !== "attack-refresh").concat(all(50).filter((r) => r.refresh === "attack-refresh"));
+    runs.push({ agent: "attack-refresh", refresh: "attack-refresh", started_at: ago(21), finished_at: ago(20), items: 0, errors: 1, note: "no attack list answered" });
+    const s = supervise(runs, now);
+    const vuna = s.agents.find((a) => a.agent === "Vuna")!;
+    expect(vuna.status).toBe("late");
+    expect(vuna.note).toContain("missed 2 runs");
+    expect(vuna.note).toContain("no attack list answered");
+    expect(s.agents.find((a) => a.agent === "Indaba")!.status).toBe("on schedule");
+  });
+
+  it("catches an agent that never ran, one that produced nothing, and one with errors", () => {
+    const runs = all(5).filter((r) => r.agent !== "Tolk");
+    runs.find((r) => r.agent === "Khetha")!.items = 0;
+    runs.find((r) => r.agent === "Indaba")!.errors = 2;
+    const s = supervise(runs, now);
+    expect(s.agents.find((a) => a.agent === "Tolk")!.status).toBe("never ran");
+    expect(s.agents.find((a) => a.agent === "Khetha")!.status).toBe("produced nothing");
+    expect(s.agents.find((a) => a.agent === "Indaba")!.status).toBe("errors");
+    expect(s.ok).toBe(false);
+  });
+
+  it("lets an agent whose work can be empty report zero", () => {
+    const runs = all(5);
+    runs.find((r) => r.agent === "Lungisa")!.items = 0;
+    expect(supervise(runs, now).agents.find((a) => a.agent === "Lungisa")!.status).toBe("on schedule");
+  });
+
+  it("opens a health case for Lindela, then closes it when the agent is back", () => {
+    const bad = supervise(all(5).filter((r) => r.agent !== "Tolk"), now);
+    const s1 = agentCases({ groups: [1], cases: [], seq: {} }, bad, now);
+    expect(s1.cases[0]).toMatchObject({ key: "agent:Tolk:attack-refresh", state: "Open", severity: "high" });
+    const s2 = agentCases(s1, supervise(all(5), now), now);
+    expect(s2.cases[0].state).toBe("Closed");
+  });
+});
+
+describe("shared copy", () => {
+  it("the Supabase functions run exactly this file", () => {
+    const here = readFileSync(join(__dirname, "agents.ts"), "utf8");
+    for (const fn of ["attack-refresh", "desk-refresh", "agent-supervisor"]) {
+      expect(readFileSync(join(__dirname, "..", "..", "supabase", "functions", fn, "agents.ts"), "utf8")).toBe(here);
+    }
+  });
+});

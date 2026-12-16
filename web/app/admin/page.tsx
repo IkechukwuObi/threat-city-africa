@@ -76,6 +76,7 @@ export default function Admin() {
   const [saving, setSaving] = useState<string | null>(null);
   const [said, setSaid] = useState('');
   const [sources, setSources] = useState<Sources | null>(null);
+  const [agents, setAgents] = useState<Agents | null>(null);
 
   // The sign in link brings the visitor back here with the session in the address fragment.
   useEffect(() => {
@@ -94,6 +95,11 @@ export default function Admin() {
 
   const load = useCallback(async (t: string) => {
     setState('loading');
+    // The agent supervisor's record (agents.json): every agent's last run, items and status.
+    fetch(`${URL_}/rest/v1/site_files?select=body&name=eq.agents.json`, { headers: { apikey: KEY }, cache: 'no-store' })
+      .then((x) => (x.ok ? x.json() : []))
+      .then((rows: { body: Agents }[]) => setAgents(rows[0]?.body ?? null))
+      .catch(() => {});
     // Every source and Lindela's health cases, from the live refresh (sources.json).
     fetch(`${URL_}/rest/v1/site_files?select=body&name=eq.sources.json`, { headers: { apikey: KEY }, cache: 'no-store' })
       .then((x) => (x.ok ? x.json() : []))
@@ -241,6 +247,24 @@ export default function Admin() {
       )}
       {token && state === 'empty' && <p className="adm-card">Signed in. The engine record from the Python pipeline is not there yet; the live source health above comes from the Supabase refresh every 15 minutes.</p>}
       {token && state === 'error' && <p className="adm-card adm-bad">Could not read the health record. It retries every minute.</p>}
+      {token && agents && (
+        <section className="adm-card adm-agents" aria-label="Agent status">
+          <h2>Agents</h2>
+          <p className={agents.ok ? 'adm-ok' : 'adm-bad'}>{agents.summary} Checked by the supervisor at {new Date(agents.at).toLocaleTimeString('en-ZA', { timeZone: 'Africa/Johannesburg', hour: '2-digit', minute: '2-digit' })} SAST.</p>
+          <ul className="adm-strip">
+            {agents.agents.map((a) => (
+              <li key={a.agent + a.refresh} className={`adm-agent adm-${a.status.replace(/ /g, '-')}`} title={a.note}>
+                <b>{a.agent}</b>
+                <span>{a.refresh === 'desk-refresh' ? 'news' : 'attack'}</span>
+                <small>{a.status}{a.minutes_ago !== null ? `, ${a.minutes_ago} min ago` : ''}{a.items !== null ? `, ${a.items.toLocaleString('en-ZA')} items` : ''}</small>
+              </li>
+            ))}
+          </ul>
+          <p className="adm-sub">
+            Voices: {agents.voice?.elevenlabs_key_set ? 'an ElevenLabs key is set on Supabase.' : 'no ElevenLabs key is set on Supabase yet, so new lines play with the browser\'s South African voice or the last pre-rendered clips.'}
+          </p>
+        </section>
+      )}
       {token && sources && (
         <section className="adm-card adm-sources">
           <SourcesPanel sources={sources} stale={false} />
@@ -371,7 +395,21 @@ export default function Admin() {
   );
 }
 
+type Agents = {
+  at: string; ok: boolean; summary: string; voice?: { elevenlabs_key_set: boolean };
+  agents: { agent: string; refresh: string; status: string; minutes_ago: number | null; items: number | null; note: string }[];
+};
+
 const CSS = `
+.adm-strip { list-style: none; margin: 8px 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
+.adm-agent { padding: 8px 10px; border-radius: 8px; border: 1px solid rgba(255,255,255,.14); border-left: 3px solid #3fb27f; display: grid; gap: 2px; font-size: 13px; }
+.adm-agent span { font-size: 11.5px; opacity: .75; }
+.adm-agent small { font-size: 12px; opacity: .85; }
+.adm-agent.adm-late, .adm-agent.adm-never-ran { border-left-color: #e5533a; }
+.adm-agent.adm-errors, .adm-agent.adm-produced-nothing { border-left-color: #f2994a; }
+.adm-ok { color: #8fd6b0; }
+.adm-sub { font-size: 13px; opacity: .8; }
+
 .adm { position: fixed; inset: 0; overflow-y: auto; color: var(--text); padding: 20px 20px 72px; background: radial-gradient(1000px 500px at 10% -10%, rgba(196,69,43,.16), transparent 60%), radial-gradient(800px 400px at 100% 0%, rgba(244,185,66,.12), transparent 60%), var(--bg); font-family: var(--sans); }
 .adm > * { max-width: 1180px; margin-left: auto; margin-right: auto; }
 .adm-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }

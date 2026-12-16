@@ -14,6 +14,7 @@ import { colourOf, does, styleOf, titled } from "@/lib/titles";
 import { speakLines, stopSpeaking, unlockSpeech } from "@/lib/voice";
 import Guide from "./Guide";
 import { checkDesk, socLead } from "@/lib/consistency";
+import { getLive } from "@/lib/live";
 import ContextMap, { isFresh } from "./ContextMap";
 
 const SEV: Record<string, { n: number; label: string }> = {
@@ -493,6 +494,15 @@ export default function SocDesk({
     ...(check?.checks.filter((c) => !c.ok && !soc?.consistency?.checks.some((x) => x.id === c.id && !x.ok)) ?? []),
   ];
 
+  // The agent supervisor's one line: every agent's heartbeat, checked on its own schedule.
+  const [agents, setAgents] = useState<{ at: string; ok: boolean; summary: string } | null>(null);
+  useEffect(() => {
+    const get = () => getLive<{ at: string; ok: boolean; summary: string }>("/data/agents.json", "agents.json").then(setAgents).catch(() => setAgents(null));
+    get();
+    const id = window.setInterval(get, 180_000);
+    return () => clearInterval(id);
+  }, []);
+
   // A heartbeat that ticks while the page is open.
   const [tick, setTick] = useState(() => Date.now());
   useEffect(() => {
@@ -509,6 +519,7 @@ export default function SocDesk({
   const ageMin = minsSince(deskAt);
   const attackMin = minsSince(data.generated_at);
   const attackPaused = attackMin > 60;
+  const agentsFresh = !!agents && minsSince(agents.at) <= 35;
   const liveH = Math.floor((tick - new Date(LIVE_SINCE).getTime()) / 3_600_000);
   const approvals = soc?.approvals ?? [];
   const waiting = approvals.filter(
@@ -1005,6 +1016,15 @@ export default function SocDesk({
               </a>
             );
           })()}
+          {agents && (
+            <a href="/admin" className={`sd-feeds ${agents.ok && agentsFresh ? "" : "bad"}`}>
+              <span className="sd-dot" aria-hidden />
+              {agentsFresh
+                ? agents.summary
+                : `The agent supervisor last checked in ${Math.round((tick - new Date(agents.at).getTime()) / 60000)} min ago.`}
+              <span className="sd-feeds-go">Agent status</span>
+            </a>
+          )}
           {soc?.handover && (
             <div className="sd-handover">
               <h3>Shift handover</h3>

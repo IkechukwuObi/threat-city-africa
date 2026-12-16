@@ -11,6 +11,7 @@
 
 const UA = "threat-city-pipeline/0.1 (portfolio research project)";
 import { finishDesk, healthCases } from "./consistency.ts";
+import { beatsFor, type Beat } from "./agents.ts";
 
 const URL_ = Deno.env.get("SUPABASE_URL")!;
 const KEY = (() => {
@@ -387,7 +388,7 @@ async function cronKeyOk(req: Request): Promise<boolean> {
   return rows[0]?.key === given;
 }
 
-Deno.serve(async (req) => {
+async function main(req: Request): Promise<Response> {
   if (!(await cronKeyOk(req))) return new Response("forbidden", { status: 403 });
   const now = new Date();
   const at = now.toISOString();
@@ -442,5 +443,29 @@ Deno.serve(async (req) => {
   const files: Record<string, any> = { "news.json": news, "events.json": ev, "soc.json": socOut };
   if (src.groups.length) files["sources.json"] = src;
   await writeFiles(files, at);
+  await writeBeats(beatsFor("desk-refresh", at, new Date().toISOString(), {
+    Indaba: { items: uniq.length, errors: status.filter((f) => !f.ok).length, note: `${status.filter((f) => f.ok).length} of ${status.length} feeds answered` },
+    Gcina: { items: cases.filter((c: Case) => c.state !== "Closed" && (c.event_id ?? "").startsWith("breach-")).length, note: `${tally.opened} opened, ${tally.advanced} moved, ${tally.closed} closed` },
+    Qiniso: { items: consistency.total, errors: consistency.total - consistency.passed, note: consistency.checks.filter((c) => !c.ok).map((c) => c.detail).join(" ").slice(0, 300) || undefined },
+    Lindela: { items: Object.keys(src.state?.sources ?? {}).length },
+  }));
   return new Response(JSON.stringify({ ok: true, at, feeds: status.length, answered: status.filter((f) => f.ok).length, stories: uniq.length, breach_findings: found.length, ...tally, consistency: `${consistency.passed} of ${consistency.total}`, failed: consistency.checks.filter((c) => !c.ok).map((c) => c.detail) }), { headers: { "Content-Type": "application/json" } });
+}
+
+// The supervisor's heartbeats: one row per agent per run, and a row for the refresh itself when it fails.
+async function writeBeats(beats: Beat[]) {
+  const r = await fetch(`${URL_}/rest/v1/agent_runs`, { method: "POST", headers: { ...H, Prefer: "return=minimal" }, body: JSON.stringify(beats) });
+  if (!r.ok) console.error(`agent_runs write ${r.status} ${await r.text()}`);
+}
+Deno.serve(async (req) => {
+  const started = new Date().toISOString();
+  try {
+    const res = await main(req);
+    if (res.status >= 500) await writeBeats([{ agent: "desk-refresh", refresh: "desk-refresh", started_at: started, finished_at: new Date().toISOString(), items: 0, errors: 1, note: (await res.clone().text()).slice(0, 300) }]);
+    return res;
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    await writeBeats([{ agent: "desk-refresh", refresh: "desk-refresh", started_at: started, finished_at: new Date().toISOString(), items: 0, errors: 1, note: msg.slice(0, 300) }]);
+    return new Response(JSON.stringify({ ok: false, error: msg }), { status: 500, headers: { "Content-Type": "application/json" } });
+  }
 });

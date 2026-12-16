@@ -1,8 +1,11 @@
 #!/bin/sh
-# Copies the desk's consistency check into each Supabase refresh function, so the site and the
-# refreshes run the same rules. web/lib/consistency.test.ts fails if a copy drifts.
+# Copies the shared desk code into each Supabase function, so the site and the functions run the
+# same rules: the consistency check, and the agent plan with the supervisor's rules.
+# web/lib/consistency.test.ts and web/lib/agents.test.ts fail if a copy drifts.
 set -e
 cd "$(dirname "$0")/.."
 for fn in attack-refresh desk-refresh; do
   cp web/lib/consistency.ts "supabase/functions/$fn/consistency.ts"
+  cp web/lib/agents.ts "supabase/functions/$fn/agents.ts"
 done
+cp web/lib/agents.ts supabase/functions/agent-supervisor/agents.ts
