@@ -448,10 +448,16 @@ export default function SocDesk({
     const id = window.setInterval(() => setTick(Date.now()), 30_000);
     return () => clearInterval(id);
   }, []);
-  const ageMin = Math.max(
-    0,
-    Math.round((tick - new Date(data.generated_at).getTime()) / 60000),
-  );
+  // Two clocks: the desk (news, breach cases, decisions) refreshes on Supabase every 15
+  // minutes; the attack data (blocklists, DShield, CISA KEV) has its own time.
+  const minsSince = (iso: string) => Math.max(0, Math.round((tick - new Date(iso).getTime()) / 60000));
+  const deskAt =
+    soc?.desk_refreshed_at && new Date(soc.desk_refreshed_at) > new Date(data.generated_at)
+      ? soc.desk_refreshed_at
+      : data.generated_at;
+  const ageMin = minsSince(deskAt);
+  const attackMin = minsSince(data.generated_at);
+  const attackPaused = attackMin > 60;
   const liveH = Math.floor((tick - new Date(LIVE_SINCE).getTime()) / 3_600_000);
   const approvals = soc?.approvals ?? [];
   const waiting = approvals.filter(
@@ -466,12 +472,9 @@ export default function SocDesk({
   const full = (iso: string) =>
     new Intl.DateTimeFormat("en-ZA", { timeZone: SAST, dateStyle: "medium", timeStyle: "short" }).format(new Date(iso));
   // Minutes under an hour, then hours, then days.
-  const ageText =
-    ageMin < 60
-      ? `${ageMin} min`
-      : ageMin < 1440
-        ? `${Math.round(ageMin / 60)} h`
-        : `${Math.round(ageMin / 1440)} d`;
+  const ago = (m: number) => (m < 60 ? `${m} min` : m < 1440 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} d`);
+  const ageText = ago(ageMin);
+  const attackText = ago(attackMin);
   const nextText =
     ageMin <= 15
       ? `next data in about ${Math.max(1, 15 - ageMin)} min`
@@ -572,7 +575,11 @@ export default function SocDesk({
         <p className="sd-live" role="status">
           <span className="sd-dot" aria-hidden /> {outage ? "DELAYED" : stale ? "CATCHING UP" : "LIVE"}{" "}
           <span className="num">
-            Last pull {ageText} ago, at {clock(data.generated_at)} SAST
+            Cases and news refreshed {ageText} ago, at {clock(deskAt)} SAST
+          </span>
+          <span className={`num ${attackPaused ? "sd-stale" : ""}`}>
+            Attack data pulled {attackText} ago, at {clock(data.generated_at)} SAST
+            {attackPaused ? ", feeds paused" : ""}
           </span>
           <span className="num sd-since">
             Live since 12 Dec, {Math.floor(liveH / 24)} d {liveH % 24} h
@@ -623,9 +630,9 @@ export default function SocDesk({
           },
           {
             id: "age",
-            label: "Data last pulled",
+            label: "Cases and news refreshed",
             value: `${ageText} ago`,
-            note: nextText,
+            note: `attack data ${attackText} ago`,
           },
         ].map((t) => (
           <button
@@ -751,9 +758,11 @@ export default function SocDesk({
             <>
               <h3>How fresh is the data?</h3>
               <p>
-                The pipeline pulls the public feeds about every 15 minutes, and a run
-                takes around 9 minutes. The data on this page was published at{" "}
-                {clock(data.generated_at)} SAST, {ageText} ago. {nextText}.
+                Two refreshes feed this page. News, breach cases and analyst decisions
+                refresh about every 15 minutes, last at {clock(deskAt)} SAST, {ageText}{" "}
+                ago. {nextText}. The attack data (open blocklists, DShield and CISA KEV)
+                was last pulled at {clock(data.generated_at)} SAST, {attackText} ago
+                {attackPaused ? ", and its feeds are paused" : ""}.
               </p>
               <p>
                 If it passes 30 minutes, a warning appears at the top of the page.

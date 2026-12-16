@@ -301,6 +301,8 @@ export interface Handover {
 export interface Soc {
   generated_at: string;
   handover?: Handover;
+  /** When the Supabase refresh last updated news, breach cases and decisions. */
+  desk_refreshed_at?: string;
   false_positives?: { items: FalsePositive[]; this_refresh: { checked: number; held_or_capped: number } };
   agents: SocAgent[];
   cases: SocCase[];
