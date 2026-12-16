@@ -103,6 +103,8 @@ export default function Experience() {
   const [soc, setSoc] = useState<Soc | null>(null);
   const [sources, setSources] = useState<Sources | null>(null);
   const [desk, setDesk] = useState<Desk | null>(null);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const [news, setNews] = useState<any>(null);
   const [ops, setOps] = useState<Ops | null>(null);
   const stamp = useRef<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -179,6 +181,10 @@ export default function Experience() {
           get("/data/desk.json")
             .then(setDesk)
             .catch(() => setDesk(null));
+          // The news ticker reads the Supabase desk refresh, not the old pipeline's desk.json.
+          get("/data/news.json")
+            .then(setNews)
+            .catch(() => setNews(null));
           get("/data/ops.json")
             .then(setOps)
             .catch(() => setOps(null));
@@ -248,6 +254,7 @@ export default function Experience() {
             soc={soc}
             desk={desk}
             sources={sources}
+            news={news}
             onCity={gl ? () => setView("city") : undefined}
             onReplayIntro={gl ? () => setIntro(true) : undefined}
           />

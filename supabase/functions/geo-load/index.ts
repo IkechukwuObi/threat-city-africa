@@ -1,8 +1,8 @@
 // Loads DB-IP Lite (CC BY 4.0, https://db-ip.com) into the geo tables the attack refresh reads.
 // Country ranges come from pipeline/reference/dbip-country-ipv4-num.csv.gz (DB-IP, via the
 // @ip-location-db/dbip-country npm package); South African
-// provinces come from pipeline/reference/dbip-za-provinces.csv in the repo (built from DB-IP's
-// city database). Run by hand once a month, in parts: ?what=za, or ?what=country&part=0..8.
+// provinces and towns come from pipeline/reference/dbip-za-towns.csv in the repo (built from DB-IP's
+// city database; a town is the ISP's location, so approximate, and its point is the town's median). Run by hand once a month, in parts: ?what=za, or ?what=country&part=0..8.
 
 const UA = "threat-city-pipeline/0.1 (portfolio research project)";
 const URL_ = Deno.env.get("SUPABASE_URL")!;
@@ -13,7 +13,7 @@ const KEY = (() => {
 const H: Record<string, string> = KEY.startsWith("sb_")
   ? { apikey: KEY, "Content-Type": "application/json" }
   : { apikey: KEY, Authorization: `Bearer ${KEY}`, "Content-Type": "application/json" };
-const ZA_CSV = "https://raw.githubusercontent.com/IkechukwuObi/threat-city-africa/main/pipeline/reference/dbip-za-provinces.csv";
+const ZA_CSV = "https://raw.githubusercontent.com/IkechukwuObi/threat-city-africa/main/pipeline/reference/dbip-za-towns.csv";
 const PART = 40000;
 
 async function keyOk(req: Request) {
@@ -45,7 +45,14 @@ Deno.serve(async (req) => {
   const what = u.searchParams.get("what");
   if (what === "za") {
     const text = await (await fetch(ZA_CSV, { headers: { "User-Agent": UA } })).text();
-    const rows = text.trim().split("\n").slice(1).map((l) => { const [s, e, p] = l.split(","); return { start_ip: +s, end_ip: +e, province: p }; }).filter((r) => r.province);
+    // Quoted town names may hold commas, so split on the first three commas and the last two.
+    const rows = text.trim().split("\n").slice(1).map((l) => {
+      const parts = l.split(",");
+      const [s, e, p] = parts;
+      const lng = parts.pop()!, lat = parts.pop()!;
+      const town = parts.slice(3).join(",").replace(/^"|"$/g, "").replace(/""/g, '"');
+      return { start_ip: +s, end_ip: +e, province: p, town: town || null, lat: lat ? +lat : null, lng: lng ? +lng : null };
+    }).filter((r) => r.province);
     await insert("geo_za", rows);
     return Response.json({ ok: true, what, rows: rows.length });
   }

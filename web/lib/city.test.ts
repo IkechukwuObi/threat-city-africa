@@ -170,6 +170,28 @@ describe("city entry points", () => {
     expect(home[0].anchor).toContain("Gauteng");
     expect(home[0].anchor).not.toContain("Vanderbijlpark");
   });
+
+  it("spreads South African traffic over the towns DB-IP gives, labelled approximate", () => {
+    const jhb = CITIES[0];
+    const ev = {
+      id: "home-za", kind: "home", score: 1, severity: "medium", title: "South African addresses on public blocklists", detail: "",
+      category: "Scanning", technique: "T1595", country: "South Africa", iso2: "ZA", lat: -26.2, lng: 28.04, global: false, metric: 40,
+      region: "Gauteng", precision: "province", source_name: "blocklist.de", source_url: "https://lists.blocklist.de/lists/all.txt",
+      observed_at: "2026-12-16T00:00:00Z",
+      towns: [
+        { town: "Sandton", province: "Gauteng", lat: -26.107, lng: 28.056, n: 12 },
+        { town: "Cape Town", province: "Western Cape", lat: -33.925, lng: 18.424, n: 9 },
+        { town: "Tiny", province: "Gauteng", lat: -26.0, lng: 28.0, n: 2 },
+      ],
+    } as ThreatEvent;
+    const home = shotsFor(jhb, [], [ev]).filter((s) => s.domestic);
+    expect(home.map((h) => h.from.name)).toEqual(["Sandton", "Cape Town"]);
+    // Sandton is in the city, so it lands where it is.
+    expect(home[0].land.lng).toBeCloseTo(28.056, 3);
+    expect(home[0].caption).toContain("approximate, ISP location");
+    // Cape Town is not, so it comes in from the city's edge on its side.
+    expect(home[1].land.label).toContain("facing Cape Town");
+  });
 });
 
 describe("city headlines", () => {

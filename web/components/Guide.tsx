@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { GUIDE } from "@/lib/guide";
+import { createPortal } from "react-dom";
 import { speakLines, stopSpeaking, unlockSpeech } from "@/lib/voice";
 
 /** Izwi's guide: a see-through panel you can drag anywhere. Desktop only. */
@@ -87,6 +88,22 @@ export default function Guide() {
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
   const [now, setNow] = useState<string | null>(null);
   const [explain, setExplain] = useState(true);
+  // Remembered between visits: whether her voice is muted, and which parts she has explained.
+  const [muted, setMuted] = useState(false);
+  const heard = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    try {
+      setMuted(localStorage.getItem("tc-guide-muted") === "1");
+      const e = localStorage.getItem("tc-guide-explain");
+      if (e !== null) setExplain(e === "1");
+      heard.current = new Set(JSON.parse(localStorage.getItem("tc-guide-heard") ?? "[]"));
+    } catch { /* private mode: defaults */ }
+  }, []);
+  // After her first read, a small (i) sits on the part being pointed at: tap it to hear it again.
+  const [replay, setReplay] = useState<{ id: string; x: number; y: number } | null>(null);
+  const mutedRef = useRef(false);
+  mutedRef.current = muted;
+  const remember = (key: string, value: string) => { try { localStorage.setItem(key, value); } catch { /* */ } };
   const [dragging, setDragging] = useState(false);
   const nowRef = useRef<string | null>(null);
   nowRef.current = now;
@@ -114,9 +131,11 @@ export default function Guide() {
       window.clearTimeout(timer);
       lit?.classList.remove("guide-hl");
       lit = null;
+      setReplay(null);
     };
     const over = (e: PointerEvent) => {
       const t = e.target as Element | null;
+      if (t?.closest(".guide-replay")) return;
       if (!t || t.closest(".guide")) return clear();
       let id: string | null = null;
       let host: Element | null = null;
@@ -133,7 +152,16 @@ export default function Guide() {
       clear();
       lit = host;
       lit.classList.add("guide-hl");
+      // She speaks the first time each part is pointed at, then stays quiet on repeat hovers
+      // (the highlight still shows). Muted, she never speaks on hover.
+      if (mutedRef.current || heard.current.has(id)) {
+        const r = host.getBoundingClientRect();
+        setReplay({ id, x: Math.min(window.innerWidth - 48, r.right - 46), y: Math.max(4, r.top + 2) });
+        return;
+      }
       timer = window.setTimeout(() => {
+        heard.current.add(id!);
+        remember("tc-guide-heard", JSON.stringify([...heard.current]));
         if (nowRef.current !== id) sayRef.current(id!);
       }, 250);
     };
@@ -182,8 +210,9 @@ export default function Guide() {
       setNow(null);
       return;
     }
-    unlockSpeech();
     setNow(id);
+    if (mutedRef.current) return;
+    unlockSpeech();
     speakLines([{ text: g.text, voice: "anchor", agent: "Izwi", anyVoice: true }], () => undefined, () => setNow(null));
   };
 
@@ -205,7 +234,26 @@ export default function Guide() {
         <button
           onPointerDown={(e) => e.stopPropagation()}
           onClick={() => {
-            setExplain((x) => !x);
+            setMuted((m) => {
+              remember("tc-guide-muted", m ? "0" : "1");
+              return !m;
+            });
+            stopSpeaking();
+            setNow(null);
+          }}
+          aria-pressed={muted}
+          aria-label={muted ? "Unmute Izwi" : "Mute Izwi"}
+          title={muted ? "Izwi is muted. Tap to let her speak" : "Mute Izwi. Remembered next visit"}
+        >
+          {muted ? "Unmute" : "Mute"}
+        </button>
+        <button
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={() => {
+            setExplain((x) => {
+              remember("tc-guide-explain", x ? "0" : "1");
+              return !x;
+            });
             stopSpeaking();
             setNow(null);
           }}
@@ -245,8 +293,29 @@ export default function Guide() {
           </button>
         </p>
       )}
-      {open && <p className="guide-hint">{explain ? "ⓘ is on: rest your pointer on a tile, the queue, the map or the feed and I will explain it." : "ⓘ is off: pick a topic above."}</p>}
+      {open && <p className="guide-hint">{explain ? muted ? "ⓘ is on and I'm muted: rest your pointer on a part of the page to see what it is." : "ⓘ is on: rest your pointer on a tile, the queue, the map or the feed and I will explain it once. Pick a topic above to hear it again." : "ⓘ is off: pick a topic above."}</p>}
       <style>{`.guide-hl{outline:2px dashed rgba(255,184,77,.85);outline-offset:3px;border-radius:6px}.guide-hint{margin:6px 10px 8px;font-size:12px;opacity:.8}.guide-look{background:none;border:1px solid rgba(255,255,255,.2);color:inherit;border-radius:999px;padding:1px 8px;font:inherit;cursor:pointer}`}</style>
+      {replay && createPortal(
+        <button
+          className="guide-replay"
+          style={{ left: replay.x, top: replay.y }}
+          onClick={() => {
+            const id = replay.id;
+            if (mutedRef.current) {
+              setMuted(false);
+              remember("tc-guide-muted", "0");
+              mutedRef.current = false;
+            }
+            sayRef.current(id);
+          }}
+          aria-label="Hear Izwi explain this again"
+          title="Hear this again"
+        >
+          <span aria-hidden>i</span>
+        </button>,
+        document.body,
+      )}
+      <style>{`.guide-replay{position:fixed;z-index:60;width:44px;height:44px;display:grid;place-items:center;background:none;border:0;padding:0;cursor:pointer}.guide-replay span{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;background:rgba(8,11,17,.85);border:1px solid rgba(255,184,77,.85);color:#ffb84d;font:600 13px/1 Georgia,serif;font-style:italic}.guide-replay:hover span,.guide-replay:focus-visible span{background:#ffb84d;color:#0b0f17}`}</style>
       {open && now && <p className="guide-text">{GUIDE.find((g) => g.id === now)?.text}</p>}
     </div>
   );

@@ -530,6 +530,8 @@ export default function CityView({
   const [deskOpen, setDeskOpen] = useState(
     () => typeof window !== "undefined" && window.innerWidth >= 720,
   );
+  // The alert list folds into one small button, so it never covers the city.
+  const [alertsOpen, setAlertsOpen] = useState(false);
   const [casesOpen, setCasesOpen] = useState(false);
   const [agentFocus, setAgentFocus] = useState<string | null>(null);
   const featStart = useRef<number | null>(null);
@@ -595,7 +597,21 @@ export default function CityView({
   const pulled = kase?.opened_at ?? null;
   const evidence = shot?.eventId ? (events.find((e) => e.id === shot.eventId)?.evidence ?? null) : null;
 
-  useEffect(() => setStill(reducedMotion()), []);
+  // Motion follows the device's reduce-motion setting unless the visitor chose, which is remembered.
+  // With motion reduced the camera holds still and the alerts do not fly, so say so on screen.
+  const [osReduced, setOsReduced] = useState(false);
+  useEffect(() => {
+    const os = reducedMotion();
+    setOsReduced(os);
+    let pick: string | null = null;
+    try { pick = localStorage.getItem("tc-motion"); } catch { /* */ }
+    setStill(pick === "on" ? false : pick === "off" ? true : os);
+  }, []);
+  const toggleMotion = () =>
+    setStill((s) => {
+      try { localStorage.setItem("tc-motion", s ? "on" : "off"); } catch { /* */ }
+      return !s;
+    });
 
   // If the map has not drawn within 15 seconds, or the renderer throws outside React, say so plainly.
   useEffect(() => {
@@ -1511,6 +1527,116 @@ export default function CityView({
     );
   }
 
+  const headlineEl =
+    shot && !brief ? (
+      <div
+        className={`city-headline ${through ? "through" : ""} ${breaking ? "breaking" : ""} ${withDesk ? "with-desk" : ""}`}
+      >
+        {!withDesk && (
+          <p className="city-hl-text" aria-live="polite">
+            {breaking && <span className="chip-breaking">BREAKING</span>}
+            <span
+              className={`sev-dot sev-${shot.severity ?? "blocked"}`}
+              aria-hidden
+            />
+            {shot.caption}
+          </p>
+        )}
+        {focus && (published || pulled) && (
+          <p className="city-times">
+            {published && <span>Published {when(published)}</span>}
+            {pulled && <span>Pulled into the SOC {when(pulled)}</span>}
+          </p>
+        )}
+        {url && !withDesk && (
+          <a
+            className="city-source"
+            href={url}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Source: {shot.source?.label}
+          </a>
+        )}
+        <div className="city-controls">
+          {focus && url && (
+            <button
+              className={`btn btn-primary ${briefDone ? "pulse" : ""}`}
+              onClick={() => window.open(url, "_blank", "noopener,noreferrer")}
+            >
+              Open source
+            </button>
+          )}
+          {focus && (
+            <button className="btn btn-ghost" onClick={backToCity}>
+              Back to the city
+            </button>
+          )}
+          <button className="btn btn-primary" onClick={() => setBrief(true)}>
+            Briefing
+          </button>
+          {!still && (
+            <button
+              className="btn btn-ghost"
+              onClick={() => {
+                manualPause.current = playing;
+                setPlaying((p) => !p);
+              }}
+              aria-pressed={!playing}
+            >
+              {playing ? "Pause" : "Play"}
+            </button>
+          )}
+          {!withDesk && (
+            <button
+              className="btn btn-ghost"
+              aria-pressed={listen}
+              onClick={() => {
+                if (!listen) unlockSpeech();
+                setListen((v) => !v);
+              }}
+            >
+              {listen ? "Stop Izwi" : "Listen"}
+            </button>
+          )}
+          {!withDesk && (
+            <button
+              className="btn btn-ghost"
+              onClick={() =>
+                setFi((i) => (i + 1) % Math.max(1, shots.length))
+              }
+              disabled={!shots.length}
+            >
+              Next
+            </button>
+          )}
+          <button className="btn btn-ghost" onClick={() => goWide("africa")}>
+            Africa
+          </button>
+          <button className="btn btn-ghost" onClick={() => goWide("world")}>
+            World
+          </button>
+          <button
+            className="btn btn-ghost"
+            onClick={() => setSat((v) => !v)}
+            aria-pressed={sat}
+          >
+            {sat ? "Night map" : "Satellite"}
+          </button>
+          <button
+            className="btn btn-ghost"
+            onClick={() => {
+              manualTheme.current = true;
+              setTheme((t) => (t === "day" ? "night" : "day"));
+            }}
+            aria-pressed={theme === "day"}
+          >
+            {theme === "day" ? "Night" : "Day"}
+          </button>
+        </div>
+      </div>
+    ) : null;
+
   return (
     <section className={`city ${withDesk ? "city-intro" : ""}`} aria-label={`${city.name} city view`}>
       <div ref={box} className="city-map" />
@@ -1538,6 +1664,14 @@ export default function CityView({
             </button>
           ))}
         </div>
+        <button
+          className={`btn btn-ghost city-motion ${still ? "is-still" : ""}`}
+          onClick={toggleMotion}
+          aria-pressed={!still}
+          title={still ? (osReduced ? "Your device asks for reduced motion, so the city is holding still" : "Motion is off") : "Motion is on"}
+        >
+          {still ? (osReduced ? "Motion reduced on this device. Turn on" : "Motion off. Turn on") : "Motion on"}
+        </button>
         <div className="city-score" aria-label="Tonight's score">
           <span className="score-stop">
             <b className="num">{score.stopped}</b> stopped
@@ -1548,6 +1682,8 @@ export default function CityView({
         </div>
       </div>
 
+      <div className={`city-side ${withDesk ? "with-desk" : ""}`}>
+      {withDesk && headlineEl}
       <div
         className={`city-desk ${deskOpen ? "open" : ""} ${withDesk ? "with-desk" : ""}`}
       >
@@ -1587,22 +1723,37 @@ export default function CityView({
           </div>
         )}
       </div>
+      </div>
 
       {shots.length > 1 && !brief && (
-        <ul className="city-alerts" aria-label="Choose an alert">
-          {shots.slice(0, 14).map((x) => (
-            <li key={x.id}>
-              <button
-                className={`${focus === x.id ? "on" : ""}`}
-                onClick={() => flyIn(x)}
-                title={x.caption}
-              >
-                <span className={`sev-dot sev-${x.severity ?? "blocked"}`} aria-hidden />
-                {x.caption.length > 46 ? `${x.caption.slice(0, 44)}…` : x.caption}
-              </button>
-            </li>
-          ))}
-        </ul>
+        <div className={`city-alerts-drawer ${alertsOpen ? "open" : ""}`}>
+          {alertsOpen && (
+            <ul id="city-alert-list" className="city-alerts" aria-label="Choose an alert">
+              {shots.slice(0, 14).map((x) => (
+                <li key={x.id}>
+                  <button
+                    className={`${focus === x.id ? "on" : ""}`}
+                    onClick={() => flyIn(x)}
+                    title={x.caption}
+                  >
+                    <span className={`sev-dot sev-${x.severity ?? "blocked"}`} aria-hidden />
+                    {x.caption.length > 52 ? `${x.caption.slice(0, 50)}…` : x.caption}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <button
+            className="city-alerts-pill"
+            onClick={() => setAlertsOpen((v) => !v)}
+            aria-expanded={alertsOpen}
+            aria-controls="city-alert-list"
+          >
+            <span className="rail-live" aria-hidden />
+            Alerts <b className="num">{Math.min(14, shots.length)}</b>
+            <span className="city-desk-toggle">{alertsOpen ? "Hide" : "Show"}</span>
+          </button>
+        </div>
       )}
 
       {casesOpen && soc && (
@@ -1623,114 +1774,7 @@ export default function CityView({
         />
       )}
 
-      {shot && !brief && (
-        <div
-          className={`city-headline ${through ? "through" : ""} ${breaking ? "breaking" : ""} ${withDesk ? "with-desk" : ""}`}
-        >
-          {!withDesk && (
-            <p className="city-hl-text" aria-live="polite">
-              {breaking && <span className="chip-breaking">BREAKING</span>}
-              <span
-                className={`sev-dot sev-${shot.severity ?? "blocked"}`}
-                aria-hidden
-              />
-              {shot.caption}
-            </p>
-          )}
-          {focus && (published || pulled) && (
-            <p className="city-times">
-              {published && <span>Published {when(published)}</span>}
-              {pulled && <span>Pulled into the SOC {when(pulled)}</span>}
-            </p>
-          )}
-          {url && !withDesk && (
-            <a
-              className="city-source"
-              href={url}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Source: {shot.source?.label}
-            </a>
-          )}
-          <div className="city-controls">
-            {focus && url && (
-              <button
-                className={`btn btn-primary ${briefDone ? "pulse" : ""}`}
-                onClick={() => window.open(url, "_blank", "noopener,noreferrer")}
-              >
-                Open source
-              </button>
-            )}
-            {focus && (
-              <button className="btn btn-ghost" onClick={backToCity}>
-                Back to the city
-              </button>
-            )}
-            <button className="btn btn-primary" onClick={() => setBrief(true)}>
-              Briefing
-            </button>
-            {!still && (
-              <button
-                className="btn btn-ghost"
-                onClick={() => {
-                  manualPause.current = playing;
-                  setPlaying((p) => !p);
-                }}
-                aria-pressed={!playing}
-              >
-                {playing ? "Pause" : "Play"}
-              </button>
-            )}
-            {!withDesk && (
-              <button
-                className="btn btn-ghost"
-                aria-pressed={listen}
-                onClick={() => {
-                  if (!listen) unlockSpeech();
-                  setListen((v) => !v);
-                }}
-              >
-                {listen ? "Stop Izwi" : "Listen"}
-              </button>
-            )}
-            {!withDesk && (
-              <button
-                className="btn btn-ghost"
-                onClick={() =>
-                  setFi((i) => (i + 1) % Math.max(1, shots.length))
-                }
-                disabled={!shots.length}
-              >
-                Next
-              </button>
-            )}
-            <button className="btn btn-ghost" onClick={() => goWide("africa")}>
-              Africa
-            </button>
-            <button className="btn btn-ghost" onClick={() => goWide("world")}>
-              World
-            </button>
-            <button
-              className="btn btn-ghost"
-              onClick={() => setSat((v) => !v)}
-              aria-pressed={sat}
-            >
-              {sat ? "Night map" : "Satellite"}
-            </button>
-            <button
-              className="btn btn-ghost"
-              onClick={() => {
-                manualTheme.current = true;
-                setTheme((t) => (t === "day" ? "night" : "day"));
-              }}
-              aria-pressed={theme === "day"}
-            >
-              {theme === "day" ? "Night" : "Day"}
-            </button>
-          </div>
-        </div>
-      )}
+      {!withDesk && headlineEl}
       {!shot && (
         <div className="city-headline">
           <p className="city-hl-text">

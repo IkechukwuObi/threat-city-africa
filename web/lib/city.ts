@@ -352,61 +352,54 @@ export function shotsFor(
       };
     });
   });
-  // Attack traffic from addresses inside South Africa starts where those addresses are.
+  // Attack traffic from addresses inside South Africa starts where DB-IP places those addresses:
+  // the town (approximate, an ISP location), for every town with at least three listed addresses.
+  // A town inside this city lands where it is; a town elsewhere comes in from the city's edge on its side.
   const home: Shot[] = events
-    .filter(
-      (e) =>
-        e.kind === "home" && e.iso2 === "ZA" && e.lat != null && e.lng != null,
-    )
-    .slice(0, 2)
+    .filter((e) => e.kind === "home" && e.iso2 === "ZA" && e.lat != null && e.lng != null)
+    .slice(0, 1)
     .flatMap((e) => {
       const cat = e.category || "Scanning";
       const target = byKind(TARGET_OF[cat] ?? "municipality");
-      const place = e.region
-        ? `South African addresses, most of them in ${e.region},`
-        : "South African addresses";
       const url = e.source_url?.startsWith("https://") ? e.source_url : null;
-      // Addresses inside South Africa land where DB-IP places them: the real city or province.
-      return [0].map((k) => {
-        const atTower = false;
-        const [lng, lat] = [e.lng as number, e.lat as number];
-        const where = e.city ?? e.region ?? "South Africa";
+      const source = url ? { label: e.source_name || "blocklist.de", url } : (CATEGORY_SOURCE[cat] ?? FALLBACK_SOURCE);
+      const towns = (e.towns ?? []).filter((t) => t.n >= 3).slice(0, 8);
+      const spots = towns.length
+        ? towns
+        : [{ town: e.region ?? "South Africa", province: e.region ?? "", lat: e.lat as number, lng: e.lng as number, n: e.metric ?? 0 }];
+      const most = Math.max(1, ...spots.map((t) => t.n));
+      return spots.map((t, k) => {
+        const km = distanceKm(city.center[0], city.center[1], t.lng, t.lat);
+        // With no town list (an older file), the province point is used as it is.
+        const inCity = !towns.length || km <= 45;
+        const toward = arrivalBearing(city, t.lng, t.lat);
+        const [lng, lat] = inCity ? [t.lng, t.lat] : offset(city.center[0], city.center[1], clampToLand(city, toward), 2200);
+        const placeName = towns.length ? `${t.town}, approximate, ISP location` : t.town;
+        const where = inCity ? placeName : `the ${compass(toward)} edge of ${city.name}, facing ${t.town}`;
+        const what = (PLAIN[cat] ?? cat).toLowerCase();
         return {
           id: `h-${city.id}-${e.id}-${k}`,
-          from: { name: e.city ?? "South Africa", lng: e.lng, lat: e.lat },
+          from: { name: t.town, lng: t.lng, lat: t.lat },
           domestic: true,
           target,
           outcome: "stopped" as const,
-          caption: `${place} listed for ${(PLAIN[cat] ?? cat).toLowerCase()}, drawn against ${where}.`,
-          why: "Stopped. These addresses are on a blocklist in tonight's feed, so the edge drops them.",
-          source: url
-            ? { label: e.source_name || "blocklist.de", url }
-            : (CATEGORY_SOURCE[cat] ?? FALLBACK_SOURCE),
+          caption: `${n(t.n)} listed South African addresses in ${t.town} (approximate, ISP location), led by ${what}.`,
+          why: "Stopped. These addresses are on a blocklist in tonight's feed, so the edge drops them. DB-IP places them by the internet provider's town, which is approximate.",
+          source,
           eventId: e.id,
-          // The pin goes where the addresses are: a real South African place from the feed's geolocation.
-          pin: {
-            lng: e.lng as number,
-            lat: e.lat as number,
-            label: e.region ?? "South Africa",
-          },
-          land: {
-            lng,
-            lat,
-            z: atTower ? target.height * 0.8 : 0,
-            label: where,
-          },
+          pin: { lng: t.lng, lat: t.lat, label: placeName },
+          land: { lng, lat, z: 0, label: where },
           severity: null,
           technique: tech(techniques[cat] || e.technique),
-          confidence: e.metric
-            ? `High: ${n(e.metric)} listed South African addresses in tonight's feeds`
-            : "High: listed in tonight's feeds",
+          confidence: `High: ${n(t.n)} listed addresses DB-IP places in ${t.town}`,
           action: STOP_ACTION[cat] ?? STOP_ACTION.Scanning,
-          anchor: `${place} are on tonight's blocklists for ${(PLAIN[cat] ?? cat).toLowerCase()}. Drawn against ${where} in ${city.name}, a made-up target, a blocklist would stop them.`,
-          weight: 0.6,
+          anchor: `${n(t.n)} South African addresses that DB-IP places in ${t.town}, an approximate ISP location, are on tonight's blocklists. A blocklist would stop them.`,
+          weight: Math.max(0.3, Math.sqrt(t.n / most) * 0.8),
         };
       });
     });
-  traffic.splice(1, 0, ...home);
+  // Spread the South African towns through the list, so they are not one block.
+  home.forEach((h, i) => traffic.splice(Math.min(traffic.length, 1 + i * 2), 0, h));
   const flaws = events.filter((e) => e.kind === "exploited").slice(0, 6);
   const exploited: Shot[] = flaws.map((e, i) => {
     const product = e.title.replace(/ under active exploitation$/i, "");
@@ -476,6 +469,13 @@ export function bearingTo(
 }
 
 /** Move a point a distance in metres along a bearing (flat earth is fine at city scale). */
+/** Great-circle distance in kilometres. */
+export function distanceKm(lng1: number, lat1: number, lng2: number, lat2: number): number {
+  const r = Math.PI / 180;
+  const a = Math.sin(((lat2 - lat1) * r) / 2) ** 2 + Math.cos(lat1 * r) * Math.cos(lat2 * r) * Math.sin(((lng2 - lng1) * r) / 2) ** 2;
+  return 12742 * Math.asin(Math.min(1, Math.sqrt(a)));
+}
+
 export function offset(
   lng: number,
   lat: number,

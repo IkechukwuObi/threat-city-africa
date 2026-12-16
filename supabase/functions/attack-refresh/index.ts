@@ -26,6 +26,8 @@ async function loadCountries() {
 }
 
 const UA = "threat-city-pipeline/0.1 (portfolio research project)";
+import { finishDesk, healthCases } from "./consistency.ts";
+
 const URL_ = Deno.env.get("SUPABASE_URL")!;
 const KEY = (() => {
   try {
@@ -119,7 +121,8 @@ const NEXT: Record<string, [string | null, string]> = {
 };
 const HISTORY_POINTS = 2880;
 
-type Row = { ip: string; num: number; lists: string[]; cats: string[]; iso2: string; province: string | null };
+type Geo = { iso2: string | null; province: string | null; town: string | null; lat: number | null; lng: number | null };
+type Row = { ip: string; num: number; lists: string[]; cats: string[]; iso2: string; province: string | null; town: string | null; lat: number | null; lng: number | null };
 type Any = Record<string, any>;
 
 // ---------- helpers ----------
@@ -171,11 +174,23 @@ async function decisions(): Promise<Record<string, any>> {
   for (const d of r.ok ? await r.json() : []) out[d.case_id] ??= { decision: d.decision, note: d.note, at: d.decided_at };
   return out;
 }
-async function geoLookup(nums: number[]): Promise<{ iso2: string | null; province: string | null }[]> {
+async function geoLookup(nums: number[]): Promise<Geo[]> {
   const r = await fetch(`${URL_}/rest/v1/rpc/geo_lookup_json`, { method: "POST", headers: H, body: JSON.stringify({ ips: nums }) });
   if (!r.ok) throw new Error(`geo_lookup_json ${r.status} ${await r.text()}`);
   const g = await r.json();
-  return nums.map((_, i) => ({ iso2: g.iso2?.[i] ?? null, province: g.province?.[i] ?? null }));
+  return nums.map((_, i) => ({ iso2: g.iso2?.[i] ?? null, province: g.province?.[i] ?? null, town: g.town?.[i] ?? null, lat: g.lat?.[i] ?? null, lng: g.lng?.[i] ?? null }));
+}
+// South African towns, as DB-IP places them (an ISP's location, so approximate): every town with at
+// least three listed addresses, the busiest first.
+function townsOf(rows: Row[]) {
+  const m = new Map<string, { town: string; province: string; lat: number; lng: number; n: number }>();
+  for (const r of rows) {
+    if (r.iso2 !== "ZA" || !r.town || r.lat == null || r.lng == null) continue;
+    const k = `${r.province}|${r.town}`;
+    const t = m.get(k) ?? { town: r.town, province: r.province ?? "", lat: r.lat, lng: r.lng, n: 0 };
+    t.n++; m.set(k, t);
+  }
+  return [...m.values()].filter((t) => t.n >= 3).sort((a, b) => b.n - a.n).slice(0, 12);
 }
 async function cronKeyOk(req: Request): Promise<boolean> {
   const given = req.headers.get("x-desk-key");
@@ -374,9 +389,12 @@ function ageDown(e: Any, before: Any | undefined, now: Date) {
   if (penalty) { e.score = r1(Math.max(40, e.score - penalty)); e.severity = sev(e.score); e.aged = true; }
 }
 function checks(e: Any, ok: boolean, located: number) {
-  // What Buza actually checked this refresh: the source answered, the count was recomputed from
-  // the raw list, and DB-IP placed the addresses.
-  const list = [ok, typeof e.metric === "number" && e.metric > 0, e.global || located >= 0.9];
+  // What Buza actually checked this refresh. Attack findings: the source answered, the count was
+  // recomputed from the raw list, and DB-IP placed the addresses. Exploited flaws: CISA's catalogue
+  // answered, the CVE id is well formed, and CISA's date is not in the future.
+  const list = e.kind === "exploited"
+    ? [ok, /^CVE-\d{4}-\d{4,}$/.test(String(e.cve ?? "")), String(e.observed_at).slice(0, 10) <= new Date().toISOString().slice(0, 10)]
+    : [ok, typeof e.metric === "number" && e.metric > 0, e.global || located >= 0.9];
   const passed = list.filter(Boolean).length;
   return { by: "Buza", verdict: passed === list.length ? "pass" : "capped", passed, total: list.length, sources: [e.source_name] };
 }
@@ -516,27 +534,6 @@ function updateCases(prev: Any[], seqIn: Record<string, number>, events: Any[], 
   keep.forEach((c) => finish(c, live.get(c.event_id), now));
   return { cases: [...keep, ...others], seq, tally };
 }
-function handover(cases: Any[], now: Date) {
-  const hour = +new Intl.DateTimeFormat("en-ZA", { timeZone: "Africa/Johannesburg", hour: "2-digit", hour12: false }).format(now) % 24;
-  const name = hour >= 22 || hour < 6 ? "Night shift" : hour >= 14 ? "Evening shift" : "Day shift";
-  const startHour = name === "Day shift" ? 6 : name === "Evening shift" ? 14 : 22;
-  const back = ((hour - startHour + 24) % 24) * 36e5 + (now.getUTCMinutes() * 6e4);
-  const start = new Date(+now - back);
-  const open = cases.filter((c) => c.state !== "Closed");
-  const tiers = { L1: 0, L2: 0, L3: 0 } as Record<string, number>;
-  for (const c of open) if (c.tier) tiers[c.tier] = (tiers[c.tier] ?? 0) + 1;
-  const since = cases.filter((c) => +new Date(c.opened_at) >= +start).length;
-  const closed = cases.filter((c) => c.state === "Closed" && +new Date(c.updated_at ?? c.opened_at) >= +start).length;
-  const breached = open.filter((c) => c.sla?.state === "breached"), risk = open.filter((c) => c.sla?.state === "at risk");
-  const rk = (c: Any) => ({ critical: 0, high: 1 } as Record<string, number>)[c.severity] ?? 2;
-  const top = [...open].sort((a, b) => rk(a) - rk(b) || String(a.opened_at).localeCompare(String(b.opened_at))).slice(0, 3);
-  const parts = [`${name} handover from Gcina. ${open.length} open: ${tiers.L1} at L1 triage, ${tiers.L2} at L2 investigation, ${tiers.L3} at L3 response.`, `This shift: ${since} opened, ${closed} closed.`];
-  if (breached.length) parts.push(`${breached.length} past their SLA: ${breached.slice(0, 3).map((c) => c.id).join(", ")}.`);
-  if (risk.length) parts.push(`${risk.length} close to their SLA.`);
-  if (top.length) parts.push("Watch first: " + top.map((c) => `${c.id}, ${c.title}`).join("; ") + ".");
-  return { shift: name, started: start.toISOString(), at: now.toISOString(), by: "Gcina", text: parts.join(" ") };
-}
-
 // ---------- the run ----------
 Deno.serve(async (req) => {
   if (!(await cronKeyOk(req))) return new Response("forbidden", { status: 403 });
@@ -558,7 +555,7 @@ Deno.serve(async (req) => {
   status.push({ outlet: "DB-IP Lite", ok: true, items: geo.filter((g) => g?.iso2).length });
   const rows: Row[] = ips.map((ip, i) => {
     const v = lists.byIp.get(ip)!;
-    return { ip, num: ipNum(ip)!, lists: v.lists, cats: [...v.cats].sort((a, b) => PRIORITY.indexOf(a) - PRIORITY.indexOf(b)), iso2: geo[i]?.iso2 ?? "ZZ", province: geo[i]?.province ?? null };
+    return { ip, num: ipNum(ip)!, lists: v.lists, cats: [...v.cats].sort((a, b) => PRIORITY.indexOf(a) - PRIORITY.indexOf(b)), iso2: geo[i]?.iso2 ?? "ZZ", province: geo[i]?.province ?? null, town: geo[i]?.town ?? null, lat: geo[i]?.lat ?? null, lng: geo[i]?.lng ?? null };
   });
   const subGeo = geo.slice(ips.length);
 
@@ -675,6 +672,7 @@ Deno.serve(async (req) => {
       category: w.cat, technique: TECHNIQUE[w.cat] ?? "", country: c.name, iso2: c.iso2, lat: c.lat, lng: c.lng, global: false,
       metric: w.sources, source_name: name, source_url: url, observed_at: at, evidence: "Threat feed (public blocklist)", ai_powered: false,
     }, w.iso2 === "ZA" ? w.provinces : null));
+    if (w.iso2 === "ZA") Object.assign(events[events.length - 1], { towns: townsOf(rows.filter((r) => r.iso2 === "ZA" && r.cats[0] === w.cat)), town_note: "approximate, ISP location" });
   }
   const zaRows = rows.filter((r) => r.iso2 === "ZA");
   if (zaRows.length) {
@@ -688,6 +686,7 @@ Deno.serve(async (req) => {
       category: topCat, technique: TECHNIQUE[topCat] ?? "", country: "South Africa", iso2: "ZA", lat: JOHANNESBURG.lat, lng: JOHANNESBURG.lng, global: false,
       metric: zaRows.length, source_name: name, source_url: url, observed_at: at, evidence: "Threat feed (public blocklist)", ai_powered: false,
     }, zaRows.map((r) => r.province ?? "")));
+    Object.assign(events[events.length - 1], { towns: townsOf(zaRows), town_note: "approximate, ISP location" });
   }
   const grouped = new Map<string, { country: string; attacks: number; ranges: number; provinces: string[] }>();
   ds.subnets.forEach((s: Any, i: number) => {
@@ -768,10 +767,11 @@ Deno.serve(async (req) => {
   const open = cases.filter((c) => c.state !== "Closed");
   const socOut = {
     ...s0, cases: cases.slice(0, 80), seq, approvals, generated_at: at, attack_refreshed_at: at, data_mode: "live",
-    handover: handover(cases, now),
     counts: { ...(s0.counts ?? {}), open: open.length, opened: tally.opened, advanced: tally.advanced, closed: tally.closed },
-    false_positives: { ...(s0.false_positives ?? {}), this_refresh: { checked: events.length, held: events.filter((e) => e.checks.verdict !== "pass").length } },
   };
+  // Every agent line (SOC Lead, handover, case briefs, Buza's tally) is written from the cases and
+  // findings, then read back against them. A line that still disagrees is held back.
+  const consistency = finishDesk(socOut, eventsOut, latest, { "Attack data": at, "Cases and news": s0.desk_refreshed_at ?? null }, now);
 
   // Lindela: the attack sources' health.
   let srcOut: Any | null = null;
@@ -826,7 +826,7 @@ Deno.serve(async (req) => {
 
   const files: Record<string, unknown> = { "latest.json": latest, "history.json": hist, "events.json": eventsOut, "soc.json": socOut };
   if (kevOut) files["kev.json"] = kevOut;
-  if (srcOut) files["sources.json"] = srcOut;
+  if (srcOut) files["sources.json"] = healthCases(srcOut, consistency, now);
   await writeFiles(files, at);
-  return new Response(JSON.stringify({ ok: true, at, addresses: rows.length, located_pct: latest.totals.located_pct, countries: countries.length, za: latest.totals.za_sources, events: events.length, ...tally, status }), { headers: { "Content-Type": "application/json" } });
+  return new Response(JSON.stringify({ ok: true, at, addresses: rows.length, located_pct: latest.totals.located_pct, countries: countries.length, za: latest.totals.za_sources, events: events.length, ...tally, consistency: `${consistency.passed} of ${consistency.total}`, failed: consistency.checks.filter((c) => !c.ok).map((c) => c.detail), status }), { headers: { "Content-Type": "application/json" } });
 });

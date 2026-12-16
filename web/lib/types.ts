@@ -112,6 +112,8 @@ export type ThreatEvent = {
   /** Share of the event's IPs (or address ranges) in that city, 0 to 1. */
   city_share?: number | null;
   precision?: "city" | "province" | "country" | "global";
+  /** South African findings: every town DB-IP places at least three listed addresses in (approximate, ISP location). */
+  towns?: { town: string; province: string; lat: number; lng: number; n: number }[];
   source_name: string;
   source_url: string;
   observed_at: string;
@@ -300,10 +302,21 @@ export interface Handover {
 /** The SOC desk, written by the refresh every 15 minutes. */
 export interface Soc {
   generated_at: string;
+  attack_refreshed_at?: string;
   handover?: Handover;
   /** When the Supabase refresh last updated news, breach cases and decisions. */
   desk_refreshed_at?: string;
-  false_positives?: { items: FalsePositive[]; this_refresh: { checked: number; held_or_capped: number } };
+  false_positives?: {
+    items: FalsePositive[];
+    /** Buza's tally on the findings now on the desk: findings, individual checks, checks passed, findings held or capped. */
+    this_refresh: { checked?: number; findings?: number; checks?: number; passed?: number; held_or_capped: number };
+    today?: { day: string; checks: number; refreshes: number };
+  };
+  /** The SOC Lead's line, built from the open critical and high cases; null when none is open or the check held it back. */
+  lead?: { case_id: string; severity: string; count: number; text: string } | null;
+  lead_held?: boolean;
+  /** The consistency check from the last refresh: every agent line read back against the data. */
+  consistency?: { at: string; ok: boolean; passed: number; total: number; checks: { id: string; panel: string; ok: boolean; detail: string }[] };
   agents: SocAgent[];
   cases: SocCase[];
   approvals?: Approval[];

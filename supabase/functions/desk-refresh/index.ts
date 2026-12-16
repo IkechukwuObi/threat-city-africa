@@ -10,6 +10,8 @@
 // Mirrors pipeline/threatcity/feeds/news.py, breaches.py, soc.py (evidence rules) and lindela.py.
 
 const UA = "threat-city-pipeline/0.1 (portfolio research project)";
+import { finishDesk, healthCases } from "./consistency.ts";
+
 const URL_ = Deno.env.get("SUPABASE_URL")!;
 const KEY = (() => {
   try {
@@ -198,7 +200,11 @@ async function breachFindings(items: Item[]) {
       detail: `${lead.outlet} reports: ${lead.summary || lead.title}` + (others.length ? ` Also reported by ${others.join(", ")}.` : ""),
       summary: lead.summary, source_name: lead.outlet, source_url: lead.url, single_source: single,
       evidence: official ? "Official notice" : "News report",
-      checks: { by: "Buza", verdict: single ? "capped" : "pass", passed: n, total: n, sources: outlets },
+      // Buza's three checks on a breach: the source link is https, two outlets or an official notice
+      // confirm it, and an organisation is named only when the headline names one.
+      checks: ((list: boolean[]) => ({ by: "Buza", verdict: list.every(Boolean) ? "pass" : "capped", passed: list.filter(Boolean).length, total: list.length, sources: outlets }))([
+        String(lead.url).startsWith("https://"), !single, !org || lead.title.toLowerCase().includes(String(org).toLowerCase()),
+      ]),
       analysis: { confidence: n >= 2 || official ? "high" : "medium", signals: [{ agent: "Indaba", finding: `Reported by ${n} outlet${n === 1 ? "" : "s"}: ${outlets.join(", ")}.` }], action: "If you are a customer of the organisation named, change your password there and watch for phishing that uses the leak." },
     });
   }
@@ -429,9 +435,12 @@ Deno.serve(async (req) => {
   const socOut = { ...s0, cases: cases.slice(0, 60), seq, approvals, desk_refreshed_at: at, counts: { ...(s0.counts ?? {}), open: openN, breach_opened: tally.opened, breach_advanced: tally.advanced, breach_closed: tally.closed } };
   // Before the first run there is no sources.json in the warehouse: start from the copy built into the site.
   const prevSources = sources ?? await fetch(`${SITE}/data/sources.json`, { headers: { "User-Agent": UA } }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
-  const src = lindela(prevSources, status, news, now, latest?.generated_at ?? null);
+  // The same consistency check as the attack refresh: every agent line rebuilt from the cases, then
+  // read back against them, and Lindela opens a health case for any line that still disagrees.
+  const consistency = finishDesk(socOut, ev, latest, { "Cases and news": at, "Attack data": latest?.generated_at ?? null }, now);
+  const src = healthCases(lindela(prevSources, status, news, now, latest?.generated_at ?? null), consistency, now);
   const files: Record<string, any> = { "news.json": news, "events.json": ev, "soc.json": socOut };
   if (src.groups.length) files["sources.json"] = src;
   await writeFiles(files, at);
-  return new Response(JSON.stringify({ ok: true, at, feeds: status.length, answered: status.filter((f) => f.ok).length, stories: uniq.length, breach_findings: found.length, ...tally }), { headers: { "Content-Type": "application/json" } });
+  return new Response(JSON.stringify({ ok: true, at, feeds: status.length, answered: status.filter((f) => f.ok).length, stories: uniq.length, breach_findings: found.length, ...tally, consistency: `${consistency.passed} of ${consistency.total}`, failed: consistency.checks.filter((c) => !c.ok).map((c) => c.detail) }), { headers: { "Content-Type": "application/json" } });
 });

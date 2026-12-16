@@ -13,6 +13,7 @@ import type {
 import { colourOf, does, styleOf, titled } from "@/lib/titles";
 import { speakLines, stopSpeaking, unlockSpeech } from "@/lib/voice";
 import Guide from "./Guide";
+import { checkDesk, socLead } from "@/lib/consistency";
 import ContextMap, { isFresh } from "./ContextMap";
 
 const SEV: Record<string, { n: number; label: string }> = {
@@ -34,6 +35,11 @@ const clock = (iso: string) =>
 const dayOf = (iso: string) =>
   new Intl.DateTimeFormat("en-CA", { timeZone: SAST }).format(new Date(iso));
 /** "13:13" today, "12 Dec 13:13" on an earlier day. */
+/** When a finding was last confirmed: attack findings every refresh; a flaw or breach when it came onto the desk. */
+const seenAt = (e: ThreatEvent) =>
+  e.kind === "wave" || e.kind === "home" || e.kind === "network"
+    ? e.observed_at
+    : (e.first_seen ?? e.observed_at);
 const when = (iso: string, today: string) =>
   dayOf(iso) === today
     ? clock(iso)
@@ -66,7 +72,9 @@ function byDue(a: SocCase, b: SocCase) {
 
 /** Where a finding's listed addresses sit, never finer than the data allows. */
 function placeOf(e: ThreatEvent): string {
-  if (e.global) return "Advisory, no place";
+  if (e.kind === "breach") return e.iso2 === "ZA" ? "Reported breach, South Africa" : "Reported breach";
+  if (e.kind === "exploited") return "Exploited flaw, worldwide";
+  if (e.global) return "Worldwide";
   if (e.region) return `${e.region}, ${e.country}`;
   return e.country ?? "Unknown";
 }
@@ -400,6 +408,7 @@ export default function SocDesk({
   soc,
   desk,
   sources = null,
+  news: newsFile = null,
   onCity,
   onReplayIntro,
 }: {
@@ -409,6 +418,8 @@ export default function SocDesk({
   soc: Soc | null;
   desk: Desk | null;
   sources?: Sources | null;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  news?: any;
   onCity?: () => void;
   onReplayIntro?: () => void;
 }) {
@@ -449,13 +460,38 @@ export default function SocDesk({
     if (c) openCase(c.id);
   };
 
-  // The SOC Lead speaks up only when a critical or high case is open.
-  const urgent = open.find((c) => sevOf(c.severity).n <= 2) ?? null;
-  const leadLine = urgent
-    ? desk?.segments
-        .find((s) => s.event_id === urgent.event_id)
-        ?.lines.find((l) => l.agent === "anchor")?.text
-    : null;
+  // The SOC Lead speaks up only when a critical or high case is open. The line comes from the same
+  // live cases as the queue (the refresh writes it; the page rebuilds it if the file predates that),
+  // and the consistency check reads it back before it shows.
+  const lead = useMemo(
+    () => (soc && "lead" in soc ? (soc.lead ?? null) : socLead(cases, events, new Date())),
+    [soc, cases, events],
+  );
+  const check = useMemo(
+    () =>
+      soc
+        ? checkDesk({
+            soc: soc && "lead" in soc ? soc : { ...soc, lead },
+            events: { events, headline: headline.map((e) => e.id) },
+            latest: data,
+            ages: {
+              "Attack data": data.generated_at,
+              "Cases": soc.attack_refreshed_at ?? soc.generated_at ?? null,
+              "News": newsFile?.fetched_at ?? null,
+            },
+            now: new Date(),
+          })
+        : null,
+    [soc, lead, events, headline, data, newsFile],
+  );
+  const leadBad = !!soc?.lead_held || !!check?.checks.some((c) => c.id === "lead" && !c.ok);
+  const urgent = lead && !leadBad ? (open.find((c) => c.id === lead.case_id) ?? null) : null;
+  const leadLine = urgent ? lead!.text : null;
+  const urgentOpen = open.filter((c) => c.severity === "critical" || c.severity === "high");
+  const failed = [
+    ...(soc?.consistency?.checks.filter((c) => !c.ok) ?? []),
+    ...(check?.checks.filter((c) => !c.ok && !soc?.consistency?.checks.some((x) => x.id === c.id && !x.ok)) ?? []),
+  ];
 
   // A heartbeat that ticks while the page is open.
   const [tick, setTick] = useState(() => Date.now());
@@ -504,9 +540,24 @@ export default function SocDesk({
   const closedToday = cases.filter(
     (c) => c.state === "Closed" && dayOf(c.updated_at) === today,
   ).length;
-  const fp = soc?.false_positives?.this_refresh;
-  const buzaChecked = fp?.checked ?? events.length;
-  const buzaHeld = fp?.held_or_capped ?? 0;
+  // Buza's tile counts every individual check on the findings now on the desk, from the findings
+  // themselves, so it moves whenever the findings or their checks change.
+  const tally = useMemo(() => {
+    let checks = 0, passed = 0, held = 0, findings = 0;
+    for (const e of events) {
+      if (!e.checks) continue;
+      findings++;
+      checks += e.checks.total ?? 1;
+      passed += e.checks.passed ?? (e.checks.verdict === "pass" ? (e.checks.total ?? 1) : 0);
+      if (e.checks.verdict !== "pass") held++;
+    }
+    return { checks, passed, held, findings };
+  }, [events]);
+  const consistencyN = soc?.consistency?.total ?? check?.total ?? 0;
+  const consistencyOk = soc?.consistency?.passed ?? check?.passed ?? 0;
+  const buzaChecked = tally.checks;
+  const buzaHeld = tally.held;
+  const checksToday = soc?.false_positives?.today?.checks ?? null;
 
   const idOf = (name: string) =>
     desk?.roster.find((r) => r.name === name)?.id ?? "sentinel";
@@ -517,16 +568,20 @@ export default function SocDesk({
 
   const feed = useMemo(
     () =>
+      // Newest activity first: when the finding was last confirmed on its feed (attack findings are
+      // re-confirmed every refresh), with when it first came onto the desk shown beside it.
       [...events]
-        .sort((a, b) =>
-          (b.first_seen ?? b.observed_at).localeCompare(
-            a.first_seen ?? a.observed_at,
-          ),
-        )
+        .sort((a, b) => seenAt(b).localeCompare(seenAt(a)) || b.score - a.score)
         .slice(0, 10),
     [events],
   );
-  const news = (desk?.segments ?? [])
+  // The ticker reads news.json from the Supabase desk refresh; the old pipeline's desk.json is
+  // only a fallback when that file has not loaded.
+  const newsItems: { id: string; title: string; outlet?: string; url?: string; sa?: boolean; published?: string }[] =
+    newsFile?.items ?? [];
+  const news = newsItems.length
+    ? newsItems.slice(0, 16).map((n) => ({ id: n.id, title: n.title, outlet: n.outlet, url: n.url, sa: n.sa, published: n.published }))
+    : (desk?.segments ?? [])
     .filter((s) => s.kind === "news")
     .map((s) => {
       const n = s as unknown as {
@@ -634,8 +689,8 @@ export default function SocDesk({
           {
             id: "buza",
             label: "Fact-checked by Buza",
-            value: `${buzaChecked - buzaHeld} of ${buzaChecked}`,
-            note: buzaHeld ? `${buzaHeld} held back` : "none held back",
+            value: `${tally.passed} of ${buzaChecked} checks`,
+            note: `${buzaHeld ? `${buzaHeld} of ${tally.findings} findings held or capped` : `all ${tally.findings} findings passed`}${checksToday ? `, ${checksToday.toLocaleString("en-ZA")} checks today` : ""}`,
           },
           {
             id: "human",
@@ -727,22 +782,25 @@ export default function SocDesk({
             <>
               <h3>Who is Buza?</h3>
               <p>
-                Buza is the Verification agent, the desk&apos;s fact-checker. Before any
-                finding is shown, Buza re-checks it against its original source. This
-                refresh he checked {buzaChecked} findings and held back {buzaHeld}.
+                Buza is the Verification agent, the desk&apos;s fact-checker. Every
+                refresh he re-checks each finding on the desk against the feed it came
+                from. Right now that is {buzaChecked} checks on {tally.findings} findings:
+                {" "}{tally.passed} passed, and {buzaHeld} finding{buzaHeld === 1 ? " is" : "s are"} held
+                or capped, shown with a caution instead of as confirmed.
               </p>
-              <h4>What Buza checks on every finding</h4>
+              <h4>What Buza checks</h4>
               <ul>
-                <li>It links to its public source over https</li>
-                <li>The source link still answers</li>
-                <li>The number or record is re-counted from the fetched feed</li>
-                <li>A company is named only when the source names it</li>
-                <li>It was seen recently enough</li>
-                <li>The severity matches the scoring rule</li>
-                <li>The place traces to a location lookup, or it is global</li>
-                <li>&quot;AI-powered&quot; is claimed only when the source says so</li>
-                <li>A critical finding needs two independent sources</li>
+                <li>Attack findings: the blocklist answered this refresh, the count is re-counted from the raw list, and DB-IP placed the addresses</li>
+                <li>Exploited flaws: CISA&apos;s catalogue answered, the CVE id is well formed, and CISA&apos;s date is not in the future</li>
+                <li>Breaches: the source link is https, two outlets or an official notice confirm it, and a company is named only when the headline names it</li>
               </ul>
+              <h4>And the consistency check</h4>
+              <p>
+                Lindela then reads every agent line back against the case data: the SOC
+                Lead&apos;s line, the counts, the handover, the case briefs, the headlines
+                and this tile. {consistencyN ? `${consistencyOk} of ${consistencyN} passed on the last check.` : ""} A
+                line that disagrees is held back and opens a health case.
+              </p>
             </>
           )}
           {tile === "human" && (
@@ -828,10 +886,30 @@ export default function SocDesk({
             Open {urgent.id}
           </button>
         </section>
+      ) : leadBad && urgentOpen.length ? (
+        <p className="sd-quiet sd-held" role="status">
+          {urgentOpen.length} critical or high case{urgentOpen.length === 1 ? " is" : "s are"} open. Lindela held
+          back the SOC Lead&apos;s line because it did not match the case data; open the
+          queue for the cases themselves.
+        </p>
       ) : (
         <p className="sd-quiet">
           No critical or high cases open, so the SOC Lead stays quiet.
         </p>
+      )}
+
+      {failed.length > 0 && (
+        <section className="sd-warn" role="alert" aria-label="Consistency check">
+          <b>Consistency check: {failed.length} line{failed.length === 1 ? "" : "s"} disagree with the data.</b>
+          <ul>
+            {failed.slice(0, 4).map((c) => (
+              <li key={c.id}>
+                {c.panel}: {c.detail}
+              </li>
+            ))}
+          </ul>
+          <small>Lindela opened a health case and holds the line back until it matches.</small>
+        </section>
       )}
 
       <div className="sd-grid">
@@ -843,15 +921,19 @@ export default function SocDesk({
               {feed.map((e) => (
                 <li key={e.id}>
                   <button onClick={() => openEvent(e.id)}>
-                    <time className="num" title={full(e.first_seen ?? e.observed_at)}>
-                      {when(e.first_seen ?? e.observed_at, today)}
+                    <time className="num" title={`Last confirmed ${full(seenAt(e))}`}>
+                      {when(seenAt(e), today)}
                     </time>
                     <span className={`dot sev-${e.severity}`} aria-hidden />
                     <span className="feed-text">
                       <b>{e.title}</b>
                       <small>
                         {sevOf(e.severity).label}, {placeOf(e)}
-                        {isFresh(e) ? ", just in" : ""}
+                        {isFresh(e)
+                          ? ", just in"
+                          : e.first_seen && e.first_seen !== seenAt(e)
+                            ? `, on the desk since ${when(e.first_seen, today)}`
+                            : ""}
                       </small>
                     </span>
                   </button>
