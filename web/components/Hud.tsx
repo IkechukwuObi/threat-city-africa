@@ -433,7 +433,7 @@ export default function Hud({
             <h1>
               Threat City Africa
             </h1>
-            <p>A simulated security operations centre for South Africa, run by rule based agents and one open model on public threat feeds. Engineered in Johannesburg by Martin Obi</p>
+            <p>A live security operations centre for South Africa, run by AI agents on real public threat intelligence. Engineered in Johannesburg by Martin Obi</p>
             <p className="proves">
               <span>What this proves:</span>
               <button type="button" onClick={() => { setDrawer(true); setOpsOpen(false); setSocOpen(false); }}>a medallion pipeline</button>

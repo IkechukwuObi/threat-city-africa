@@ -292,6 +292,7 @@ SITE_FILES = [
     "feedback.json",
     "scoreboard.json",
     "changes.json",
+    "sources.json",
 ]
 
 

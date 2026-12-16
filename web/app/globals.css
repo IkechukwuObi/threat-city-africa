@@ -26,7 +26,8 @@
   --green: #3fb489;
   --critical: #f06257;
   --high: #f2994a;
-  --medium: #74c2bd;
+  --medium: #f2c94c;
+  --low: #74c2bd;
   --r-sm: 6px;
   --r: 10px;
   --sans: 'Ubuntu', 'Barlow', system-ui, sans-serif;
@@ -704,6 +705,8 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--cyan); outline-
 .sev-chip { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12.5px; font-weight: 600; background: rgba(79, 216, 255, 0.14); color: var(--cyan); }
 .sev-chip.sev-critical { background: rgba(255, 59, 92, 0.18); color: var(--critical); }
 .sev-chip.sev-high { background: rgba(255, 176, 32, 0.18); color: var(--high); }
+.sev-chip.sev-medium { background: rgba(242, 201, 76, 0.16); color: var(--medium); }
+.sev-chip.sev-low { background: rgba(116, 194, 189, 0.16); color: var(--low); }
 .city-ticker { position: absolute; left: 0; right: 0; bottom: 0; height: 36px; overflow: hidden; background: rgba(5, 7, 11, 0.82); border-top: 1px solid var(--edge); display: flex; align-items: center; }
 .ticker-track { display: inline-flex; gap: 36px; white-space: nowrap; padding-left: 100%; animation: tc-ticker 90s linear infinite; font-size: 13px; color: var(--text-2); }
 .city-ticker:hover .ticker-track, .city-ticker.paused .ticker-track { animation-play-state: paused; }
@@ -711,6 +714,8 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--cyan); outline-
 .sev-dot { display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: var(--medium); vertical-align: 1px; }
 .sev-dot.sev-critical { background: var(--critical); }
 .sev-dot.sev-high { background: var(--high); }
+.sev-dot.sev-medium { background: var(--medium); }
+.sev-dot.sev-low { background: var(--low); }
 @keyframes tc-ticker { from { transform: translateX(0); } to { transform: translateX(-100%); } }
 @media (prefers-reduced-motion: reduce) {
   .ticker-track { animation: none; padding-left: 12px; }
@@ -891,7 +896,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--cyan); outline-
 .sev-critical { --sev: var(--critical); }
 .sev-high { --sev: var(--high); }
 .sev-medium { --sev: var(--medium); }
-.sev-low { --sev: var(--muted); }
+.sev-low { --sev: var(--low); }
 .sd-sev { display: inline-block; font-family: var(--cond); font-weight: 600; font-size: 15px; padding: 2px 10px; border-radius: 999px; color: #070b12; background: var(--sev, var(--muted)); }
 
 .sd-lead { margin-top: 12px; display: flex; align-items: center; gap: 12px 16px; flex-wrap: wrap; padding: 12px 16px; border-radius: var(--r); background: var(--solid); border: 1px solid var(--edge); border-left: 4px solid var(--sev); }
@@ -955,6 +960,11 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--cyan); outline-
 
 /* ---------- the once-per-visit city map intro ---------- */
 .intro { position: fixed; inset: 0; z-index: 40; background: var(--bg); }
+/* The ten second intro shows the map, one headline and the skip bar. The desk panels, city tabs and
+   alert list wait for the desk itself, so nothing stacks on top of anything else. */
+.city-intro .city-top, .city-intro .city-desk, .city-intro .city-alerts-drawer, .city-intro .city-brief { display: none; }
+.city-intro .city-headline.with-desk { left: 50%; right: auto; top: 16px; bottom: auto; transform: translateX(-50%); width: min(560px, calc(100% - 32px)); max-width: none; padding: 10px 14px; }
+@media (max-width: 760px) { .city-intro .city-headline.with-desk { top: 8px; width: calc(100% - 16px); } }
 .intro-bar { position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); width: min(560px, calc(100% - 32px)); display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px 16px; border-radius: var(--r); background: var(--glass-strong); border: 1px solid var(--edge); backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); overflow: hidden; }
 .intro-bar p { margin: 0; flex: 1 1 220px; font-size: 14px; color: var(--text-2); }
 .intro-bar .btn { min-height: 44px; }
@@ -1115,15 +1125,35 @@ html[data-skin="africa"] .btn-primary, html[data-skin="africa"] .btn.primary { b
 .city-desk-pill, .city-desk-body { background: rgba(14, 9, 6, 0.42); backdrop-filter: blur(3px); }
 .city-times { margin: 0; display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--text-2); }
 .city-times span::before { content: ""; }
-.city-alerts { position: absolute; right: 64px; bottom: 48px; z-index: 3; list-style: none; margin: 0; padding: 6px; width: min(340px, 38vw); max-height: 36vh; overflow-y: auto; display: grid; gap: 2px; border-radius: var(--r-sm); background: rgba(14, 9, 6, 0.42); backdrop-filter: blur(3px); border: 1px solid var(--edge); }
-.city-alerts button { width: 100%; display: flex; align-items: center; gap: 8px; text-align: left; background: none; border: 0; color: var(--text-2); padding: 7px 8px; border-radius: 6px; cursor: pointer; font: inherit; font-size: 12.5px; }
+.city-alerts-drawer { position: absolute; right: 64px; bottom: 48px; z-index: 3; display: grid; gap: 6px; justify-items: end; width: min(340px, 38vw); }
+.city-alerts-pill { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px 12px; border-radius: 999px; background: rgba(8, 11, 17, 0.88); border: 1px solid var(--edge); color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }
+.city-alerts-pill .num { font-size: 13px; }
+.city-alerts { list-style: none; margin: 0; padding: 6px; width: 100%; max-height: 30vh; overflow-y: auto; display: grid; gap: 2px; border-radius: var(--r-sm); background: rgba(8, 11, 17, 0.92); border: 1px solid var(--edge); }
+.city-alerts button { width: 100%; min-height: 44px; display: flex; align-items: center; gap: 8px; text-align: left; background: none; border: 0; color: var(--text-2); padding: 7px 8px; border-radius: 6px; cursor: pointer; font: inherit; font-size: 12.5px; }
 .city-alerts button:hover, .city-alerts button.on { background: rgba(255, 255, 255, 0.12); color: var(--text); }
+/* The briefing and the SOC desk share one column on the right, so they stack and never overlap. */
+.city-side { position: absolute; top: 72px; left: 12px; width: min(380px, calc(100% - 24px)); display: flex; flex-direction: column; gap: 8px; z-index: 2; }
+.city-side.with-desk { left: auto; right: 24px; top: 200px; width: min(460px, calc(100% - 48px)); max-height: calc(100% - 270px); overflow-y: auto; }
+.city-side .city-desk, .city-side .city-desk.with-desk, .city-side .city-headline.with-desk { position: static; top: auto; right: auto; left: auto; bottom: auto; width: auto; max-width: none; }
 @media (max-width: 760px) {
   .city-desk-body { max-height: 24vh; }
   .city-brief { max-height: 40vh; }
   .city-headline { padding: 8px 10px; }
-  .city-alerts { left: 8px; right: 8px; width: auto; bottom: 8px; max-height: 18vh; }
+  .city-alerts-drawer { left: 8px; right: 8px; width: auto; bottom: 8px; }
+  .city-alerts { max-height: 22vh; }
+  .city-side { top: 104px; left: 8px; width: calc(100% - 16px); }
+  .city-side.with-desk { top: 214px; right: 8px; width: calc(100% - 16px); max-height: calc(100% - 300px); }
 }
 
 /* PM review: one-line intro under the title */
 .sd-intro { margin: 6px 0 0; max-width: 46ch; font-size: 13px; line-height: 1.45; opacity: .8; }
+/* In the intro the briefing sits alone at the top centre, outside the side column. */
+.city-intro .city-side.with-desk { position: static; overflow: visible; max-height: none; }
+.city-intro .city-side .city-headline.with-desk { position: absolute; left: 50%; right: auto; top: 16px; bottom: auto; transform: translateX(-50%); width: min(560px, calc(100% - 32px)); }
+@media (max-width: 760px) { .city-intro .city-side .city-headline.with-desk { top: 8px; width: calc(100% - 16px); } }
+.city-motion { min-height: 44px; font-size: 13px; }
+.city-motion.is-still { border-color: var(--high); color: var(--text); }
+.sd-held { color: var(--text); border-left: 3px solid var(--high); padding-left: 10px; }
+.sd-warn { margin: 12px 0 0; padding: 10px 12px; border-radius: var(--r-sm); border: 1px solid var(--high); background: rgba(242, 153, 74, 0.1); font-size: 13.5px; }
+.sd-warn ul { margin: 6px 0; padding-left: 18px; }
+.sd-warn small { color: var(--text-2); }

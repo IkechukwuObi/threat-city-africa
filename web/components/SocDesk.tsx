@@ -6,11 +6,15 @@ import type {
   Latest,
   Soc,
   SocCase,
+  Sources,
   ThreatEvent,
 } from "@/lib/types";
+
 import { colourOf, does, styleOf, titled } from "@/lib/titles";
-import { speakLines, stopSpeaking, unlockSpeech } from "@/lib/voice";
+import { setCaseReading, speakLines, stopSpeaking, unlockSpeech } from "@/lib/voice";
 import Guide from "./Guide";
+import { checkDesk, socLead } from "@/lib/consistency";
+import { getLive } from "@/lib/live";
 import ContextMap, { isFresh } from "./ContextMap";
 
 const SEV: Record<string, { n: number; label: string }> = {
@@ -32,6 +36,11 @@ const clock = (iso: string) =>
 const dayOf = (iso: string) =>
   new Intl.DateTimeFormat("en-CA", { timeZone: SAST }).format(new Date(iso));
 /** "13:13" today, "12 Dec 13:13" on an earlier day. */
+/** When a finding was last confirmed: attack findings every refresh; a flaw or breach when it came onto the desk. */
+const seenAt = (e: ThreatEvent) =>
+  e.kind === "wave" || e.kind === "home" || e.kind === "network"
+    ? e.observed_at
+    : (e.first_seen ?? e.observed_at);
 const when = (iso: string, today: string) =>
   dayOf(iso) === today
     ? clock(iso)
@@ -64,7 +73,9 @@ function byDue(a: SocCase, b: SocCase) {
 
 /** Where a finding's listed addresses sit, never finer than the data allows. */
 function placeOf(e: ThreatEvent): string {
-  if (e.global) return "Advisory, no place";
+  if (e.kind === "breach") return e.iso2 === "ZA" ? "Reported breach, South Africa" : "Reported breach";
+  if (e.kind === "exploited") return "Exploited flaw, worldwide";
+  if (e.global) return "Worldwide";
   if (e.region) return `${e.region}, ${e.country}`;
   return e.country ?? "Unknown";
 }
@@ -166,11 +177,11 @@ function Ticker({
 const STAGES = ["New", "Triaged", "Investigating", "Response", "Monitoring", "Closed"];
 const STAGE_HELP = [
   "The case was just opened from a new finding and is waiting for triage.",
-  "Tier 1 scored and ranked it. It is waiting for an investigator.",
-  "An analyst agent is checking what else is linked to it.",
-  "A response action is recommended and waiting to be issued.",
-  "The action is issued. The agents re-check it every refresh and close the case when it leaves the feeds.",
-  "The finding left the feeds, so the case is closed. The resolution is above.",
+  "Tier 1 scored and ranked it. It moves on only when new evidence arrives, not because time passes.",
+  "New evidence came in, written on the case. An analyst agent is checking what else is linked to it.",
+  "High or critical, with more than one source agreeing. The SOC Manager pre-approves; a human signs off before it moves on.",
+  "The response is approved, by the SOC Manager or the human analyst. The case closes when the finding leaves every feed.",
+  "Closed, with the reason written down. The resolution is above.",
 ];
 
 const CASE_CSS = `
@@ -189,6 +200,9 @@ const CASE_CSS = `
 .cf-box { border: 1px solid var(--edge); border-radius: var(--r-sm); padding: 10px 12px; }
 .cf-box p { margin: 0 0 6px; font-size: 13.5px; }
 .cf-box ul { margin: 0; padding-left: 18px; font-size: 13px; color: var(--text-2); }
+.cf-approval { border-left: 4px solid var(--amber); }
+.cf-approved { border-left-color: var(--green); }
+.cf-sent-back { border-left-color: var(--high, #f2994a); }
 .cf-time ol { list-style: none; margin: 0; padding: 0 0 0 14px; border-left: 2px solid var(--edge); display: grid; gap: 10px; }
 .cf-time li { position: relative; font-size: 13.5px; }
 .cf-time li::before { content: ""; position: absolute; left: -20px; top: 6px; width: 10px; height: 10px; border-radius: 50%; background: var(--bg); border: 2px solid var(--text-2); }
@@ -308,6 +322,20 @@ function CaseFile({ kase, today }: { kase: SocCase; today: string }) {
       <p className="cf-help">
         <b>{STAGES[stage]}.</b> {STAGE_HELP[stage]}
       </p>
+      {kase.approval?.needs === "human" && !closed && (
+        <div className={`cf-box cf-approval cf-${kase.approval.status.replace(" ", "-")}`}>
+          <h3>Human sign off</h3>
+          <p>
+            {kase.approval.status === "waiting"
+              ? "Pre-approved by Izwi, the SOC Manager. Waiting for Martin, the human analyst, because " +
+                (kase.approval.why ?? []).join(" and ") +
+                "."
+              : kase.approval.status === "approved"
+                ? `Approved by ${kase.approval.by ?? "Martin"}${kase.approval.note ? `: ${kase.approval.note}` : "."}`
+                : `Sent back by ${kase.approval.by ?? "Martin"}${kase.approval.note ? `: ${kase.approval.note}` : "."}`}
+          </p>
+        </div>
+      )}
       {closed && (
         <div className="cf-resolution">
           <h3>Resolution</h3>
@@ -332,7 +360,7 @@ function CaseFile({ kase, today }: { kase: SocCase; today: string }) {
           )}
           {!closed && (kase.next_step || v.action) && (
             <p style={{ marginTop: 8 }}>
-              <b>Next:</b> {kase.next_step || v.action}
+              <b>Advisory:</b> {kase.playbook?.steps?.[0] ?? v.action}
             </p>
           )}
         </div>
@@ -359,12 +387,29 @@ function CaseFile({ kase, today }: { kase: SocCase; today: string }) {
   );
 }
 
+const FEEDS_CSS = `
+.sd-feeds{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-height:44px;padding:10px 14px;border:1px solid var(--line,rgba(255,255,255,.12));border-radius:10px;color:inherit;text-decoration:none;font-size:14px}
+.sd-feeds .sd-dot{width:9px;height:9px;border-radius:50%;background:#3fb27f;display:inline-block}
+.sd-feeds.bad{border-color:#c4452b;color:#f3b4a6}
+.sd-feeds.bad .sd-dot{background:#e5533a}
+.sd-feeds-go{margin-left:auto;text-decoration:underline;opacity:.85}
+.sd-feeds:focus-visible{outline:2px solid var(--amber,#e9c46a);outline-offset:2px}
+`;
+
+/** The shift on the desk right now, by the clock in Johannesburg. */
+function shiftNow(t: number): string {
+  const h = Number(new Intl.DateTimeFormat("en-ZA", { timeZone: "Africa/Johannesburg", hour: "2-digit", hour12: false }).format(new Date(t))) % 24;
+  return h >= 22 || h < 6 ? "night shift" : h >= 14 ? "evening shift" : "day shift";
+}
+
 export default function SocDesk({
   data,
   events,
   headline,
   soc,
   desk,
+  sources = null,
+  news: newsFile = null,
   onCity,
   onReplayIntro,
 }: {
@@ -373,6 +418,9 @@ export default function SocDesk({
   headline: ThreatEvent[];
   soc: Soc | null;
   desk: Desk | null;
+  sources?: Sources | null;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  news?: any;
   onCity?: () => void;
   onReplayIntro?: () => void;
 }) {
@@ -413,13 +461,47 @@ export default function SocDesk({
     if (c) openCase(c.id);
   };
 
-  // The SOC Lead speaks up only when a critical or high case is open.
-  const urgent = open.find((c) => sevOf(c.severity).n <= 2) ?? null;
-  const leadLine = urgent
-    ? desk?.segments
-        .find((s) => s.event_id === urgent.event_id)
-        ?.lines.find((l) => l.agent === "anchor")?.text
-    : null;
+  // The SOC Lead speaks up only when a critical or high case is open. The line comes from the same
+  // live cases as the queue (the refresh writes it; the page rebuilds it if the file predates that),
+  // and the consistency check reads it back before it shows.
+  const lead = useMemo(
+    () => (soc && "lead" in soc ? (soc.lead ?? null) : socLead(cases, events, new Date())),
+    [soc, cases, events],
+  );
+  const check = useMemo(
+    () =>
+      soc
+        ? checkDesk({
+            soc: soc && "lead" in soc ? soc : { ...soc, lead },
+            events: { events, headline: headline.map((e) => e.id) },
+            latest: data,
+            ages: {
+              "Attack data": data.generated_at,
+              "Cases": soc.attack_refreshed_at ?? soc.generated_at ?? null,
+              "News": newsFile?.fetched_at ?? null,
+            },
+            now: new Date(),
+          })
+        : null,
+    [soc, lead, events, headline, data, newsFile],
+  );
+  const leadBad = !!soc?.lead_held || !!check?.checks.some((c) => c.id === "lead" && !c.ok);
+  const urgent = lead && !leadBad ? (open.find((c) => c.id === lead.case_id) ?? null) : null;
+  const leadLine = urgent ? lead!.text : null;
+  const urgentOpen = open.filter((c) => c.severity === "critical" || c.severity === "high");
+  const failed = [
+    ...(soc?.consistency?.checks.filter((c) => !c.ok) ?? []),
+    ...(check?.checks.filter((c) => !c.ok && !soc?.consistency?.checks.some((x) => x.id === c.id && !x.ok)) ?? []),
+  ];
+
+  // The agent supervisor's one line: every agent's heartbeat, checked on its own schedule.
+  const [agents, setAgents] = useState<{ at: string; ok: boolean; summary: string } | null>(null);
+  useEffect(() => {
+    const get = () => getLive<{ at: string; ok: boolean; summary: string }>("/data/agents.json", "agents.json").then(setAgents).catch(() => setAgents(null));
+    get();
+    const id = window.setInterval(get, 180_000);
+    return () => clearInterval(id);
+  }, []);
 
   // A heartbeat that ticks while the page is open.
   const [tick, setTick] = useState(() => Date.now());
@@ -427,25 +509,34 @@ export default function SocDesk({
     const id = window.setInterval(() => setTick(Date.now()), 30_000);
     return () => clearInterval(id);
   }, []);
-  const ageMin = Math.max(
-    0,
-    Math.round((tick - new Date(data.generated_at).getTime()) / 60000),
-  );
+  // Two clocks: the desk (news, breach cases, decisions) refreshes on Supabase every 15
+  // minutes; the attack data (blocklists, DShield, CISA KEV) has its own time.
+  const minsSince = (iso: string) => Math.max(0, Math.round((tick - new Date(iso).getTime()) / 60000));
+  const deskAt =
+    soc?.desk_refreshed_at && new Date(soc.desk_refreshed_at) > new Date(data.generated_at)
+      ? soc.desk_refreshed_at
+      : data.generated_at;
+  const ageMin = minsSince(deskAt);
+  const attackMin = minsSince(data.generated_at);
+  const attackPaused = attackMin > 60;
+  const agentsFresh = !!agents && minsSince(agents.at) <= 35;
   const liveH = Math.floor((tick - new Date(LIVE_SINCE).getTime()) / 3_600_000);
   const approvals = soc?.approvals ?? [];
-  const waiting = approvals.filter((a) => a.needs === "human");
+  const waiting = approvals.filter(
+    (a) => a.needs === "human" && (a.decision ?? "waiting") === "waiting",
+  );
+  const decided = approvals.filter(
+    (a) => a.needs === "human" && a.decision && a.decision !== "waiting",
+  );
   // A few missed refreshes is "catching up"; only hours of silence is a real outage.
   const stale = ageMin > 30;
   const outage = ageMin > 240;
   const full = (iso: string) =>
     new Intl.DateTimeFormat("en-ZA", { timeZone: SAST, dateStyle: "medium", timeStyle: "short" }).format(new Date(iso));
   // Minutes under an hour, then hours, then days.
-  const ageText =
-    ageMin < 60
-      ? `${ageMin} min`
-      : ageMin < 1440
-        ? `${Math.round(ageMin / 60)} h`
-        : `${Math.round(ageMin / 1440)} d`;
+  const ago = (m: number) => (m < 60 ? `${m} min` : m < 1440 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} d`);
+  const ageText = ago(ageMin);
+  const attackText = ago(attackMin);
   const nextText =
     ageMin <= 15
       ? `next data in about ${Math.max(1, 15 - ageMin)} min`
@@ -460,9 +551,24 @@ export default function SocDesk({
   const closedToday = cases.filter(
     (c) => c.state === "Closed" && dayOf(c.updated_at) === today,
   ).length;
-  const fp = soc?.false_positives?.this_refresh;
-  const buzaChecked = fp?.checked ?? events.length;
-  const buzaHeld = fp?.held_or_capped ?? 0;
+  // Buza's tile counts every individual check on the findings now on the desk, from the findings
+  // themselves, so it moves whenever the findings or their checks change.
+  const tally = useMemo(() => {
+    let checks = 0, passed = 0, held = 0, findings = 0;
+    for (const e of events) {
+      if (!e.checks) continue;
+      findings++;
+      checks += e.checks.total ?? 1;
+      passed += e.checks.passed ?? (e.checks.verdict === "pass" ? (e.checks.total ?? 1) : 0);
+      if (e.checks.verdict !== "pass") held++;
+    }
+    return { checks, passed, held, findings };
+  }, [events]);
+  const consistencyN = soc?.consistency?.total ?? check?.total ?? 0;
+  const consistencyOk = soc?.consistency?.passed ?? check?.passed ?? 0;
+  const buzaChecked = tally.checks;
+  const buzaHeld = tally.held;
+  const checksToday = soc?.false_positives?.today?.checks ?? null;
 
   const idOf = (name: string) =>
     desk?.roster.find((r) => r.name === name)?.id ?? "sentinel";
@@ -473,16 +579,20 @@ export default function SocDesk({
 
   const feed = useMemo(
     () =>
+      // Newest activity first: when the finding was last confirmed on its feed (attack findings are
+      // re-confirmed every refresh), with when it first came onto the desk shown beside it.
       [...events]
-        .sort((a, b) =>
-          (b.first_seen ?? b.observed_at).localeCompare(
-            a.first_seen ?? a.observed_at,
-          ),
-        )
+        .sort((a, b) => seenAt(b).localeCompare(seenAt(a)) || b.score - a.score)
         .slice(0, 10),
     [events],
   );
-  const news = (desk?.segments ?? [])
+  // The ticker reads news.json from the Supabase desk refresh; the old pipeline's desk.json is
+  // only a fallback when that file has not loaded.
+  const newsItems: { id: string; title: string; outlet?: string; url?: string; sa?: boolean; published?: string }[] =
+    newsFile?.items ?? [];
+  const news = newsItems.length
+    ? newsItems.slice(0, 16).map((n) => ({ id: n.id, title: n.title, outlet: n.outlet, url: n.url, sa: n.sa, published: n.published }))
+    : (desk?.segments ?? [])
     .filter((s) => s.kind === "news")
     .map((s) => {
       const n = s as unknown as {
@@ -525,18 +635,23 @@ export default function SocDesk({
     setLine(null);
   }, [kase?.id]);
   useEffect(() => () => stopSpeaking(), []);
+  // While a case is read aloud, Izwi's hover explanations wait.
+  useEffect(() => {
+    setCaseReading(playing);
+    return () => setCaseReading(false);
+  }, [playing]);
 
   const za = events.find((e) => e.id === "home-za") ?? null;
 
   return (
     <div className="socdesk">
-      <style>{CASE_CSS}</style>
+      <style>{CASE_CSS + FEEDS_CSS}</style>
       <header className="sd-head">
         <div className="sd-brand">
           <h1>Threat City Africa</h1>
           <p>
             A SOC run by AI agents
-            {soc?.handover ? `, ${soc.handover.shift.toLowerCase()}` : ""}
+            {`, ${shiftNow(tick)}`}
           </p>
           <p className="sd-intro">
             Watch AI agents triage real public threat feeds. Start with the
@@ -546,7 +661,11 @@ export default function SocDesk({
         <p className="sd-live" role="status">
           <span className="sd-dot" aria-hidden /> {outage ? "DELAYED" : stale ? "CATCHING UP" : "LIVE"}{" "}
           <span className="num">
-            Last pull {ageText} ago, at {clock(data.generated_at)} SAST
+            Cases and news refreshed {ageText} ago, at {clock(deskAt)} SAST
+          </span>
+          <span className={`num ${attackPaused ? "sd-stale" : ""}`}>
+            Attack data pulled {attackText} ago, at {clock(data.generated_at)} SAST
+            {attackPaused ? ", feeds paused" : ""}
           </span>
           <span className="num sd-since">
             Live since 12 Dec, {Math.floor(liveH / 24)} d {liveH % 24} h
@@ -586,8 +705,8 @@ export default function SocDesk({
           {
             id: "buza",
             label: "Fact-checked by Buza",
-            value: `${buzaChecked - buzaHeld} of ${buzaChecked}`,
-            note: buzaHeld ? `${buzaHeld} held back` : "none held back",
+            value: `${tally.passed} of ${buzaChecked} checks`,
+            note: `${buzaHeld ? `${buzaHeld} of ${tally.findings} findings held or capped` : `all ${tally.findings} findings passed`}${checksToday ? `, ${checksToday.toLocaleString("en-ZA")} checks today` : ""}`,
           },
           {
             id: "human",
@@ -597,9 +716,9 @@ export default function SocDesk({
           },
           {
             id: "age",
-            label: "Data last pulled",
+            label: "Cases and news refreshed",
             value: `${ageText} ago`,
-            note: nextText,
+            note: `attack data ${attackText} ago`,
           },
         ].map((t) => (
           <button
@@ -679,22 +798,25 @@ export default function SocDesk({
             <>
               <h3>Who is Buza?</h3>
               <p>
-                Buza is the Verification agent, the desk&apos;s fact-checker. Before any
-                finding is shown, Buza re-checks it against its original source. This
-                refresh he checked {buzaChecked} findings and held back {buzaHeld}.
+                Buza is the Verification agent, the desk&apos;s fact-checker. Every
+                refresh he re-checks each finding on the desk against the feed it came
+                from. Right now that is {buzaChecked} checks on {tally.findings} findings:
+                {" "}{tally.passed} passed, and {buzaHeld} finding{buzaHeld === 1 ? " is" : "s are"} held
+                or capped, shown with a caution instead of as confirmed.
               </p>
-              <h4>What Buza checks on every finding</h4>
+              <h4>What Buza checks</h4>
               <ul>
-                <li>It links to its public source over https</li>
-                <li>The source link still answers</li>
-                <li>The number or record is re-counted from the fetched feed</li>
-                <li>A company is named only when the source names it</li>
-                <li>It was seen recently enough</li>
-                <li>The severity matches the scoring rule</li>
-                <li>The place traces to a location lookup, or it is global</li>
-                <li>&quot;AI-powered&quot; is claimed only when the source says so</li>
-                <li>A critical finding needs two independent sources</li>
+                <li>Attack findings: the blocklist answered this refresh, the count is re-counted from the raw list, and DB-IP placed the addresses</li>
+                <li>Exploited flaws: CISA&apos;s catalogue answered, the CVE id is well formed, and CISA&apos;s date is not in the future</li>
+                <li>Breaches: the source link is https, two outlets or an official notice confirm it, and a company is named only when the headline names it</li>
               </ul>
+              <h4>And the consistency check</h4>
+              <p>
+                Lindela then reads every agent line back against the case data: the SOC
+                Lead&apos;s line, the counts, the handover, the case briefs, the headlines
+                and this tile. {consistencyN ? `${consistencyOk} of ${consistencyN} passed on the last check.` : ""} A
+                line that disagrees is held back and opens a health case.
+              </p>
             </>
           )}
           {tile === "human" && (
@@ -725,9 +847,11 @@ export default function SocDesk({
             <>
               <h3>How fresh is the data?</h3>
               <p>
-                The pipeline pulls the public feeds about every 15 minutes, and a run
-                takes around 9 minutes. The data on this page was published at{" "}
-                {clock(data.generated_at)} SAST, {ageText} ago. {nextText}.
+                Two refreshes feed this page. News, breach cases and analyst decisions
+                refresh about every 15 minutes, last at {clock(deskAt)} SAST, {ageText}{" "}
+                ago. {nextText}. The attack data (open blocklists, DShield and CISA KEV)
+                was last pulled at {clock(data.generated_at)} SAST, {attackText} ago
+                {attackPaused ? ", and its feeds are paused" : ""}.
               </p>
               <p>
                 If it passes 30 minutes, a warning appears at the top of the page.
@@ -760,9 +884,9 @@ export default function SocDesk({
       <Guide />
 
       <p className="sd-note">
-        A simulated SOC run by AI agents on public threat feeds, to show what
-        an agent run SOC could look like. It protects no network. Counts are
-        addresses on public blocklists, not victims.
+        A live, AI run SOC on real South African and global threat intelligence.
+        It analyses public attack feeds, exploited flaws and breach news, not a
+        client's own network. Counts are addresses on public blocklists, not victims.
       </p>
 
       {urgent && leadLine ? (
@@ -778,10 +902,30 @@ export default function SocDesk({
             Open {urgent.id}
           </button>
         </section>
+      ) : leadBad && urgentOpen.length ? (
+        <p className="sd-quiet sd-held" role="status">
+          {urgentOpen.length} critical or high case{urgentOpen.length === 1 ? " is" : "s are"} open. Lindela held
+          back the SOC Lead&apos;s line because it did not match the case data; open the
+          queue for the cases themselves.
+        </p>
       ) : (
         <p className="sd-quiet">
           No critical or high cases open, so the SOC Lead stays quiet.
         </p>
+      )}
+
+      {failed.length > 0 && (
+        <section className="sd-warn" role="alert" aria-label="Consistency check">
+          <b>Consistency check: {failed.length} line{failed.length === 1 ? "" : "s"} disagree with the data.</b>
+          <ul>
+            {failed.slice(0, 4).map((c) => (
+              <li key={c.id}>
+                {c.panel}: {c.detail}
+              </li>
+            ))}
+          </ul>
+          <small>Lindela opened a health case and holds the line back until it matches.</small>
+        </section>
       )}
 
       <div className="sd-grid">
@@ -793,15 +937,19 @@ export default function SocDesk({
               {feed.map((e) => (
                 <li key={e.id}>
                   <button onClick={() => openEvent(e.id)}>
-                    <time className="num" title={full(e.first_seen ?? e.observed_at)}>
-                      {when(e.first_seen ?? e.observed_at, today)}
+                    <time className="num" title={`Last confirmed ${full(seenAt(e))}`}>
+                      {when(seenAt(e), today)}
                     </time>
                     <span className={`dot sev-${e.severity}`} aria-hidden />
                     <span className="feed-text">
                       <b>{e.title}</b>
                       <small>
                         {sevOf(e.severity).label}, {placeOf(e)}
-                        {isFresh(e) ? ", just in" : ""}
+                        {isFresh(e)
+                          ? ", just in"
+                          : e.first_seen && e.first_seen !== seenAt(e)
+                            ? `, on the desk since ${when(e.first_seen, today)}`
+                            : ""}
                       </small>
                     </span>
                   </button>
@@ -838,9 +986,16 @@ export default function SocDesk({
               human analyst.
             </p>
             <p className="sd-sub">
-              This is a public demo, so no analyst is signed in and these
-              stay pending on purpose.
+              Martin, the human analyst, signs these off on a private admin
+              page. The next refresh applies the decision to the case, with
+              his reason.
             </p>
+            {decided.length > 0 && (
+              <p>
+                <span className="num">{decided.length}</span> decided by a
+                human so far.
+              </p>
+            )}
             <ul>
               {waiting.slice(0, 5).map((a) => (
                 <li key={a.case + a.action}>
@@ -851,6 +1006,30 @@ export default function SocDesk({
               ))}
             </ul>
           </section>
+          {sources && (() => {
+            const items = sources.groups.flatMap((g) => g.items).filter((i) => i.status !== "planned");
+            const ok = items.filter((i) => i.status === "healthy" || i.status === "quiet").length;
+            const down = items.filter((i) => i.status === "failing" || i.status === "degraded");
+            const cases = sources.cases.filter((c) => c.state === "Open").length;
+            return (
+              <a href="/admin" className={`sd-feeds ${down.length ? "bad" : ""}`}>
+                <span className="sd-dot" aria-hidden />
+                {ok} of {items.length} feeds healthy
+                {down.length ? `, ${down.map((d) => d.name).join(", ")} ${down.length === 1 ? "is" : "are"} down` : ""}
+                {cases ? `. ${cases} health case${cases === 1 ? "" : "s"} open` : ""}
+                <span className="sd-feeds-go">Source health</span>
+              </a>
+            );
+          })()}
+          {agents && (
+            <a href="/admin" className={`sd-feeds ${agents.ok && agentsFresh ? "" : "bad"}`}>
+              <span className="sd-dot" aria-hidden />
+              {agentsFresh
+                ? agents.summary
+                : `The agent supervisor last checked in ${Math.round((tick - new Date(agents.at).getTime()) / 60000)} min ago.`}
+              <span className="sd-feeds-go">Agent status</span>
+            </a>
+          )}
           {soc?.handover && (
             <div className="sd-handover">
               <h3>Shift handover</h3>
@@ -935,7 +1114,7 @@ export default function SocDesk({
               </ol>
               {kase.playbook && (
                 <div className="sd-playbook">
-                  <h3>Playbook {kase.playbook.name}</h3>
+                  <h3>{/^Advisory/.test(kase.playbook.name) ? kase.playbook.name : `Playbook ${kase.playbook.name}`}</h3>
                   <ol>
                     {kase.playbook.steps.map((s) => (
                       <li key={s}>{s}</li>

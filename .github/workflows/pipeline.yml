@@ -49,6 +49,10 @@ jobs:
         run: python -m threatcity.warehouse --pull ../web/public/data ../web/public/audio/manifest.json
       - name: Run pipeline on live feeds (DShield reused if under an hour old)
         working-directory: pipeline
+        env:
+          # Read only here: the human analyst's case decisions (case_decisions) for the evidence rules.
+          SUPABASE_URL: https://zrzcjwnqibgowgodeimx.supabase.co
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
         run: python -m threatcity.run --mode live
       - name: Read corrections; only what Qiniso can trace reaches the open model
         working-directory: pipeline

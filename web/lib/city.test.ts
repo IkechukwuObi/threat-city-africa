@@ -66,15 +66,16 @@ describe("city shots", () => {
     );
   });
 
-  it("draws stopped shots to the shield edge, not the building", () => {
+  it("lands stopped traffic on the city edge facing its source, never on a building", () => {
     const s = shots.find((x) => x.outcome === "stopped" && x.from.name)!;
     const end = shotPath(s).at(-1)!;
-    const dx =
-      (end[0] - s.target.lng) *
-      111_320 *
-      Math.cos((s.target.lat * Math.PI) / 180);
-    const dy = (end[1] - s.target.lat) * 110_574;
-    expect(Math.round(Math.hypot(dx, dy))).toBeCloseTo(SHIELD_M, -1);
+    expect(end[0]).toBeCloseTo(s.land.lng, 6);
+    expect(end[1]).toBeCloseTo(s.land.lat, 6);
+    expect(s.land.z).toBe(0);
+    for (const b of CITIES[0].buildings) {
+      const d = Math.hypot((s.land.lng - b.lng) * 111_320, (s.land.lat - b.lat) * 110_574);
+      expect(d).toBeGreaterThan(SHIELD_M);
+    }
   });
 
   it("points the line toward the attackers", () => {
@@ -159,12 +160,37 @@ describe("city entry points", () => {
     } as ThreatEvent;
     const shots = shotsFor(jhb, [], [ev]);
     const home = shots.filter((s) => s.domestic);
-    expect(home.length).toBe(2);
+    expect(home.length).toBe(1);
+    // It lands where DB-IP places the addresses, not on a building.
+    expect(home[0].land.lng).toBeCloseTo(27.8379, 4);
+    expect(home[0].land.lat).toBeCloseTo(-26.7117, 4);
     const p = shotPath(home[0], land);
     expect(p[0][0]).toBeCloseTo(27.8379, 4);
     expect(p[0][1]).toBeCloseTo(-26.7117, 4);
     expect(home[0].anchor).toContain("Gauteng");
     expect(home[0].anchor).not.toContain("Vanderbijlpark");
+  });
+
+  it("spreads South African traffic over the towns DB-IP gives, labelled approximate", () => {
+    const jhb = CITIES[0];
+    const ev = {
+      id: "home-za", kind: "home", score: 1, severity: "medium", title: "South African addresses on public blocklists", detail: "",
+      category: "Scanning", technique: "T1595", country: "South Africa", iso2: "ZA", lat: -26.2, lng: 28.04, global: false, metric: 40,
+      region: "Gauteng", precision: "province", source_name: "blocklist.de", source_url: "https://lists.blocklist.de/lists/all.txt",
+      observed_at: "2026-12-16T00:00:00Z",
+      towns: [
+        { town: "Sandton", province: "Gauteng", lat: -26.107, lng: 28.056, n: 12 },
+        { town: "Cape Town", province: "Western Cape", lat: -33.925, lng: 18.424, n: 9 },
+        { town: "Tiny", province: "Gauteng", lat: -26.0, lng: 28.0, n: 2 },
+      ],
+    } as ThreatEvent;
+    const home = shotsFor(jhb, [], [ev]).filter((s) => s.domestic);
+    expect(home.map((h) => h.from.name)).toEqual(["Sandton", "Cape Town"]);
+    // Sandton is in the city, so it lands where it is.
+    expect(home[0].land.lng).toBeCloseTo(28.056, 3);
+    expect(home[0].caption).toContain("approximate, ISP location");
+    // Cape Town is not, so it comes in from the city's edge on its side.
+    expect(home[1].land.label).toContain("facing Cape Town");
   });
 });
 

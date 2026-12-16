@@ -13,7 +13,7 @@ from pathlib import Path
 
 import polars as pl
 
-from . import analyst, changes, desk, gold, skeptic, soc, verify
+from . import analyst, breaches, changes, desk, gold, lindela, skeptic, soc, verify
 from .config import CACHE_DIR, DSHIELD_MIN_AGE_MINUTES, LAKE_DIR, REFRESH_MINUTES, WEB_DATA_DIR
 from .feeds import blocklists, dshield, geocity, geoip, kev, news, sample
 from .lake import Lake
@@ -156,9 +156,19 @@ def run(
     stories = _news(mode, out_dir / "news.json", real)
     story_doubts = skeptic.review_news(stories, real, news.KEEP_HOURS)
     skeptic.write(out_dir / "skeptic.json", doubts, story_doubts)
+    # Breach headlines become findings, so a reported breach opens a case, not only a ticker line.
+    pool = stories.pop("pool", None) or stories["items"]
+    found = breaches.build(pool, real)
+    events["events"] = [e for e in events["events"] if e.get("kind") != "breach"] + found
+    events["events"].sort(key=lambda e: e["score"], reverse=True)
+    lead = [e["id"] for e in found if e.get("iso2") == "ZA"][:2]
+    events["headline"] = lead + [i for i in events.get("headline", []) if i not in lead]
+    print(f"Indaba: {len(found)} breach findings from {len(pool)} stories")
     c = doubts["counts"]
     print(f"Buza: {c['passed']} passed, {c['capped']} capped at high, {c['held']} held")
-    soc_out = soc.build(out_dir / "soc.json", events, net, vulns, hist, latest, real, stories["items"])
+    soc_out = soc.build(
+        out_dir / "soc.json", events, net, vulns, hist, latest, real, stories["items"], soc.load_decisions()
+    )
     # The 24/7 desk: the running order the site loops, with every line tied to its evidence.
     on_air = desk.build(events, stories["items"], soc_out, real)
     verify.run(on_air, events, stories["items"], soc_out, real)
@@ -167,6 +177,8 @@ def run(
     (out_dir / "events.json").write_text(json.dumps(events, separators=(",", ":"), default=str))
     (out_dir / "history.json").write_text(json.dumps(hist, separators=(",", ":")))
     changes.update(out_dir / "changes.json", before_events, events["events"], real.isoformat())
+    # Lindela, the pipeline health analyst: every source and the refresh itself, after the files land.
+    lindela.run(out_dir, real)
     return latest
 
 

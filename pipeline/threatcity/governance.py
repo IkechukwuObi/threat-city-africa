@@ -88,6 +88,8 @@ def verdict(case: dict, event: dict | None) -> dict | None:
 
 # Human in the loop. The agents do the work; a human analyst gives the final yes on these, and
 # the SOC Manager agent (Izwi) pre-approves everything first. Anything not listed, agents handle alone.
+# The human yes is real: the owner records it on the private admin page (case_decisions table, only
+# their signed-in account can write it) and the next refresh applies it to the case.
 GATES = {
     "containment_sev1_sev2": True,  # containment on a Sev 1 or Sev 2 case
     "blocks_business_system": True,  # any step that isolates or takes down a business system
@@ -110,17 +112,26 @@ def gate(case: dict, steps: list[str], kind: str = "containment") -> list[str]:
 
 def approvals(cases: list[dict], events: dict[str, dict], at: str) -> list[dict]:
     """Every containment the desk proposed. The SOC Manager agent pre-approves each one; a human
-    analyst gives the final yes where a gate applies. Nobody here can press that yes on the public
-    site, so a gated item honestly stays waiting. False positive closes wait for a human too."""
+    analyst gives the final yes where a gate applies, from the private admin page; the public site
+    shows the decision once the next refresh applies it. False positive closes wait for a human too."""
     lane = []
     for c in cases:
         e = events.get(c["event_id"]) or {}
         steps = (c.get("playbook") or {}).get("steps") or []
-        if c["state"] != "Closed" and any(h["state"] == "Response recommended" for h in c["history"]):
+        appr = c.get("approval") or {}
+        if c["state"] == "Response recommended" or (appr and c["state"] != "Closed"):
             action = (e.get("analysis") or {}).get("action") or (steps[0] if steps else "")
             if not action:
                 continue
-            why = gate(c, steps)
+            why = appr.get("why") or gate(c, steps)
+            st = appr.get("status") or "waiting"
+            status = {
+                "waiting": "Pre-approved by the SOC Manager, waiting for the human analyst",
+                "approved": f"Approved by {appr.get('by') or 'the SOC Manager'}",
+                "sent back": "Sent back by the human analyst for more evidence",
+            }.get(st, st)
+            if not why and st == "waiting":
+                status = "Approved by the SOC Manager; no human needed under the rules"
             lane.append(
                 {
                     "case": c["id"],
@@ -131,10 +142,16 @@ def approvals(cases: list[dict], events: dict[str, dict], at: str) -> list[dict]
                     "pre_approved_by": "Izwi",
                     "needs": "human" if why else "agents",
                     "why_human": why,
-                    "status": "Pre-approved by the SOC Manager, waiting for a human analyst"
-                    if why
-                    else "Approved by the SOC Manager; no human needed under the rules",
-                    "since": next(h["at"] for h in c["history"] if h["state"] == "Response recommended"),
+                    "decision": st,
+                    "decided_by": appr.get("by"),
+                    "decided_at": appr.get("at"),
+                    "decision_note": appr.get("note"),
+                    "status": status,
+                    "since": appr.get("since")
+                    or next(
+                        (h["at"] for h in c["history"] if h["state"] == "Response recommended"),
+                        c.get("opened_at"),
+                    ),
                 }
             )
         elif c["state"] == "Closed" and len(c.get("history", [])) <= 3:

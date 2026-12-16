@@ -299,7 +299,7 @@ export default function SocPanel({
                     )}
                     {k.playbook && (
                       <div className="soc-playbook">
-                        <b>Playbook {k.playbook.name}</b>
+                        <b>{/^Advisory/.test(k.playbook.name) ? k.playbook.name : `Playbook ${k.playbook.name}`}</b>
                         <ol>
                           {k.playbook.steps.map((st) => (
                             <li key={st}>{st}</li>

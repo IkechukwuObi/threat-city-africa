@@ -19,7 +19,7 @@ import {
   shotPath,
   shotsFor,
 } from "@/lib/city";
-import { speakLines, stopSpeaking, unlockSpeech } from "@/lib/voice";
+import { setCaseReading, speakLines, stopSpeaking, unlockSpeech } from "@/lib/voice";
 import { safeSourceUrl } from "@/lib/events";
 import type { Arc, Desk, Soc, ThreatEvent } from "@/lib/types";
 import AgentRail from "./AgentRail";
@@ -124,14 +124,26 @@ const TERRAIN_CREDIT =
   '<a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank" rel="noopener">Terrain Tiles</a> by Mapzen, on AWS Open Data';
 // The headlines move to the next case this often (or when Izwi finishes speaking).
 const CAPTION_MS = 9000;
+/** Stops for the camera tour over greater Johannesburg: real places, for the camera only. */
+const JHB_TOUR = [
+  { name: "Johannesburg CBD", lat: -26.2041, lng: 28.0473 },
+  { name: "Rosebank", lat: -26.1458, lng: 28.0436 },
+  { name: "Sandton", lat: -26.1076, lng: 28.0567 },
+  { name: "Midrand", lat: -25.9992, lng: 28.1263 },
+  { name: "Fourways", lat: -26.0167, lng: 28.0067 },
+  { name: "Muldersdrift", lat: -26.0456, lng: 27.8506 },
+  { name: "Randburg", lat: -26.0936, lng: 27.9986 },
+  { name: "Soweto", lat: -26.2485, lng: 27.854 },
+  { name: "Kempton Park", lat: -26.1, lng: 28.233 },
+];
 // The featured attack: the camera settles first, then one bright line flies in and strikes.
 const SETTLE = 1700;
 const FEATURE_FLY = 2300;
 const PILLAR_M = 1600;
 const CITY_PITCH = 55;
 
-const STOPPED: [number, number, number] = [79, 216, 255];
-const THROUGH: [number, number, number] = [255, 59, 92];
+const STOPPED: [number, number, number] = [116, 194, 189];
+const THROUGH: [number, number, number] = [240, 98, 87];
 
 function reducedMotion() {
   return (
@@ -178,8 +190,15 @@ function sting() {
 const cityZoom = () =>
   CITY_ZOOM -
   (typeof window !== "undefined" && window.innerWidth < 720 ? 0.6 : 0);
+// Severity colours, the same scale as the desk: critical red, high orange, medium yellow, low teal.
+// A flaw that got through is always red, whatever its score.
+const SEV_RGB: Record<string, RGB> = {
+  critical: [240, 98, 87],
+  high: [242, 153, 74],
+  medium: [242, 201, 76],
+};
 const colourOf = (s: Shot): RGB =>
-  s.outcome === "through" ? THROUGH : STOPPED;
+  s.outcome === "through" ? THROUGH : (s.severity && SEV_RGB[s.severity]) || STOPPED;
 
 /** Everything the overlay draws at one moment of the volley. */
 function frame(
@@ -488,6 +507,7 @@ export default function CityView({
   shotsRef.current = shots;
   // When you last moved the map yourself: nothing else moves the camera for 30 seconds after.
   const heldAt = useRef(0);
+  const hotAt = useRef(0);
   const touchedAt = useRef(0);
   const [failed, setFailed] = useState(false);
   const [sat, setSat] = useState(false);
@@ -510,6 +530,8 @@ export default function CityView({
   const [deskOpen, setDeskOpen] = useState(
     () => typeof window !== "undefined" && window.innerWidth >= 720,
   );
+  // The alert list folds into one small button, so it never covers the city.
+  const [alertsOpen, setAlertsOpen] = useState(false);
   const [casesOpen, setCasesOpen] = useState(false);
   const [agentFocus, setAgentFocus] = useState<string | null>(null);
   const featStart = useRef<number | null>(null);
@@ -575,7 +597,21 @@ export default function CityView({
   const pulled = kase?.opened_at ?? null;
   const evidence = shot?.eventId ? (events.find((e) => e.id === shot.eventId)?.evidence ?? null) : null;
 
-  useEffect(() => setStill(reducedMotion()), []);
+  // Motion follows the device's reduce-motion setting unless the visitor chose, which is remembered.
+  // With motion reduced the camera holds still and the alerts do not fly, so say so on screen.
+  const [osReduced, setOsReduced] = useState(false);
+  useEffect(() => {
+    const os = reducedMotion();
+    setOsReduced(os);
+    let pick: string | null = null;
+    try { pick = localStorage.getItem("tc-motion"); } catch { /* */ }
+    setStill(pick === "on" ? false : pick === "off" ? true : os);
+  }, []);
+  const toggleMotion = () =>
+    setStill((s) => {
+      try { localStorage.setItem("tc-motion", s ? "on" : "off"); } catch { /* */ }
+      return !s;
+    });
 
   // If the map has not drawn within 15 seconds, or the renderer throws outside React, say so plainly.
   useEffect(() => {
@@ -1033,6 +1069,11 @@ export default function CityView({
     featStart.current = performance.now() + (still ? 0 : SETTLE);
     // Never take the camera back while you are moving it or looking at the wider map.
     if (Date.now() - heldAt.current < 30000 || m.getZoom() < 9) return;
+    // Over Johannesburg the camera tours the city on its own; only a hotspot (critical, high, or a
+    // flaw that got through) pulls it in, and it lingers there before the tour picks up again.
+    const hotspot = shot.outcome === "through" || shot.severity === "critical" || shot.severity === "high";
+    if (city.id === "jhb" && !hotspot) return;
+    hotAt.current = Date.now();
     m.stop();
     // One steady camera: a gentle glide that never swings out and back in. Places that are not in
     // the city (a feed from elsewhere in South Africa) sit in a mid zoom, not a country-wide view.
@@ -1065,7 +1106,7 @@ export default function CityView({
       CAPTION_MS,
     );
     return () => clearTimeout(id);
-  }, [fi, shots.length, ready, playing, focus, listen, brief]);
+  }, [fi, shots.length, ready, playing, focus, listen, brief, withDesk, followId]);
   const run = useRef<number | undefined>(undefined);
   useEffect(() => {
     if (!listen || !shot) return;
@@ -1096,10 +1137,22 @@ export default function CityView({
       },
     );
     run.current = mine;
-    return () => stopSpeaking(mine);
+    // Some browsers never fire the end of speech; move on anyway so the briefing cannot stall.
+    const guard = window.setTimeout(() => {
+      if (run.current === mine && playing && !focus && !brief) setFi((i) => (i + 1) % Math.max(1, shots.length));
+    }, 45000);
+    return () => {
+      clearTimeout(guard);
+      stopSpeaking(mine);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [listen, shot?.id]);
   useEffect(() => () => stopSpeaking(run.current ?? -1), []);
+  // While the briefing reads a case aloud, Izwi's hover explanations wait.
+  useEffect(() => {
+    setCaseReading(listen);
+    return () => setCaseReading(false);
+  }, [listen]);
 
   // Zoomed out, the map keeps moving by itself: a slow steady pan, which stops the moment you touch it.
   useEffect(() => {
@@ -1113,19 +1166,35 @@ export default function CityView({
     return () => clearInterval(id);
   }, [ready, still]);
 
-  // A slow drift of the camera while it plays, so the city never sits dead still.
+  // A slow, continuous tour while it plays. Over Johannesburg the camera glides between real parts
+  // of the metro (the camera only: no finding is placed by this tour); elsewhere it turns slowly.
+  // A hotspot takes the camera for a while, then the tour carries on from the nearest stop.
   useEffect(() => {
     const m = mapRef.current;
     if (!m || !ready || still || !playing || focus) return;
+    let stop = 0;
     const id = window.setInterval(() => {
-      if (!m.isMoving() && Date.now() - heldAt.current > 30000)
-        m.easeTo({
-          bearing: m.getBearing() + 5,
-          duration: 7800,
-          easing: (x: number) => x,
-        });
-    }, 8000);
+      if (m.isMoving() || Date.now() - heldAt.current < 30000 || Date.now() - hotAt.current < 20000) return;
+      if (city.id === "jhb") {
+        const c = m.getCenter();
+        if (stop === 0) {
+          // Start from the stop nearest the camera, so the tour never jumps across the city.
+          let best = 0, d = Infinity;
+          JHB_TOUR.forEach((p, i) => {
+            const dd = (p.lng - c.lng) ** 2 + (p.lat - c.lat) ** 2;
+            if (dd < d) { d = dd; best = i; }
+          });
+          stop = best;
+        }
+        stop = (stop + 1) % JHB_TOUR.length;
+        const p = JHB_TOUR[stop];
+        m.easeTo({ center: [p.lng, p.lat], zoom: cityZoom() + 0.2, pitch: 58, bearing: m.getBearing() + 8, duration: 15500, easing: (x: number) => x, essential: true });
+      } else {
+        m.easeTo({ bearing: m.getBearing() + 5, duration: 7800, easing: (x: number) => x });
+      }
+    }, 16000);
     return () => clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, still, playing, cityId, focus]);
 
   // The volley, drawn straight to the overlay each frame (no React render per frame).
@@ -1232,9 +1301,9 @@ export default function CityView({
             highlightColor: [255, 255, 255, 90],
             onClick: pick,
             getFillColor: (d) =>
-              hit[d.id] ? [...THROUGH, 40] : [79, 216, 255, 22],
+              hit[d.id] ? [...THROUGH, 40] : [215, 220, 230, 18],
             getLineColor: (d) =>
-              hit[d.id] ? [...THROUGH, 200] : [79, 216, 255, 150],
+              hit[d.id] ? [...THROUGH, 200] : [215, 220, 230, 120],
             getLineWidth: 2,
             lineWidthUnits: "pixels",
             updateTriggers: { getFillColor: [hit], getLineColor: [hit] },
@@ -1463,8 +1532,118 @@ export default function CityView({
     );
   }
 
+  const headlineEl =
+    shot && !brief ? (
+      <div
+        className={`city-headline ${through ? "through" : ""} ${breaking ? "breaking" : ""} ${withDesk ? "with-desk" : ""}`}
+      >
+        {!withDesk && (
+          <p className="city-hl-text" aria-live="polite">
+            {breaking && <span className="chip-breaking">BREAKING</span>}
+            <span
+              className={`sev-dot sev-${shot.severity ?? "blocked"}`}
+              aria-hidden
+            />
+            {shot.caption}
+          </p>
+        )}
+        {focus && (published || pulled) && (
+          <p className="city-times">
+            {published && <span>Published {when(published)}</span>}
+            {pulled && <span>Pulled into the SOC {when(pulled)}</span>}
+          </p>
+        )}
+        {url && !withDesk && (
+          <a
+            className="city-source"
+            href={url}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Source: {shot.source?.label}
+          </a>
+        )}
+        <div className="city-controls">
+          {focus && url && (
+            <button
+              className={`btn btn-primary ${briefDone ? "pulse" : ""}`}
+              onClick={() => window.open(url, "_blank", "noopener,noreferrer")}
+            >
+              Open source
+            </button>
+          )}
+          {focus && (
+            <button className="btn btn-ghost" onClick={backToCity}>
+              Back to the city
+            </button>
+          )}
+          <button className="btn btn-primary" onClick={() => setBrief(true)}>
+            Briefing
+          </button>
+          {!still && (
+            <button
+              className="btn btn-ghost"
+              onClick={() => {
+                manualPause.current = playing;
+                setPlaying((p) => !p);
+              }}
+              aria-pressed={!playing}
+            >
+              {playing ? "Pause" : "Play"}
+            </button>
+          )}
+          {!withDesk && (
+            <button
+              className="btn btn-ghost"
+              aria-pressed={listen}
+              onClick={() => {
+                if (!listen) unlockSpeech();
+                setListen((v) => !v);
+              }}
+            >
+              {listen ? "Stop Izwi" : "Listen"}
+            </button>
+          )}
+          {!withDesk && (
+            <button
+              className="btn btn-ghost"
+              onClick={() =>
+                setFi((i) => (i + 1) % Math.max(1, shots.length))
+              }
+              disabled={!shots.length}
+            >
+              Next
+            </button>
+          )}
+          <button className="btn btn-ghost" onClick={() => goWide("africa")}>
+            Africa
+          </button>
+          <button className="btn btn-ghost" onClick={() => goWide("world")}>
+            World
+          </button>
+          <button
+            className="btn btn-ghost"
+            onClick={() => setSat((v) => !v)}
+            aria-pressed={sat}
+          >
+            {sat ? "Night map" : "Satellite"}
+          </button>
+          <button
+            className="btn btn-ghost"
+            onClick={() => {
+              manualTheme.current = true;
+              setTheme((t) => (t === "day" ? "night" : "day"));
+            }}
+            aria-pressed={theme === "day"}
+          >
+            {theme === "day" ? "Night" : "Day"}
+          </button>
+        </div>
+      </div>
+    ) : null;
+
   return (
-    <section className="city" aria-label={`${city.name} city view`}>
+    <section className={`city ${withDesk ? "city-intro" : ""}`} aria-label={`${city.name} city view`}>
       <div ref={box} className="city-map" />
       <div className={`city-top ${withDesk ? 'with-desk' : ''}`}>
         {!withDesk && (
@@ -1490,6 +1669,14 @@ export default function CityView({
             </button>
           ))}
         </div>
+        <button
+          className={`btn btn-ghost city-motion ${still ? "is-still" : ""}`}
+          onClick={toggleMotion}
+          aria-pressed={!still}
+          title={still ? (osReduced ? "Your device asks for reduced motion, so the city is holding still" : "Motion is off") : "Motion is on"}
+        >
+          {still ? (osReduced ? "Motion reduced on this device. Turn on" : "Motion off. Turn on") : "Motion on"}
+        </button>
         <div className="city-score" aria-label="Tonight's score">
           <span className="score-stop">
             <b className="num">{score.stopped}</b> stopped
@@ -1500,6 +1687,8 @@ export default function CityView({
         </div>
       </div>
 
+      <div className={`city-side ${withDesk ? "with-desk" : ""}`}>
+      {withDesk && headlineEl}
       <div
         className={`city-desk ${deskOpen ? "open" : ""} ${withDesk ? "with-desk" : ""}`}
       >
@@ -1539,22 +1728,37 @@ export default function CityView({
           </div>
         )}
       </div>
+      </div>
 
       {shots.length > 1 && !brief && (
-        <ul className="city-alerts" aria-label="Choose an alert">
-          {shots.slice(0, 14).map((x) => (
-            <li key={x.id}>
-              <button
-                className={`${focus === x.id ? "on" : ""}`}
-                onClick={() => flyIn(x)}
-                title={x.caption}
-              >
-                <span className={`sev-dot sev-${x.severity ?? "blocked"}`} aria-hidden />
-                {x.caption.length > 46 ? `${x.caption.slice(0, 44)}…` : x.caption}
-              </button>
-            </li>
-          ))}
-        </ul>
+        <div className={`city-alerts-drawer ${alertsOpen ? "open" : ""}`}>
+          {alertsOpen && (
+            <ul id="city-alert-list" className="city-alerts" aria-label="Choose an alert">
+              {shots.slice(0, 14).map((x) => (
+                <li key={x.id}>
+                  <button
+                    className={`${focus === x.id ? "on" : ""}`}
+                    onClick={() => flyIn(x)}
+                    title={x.caption}
+                  >
+                    <span className={`sev-dot sev-${x.severity ?? "blocked"}`} aria-hidden />
+                    {x.caption.length > 52 ? `${x.caption.slice(0, 50)}…` : x.caption}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <button
+            className="city-alerts-pill"
+            onClick={() => setAlertsOpen((v) => !v)}
+            aria-expanded={alertsOpen}
+            aria-controls="city-alert-list"
+          >
+            <span className="rail-live" aria-hidden />
+            Alerts <b className="num">{Math.min(14, shots.length)}</b>
+            <span className="city-desk-toggle">{alertsOpen ? "Hide" : "Show"}</span>
+          </button>
+        </div>
       )}
 
       {casesOpen && soc && (
@@ -1575,114 +1779,7 @@ export default function CityView({
         />
       )}
 
-      {shot && !brief && (
-        <div
-          className={`city-headline ${through ? "through" : ""} ${breaking ? "breaking" : ""} ${withDesk ? "with-desk" : ""}`}
-        >
-          {!withDesk && (
-            <p className="city-hl-text" aria-live="polite">
-              {breaking && <span className="chip-breaking">BREAKING</span>}
-              <span
-                className={`sev-dot sev-${shot.severity ?? "blocked"}`}
-                aria-hidden
-              />
-              {shot.caption}
-            </p>
-          )}
-          {focus && (published || pulled) && (
-            <p className="city-times">
-              {published && <span>Published {when(published)}</span>}
-              {pulled && <span>Pulled into the SOC {when(pulled)}</span>}
-            </p>
-          )}
-          {url && !withDesk && (
-            <a
-              className="city-source"
-              href={url}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Source: {shot.source?.label}
-            </a>
-          )}
-          <div className="city-controls">
-            {focus && url && (
-              <button
-                className={`btn btn-primary ${briefDone ? "pulse" : ""}`}
-                onClick={() => window.open(url, "_blank", "noopener,noreferrer")}
-              >
-                Open source
-              </button>
-            )}
-            {focus && (
-              <button className="btn btn-ghost" onClick={backToCity}>
-                Back to the city
-              </button>
-            )}
-            <button className="btn btn-primary" onClick={() => setBrief(true)}>
-              Briefing
-            </button>
-            {!still && (
-              <button
-                className="btn btn-ghost"
-                onClick={() => {
-                  manualPause.current = playing;
-                  setPlaying((p) => !p);
-                }}
-                aria-pressed={!playing}
-              >
-                {playing ? "Pause" : "Play"}
-              </button>
-            )}
-            {!withDesk && (
-              <button
-                className="btn btn-ghost"
-                aria-pressed={listen}
-                onClick={() => {
-                  if (!listen) unlockSpeech();
-                  setListen((v) => !v);
-                }}
-              >
-                {listen ? "Stop Izwi" : "Listen"}
-              </button>
-            )}
-            {!withDesk && (
-              <button
-                className="btn btn-ghost"
-                onClick={() =>
-                  setFi((i) => (i + 1) % Math.max(1, shots.length))
-                }
-                disabled={!shots.length}
-              >
-                Next
-              </button>
-            )}
-            <button className="btn btn-ghost" onClick={() => goWide("africa")}>
-              Africa
-            </button>
-            <button className="btn btn-ghost" onClick={() => goWide("world")}>
-              World
-            </button>
-            <button
-              className="btn btn-ghost"
-              onClick={() => setSat((v) => !v)}
-              aria-pressed={sat}
-            >
-              {sat ? "Night map" : "Satellite"}
-            </button>
-            <button
-              className="btn btn-ghost"
-              onClick={() => {
-                manualTheme.current = true;
-                setTheme((t) => (t === "day" ? "night" : "day"));
-              }}
-              aria-pressed={theme === "day"}
-            >
-              {theme === "day" ? "Night" : "Day"}
-            </button>
-          </div>
-        </div>
-      )}
+      {!withDesk && headlineEl}
       {!shot && (
         <div className="city-headline">
           <p className="city-hl-text">

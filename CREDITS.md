@@ -69,4 +69,7 @@ No code or assets in this repository come from any employer or client.
 
 ## News and official notices
 
-Indaba reads public RSS feeds and keeps only the headline, a short summary, the outlet, the time and the link; the desk always links back to the original report. Sources: Information Regulator (South Africa), SABRIC, South African Government news (gov.za), MyBroadband, TechCentral, ITWeb, BusinessTech, News24, BBC News, CISA advisories, BleepingComputer, The Hacker News, The Record and SecurityWeek. Organisations are named only as the source names them.
+Indaba reads public RSS feeds and keeps only the headline, a short summary, the outlet, the time and the link; the desk always links back to the original report. Sources: Information Regulator (South Africa), SABRIC, South African Government news (gov.za), MyBroadband, TechCentral, ITWeb, BusinessTech, News24 (with a Google News search limited to news24.com as a backup route when its feed host does not answer), BBC News, CISA advisories, BleepingComputer, The Hacker News, The Record and SecurityWeek. Organisations are named only as the source names them.
+
+
+Planned, switched off until their free accounts exist: abuse.ch URLhaus and ThreatFox (https://abuse.ch) and a honeypot on a free tier cloud VM in Johannesburg (docs/honeypot.md).

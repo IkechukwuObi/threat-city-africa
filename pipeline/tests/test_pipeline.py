@@ -266,14 +266,15 @@ def test_soc_cases_open_advance_and_close():
     by = {c["event_id"]: c for c in cases}
     assert by["wave-ng-web-attack"]["state"] == "Triaged"
     assert by["kev-x"]["state"] == "Response recommended"
-    assert by["kev-x"]["owner"] == "Lungisa" and by["kev-x"]["next_agent"] == "Gcina"
+    assert by["kev-x"]["owner"] == "Lungisa" and by["kev-x"]["next_agent"] == "Izwi"
     assert by["wave-ng-web-attack"]["owner"] == "Khetha" and by["wave-ng-web-attack"]["stage"] == 1
     assert by["kev-x"]["handoffs"] == 2
     assert tally["opened"] == 2 and by["kev-x"]["id"] == "TC-20261212-002"
     t1 = t0 + timedelta(minutes=15)
     cases, seq, _ = soc.update_cases({"cases": cases, "seq": seq}, [ev], t1)
     by = {c["event_id"]: c for c in cases}
-    assert by["wave-ng-web-attack"]["state"] == "Investigating"
+    # Staying on the feeds is not evidence: without a new signal the case stays triaged.
+    assert by["wave-ng-web-attack"]["state"] == "Triaged"
     for k in range(2):
         cases, seq, tally = soc.update_cases(
             {"cases": cases, "seq": seq}, [ev], t1 + timedelta(minutes=15 * (k + 1))

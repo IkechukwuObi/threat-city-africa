@@ -34,13 +34,39 @@ FEEDS = [
     ("TechCentral", "https://techcentral.co.za/feed/", "local", True, 72),
     ("ITWeb", "https://www.itweb.co.za/rss", "local", True, 72),
     ("BusinessTech", "https://businesstech.co.za/news/feed/", "local", True, 72),
-    ("News24", "https://feeds.news24.com/articles/news24/TopStories/rss", "local", True, 72),
+    ("Daily Maverick", "https://www.dailymaverick.co.za/dmrss/", "local", True, 72),
+    ("Moneyweb", "https://www.moneyweb.co.za/feed/", "local", True, 72),
+    ("TimesLIVE", "https://www.timeslive.co.za/arc/outboundfeeds/rss/category/news/", "local", True, 72),
+    (
+        "News24",
+        # Routes tried in order. The old feeds host stopped answering on 15 Dec 2026 ("connection
+        # failed" on every refresh), so the newer feeds host and a Google News search limited to
+        # news24.com stand behind it. The status records which route answered.
+        (
+            "https://feeds.news24.com/articles/news24/TopStories/rss",
+            "https://feeds.capi24.com/v1/Search/articles/news24/TopStories/rss",
+            "https://news.google.com/rss/search?q=site:news24.com+(cyber+OR+hack+OR+breach+OR+ransomware"
+            "+OR+fraud)&hl=en-ZA&gl=ZA&ceid=ZA:en",
+        ),
+        "local",
+        True,
+        72,
+    ),
     ("CISA advisories", "https://www.cisa.gov/cybersecurity-advisories/all.xml", "world", False, 72),
     ("BleepingComputer", "https://www.bleepingcomputer.com/feed/", "world", False, 72),
     ("The Hacker News", "https://feeds.feedburner.com/TheHackersNews", "world", False, 72),
     ("The Record", "https://therecord.media/feed", "world", False, 72),
     ("SecurityWeek", "https://www.securityweek.com/feed/", "world", False, 72),
     ("BBC News", "https://feeds.bbci.co.uk/news/technology/rss.xml", "world", True, 72),
+    # Breach trackers: every item is an incident, so no topic filter.
+    ("DataBreaches.net", "https://databreaches.net/feed/", "world", False, 72),
+    (
+        "Have I Been Pwned",
+        "https://feeds.feedburner.com/HaveIBeenPwnedLatestBreaches",
+        "world",
+        False,
+        24 * 14,
+    ),
 ]
 
 SECURITY = re.compile(
@@ -257,12 +283,27 @@ def fetch(now: datetime | None = None) -> dict:
     items: list[dict] = []
     status = []
     for outlet, url, origin, filtered, keep in FEEDS:
-        try:
-            got = parse(get(url, retries=1).content, outlet, origin, filtered, now, keep)
+        routes = url if isinstance(url, tuple) else (url,)
+        errors = []
+        for n, route in enumerate(routes):
+            try:
+                got = parse(get(route, retries=1).content, outlet, origin, filtered, now, keep)
+            except Exception as exc:  # noqa: BLE001 - any feed failure is skipped
+                errors.append(why(exc))
+                continue
+            if "news.google.com" in route:
+                for g in got:
+                    g["title"] = re.sub(rf"\s+-\s+{re.escape(outlet)}$", "", g["title"])
+                    g["via"] = "Google News"
             items += got
-            status.append({"outlet": outlet, "ok": True, "items": len(got)})
-        except Exception as exc:  # noqa: BLE001 - any feed failure is skipped
-            status.append({"outlet": outlet, "ok": False, "error": why(exc)})
+            entry = {"outlet": outlet, "ok": True, "items": len(got)}
+            if n:
+                entry["route"] = f"fallback {n}" + (", Google News" if "news.google.com" in route else "")
+                entry["primary_error"] = errors[0]
+            status.append(entry)
+            break
+        else:
+            status.append({"outlet": outlet, "ok": False, "error": "; ".join(dict.fromkeys(errors))})
     # SANReN CSIRT publishes advisories on a web page with no feed: read it politely, once a refresh.
     try:
         if _robots_allow(SANREN_URL):
@@ -273,4 +314,5 @@ def fetch(now: datetime | None = None) -> dict:
             status.append({"outlet": "SANReN CSIRT", "ok": False, "error": "robots.txt asks us not to"})
     except Exception as exc:  # noqa: BLE001 - a failed page is skipped
         status.append({"outlet": "SANReN CSIRT", "ok": False, "error": why(exc)})
-    return {"fetched_at": now.isoformat(), "items": rank(items, now), "feeds": status}
+    # The ticker carries a ranked few; the breach finder reads every story that came in.
+    return {"fetched_at": now.isoformat(), "items": rank(items, now), "feeds": status, "pool": items}

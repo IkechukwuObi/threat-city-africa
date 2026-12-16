@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { headlineEvents } from "@/lib/events";
 import { getLive } from "@/lib/live";
 import type {
+  Sources,
   Desk,
   Events,
   History,
@@ -100,7 +101,10 @@ export default function Experience() {
   const [gl, setGl] = useState<boolean | null>(null);
   const [events, setEvents] = useState<Events | null>(null);
   const [soc, setSoc] = useState<Soc | null>(null);
+  const [sources, setSources] = useState<Sources | null>(null);
   const [desk, setDesk] = useState<Desk | null>(null);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const [news, setNews] = useState<any>(null);
   const [ops, setOps] = useState<Ops | null>(null);
   const stamp = useRef<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -171,9 +175,16 @@ export default function Experience() {
           get("/data/soc.json")
             .then(setSoc)
             .catch(() => setSoc(null));
+          get("/data/sources.json")
+            .then(setSources)
+            .catch(() => setSources(null));
           get("/data/desk.json")
             .then(setDesk)
             .catch(() => setDesk(null));
+          // The news ticker reads the Supabase desk refresh, not the old pipeline's desk.json.
+          get("/data/news.json")
+            .then(setNews)
+            .catch(() => setNews(null));
           get("/data/ops.json")
             .then(setOps)
             .catch(() => setOps(null));
@@ -242,6 +253,8 @@ export default function Experience() {
             headline={headline}
             soc={soc}
             desk={desk}
+            sources={sources}
+            news={news}
             onCity={gl ? () => setView("city") : undefined}
             onReplayIntro={gl ? () => setIntro(true) : undefined}
           />

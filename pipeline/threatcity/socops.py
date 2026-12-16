@@ -149,6 +149,16 @@ def apply(cases: list[dict], events: list[dict], now: datetime) -> dict:
 # Playbooks: the steps an analyst follows for each kind of finding. Written for a team that owns
 # the network; on this desk they show what the work would be, since it protects no network itself.
 PLAYBOOKS = {
+    "Data breach": (
+        "PB-BREACH-01 Reported breach",
+        [
+            "Check whether your organisation or a supplier is the one named in the reports.",
+            "If it is a supplier, ask what data of yours it held and when it will notify you.",
+            "Reset shared passwords and warn staff and customers about phishing that uses the leak.",
+            "Under POPIA, a confirmed compromise of personal data must be reported to the "
+            "Information Regulator.",
+        ],
+    ),
     "Web attack": (
         "PB-WEB-01 Web exploitation",
         [
@@ -411,7 +421,7 @@ def thread(c: dict, e: dict) -> list[dict]:
             lead = (
                 "Because it was critical, I took it straight to response."
                 if "Critical" in note
-                else ("I issued the response.")
+                else note.replace("Response recommended: ", "I recommended a response because ")
             )
             add(at, "Lungisa", "action", lead + first)
             from .governance import gate
@@ -428,14 +438,31 @@ def thread(c: dict, e: dict) -> list[dict]:
         elif state == "Investigating":
             add(
                 at,
-                "Khaya",
-                "story",
-                "It was still on the feeds at the next refresh, so I widened the search to related sources.",
+                h.get("agent") or "Khaya",
+                "approval" if h.get("agent") == "Martin" else "story",
+                note
+                if note.startswith(("Moved to", "Sent back"))
+                else "It was still on the feeds at the next refresh, "
+                "so I widened the search to related sources.",
             )
+        elif state == "Triaged" and note.startswith("Re-checked"):
+            add(at, h.get("agent") or "Gcina", "story", note)
         elif state == "Monitoring":
-            add(at, "Gcina", "story", "The recommendation went out. We are watching each refresh for change.")
+            add(
+                at,
+                h.get("agent") or "Gcina",
+                "approval" if h.get("agent") in ("Martin", "Izwi") else "story",
+                note
+                if note.startswith("Approved")
+                else "The recommendation went out. We are watching each refresh for change.",
+            )
         elif state == "Closed":
-            add(at, "Gcina", "story", f"Closed. {note}")
+            add(
+                at,
+                h.get("agent") or "Gcina",
+                "story",
+                note if note.startswith("Closed") else f"Closed. {note}",
+            )
         elif h.get("agent") == "Qiniso":
             add(at, "Qiniso", "qa", note)
         else:
