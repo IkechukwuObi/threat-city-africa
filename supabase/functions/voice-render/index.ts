@@ -9,6 +9,7 @@
 //   pre-rendered free clips (Microsoft Leah and Luke, Kokoro), else the browser's South African voice.
 // The key is read from the ELEVENLABS_API_KEY secret and never written anywhere.
 
+import { sendTrace } from "./tracing.ts";
 import { beatsFor, guideLines } from "./agents.ts";
 
 const UA = "threat-city-pipeline/0.1 (portfolio research project)";
@@ -180,6 +181,12 @@ Deno.serve(async (req) => {
     generated_at: at,
   };
   await writeFile("voice.json", body, at);
-  await fetch(`${URL_}/rest/v1/agent_runs`, { method: "POST", headers: { ...H, Prefer: "return=minimal" }, body: JSON.stringify(beatsFor("voice-render", at, new Date().toISOString(), { Izwi: { items: voiced + cached, errors: failed, note: `${voiced} voiced with ElevenLabs (${sent} characters), ${cached} from the cache${stopped ? `; ${stopped}` : ""}` } })) });
-  return Response.json({ ok: true, at, ...run, today: today.chars, month: thisMonth.chars, done });
+  const done_at = new Date().toISOString();
+  const beats = beatsFor("voice-render", at, done_at, { Izwi: { items: voiced + cached, errors: failed, note: `${voiced} voiced with ElevenLabs (${sent} characters), ${cached} from the cache${stopped ? `; ${stopped}` : ""}` } });
+  await fetch(`${URL_}/rest/v1/agent_runs`, { method: "POST", headers: { ...H, Prefer: "return=minimal" }, body: JSON.stringify(beats) });
+  // Langfuse: the voice step as a generation, with the ElevenLabs characters it used and the cache rate.
+  const trace = await sendTrace((k) => Deno.env.get(k), "voice-render", at, done_at, beats,
+    [{ name: "cache_rate", value: voiced + cached ? cached / (voiced + cached) : 1, agent: "Izwi", comment: `${cached} of ${voiced + cached} lines from the cache` }],
+    sent ? [{ name: "elevenlabs", model: MODEL, startTime: at, endTime: done_at, units: sent, unit: "CHARACTERS", output: `${voiced} lines voiced` }] : []);
+  return Response.json({ ok: true, at, ...run, today: today.chars, month: thisMonth.chars, done, langfuse: trace });
 });

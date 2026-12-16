@@ -282,6 +282,37 @@ export default function AdminPanel({ onBack }: { onBack?: () => void } = {}) {
           </p>
         </section>
       )}
+      {token && agents && (
+        <section className="adm-card adm-lf" aria-label="Agent quality, speed and cost">
+          <h2>Agent quality, speed and cost</h2>
+          <p className={agents.langfuse?.configured ? 'adm-ok' : 'adm-sub'}>
+            {agents.langfuse?.configured ? (
+              <>Every refresh is traced to Langfuse: one trace per run, a span per agent, scores for Buza&apos;s checks and the consistency check, and the ElevenLabs characters as a generation. <a href={agents.langfuse.host} target="_blank" rel="noopener noreferrer">Open Langfuse</a></>
+            ) : (
+              'Langfuse is ready but has no keys yet. Add LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY and LANGFUSE_HOST as Supabase secrets and the next refresh starts sending traces. Until then these charts read the supervisor\'s own record of the same runs.'
+            )}
+          </p>
+          {agents.metrics ? (
+            <>
+              <div className="adm-lf-kpis">
+                <div><b>{pct(agents.metrics.quality.buza_pass_rate)}</b><span>Buza&apos;s checks passed, last refresh</span></div>
+                <div><b>{pct(agents.metrics.quality.consistency)}</b><span>Consistency check, every line read back</span></div>
+                <div><b>{agents.metrics.cost.urgent_cases ? Math.round(agents.metrics.cost.elevenlabs_chars_today / agents.metrics.cost.urgent_cases).toLocaleString('en-ZA') : '0'}</b><span>ElevenLabs characters per critical or high case today</span></div>
+              </div>
+              <div className="adm-lf-charts">
+                <Chart title="Accuracy: runs with no errors" rows={agents.metrics.agents.map((a) => ({ label: a.agent, value: a.clean_rate, text: pct(a.clean_rate) }))} max={1} />
+                <Chart title="Speed: seconds per run" rows={agents.metrics.agents.map((a) => ({ label: a.agent, value: a.avg_seconds, text: `${a.avg_seconds.toFixed(1)} s` }))} />
+                <Chart title="Work: items per run" rows={agents.metrics.agents.map((a) => ({ label: a.agent, value: a.items_per_run, text: Math.round(a.items_per_run).toLocaleString('en-ZA') }))} />
+              </div>
+              <p className="adm-sub">
+                {agents.metrics.window}. Speed is the length of the refresh each agent ran in. Only Izwi&apos;s voice uses a paid model (ElevenLabs); the other agents run on code and public feeds, so their model cost per case is zero.
+              </p>
+            </>
+          ) : (
+            <p className="adm-sub">The supervisor has not written its first metrics yet. They appear within 15 minutes.</p>
+          )}
+        </section>
+      )}
       {token && sources && (
         <section className="adm-card adm-sources">
           <SourcesPanel sources={sources} stale={false} />
@@ -412,8 +443,38 @@ export default function AdminPanel({ onBack }: { onBack?: () => void } = {}) {
   );
 }
 
+function pct(v: number | null | undefined) {
+  return v == null ? 'n/a' : `${Math.round(v * 100)} percent`;
+}
+
+/** A plain horizontal bar chart: one row per agent. */
+function Chart({ title, rows, max }: { title: string; rows: { label: string; value: number; text: string }[]; max?: number }) {
+  const top = max ?? Math.max(1e-9, ...rows.map((r) => r.value));
+  return (
+    <figure className="adm-chart">
+      <figcaption>{title}</figcaption>
+      <ul>
+        {rows.map((r) => (
+          <li key={r.label}>
+            <span>{r.label}</span>
+            <span className="adm-bar" aria-hidden><i style={{ width: `${Math.max(2, Math.min(100, (100 * r.value) / top))}%` }} /></span>
+            <b>{r.text}</b>
+          </li>
+        ))}
+      </ul>
+    </figure>
+  );
+}
+
 type Agents = {
   at: string; ok: boolean; summary: string; voice?: { elevenlabs_key_set: boolean };
+  langfuse?: { configured: boolean; host: string };
+  metrics?: {
+    window: string;
+    agents: { agent: string; runs: number; clean_rate: number; avg_seconds: number; items_per_run: number; cost_chars_per_case: number }[];
+    quality: { buza_pass_rate: number | null; consistency: number | null };
+    cost: { elevenlabs_chars_today: number; urgent_cases: number };
+  };
   agents: { agent: string; refresh: string; status: string; minutes_ago: number | null; items: number | null; note: string }[];
 };
 
@@ -423,6 +484,18 @@ type Voice = {
 };
 
 const CSS = `
+.adm-lf-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px; margin: 10px 0; }
+.adm-lf-kpis div { padding: 10px 12px; border: 1px solid rgba(255,255,255,.14); border-radius: 8px; display: grid; gap: 2px; }
+.adm-lf-kpis b { font-size: 22px; }
+.adm-lf-kpis span { font-size: 12.5px; opacity: .8; }
+.adm-lf-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
+.adm-chart { margin: 0; padding: 10px 12px; border: 1px solid rgba(255,255,255,.14); border-radius: 8px; }
+.adm-chart figcaption { font-weight: 600; margin-bottom: 6px; }
+.adm-chart ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.adm-chart li { display: grid; grid-template-columns: 70px 1fr 74px; align-items: center; gap: 8px; font-size: 12.5px; }
+.adm-chart li b { text-align: right; font-weight: 600; }
+.adm-bar { height: 8px; border-radius: 4px; background: rgba(255,255,255,.08); overflow: hidden; }
+.adm-bar i { display: block; height: 100%; border-radius: 4px; background: linear-gradient(90deg, #2fb3d4, #7fe7f5); }
 .adm-strip { list-style: none; margin: 8px 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
 .adm-agent { padding: 8px 10px; border-radius: 8px; border: 1px solid rgba(255,255,255,.14); border-left: 3px solid #3fb27f; display: grid; gap: 2px; font-size: 13px; }
 .adm-agent span { font-size: 11.5px; opacity: .75; }

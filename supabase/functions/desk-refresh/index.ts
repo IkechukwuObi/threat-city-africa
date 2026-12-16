@@ -10,6 +10,7 @@
 // Mirrors pipeline/threatcity/feeds/news.py, breaches.py, soc.py (evidence rules) and lindela.py.
 
 const UA = "threat-city-pipeline/0.1 (portfolio research project)";
+import { sendTrace } from "./tracing.ts";
 import { finishDesk, healthCases } from "./consistency.ts";
 import { beatsFor, type Beat } from "./agents.ts";
 
@@ -449,14 +450,19 @@ async function main(req: Request): Promise<Response> {
   const files: Record<string, any> = { "news.json": news, "events.json": ev, "soc.json": socOut };
   if (src.groups.length) files["sources.json"] = src;
   await writeFiles(files, at);
-  await writeBeats(beatsFor("desk-refresh", at, new Date().toISOString(), {
+  const beats = beatsFor("desk-refresh", at, new Date().toISOString(), {
     // A single missed feed is normal; Indaba reports an error only for a feed Lindela calls failing (3 misses in a row).
     Indaba: { items: uniq.length, errors: status.filter((f) => src.state?.sources?.[f.outlet]?.status === "failing").length, note: `${status.filter((f) => f.ok).length} of ${status.length} feeds answered` },
     Gcina: { items: cases.filter((c: Case) => c.state !== "Closed" && (c.event_id ?? "").startsWith("breach-")).length, note: `${tally.opened} opened, ${tally.advanced} moved, ${tally.closed} closed` },
     Sarah: { items: consistency.total, errors: consistency.total - consistency.passed, note: consistency.checks.filter((c) => !c.ok).map((c) => c.detail).join(" ").slice(0, 300) || undefined },
     Lindela: { items: Object.keys(src.state?.sources ?? {}).length },
-  }));
-  return new Response(JSON.stringify({ ok: true, at, feeds: status.length, answered: status.filter((f) => f.ok).length, stories: uniq.length, breach_findings: found.length, ...tally, consistency: `${consistency.passed} of ${consistency.total}`, failed: consistency.checks.filter((c) => !c.ok).map((c) => c.detail) }), { headers: { "Content-Type": "application/json" } });
+  });
+  await writeBeats(beats);
+  const trace = await sendTrace((k) => Deno.env.get(k), "desk-refresh", at, new Date().toISOString(), beats, [
+    { name: "consistency", value: consistency.total ? consistency.passed / consistency.total : 1, agent: "Sarah", comment: `${consistency.passed} of ${consistency.total}` },
+    { name: "feeds_answered", value: status.length ? status.filter((f) => f.ok).length / status.length : 0, agent: "Indaba" },
+  ]);
+  return new Response(JSON.stringify({ ok: true, at, langfuse: trace, feeds: status.length, answered: status.filter((f) => f.ok).length, stories: uniq.length, breach_findings: found.length, ...tally, consistency: `${consistency.passed} of ${consistency.total}`, failed: consistency.checks.filter((c) => !c.ok).map((c) => c.detail) }), { headers: { "Content-Type": "application/json" } });
 }
 
 // The supervisor's heartbeats: one row per agent per run, and a row for the refresh itself when it fails.

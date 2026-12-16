@@ -26,6 +26,7 @@ async function loadCountries() {
 }
 
 const UA = "threat-city-pipeline/0.1 (portfolio research project)";
+import { sendTrace } from "./tracing.ts";
 import { newsIntel, type NewsItem } from "./intel.ts";
 import { finishDesk, healthCases } from "./consistency.ts";
 import { beatsFor, type Beat } from "./agents.ts";
@@ -906,7 +907,7 @@ async function main(req: Request): Promise<Response> {
   // Each agent's heartbeat for the supervisor: what it handled on this run.
   const openNow = cases.filter((c) => c.state !== "Closed" && !(c.event_id ?? "").startsWith("breach-"));
   const homeEv = events.find((e) => e.id === "home-za");
-  await writeBeats(beatsFor("attack-refresh", at, new Date().toISOString(), {
+  const beats = beatsFor("attack-refresh", at, new Date().toISOString(), {
     Vuna: { items: listRows + (kev?.recs.length ?? 0), errors: status.filter((f) => !f.ok && f.outlet !== "DB-IP Lite").length, note: lists.feeds.length + " lists, KEV " + (kev ? "answered" : "missing") },
     Pieter: { items: rows.length, note: `${fmt(listRows)} raw rows into ${fmt(rows.length)} address records` },
     Ndawo: { items: located, note: `${latest.totals.located_pct} percent located` },
@@ -920,8 +921,16 @@ async function main(req: Request): Promise<Response> {
     Izwi: { items: cases.filter((c) => (c.thread ?? []).some((t: Any) => t.kind === "brief")).length + (socOut.lead ? 1 : 0) },
     Sarah: { items: consistency.total, errors: consistency.total - consistency.passed, note: consistency.checks.filter((c) => !c.ok).map((c) => c.detail).join(" ").slice(0, 300) || undefined },
     Lindela: { items: srcOut ? Object.keys(srcOut.state?.sources ?? {}).length : 0 },
-  }));
-  return new Response(JSON.stringify({ ok: true, at, addresses: rows.length, located_pct: latest.totals.located_pct, countries: countries.length, za: latest.totals.za_sources, events: events.length, ...tally, consistency: `${consistency.passed} of ${consistency.total}`, failed: consistency.checks.filter((c) => !c.ok).map((c) => c.detail), status }), { headers: { "Content-Type": "application/json" } });
+  });
+  await writeBeats(beats);
+  // Langfuse: the same run as a trace, with Buza's pass rate and the consistency check as scores.
+  const bz = socOut.false_positives?.this_refresh ?? {};
+  const trace = await sendTrace((k) => Deno.env.get(k), "attack-refresh", at, new Date().toISOString(), beats, [
+    ...(bz.checks ? [{ name: "buza_pass_rate", value: (bz.passed ?? 0) / bz.checks, agent: "Buza", comment: `${bz.passed} of ${bz.checks} checks passed` }] : []),
+    { name: "consistency", value: consistency.total ? consistency.passed / consistency.total : 1, agent: "Sarah", comment: `${consistency.passed} of ${consistency.total}` },
+    { name: "located_share", value: rows.length ? located / rows.length : 0, agent: "Ndawo" },
+  ]);
+  return new Response(JSON.stringify({ ok: true, at, langfuse: trace, addresses: rows.length, located_pct: latest.totals.located_pct, countries: countries.length, za: latest.totals.za_sources, events: events.length, ...tally, consistency: `${consistency.passed} of ${consistency.total}`, failed: consistency.checks.filter((c) => !c.ok).map((c) => c.detail), status }), { headers: { "Content-Type": "application/json" } });
 }
 
 // The supervisor's heartbeats: one row per agent per run, and a row for the refresh itself when it fails.

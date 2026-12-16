@@ -15,6 +15,7 @@ import { preloadCues, setCaseReading, speakLines, stopSpeaking, unlockSpeech } f
 import Guide from "./Guide";
 import { checkDesk, socLead } from "@/lib/consistency";
 import { safeSourceUrl } from "@/lib/events";
+import DataStream from "./DataStream";
 import { getLive } from "@/lib/live";
 import ContextMap, { isFresh } from "./ContextMap";
 
@@ -432,6 +433,8 @@ const FEEDS_CSS = `
 .sd-flow-pipe i{position:absolute;top:0;left:-20%;width:14px;height:4px;border-radius:2px;background:linear-gradient(90deg,rgba(127,231,245,0),#7fe7f5);box-shadow:0 0 6px #7fe7f5;animation:sd-run 1.6s linear infinite}
 .sd-flow-pipe i:nth-child(2){animation-delay:.8s}
 @keyframes sd-run{from{left:-20%}to{left:100%}}
+.sd-flow-stream{display:block;width:72px;height:10px;margin:0 6px}
+@media (max-width:760px){.sd-flow-stream{display:none}}
 .sd-flow-stage:focus-visible{outline:2px solid var(--amber,#e9c46a);outline-offset:2px}
 @keyframes sd-live{50%{box-shadow:0 0 0 5px rgba(63,178,127,0)}}
 @media (max-width:760px){.sd-flow-pipe{display:none}.sd-flow{flex-direction:column;align-items:flex-start}}
@@ -960,9 +963,9 @@ export default function SocDesk({
         return (
           <nav className="sd-flow" aria-label="Pipeline health, open the admin section for detail">
             {sources && stage("feeds", !down.length, `${ok} of ${items.length} feeds`, down.length ? `${down.map((d) => d.name).join(", ")} down` : "all answering")}
-            <span className="sd-flow-pipe" aria-hidden><i /><i /></span>
+            <DataStream bad={!!down.length} />
             {agents && stage("agents", agentsOk, agentsFresh ? (agents.summary.match(/^\d+ of \d+ agents/)?.[0] ?? "Agents") : "Supervisor late", agentsFresh ? (agents.ok ? "on schedule" : agents.summary.replace(/^[^;]*;\s*/, "")) : `last check ${Math.round((tick - new Date(agents.at).getTime()) / 60000)} min ago`)}
-            <span className="sd-flow-pipe" aria-hidden><i /><i /></span>
+            <DataStream bad={!agentsOk} />
             {consistencyN > 0 && stage("checks", consistencyOk === consistencyN, `${consistencyOk} of ${consistencyN} checks`, "Sarah reads every line back")}
           </nav>
         );

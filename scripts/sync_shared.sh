@@ -11,3 +11,6 @@ done
 cp web/lib/agents.ts supabase/functions/agent-supervisor/agents.ts
 cp web/lib/agents.ts supabase/functions/voice-render/agents.ts
 cp web/lib/intel.ts supabase/functions/attack-refresh/intel.ts
+for fn in attack-refresh desk-refresh voice-render agent-supervisor; do
+  cp web/lib/tracing.ts "supabase/functions/$fn/tracing.ts"
+done

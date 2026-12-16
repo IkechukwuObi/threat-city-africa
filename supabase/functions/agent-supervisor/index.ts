@@ -47,7 +47,38 @@ Deno.serve(async (req) => {
   const sources = await readFile("sources.json");
   // Where the voices come from: whether an ElevenLabs key is set as a Supabase secret (never the key itself).
   const voice = { elevenlabs_key_set: Boolean(Deno.env.get("ELEVENLABS_API_KEY")), checked_at: at };
-  const files: Record<string, unknown> = { "agents.json": { ...sup, voice, generated_at: at, by: "Lindela", schedule: "every 15 minutes, apart from the refreshes" } };
+  // Quality, speed and cost per agent over the last 24 hours, for the admin charts. The same runs go to
+  // Langfuse as traces when its keys are set (each refresh sends them itself).
+  const day = await fetch(`${URL_}/rest/v1/agent_runs?select=agent,refresh,started_at,finished_at,items,errors&finished_at=gte.${new Date(+now - 864e5).toISOString()}&limit=20000`, { headers: H }).then((x) => (x.ok ? x.json() : [])).catch(() => []) as Beat[];
+  const [soc, vj] = await Promise.all([readFile("soc.json"), readFile("voice.json")]);
+  const byAgent = new Map<string, { runs: number; clean: number; secs: number; items: number }>();
+  for (const b of day) {
+    if (b.agent === "Supervisor" || b.agent.endsWith("-refresh")) continue;
+    const m = byAgent.get(b.agent) ?? { runs: 0, clean: 0, secs: 0, items: 0 };
+    m.runs++; if (!b.errors) m.clean++;
+    m.secs += Math.max(0, (+new Date(b.finished_at) - +new Date(b.started_at)) / 1000);
+    m.items += b.items ?? 0;
+    byAgent.set(b.agent, m);
+  }
+  const bz = soc?.false_positives?.this_refresh ?? {};
+  const cons = soc?.consistency;
+  const urgent = (soc?.cases ?? []).filter((c: { state: string; severity: string }) => c.state !== "Closed" && (c.severity === "critical" || c.severity === "high")).length;
+  const chars = vj?.usage?.today?.chars ?? 0;
+  const metrics = {
+    window: "last 24 hours",
+    agents: [...byAgent.entries()].map(([agent, m]) => ({
+      agent, runs: m.runs, clean_rate: m.runs ? m.clean / m.runs : 0, avg_seconds: m.runs ? m.secs / m.runs : 0, items_per_run: m.runs ? m.items / m.runs : 0,
+      // The only paid model is ElevenLabs (Izwi's voice); the other agents run on code and public feeds, at no model cost.
+      cost_chars_per_case: agent === "Izwi" && urgent ? chars / urgent : 0,
+    })).sort((a, b) => a.agent.localeCompare(b.agent)),
+    quality: {
+      buza_pass_rate: bz.checks ? (bz.passed ?? 0) / bz.checks : null,
+      consistency: cons?.total ? cons.passed / cons.total : null,
+    },
+    cost: { elevenlabs_chars_today: chars, urgent_cases: urgent },
+  };
+  const langfuse = { configured: Boolean(Deno.env.get("LANGFUSE_PUBLIC_KEY") && Deno.env.get("LANGFUSE_SECRET_KEY")), host: (Deno.env.get("LANGFUSE_HOST") ?? Deno.env.get("LANGFUSE_BASE_URL") ?? "https://cloud.langfuse.com").replace(/\/+$/, "") };
+  const files: Record<string, unknown> = { "agents.json": { ...sup, voice, metrics, langfuse, generated_at: at, by: "Lindela", schedule: "every 15 minutes, apart from the refreshes" } };
   if (sources?.groups?.length) files["sources.json"] = agentCases(sources, sup, now);
   await writeFiles(files, at);
   // Its own heartbeat, and three days of history kept on the free tier.
