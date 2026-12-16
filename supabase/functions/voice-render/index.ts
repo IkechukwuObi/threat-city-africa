@@ -108,6 +108,19 @@ Deno.serve(async (req) => {
   const day = at.slice(0, 10), month = at.slice(0, 7);
   const [soc, prev] = await Promise.all([readFile("soc.json"), readFile("voice.json")]);
   const clips: Record<string, string> = { ...(prev?.clips ?? {}) };
+  // When an agent's voice changes, its old clips go, so the new voice is voiced fresh.
+  const voices: Record<string, string> = EL_KEY ? await fetch(VOICES_URL, { headers: { "User-Agent": UA } }).then((r) => (r.ok ? r.json() : {})).catch(() => ({})) : {};
+  // voice.json before 16 Dec had no voice_ids; these were the voices then.
+  const prevIds: Record<string, string> = prev?.voice_ids ?? {
+    anchor: "Hh6qV44EDLMN7luK65n0", lookout: "sVA93IA0GbmJsFel9ltt", harvester: "n0ewC1nRdE3icIL01Xrs", translator: "s8LzLXDLQjmmZeX8IdDx",
+    cartographer: "nV2afREa5mKDMAIpqMu0", seismograph: "ODKfF1EGCDiD1nUTJmqW", profiler: "ZbI9lWkt1RyZ47WRzQ7t", sentinel: "Tar3VOTqUrIW205XlnAi",
+    custodian: "kfeWp1Lrq1l9xBqSCE0c", tracker: "Cry1BNi5ZXg9kqcNvHJM", marshal: "YPtbPhafrxFTDAeaPP4w", auditor: "nV2afREa5mKDMAIpqMu0", skeptic: "ODKfF1EGCDiD1nUTJmqW",
+  };
+  if (Object.keys(voices).length)
+    for (const k of Object.keys(clips)) {
+      const key = k.split("|")[0];
+      if (voices[key] && voices[key] !== prevIds[key]) delete clips[k];
+    }
   const usage = prev?.usage ?? {};
   const today = usage.today?.day === day ? usage.today : { day, chars: 0 };
   const thisMonth = usage.month?.month === month ? usage.month : { month, chars: 0 };
@@ -116,7 +129,6 @@ Deno.serve(async (req) => {
   const lines = linesFrom(soc, u.searchParams.get("case"), guide);
   let sent = 0, voiced = 0, cached = 0, failed = 0, credits = 0;
   let stopped: string | null = EL_KEY ? null : "no ElevenLabs key set";
-  const voices: Record<string, string> = EL_KEY ? await fetch(VOICES_URL, { headers: { "User-Agent": UA } }).then((r) => (r.ok ? r.json() : {})).catch(() => ({})) : {};
   const done: { why: string; agent: string; chars: number; url: string }[] = [];
   for (const l of lines) {
     const id = `${l.key}|${l.text}`;
@@ -163,6 +175,7 @@ Deno.serve(async (req) => {
   const body = {
     engine: "ElevenLabs", model: MODEL, fallback: "pre-rendered free clips (Microsoft Leah and Luke, Kokoro), else the browser's South African voice",
     key_set: Boolean(EL_KEY), daily_cap: DAILY_CAP, clips: keep,
+    voice_ids: Object.keys(voices).length ? voices : prevIds,
     usage: { today, month: thisMonth, runs: [run, ...(usage.runs ?? [])].slice(0, 30) },
     generated_at: at,
   };

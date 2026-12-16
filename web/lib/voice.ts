@@ -20,7 +20,7 @@ const PROFILE: Record<string, { za: 'female' | 'male'; pitch: number; rate: numb
   anchor: { za: 'female', pitch: 1.02, rate: 1 },
   lookout: { za: 'female', pitch: 1.12, rate: 1.06 },
   harvester: { za: 'male', pitch: 1.06, rate: 1 },
-  translator: { za: 'female', pitch: 0.94, rate: 0.98 },
+  translator: { za: 'male', pitch: 0.94, rate: 0.98 },
   cartographer: { za: 'male', pitch: 0.9, rate: 0.96 },
   seismograph: { za: 'male', pitch: 0.82, rate: 0.95 },
   profiler: { za: 'female', pitch: 0.86, rate: 0.97 },

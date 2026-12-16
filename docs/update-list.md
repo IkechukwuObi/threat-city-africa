@@ -49,6 +49,7 @@ Source: the audit of 16 Dec 2026 and the debate with Martin. Status as of 16 Dec
 39. **City view fixes:** alerts keep moving when you touch the map (they had been tied to the camera tour, which pauses on every touch); only the Pause button or reduced motion stops them. The map opens wider (zoom 10.3) with only the main areas named (Sandton, Randburg, Midrand, Lonehill, Kyalami, Diepsloot, Centurion, Alberton, Boksburg, Benoni and others); suburb and village names appear from zoom 12.4. Clicking any town or area name flies the camera there. South African blocklist towns within 150 km of the city (all of Gauteng and the Vaal) are drawn at their own approximate place instead of the city edge.
 40. **Intro:** five short title beats over the live city map, built from today's numbers (addresses, countries, South African addresses and top towns, open cases), with Pause and Skip. It plays once per visit, from Watch the intro on the SOC desk, or with ?intro=1 on the address.
 41. **Shift label:** Johannesburg time bands are morning 06:00 to 11:59, afternoon 12:00 to 17:59, evening 18:00 to 21:59 and night 22:00 to 05:59.
+42. **New voices and names (16 Dec, Martin's call):** eleven agents have Black South African or African voices from the ElevenLabs library, three have white South African voices and new names to match: Tolk is now Pieter (Rudi, Afrikaans English), Lungisa is now Johan (Faithful, Afrikaans accent; Martin stays the human analyst) and Qiniso is now Sarah (Annabel, Pretoria). Izwi Violah, Indaba Ira Queen, Vuna Sizwe, Ndawo Sebotsa, Dumo Sekou (deep, rich), Lwazi Joy Love, Khetha Sekou (deep, raspy), Gcina Jade, Khaya Senzokhaya, Buza Joseph. When an agent's voice changes, its old clips are dropped and voiced again inside the daily cap.
 
 ## Open
 
@@ -58,7 +59,6 @@ Source: the audit of 16 Dec 2026 and the debate with Martin. Status as of 16 Dec
 - **Still from the Python pipeline only:** the on-air running order (desk.json), the change log and the scoreboard. They are not refreshed on Supabase yet.
 - **City view not checked on screen by Claude:** the cloud browser here has no WebGL, so the 3D city (camera tour, layout, town alerts) needs Martin's eyes or a connected Chrome.
 
-- **Voices:** Martin wants natural, newsroom quality South African voices, mostly Black with a few white voices, each agent named to match its voice. The ElevenLabs key cannot list voices (401), so the swap and the renames wait on the key's Voices read permission or Martin's own picks.
 - **Agent names may change later** (Martin, 16 Dec). Nothing renamed yet.
 
 ## Proposed in the audit, not agreed yet
