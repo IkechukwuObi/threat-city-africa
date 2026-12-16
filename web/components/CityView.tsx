@@ -9,6 +9,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   CITIES,
   CITY_ZOOM,
+  MAIN_AREAS,
+  SUBURB_ZOOM,
   type City,
   type Land,
   SAT_STREET_ZOOM,
@@ -112,6 +114,59 @@ function naturalLook(m: maplibregl.Map, day: boolean) {
     }
   } catch {
     /* peaks are a nice to have */
+  }
+}
+
+/** The map's own suburb and village names wait until you zoom in; the main areas are named from
+ * the start, and a click on any area name flies the camera there. */
+const AREA_LAYER = "tc-areas";
+function mainAreas(m: maplibregl.Map, day: boolean) {
+  const layers = m.getStyle().layers ?? [];
+  for (const l of layers) {
+    const sl = (l as { "source-layer"?: string })["source-layer"];
+    if (l.type !== "symbol" || sl !== "place") continue;
+    if (/city|country|state|continent/i.test(l.id)) continue;
+    try {
+      m.setLayerZoomRange(l.id, SUBURB_ZOOM, 24);
+    } catch {
+      /* leave it */
+    }
+  }
+  if (m.getLayer(AREA_LAYER)) return;
+  const font = layers.map((l) => (l.type === "symbol" ? m.getLayoutProperty(l.id, "text-font") : null)).find(Boolean);
+  try {
+    m.addSource(AREA_LAYER, {
+      type: "geojson",
+      data: {
+        type: "FeatureCollection",
+        features: MAIN_AREAS.map((a) => ({
+          type: "Feature",
+          properties: { name: a.name },
+          geometry: { type: "Point", coordinates: [a.lng, a.lat] },
+        })),
+      },
+    });
+    m.addLayer({
+      id: AREA_LAYER,
+      type: "symbol",
+      source: AREA_LAYER,
+      minzoom: 8,
+      maxzoom: SUBURB_ZOOM + 0.6,
+      layout: {
+        "text-field": ["get", "name"],
+        "text-size": ["interpolate", ["linear"], ["zoom"], 8, 11, 12, 15],
+        "text-allow-overlap": false,
+        "text-padding": 4,
+        ...(font ? { "text-font": font as string[] } : {}),
+      },
+      paint: {
+        "text-color": day ? "#1d2733" : "#e8eef5",
+        "text-halo-color": day ? "#ffffff" : "#060a11",
+        "text-halo-width": 1.8,
+      },
+    });
+  } catch {
+    /* the area names are a nice to have */
   }
 }
 
@@ -496,8 +551,13 @@ export default function CityView({
   focusIdRef.current = focus;
   const [playing, setPlaying] = useState(true);
   const manualPause = useRef(false);
+  // The alerts keep moving on their own clock. Touching the map pauses only the camera tour; the
+  // alerts stop only for the Pause button or reduced motion. (Tying them to the tour froze them.)
+  const [alertsPaused, setAlertsPaused] = useState(false);
+
   const [listen, setListen] = useState(false);
   const [still, setStill] = useState(false);
+  const alive = !alertsPaused && !still;
   const [ready, setReady] = useState(false);
   // The real road at each alert's location, found from the map's own street tiles once they are drawn.
   const roadsRef = useRef<Record<string, { path: [number, number, number][]; approach: [number, number, number][] }>>({});
@@ -688,6 +748,27 @@ export default function CityView({
       if (Date.now() - heldAt.current < 1000) heldAt.current = Date.now();
     });
     m.on("zoomstart", hold);
+    // A click on a town or area name flies the camera there.
+    const placeLayers = () =>
+      (m.getStyle().layers ?? [])
+        .filter((l) => l.id === AREA_LAYER || (l.type === "symbol" && (l as { "source-layer"?: string })["source-layer"] === "place"))
+        .map((l) => l.id);
+    m.on("click", (e) => {
+      const ids = placeLayers().filter((id) => m.getLayer(id));
+      if (!ids.length) return;
+      const f = m.queryRenderedFeatures(e.point, { layers: ids })[0];
+      if (!f || f.geometry.type !== "Point") return;
+      const [lng, lat] = f.geometry.coordinates as [number, number];
+      heldAt.current = Date.now();
+      touchedAt.current = Date.now();
+      setPlaying(false);
+      m.flyTo({ center: [lng, lat], zoom: Math.max(m.getZoom() + 1.5, 13.2), duration: 2200, curve: 1.2, essential: true });
+    });
+    m.on("mousemove", (e) => {
+      const ids = placeLayers().filter((id) => m.getLayer(id));
+      const hit = ids.length ? m.queryRenderedFeatures(e.point, { layers: ids }).length > 0 : false;
+      m.getCanvas().style.cursor = hit ? "pointer" : "";
+    });
     m.on("rotatestart", hold);
     m.on("pitchstart", hold);
     // Alerts run along the street where they happen: look up the nearest road under each landing.
@@ -779,6 +860,7 @@ export default function CityView({
       showSatellite(m, false);
       addBuildings(m, day);
       naturalLook(m, day);
+      mainAreas(m, day);
       try {
         if (!m.getSource("tc-dem")) {
           m.addSource("tc-dem", {
@@ -1204,7 +1286,7 @@ export default function CityView({
     if (!overlay || !ready) return;
     const c = clock.current;
     const now = () =>
-      playing && !still ? c.base + (performance.now() - c.at) : c.base;
+      alive ? c.base + (performance.now() - c.at) : c.base;
     c.at = performance.now();
     const pick = (info: PickingInfo) => {
       const o = info.object as { shot?: Shot; id?: string } | undefined;
@@ -1239,7 +1321,7 @@ export default function CityView({
         now(),
         still,
         featIdx,
-        playing ? ft : null,
+        alive ? ft : null,
       );
       // Alerts that run along the real road at each location: a soft halo, a bright core and a runner.
       const tNow = performance.now();
@@ -1460,13 +1542,14 @@ export default function CityView({
       draw();
       raf = requestAnimationFrame(loop);
     };
-    if (playing && !still) raf = requestAnimationFrame(loop);
+    if (alive) raf = requestAnimationFrame(loop);
     else draw();
     return () => {
       cancelAnimationFrame(raf);
       c.base = now();
     };
-  }, [shots, paths, city, hit, ready, playing, still, shot, roadsV, focus]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shots, paths, city, hit, ready, alive, shot, roadsV, focus]);
 
   const url = shot?.source ? safeSourceUrl(shot.source.url) : null;
   const through = shot?.outcome === "through";
@@ -1489,8 +1572,14 @@ export default function CityView({
     ];
     const k = s.eventId ? (soc?.cases.find((c) => c.event_id === s.eventId) ?? null) : null;
     const chk = s.eventId ? (events.find((e) => e.id === s.eventId)?.checks ?? null) : null;
-    if (k) for (const [agent, text] of caseTeamLines(k, chk)) cues.push({ text, voice: idOfName(agent), agent });
-    cues.push({ text: `What to do: ${s.action}`, voice: "marshal", agent: "Lungisa" });
+    if (k?.thread?.length) {
+      // A case with a thread: the current brief leads, then the same lines the SOC desk shows.
+      cues.length = 0;
+      for (const [agent, text] of caseTeamLines(k, chk)) cues.push({ text, voice: idOfName(agent), agent });
+    } else {
+      if (k) for (const [agent, text] of caseTeamLines(k, chk)) cues.push({ text, voice: idOfName(agent), agent });
+      cues.push({ text: `What to do: ${s.action}`, voice: "marshal", agent: "Lungisa" });
+    }
     if (s.source) cues.push({ text: `The source is ${s.source.label}. Tap Open source to read it.`, voice: "anchor", agent: "Izwi" });
     const mine = speakLines(cues, () => undefined, () => setBriefDone(true));
     chosenRun.current = mine;
@@ -1584,12 +1673,14 @@ export default function CityView({
             <button
               className="btn btn-ghost"
               onClick={() => {
-                manualPause.current = playing;
-                setPlaying((p) => !p);
+                const pause = !alertsPaused;
+                manualPause.current = pause;
+                setAlertsPaused(pause);
+                setPlaying(!pause);
               }}
-              aria-pressed={!playing}
+              aria-pressed={alertsPaused}
             >
-              {playing ? "Pause" : "Play"}
+              {alertsPaused ? "Play" : "Pause"}
             </button>
           )}
           {!withDesk && (
@@ -1918,7 +2009,7 @@ export default function CityView({
 
       {ticker.length > 0 && !withDesk && (
         <div
-          className={`city-ticker ${playing && !still ? "" : "paused"}`}
+          className={`city-ticker ${alive ? "" : "paused"}`}
           aria-label="Latest headlines"
         >
           <div className="ticker-track">

@@ -44,6 +44,11 @@ Source: the audit of 16 Dec 2026 and the debate with Martin. Status as of 16 Dec
 34. **ElevenLabs is the primary voice:** the key is a Supabase secret (checked by name only). A voice step runs on its own schedule (10, 25, 40 and 55 past) and voices the SOC Lead line, every line of the open critical and high cases and every case brief in each agent's ElevenLabs voice (eleven_flash_v2_5). Each line is saved once in a public audio bucket, so it is never paid for twice. Characters are logged per run with today's and this month's totals, under a daily cap of 20,000 characters (the ELEVENLABS_DAILY_CHARS secret changes it). If ElevenLabs fails or the cap is reached, the site plays the free pre-rendered clips or the browser's South African voice. Test: the ONLYOFFICE brief (431 characters) was voiced, saved and replayed from the cache with no second charge. Admin shows the voice source and usage; the supervisor watches the step.
 35. **Hover guide in ElevenLabs:** the voice step reads Izwi's guide lines from the site's own source (a test keeps the two identical) and voices them once in her ElevenLabs voice; after that they replay from the saved copies.
 36. **CodeRabbit review:** pull request 7 shows all of 16 December's changes against the repo as it was the night before, for CodeRabbit to review. It is review only and will not be merged.
+37. **Martin's review, voice (16 Dec):** "Hear the team" and the city briefing now play the current brief first and then every line of the case thread, the same lines the desk shows and the voice step pre-voices; the old history notes ("Case opened from a new finding", "Scored 84") are gone, which also fixes the playback that stopped after Buza. Voice delay: the voice manifest loads as the page opens, the first three lines of a case are fetched as it opens, and new clips are rendered smaller (mp3 22 kHz 32 kbps). The daily ElevenLabs cap is now 8,000 characters (configurable), and only open critical and high cases, the SOC Lead line and the guide are voiced; unchanged lines are never voiced twice.
+38. **Admin inside the app:** the admin panel is now a section of the one app, opened from the Admin button on the SOC desk, still behind sign-in. /admin still works.
+39. **City view fixes:** alerts keep moving when you touch the map (they had been tied to the camera tour, which pauses on every touch); only the Pause button or reduced motion stops them. The map opens wider (zoom 10.3) with only the main areas named (Sandton, Randburg, Midrand, Lonehill, Kyalami, Diepsloot, Centurion, Alberton, Boksburg, Benoni and others); suburb and village names appear from zoom 12.4. Clicking any town or area name flies the camera there. South African blocklist towns within 150 km of the city (all of Gauteng and the Vaal) are drawn at their own approximate place instead of the city edge.
+40. **Intro:** five short title beats over the live city map, built from today's numbers (addresses, countries, South African addresses and top towns, open cases), with Pause and Skip. It plays once per visit, from Watch the intro on the SOC desk, or with ?intro=1 on the address.
+41. **Shift label:** Johannesburg time bands are morning 06:00 to 11:59, afternoon 12:00 to 17:59, evening 18:00 to 21:59 and night 22:00 to 05:59.
 
 ## Open
 
@@ -52,6 +57,9 @@ Source: the audit of 16 Dec 2026 and the debate with Martin. Status as of 16 Dec
 - **DShield top ports:** the SANS ports endpoint returns no rows to the refresh (it did the same for the Python pipeline); the DShield block list works.
 - **Still from the Python pipeline only:** the on-air running order (desk.json), the change log and the scoreboard. They are not refreshed on Supabase yet.
 - **City view not checked on screen by Claude:** the cloud browser here has no WebGL, so the 3D city (camera tour, layout, town alerts) needs Martin's eyes or a connected Chrome.
+
+- **Voices:** Martin wants natural, newsroom quality South African voices, mostly Black with a few white voices, each agent named to match its voice. The ElevenLabs key cannot list voices (401), so the swap and the renames wait on the key's Voices read permission or Martin's own picks.
+- **Agent names may change later** (Martin, 16 Dec). Nothing renamed yet.
 
 ## Proposed in the audit, not agreed yet
 

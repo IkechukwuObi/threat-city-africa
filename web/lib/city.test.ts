@@ -182,10 +182,14 @@ describe("city entry points", () => {
         { town: "Sandton", province: "Gauteng", lat: -26.107, lng: 28.056, n: 12 },
         { town: "Cape Town", province: "Western Cape", lat: -33.925, lng: 18.424, n: 9 },
         { town: "Tiny", province: "Gauteng", lat: -26.0, lng: 28.0, n: 2 },
+        { town: "Vanderbijlpark", province: "Gauteng", lat: -26.712, lng: 27.838, n: 29 },
       ],
     } as ThreatEvent;
     const home = shotsFor(jhb, [], [ev]).filter((s) => s.domestic);
-    expect(home.map((h) => h.from.name)).toEqual(["Sandton", "Cape Town"]);
+    expect(home.map((h) => h.from.name)).toEqual(["Sandton", "Cape Town", "Vanderbijlpark"]);
+    // Vanderbijlpark is about 60 km away, in the region, so it lands at its own place, not the city edge.
+    expect(home[2].land.lng).toBeCloseTo(27.838, 3);
+    expect(home[2].land.label).toContain("approximate");
     // Sandton is in the city, so it lands where it is.
     expect(home[0].land.lng).toBeCloseTo(28.056, 3);
     expect(home[0].caption).toContain("approximate, ISP location");

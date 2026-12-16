@@ -4,6 +4,8 @@ import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { headlineEvents } from "@/lib/events";
 import { getLive } from "@/lib/live";
+import AdminPanel from "./AdminPanel";
+import IntroOverlay from "./IntroOverlay";
 import type {
   Sources,
   Desk,
@@ -19,6 +21,7 @@ import Hud from "./Hud";
 import SafeBoundary from "./SafeBoundary";
 import SocDesk from "./SocDesk";
 import { hasWebGL } from "@/lib/webgl";
+import { loadClips } from "@/lib/voice";
 
 const GlobeScene = dynamic(() => import("./GlobeScene"), { ssr: false });
 const DeepZoom = dynamic(() => import("./DeepZoom"), { ssr: false });
@@ -74,7 +77,6 @@ function Boot({ ready }: { ready: boolean }) {
   );
 }
 
-const INTRO_MS = 10_000;
 
 /** Attach each open-model analyst note to the finding it was written for. */
 function withNotes(ev: Events, notes: Writeups | null): Events {
@@ -112,9 +114,14 @@ export default function Experience() {
   const [zoomId, setZoomId] = useState<string | null>(null);
   const zoomTimer = useRef<number | null>(null);
   // The SOC desk is the main screen; the globe is one press away.
-  const [view, setView] = useState<"soc" | "city" | "globe">("soc");
+  const [view, setView] = useState<"soc" | "city" | "globe" | "admin">("soc");
   // A ten second city map intro, once per visit, skippable, never with reduced motion.
   const [intro, setIntro] = useState(false);
+
+  // Load the voice manifest as the page opens, so the first briefing does not wait for it.
+  useEffect(() => {
+    loadClips();
+  }, []);
 
   useEffect(() => {
     const ok = hasWebGL();
@@ -126,7 +133,9 @@ export default function Experience() {
     } catch {
       /* private mode: play it */
     }
-    if (ok && !calm && !seen) setIntro(true);
+    // ?intro=1 plays it on demand, even after it has been seen.
+    const asked = new URLSearchParams(window.location.search).get("intro") === "1";
+    if (ok && (asked || (!calm && !seen))) setIntro(true);
   }, []);
   const endIntro = useCallback(() => {
     setIntro(false);
@@ -138,11 +147,9 @@ export default function Experience() {
   }, []);
   useEffect(() => {
     if (!intro || !data) return;
-    const t = window.setTimeout(endIntro, INTRO_MS);
     const key = (e: KeyboardEvent) => e.key === "Escape" && endIntro();
     window.addEventListener("keydown", key);
     return () => {
-      clearTimeout(t);
       window.removeEventListener("keydown", key);
     };
   }, [intro, data, endIntro]);
@@ -243,6 +250,15 @@ export default function Experience() {
     );
   }
 
+  // Admin is a section of the same app, behind the owner's sign-in.
+  if (view === "admin") {
+    return (
+      <SafeBoundary label="Admin">
+        <AdminPanel onBack={() => setView("soc")} />
+      </SafeBoundary>
+    );
+  }
+
   if (data && view === "soc") {
     return (
       <main className="stage stage-soc">
@@ -256,6 +272,7 @@ export default function Experience() {
             sources={sources}
             news={news}
             onCity={gl ? () => setView("city") : undefined}
+            onAdmin={() => setView("admin")}
             onReplayIntro={gl ? () => setIntro(true) : undefined}
           />
         </SafeBoundary>
@@ -272,13 +289,7 @@ export default function Experience() {
                 withDesk
               />
             </SafeBoundary>
-            <div className="intro-bar">
-              <p>Johannesburg, from the threat feeds. The SOC desk opens next.</p>
-              <button className="btn btn-primary" onClick={endIntro} autoFocus>
-                Skip to the SOC desk
-              </button>
-              <span className="intro-meter" aria-hidden />
-            </div>
+            <IntroOverlay data={data} soc={soc} events={events?.events ?? []} onDone={endIntro} />
           </div>
         )}
         <Boot ready={!!data} />

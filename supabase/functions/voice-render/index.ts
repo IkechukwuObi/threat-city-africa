@@ -128,7 +128,7 @@ Deno.serve(async (req) => {
     if (today.chars + sent + l.text.length > DAILY_CAP) { stopped = `daily cap of ${DAILY_CAP} characters reached`; continue; }
     const path = `${l.key}/${await sha(`${MODEL}|${voiceId}|${l.text}`)}.mp3`;
     try {
-      const r = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${voiceId}?output_format=mp3_44100_64`, {
+      const r = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${voiceId}?output_format=mp3_22050_32`, {
         method: "POST",
         headers: { "xi-api-key": EL_KEY, "Content-Type": "application/json", Accept: "audio/mpeg" },
         body: JSON.stringify({ text: l.text, model_id: MODEL, voice_settings: { stability: 0.5, similarity_boost: 0.75 } }),

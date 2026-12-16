@@ -36,7 +36,35 @@ export type City = {
 };
 
 /** Wide enough to see hits land all over the city; a case flies in to street level. */
-export const CITY_ZOOM = 11.1;
+export const CITY_ZOOM = 10.3;
+/** Below this zoom only the main areas are named; suburb and village names appear as you zoom in. */
+export const SUBURB_ZOOM = 12.4;
+/** South African towns this close to a city are drawn at their own (approximate) place. */
+export const REGION_KM = 150;
+
+/** The main areas of greater Johannesburg and Pretoria, named on the opening view. Real places,
+ * labels only: no finding is placed by this list. Clicking one flies the camera there. */
+export const MAIN_AREAS: { name: string; lat: number; lng: number }[] = [
+  { name: "Sandton", lat: -26.1076, lng: 28.0567 },
+  { name: "Randburg", lat: -26.0936, lng: 28.0064 },
+  { name: "Rosebank", lat: -26.1458, lng: 28.0436 },
+  { name: "Fourways", lat: -26.0140, lng: 28.0060 },
+  { name: "Lonehill", lat: -26.0122, lng: 28.0256 },
+  { name: "Kyalami", lat: -26.0045, lng: 28.0718 },
+  { name: "Midrand", lat: -25.9992, lng: 28.1263 },
+  { name: "Diepsloot", lat: -25.9330, lng: 27.9590 },
+  { name: "Tembisa", lat: -25.9964, lng: 28.2268 },
+  { name: "Centurion", lat: -25.8603, lng: 28.1894 },
+  { name: "Kempton Park", lat: -26.1000, lng: 28.2333 },
+  { name: "Edenvale", lat: -26.1410, lng: 28.1520 },
+  { name: "Germiston", lat: -26.2309, lng: 28.1677 },
+  { name: "Boksburg", lat: -26.2125, lng: 28.2626 },
+  { name: "Benoni", lat: -26.1885, lng: 28.3206 },
+  { name: "Alberton", lat: -26.2672, lng: 28.1222 },
+  { name: "Soweto", lat: -26.2485, lng: 27.8540 },
+  { name: "Roodepoort", lat: -26.1625, lng: 27.8725 },
+  { name: "Krugersdorp", lat: -26.0855, lng: 27.7756 },
+];
 /** Satellite imagery is 10 m a pixel, sharp to about this zoom, so a fly-in stops here when it is on. */
 export const SAT_STREET_ZOOM = 15.6;
 export const STREET_ZOOM = 17.6;
@@ -354,7 +382,8 @@ export function shotsFor(
   });
   // Attack traffic from addresses inside South Africa starts where DB-IP places those addresses:
   // the town (approximate, an ISP location), for every town with at least three listed addresses.
-  // A town inside this city lands where it is; a town elsewhere comes in from the city's edge on its side.
+  // A town in this city's region (within REGION_KM, all of Gauteng and the Vaal from Johannesburg)
+  // lands where DB-IP puts it; a town further away comes in from the city's edge on its side.
   const home: Shot[] = events
     .filter((e) => e.kind === "home" && e.iso2 === "ZA" && e.lat != null && e.lng != null)
     .slice(0, 1)
@@ -371,7 +400,7 @@ export function shotsFor(
       return spots.map((t, k) => {
         const km = distanceKm(city.center[0], city.center[1], t.lng, t.lat);
         // With no town list (an older file), the province point is used as it is.
-        const inCity = !towns.length || km <= 45;
+        const inCity = !towns.length || km <= REGION_KM;
         const toward = arrivalBearing(city, t.lng, t.lat);
         const [lng, lat] = inCity ? [t.lng, t.lat] : offset(city.center[0], city.center[1], clampToLand(city, toward), 2200);
         const placeName = towns.length ? `${t.town}, approximate, ISP location` : t.town;

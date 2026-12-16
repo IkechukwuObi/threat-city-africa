@@ -323,6 +323,20 @@ export function speakLines(
   return mine;
 }
 
+/** Warm the audio for the first lines of a briefing, so it starts the moment play is pressed. */
+const warmed = new Set<string>();
+export function preloadCues(cues: Cue[]) {
+  if (typeof window === 'undefined') return;
+  loadClips().then(() => {
+    for (const c of cues) {
+      const url = clipFor(cueText(c), cueVoice(c));
+      if (!url || warmed.has(url)) continue;
+      warmed.add(url);
+      fetch(url).catch(() => undefined);
+    }
+  });
+}
+
 /** Call inside the click that turns narration on: some phones only allow speech that starts from a tap. */
 export function unlockSpeech() {
   loadClips();

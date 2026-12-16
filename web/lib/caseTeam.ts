@@ -2,28 +2,25 @@ import type { Soc, ThreatEvent } from "./types";
 
 type Case = Soc["cases"][number];
 
-/** What each agent on a case says when the team briefs: its latest note, in its own voice, then
- * Buza on the checks. The same function feeds the pre-rendered audio, so the words match. */
+/** What the team says when a case is read aloud: Izwi's brief first, then the case thread, the
+ * same lines the SOC desk shows and the voice job pre-renders, so the audio matches the page.
+ * Older cases with no thread fall back to each agent's latest note, then Buza on the checks. */
 export function caseTeamLines(
   kase: Case,
   checks?: ThreatEvent["checks"] | null,
 ): [string, string][] {
+  const name = (a: string) => a.replace(/ agent$/, "");
+  const thread = (kase.thread ?? []).filter((r) => r.text?.trim());
+  if (thread.length) return thread.map((r) => [name(r.agent), r.text]);
   const last = new Map<string, string>();
-  for (const h of kase.history)
-    last.set(h.agent.replace(/ agent$/, ""), h.note);
-  const out: [string, string][] = [...last].map(([agent, note]) => [
-    agent,
-    note,
-  ]);
+  for (const h of kase.history) last.set(name(h.agent), h.note);
+  const out: [string, string][] = [...last];
   if (checks)
     out.push([
       "Buza",
       `I checked this finding against its sources: ${checks.passed} of ${checks.total} checks passed.`,
     ]);
   if (kase.next_step)
-    out.push([
-      kase.owner?.replace(/ agent$/, "") || "Gcina",
-      `Next step: ${kase.next_step}`,
-    ]);
+    out.push([name(kase.owner || "Gcina"), `Advisory: ${kase.next_step}`]);
   return out;
 }

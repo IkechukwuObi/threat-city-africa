@@ -11,7 +11,7 @@ import type {
 } from "@/lib/types";
 
 import { colourOf, does, styleOf, titled } from "@/lib/titles";
-import { setCaseReading, speakLines, stopSpeaking, unlockSpeech } from "@/lib/voice";
+import { preloadCues, setCaseReading, speakLines, stopSpeaking, unlockSpeech } from "@/lib/voice";
 import Guide from "./Guide";
 import { checkDesk, socLead } from "@/lib/consistency";
 import { getLive } from "@/lib/live";
@@ -397,9 +397,18 @@ const FEEDS_CSS = `
 `;
 
 /** The shift on the desk right now, by the clock in Johannesburg. */
+/** Shift bands in Johannesburg time: morning 06:00 to 11:59, afternoon 12:00 to 17:59,
+ * evening 18:00 to 21:59, night 22:00 to 05:59. */
+export function shiftOf(h: number): string {
+  if (h >= 22 || h < 6) return "night shift";
+  if (h >= 18) return "evening shift";
+  if (h >= 12) return "afternoon shift";
+  return "morning shift";
+}
+
 function shiftNow(t: number): string {
   const h = Number(new Intl.DateTimeFormat("en-ZA", { timeZone: "Africa/Johannesburg", hour: "2-digit", hour12: false }).format(new Date(t))) % 24;
-  return h >= 22 || h < 6 ? "night shift" : h >= 14 ? "evening shift" : "day shift";
+  return shiftOf(h);
 }
 
 export default function SocDesk({
@@ -411,6 +420,7 @@ export default function SocDesk({
   sources = null,
   news: newsFile = null,
   onCity,
+  onAdmin,
   onReplayIntro,
 }: {
   data: Latest;
@@ -422,6 +432,7 @@ export default function SocDesk({
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   news?: any;
   onCity?: () => void;
+  onAdmin?: () => void;
   onReplayIntro?: () => void;
 }) {
   const cases = useMemo(() => soc?.cases ?? [], [soc]);
@@ -633,6 +644,9 @@ export default function SocDesk({
     stopSpeaking();
     setPlaying(false);
     setLine(null);
+    // Fetch the first lines' audio as soon as a case opens, so pressing play starts at once.
+    preloadCues(thread.slice(0, 3).map((r) => ({ text: r.text, voice: idOf(r.agent) })));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [kase?.id]);
   useEffect(() => () => stopSpeaking(), []);
   // While a case is read aloud, Izwi's hover explanations wait.
@@ -677,12 +691,17 @@ export default function SocDesk({
         <div className="sd-actions">
           {onReplayIntro && (
             <button className="btn btn-ghost" onClick={onReplayIntro}>
-              Replay map intro
+              Watch the intro
             </button>
           )}
           {onCity && (
             <button className="btn btn-primary" onClick={onCity}>
               City view
+            </button>
+          )}
+          {onAdmin && (
+            <button className="btn btn-ghost" onClick={onAdmin}>
+              Admin
             </button>
           )}
         </div>
@@ -1012,7 +1031,7 @@ export default function SocDesk({
             const down = items.filter((i) => i.status === "failing" || i.status === "degraded");
             const cases = sources.cases.filter((c) => c.state === "Open").length;
             return (
-              <a href="/admin" className={`sd-feeds ${down.length ? "bad" : ""}`}>
+              <a href="/admin" onClick={(e) => { if (onAdmin) { e.preventDefault(); onAdmin(); } }} className={`sd-feeds ${down.length ? "bad" : ""}`}>
                 <span className="sd-dot" aria-hidden />
                 {ok} of {items.length} feeds healthy
                 {down.length ? `, ${down.map((d) => d.name).join(", ")} ${down.length === 1 ? "is" : "are"} down` : ""}
@@ -1022,7 +1041,7 @@ export default function SocDesk({
             );
           })()}
           {agents && (
-            <a href="/admin" className={`sd-feeds ${agents.ok && agentsFresh ? "" : "bad"}`}>
+            <a href="/admin" onClick={(e) => { if (onAdmin) { e.preventDefault(); onAdmin(); } }} className={`sd-feeds ${agents.ok && agentsFresh ? "" : "bad"}`}>
               <span className="sd-dot" aria-hidden />
               {agentsFresh
                 ? agents.summary
