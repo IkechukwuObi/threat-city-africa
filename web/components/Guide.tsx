@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { GUIDE } from "@/lib/guide";
 import { createPortal } from "react-dom";
-import { speakLines, stopSpeaking, unlockSpeech } from "@/lib/voice";
+import { isCaseReading, speakLines, stopSpeaking, unlockSpeech } from "@/lib/voice";
 
 /** Izwi's guide: a see-through panel you can drag anywhere. Desktop only. */
 function setLook() {
@@ -82,6 +82,9 @@ function IzwiFace() {
   );
 }
 
+/** After this long she may explain the same part again on hover. */
+const REPEAT_MS = 30 * 60 * 1000;
+
 export default function Guide() {
   const [ok, setOk] = useState(false);
   const [open, setOpen] = useState(false);
@@ -90,13 +93,15 @@ export default function Guide() {
   const [explain, setExplain] = useState(true);
   // Remembered between visits: whether her voice is muted, and which parts she has explained.
   const [muted, setMuted] = useState(false);
-  const heard = useRef<Set<string>>(new Set());
+  // Which parts she has explained in this browser session, and when: once per part per session,
+  // and again only after half an hour.
+  const heard = useRef<Record<string, number>>({});
   useEffect(() => {
     try {
       setMuted(localStorage.getItem("tc-guide-muted") === "1");
       const e = localStorage.getItem("tc-guide-explain");
       if (e !== null) setExplain(e === "1");
-      heard.current = new Set(JSON.parse(localStorage.getItem("tc-guide-heard") ?? "[]"));
+      heard.current = JSON.parse(sessionStorage.getItem("tc-guide-heard") ?? "{}");
     } catch { /* private mode: defaults */ }
   }, []);
   // After her first read, a small (i) sits on the part being pointed at: tap it to hear it again.
@@ -154,14 +159,17 @@ export default function Guide() {
       lit.classList.add("guide-hl");
       // She speaks the first time each part is pointed at, then stays quiet on repeat hovers
       // (the highlight still shows). Muted, she never speaks on hover.
-      if (mutedRef.current || heard.current.has(id)) {
+      const fresh = Date.now() - (heard.current[id] ?? 0) < REPEAT_MS;
+      // A case being read aloud comes first: she stays quiet, and explains this part another time.
+      if (mutedRef.current || fresh || isCaseReading()) {
         const r = host.getBoundingClientRect();
         setReplay({ id, x: Math.min(window.innerWidth - 48, r.right - 46), y: Math.max(4, r.top + 2) });
         return;
       }
       timer = window.setTimeout(() => {
-        heard.current.add(id!);
-        remember("tc-guide-heard", JSON.stringify([...heard.current]));
+        if (isCaseReading()) return;
+        heard.current[id!] = Date.now();
+        try { sessionStorage.setItem("tc-guide-heard", JSON.stringify(heard.current)); } catch { /* */ }
         if (nowRef.current !== id) sayRef.current(id!);
       }, 250);
     };

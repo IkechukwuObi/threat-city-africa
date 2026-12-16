@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { buzaTally, caseBrief, checkDesk, finishDesk, healthCases, socLead } from "./consistency";
+import { buzaTally, caseBrief, checkDesk, finishDesk, healthCases, socLead, vagueStep } from "./consistency";
 
 const now = new Date("2026-12-16T11:52:00Z");
 const kev = {
@@ -18,7 +18,7 @@ const wave = {
 const home = { id: "home-za", kind: "home", severity: "medium", score: 70, metric: 107, region: "Gauteng", checks: { verdict: "pass", passed: 3, total: 3 } };
 const kase = (over: Record<string, unknown> = {}) => ({
   id: "TC-20261216-006", event_id: kev.id, title: kev.title, severity: "high", score: 84, state: "Triaged", opened_at: "2026-12-16T11:45:00Z",
-  playbook: { steps: ["Check the asset inventory for the product and version."] }, thread: [], ...over,
+  playbook: { steps: ["Upgrade ONLYOFFICE Workspace to a fixed release: NVD lists versions before 9.2.1 as affected (CVE-2026-142119)."] }, thread: [], ...over,
 });
 const mediumCase = { id: "TC-20261212-001", event_id: wave.id, title: wave.title, severity: "medium", score: 62, state: "Monitoring", opened_at: "2026-12-12T11:13:00Z", thread: [] };
 
@@ -34,7 +34,7 @@ describe("case brief", () => {
     const b = caseBrief(kase(), kev, now);
     expect(b.startsWith("ONLYOFFICE Workspace is under active exploitation: CISA confirmed attacks on CVE-2026-142119 and added it to its catalogue yesterday.")).toBe(true);
     expect(b).toContain("Case TC-20261216-006 is open at triaged, scored 84, high.");
-    expect(b).toContain("Next step: Check the asset inventory for the product and version.");
+    expect(b).toContain("Advisory: Upgrade ONLYOFFICE Workspace to a fixed release: NVD lists versions before 9.2.1 as affected (CVE-2026-142119).");
   });
   it("uses only the finding's own numbers and names the South African angle", () => {
     const b = caseBrief(mediumCase, wave, now);
@@ -115,6 +115,24 @@ describe("consistency check", () => {
     const good = checkDesk({ soc, events: evs, now });
     const s2 = healthCases(s1, good, now);
     expect(s2.cases[0].state).toBe("Closed");
+  });
+});
+
+describe("advisory verifier", () => {
+  it("rejects vague or internal steps and keeps specific ones", () => {
+    expect(vagueStep("Check the asset inventory for the product and version.")).toContain("vague");
+    expect(vagueStep("Hunt for signs of compromise on any exposed system.")).toContain("names no");
+    expect(vagueStep("Take appropriate action as needed.")).not.toBeNull();
+    expect(vagueStep("Set PasswordAuthentication no in sshd_config, use SSH keys, and allow port 22 only from your management addresses.")).toBeNull();
+    expect(vagueStep("Finish by 2027-01-05, CISA's deadline for US federal agencies; treat it as the latest date.")).toBeNull();
+  });
+  it("flags a case with a vague step, and finishDesk holds the step back", () => {
+    const { soc, evs } = deskOf([kase({ playbook: { steps: ["Check the asset inventory for the product and version.", "Upgrade to 9.2.1 (CVE-2026-142119)."] } }), mediumCase]);
+    const cases = soc.cases as { playbook: { steps: string[] } }[];
+    expect(cases[0].playbook.steps).toEqual(["Upgrade to 9.2.1 (CVE-2026-142119)."]);
+    expect((soc.consistency as ReturnType<typeof checkDesk>).checks.find((x) => x.id === "advisories")!.ok).toBe(true);
+    cases[0].playbook.steps.push("Stay vigilant and follow best practices.");
+    expect(checkDesk({ soc, events: evs, now }).checks.find((x) => x.id === "advisories")!.ok).toBe(false);
   });
 });
 

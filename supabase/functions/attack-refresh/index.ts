@@ -92,16 +92,6 @@ const SPOKEN_ACTION: Record<string, string> = {
   Scanning: "block these ranges at the perimeter and close anything that does not need to face the internet.",
   "Exploited vulnerability": "patch before the deadline, hunt for signs of compromise, and isolate anything you cannot patch yet.",
 };
-const PLAYBOOKS: Record<string, [string, string[]]> = {
-  "Web attack": ["PB-WEB-01 Web exploitation", ["Confirm the web firewall or edge blocks the listed addresses.", "Search web server logs for the same addresses over the last 24 hours.", "Patch internet facing applications and their plugins.", "Close the case after two refreshes off the lists."]],
-  "SSH brute force": ["PB-AUTH-01 Password guessing", ["Block the listed addresses at the firewall.", "Check sign in logs for any success from them.", "Enforce keys or multi factor sign in and turn off password logins.", "Reset any account that shows a hit."]],
-  "Login brute force": ["PB-AUTH-01 Password guessing", ["Block the listed addresses at the firewall.", "Check sign in logs for any success from them.", "Enforce multi factor sign in.", "Reset any account that shows a hit."]],
-  "Mail abuse": ["PB-MAIL-01 Mail abuse", ["Block the senders at the mail gateway.", "Search mail logs for messages that were delivered.", "Warn staff about the phishing themes in circulation.", "Report new senders to the blocklist maintainer."]],
-  Scanning: ["PB-RECON-01 Scanning", ["List which services face the internet.", "Close ports that do not need to be open.", "Watch for exploitation attempts from the same ranges."]],
-  "Compromised host": ["PB-HOME-01 Compromised local hosts", ["Share the totals with the national CSIRT and ISP abuse desks, never single addresses.", "Advise router firmware updates and changed default passwords.", "Check the count again on the next refresh."]],
-  "Botnet C2": ["PB-C2-01 Botnet command servers", ["Block the listed command servers at the firewall and DNS.", "Search network logs for any internal machine that contacted them.", "Isolate and clean any machine that did.", "Report South African servers to the hosting provider's abuse desk."]],
-  "Exploited vulnerability": ["PB-VULN-01 Known exploited vulnerability", ["Check the asset inventory for the product and version.", "Patch or apply the vendor's mitigation before CISA's due date.", "Hunt for signs of compromise on any exposed system.", "Record the exposure and close when patched."]],
-};
 const MITRE: Record<string, [string, string]> = {
   T1190: ["Exploit Public-Facing Application", "Initial Access"], T1110: ["Brute Force", "Credential Access"],
   T1595: ["Active Scanning", "Reconnaissance"], T1584: ["Compromise Infrastructure", "Resource Development"],
@@ -264,6 +254,7 @@ async function fetchKev(status: Any[]) {
     const recs = (p.vulnerabilities ?? []).map((v: Any) => ({
       cve: v.cveID, vendor: v.vendorProject, product: v.product, title: v.vulnerabilityName, date_added: v.dateAdded,
       due_date: v.dueDate, ransomware: String(v.knownRansomwareCampaignUse ?? "").toLowerCase() === "known",
+      required_action: v.requiredAction ?? null, notes: v.notes ?? "", summary: v.shortDescription ?? "", cwes: v.cwes ?? [],
     }));
     status.push({ outlet: "CISA KEV", ok: true, items: recs.length, newest: recs.map((r: Any) => r.date_added).sort().pop() });
     return { version: p.catalogVersion ?? null, recs };
@@ -272,6 +263,74 @@ async function fetchKev(status: Any[]) {
     return null;
   }
 }
+
+// ---------- advisories for organisations ----------
+// Each case carries advice an organisation can act on, built only from the source data: the fixed
+// version from NVD's configurations, the vendor's advisory links from CISA's notes and NVD's
+// references, CISA's required action and deadline; for attack lists, the list itself and the
+// configuration that stops that behaviour. The consistency check rejects any vague step.
+let ADV: Record<string, Any> = {};
+async function nvdAdvisory(cve: string) {
+  const r = await get(`https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=${encodeURIComponent(cve)}`, 20000);
+  const v = (await r.json()).vulnerabilities?.[0]?.cve;
+  if (!v) return { fetched_at: new Date().toISOString(), fixed: [], refs: [] };
+  const fixed: { product: string; before?: string; through?: string }[] = [];
+  for (const conf of v.configurations ?? []) for (const node of conf.nodes ?? []) for (const m of node.cpeMatch ?? []) {
+    if (!m.vulnerable) continue;
+    const parts = String(m.criteria ?? "").split(":");
+    const product = (parts[4] ?? "").replace(/_/g, " ");
+    if (m.versionEndExcluding) fixed.push({ product, before: m.versionEndExcluding });
+    else if (m.versionEndIncluding) fixed.push({ product, through: m.versionEndIncluding });
+  }
+  const refs = (v.references ?? []).filter((x: Any) => (x.tags ?? []).some((t: string) => ["Patch", "Vendor Advisory", "Mitigation", "Release Notes"].includes(t))).map((x: Any) => x.url).filter((u: string) => u.startsWith("https://")).slice(0, 3);
+  const seen = new Set<string>();
+  return { fetched_at: new Date().toISOString(), fixed: fixed.filter((f) => { const k = `${f.product}|${f.before ?? f.through}`; if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 4), refs };
+}
+async function loadAdvisories(prev: Any, cves: string[], status: Any[]) {
+  const out: Record<string, Any> = { ...(prev?.by_cve ?? {}) };
+  const stale = cves.filter((c) => !out[c] || +new Date() - +new Date(out[c].fetched_at) > 24 * 36e5).slice(0, 4);
+  let ok = 0, failed = 0;
+  for (const c of stale) {
+    try { out[c] = await nvdAdvisory(c); ok++; } catch { failed++; }
+  }
+  if (stale.length) status.push({ outlet: "NIST NVD", ok: failed === 0, items: ok, ...(failed ? { error: `${failed} lookups failed` } : {}) });
+  return out;
+}
+const CONFIG_STEP: Record<string, string> = {
+  "SSH brute force": "Set PasswordAuthentication no in sshd_config, use SSH keys, and allow port 22 only from your management addresses.",
+  "Login brute force": "Lock an account after 5 failed sign-ins in 15 minutes, and require multi factor sign-in on webmail, VPN and admin portals.",
+  "Web attack": "Run the OWASP Core Rule Set on your web application firewall in blocking mode for every internet-facing application.",
+  "Mail abuse": "Accept SMTP AUTH only over TLS on port 587, and confirm with an external relay test that your mail servers are not open relays.",
+  "Compromised host": "Report the South African addresses to the owning ISP's abuse desk and to the National Cybersecurity Hub, as totals per network.",
+  "Botnet C2": "Block the Feodo Tracker list at the firewall and in DNS, and alert on any internal machine that connects to it.",
+  Scanning: "Scan your own public address range from outside (for example with nmap) and close every port that does not need to face the internet; SANS ISC lists the most attacked ports at https://isc.sans.edu/data/port.html.",
+};
+function advisoryFor(e: Any): { name: string; steps: string[] } | null {
+  if (e.kind === "exploited") {
+    const product = String(e.title).replace(/ under active exploitation$/i, "");
+    const kev = KEV_BY_CVE.get(e.cve) ?? {};
+    const adv = ADV[e.cve] ?? { fixed: [], refs: [] };
+    const steps: string[] = [];
+    if (adv.fixed?.length) steps.push(`Upgrade ${product} to a fixed release: NVD lists ${adv.fixed.map((f: Any) => (f.before ? `versions before ${f.before}` : `versions up to ${f.through}`)).join(" and ")} as affected (${e.cve}).`);
+    const links = [...new Set([...(String(kev.notes ?? "").match(/https:\/\/[^\s;]+/g) ?? []), ...(adv.refs ?? [])])].filter((u) => !u.includes("nvd.nist.gov")).slice(0, 2);
+    if (links.length) steps.push(`Apply the vendor's fix or mitigation for ${e.cve} as published at ${links.join(" and ")}.`);
+    if (kev.required_action) steps.push(`CISA's required action for ${e.cve}: ${String(kev.required_action).replace(/\.$/, "")}.`);
+    if (e.due_date || kev.due_date) steps.push(`Finish by ${kev.due_date ?? e.due_date}, CISA's deadline for US federal agencies; treat it as the latest date.`);
+    if (kev.ransomware) steps.push(`CISA links ${e.cve} to ransomware campaigns: check that backups of systems running ${product} are offline and restorable.`);
+    return steps.length ? { name: `Advisory for organisations running ${product}`, steps: steps.slice(0, 4) } : null;
+  }
+  const cat = e.kind === "home" ? "Compromised host" : e.category;
+  const [list, url] = e.kind === "network" ? [e.source_name, e.source_url] : (CATEGORY_SOURCE[cat] ?? [e.source_name, e.source_url]);
+  const steps = [
+    e.kind === "home"
+      ? `${fmt(e.metric ?? 0)} South African addresses are on public blocklists this refresh${e.region ? `, most in ${e.region}` : ""}; check whether any sit in your own address range.`
+      : `Block the addresses on the ${list} (${url}) at your firewall or web application firewall; it held ${fmt(e.metric ?? 0)} addresses from ${e.country ?? "this source"} this refresh.`,
+  ];
+  if (CONFIG_STEP[cat]) steps.push(CONFIG_STEP[cat]);
+  if (e.kind !== "home") steps.push(`Search the last 24 hours of logs for successful connections from addresses on the ${list}.`);
+  return { name: `Advisory: ${(CATEGORY_LABEL[cat] ?? cat).toLowerCase()}`, steps };
+}
+const KEV_BY_CVE = new Map<string, Any>();
 
 // ---------- analyst agents (analyst.py) ----------
 function robustZ(series: number[] | undefined) {
@@ -456,8 +515,8 @@ function finish(c: Any, e: Any | undefined, now: Date) {
   if (!e) return;
   const t = e.technique;
   if (MITRE[t]) c.mitre = { id: t, technique: MITRE[t][0], tactic: MITRE[t][1], url: `https://attack.mitre.org/techniques/${t}/` };
-  const pb = PLAYBOOKS[e.kind === "home" ? "Compromised host" : e.category];
-  if (pb) c.playbook = { name: pb[0], steps: pb[1] };
+  const pb = advisoryFor(e);
+  if (pb) c.playbook = pb;
   const an = e.analysis ?? {};
   c.trend = an.trend ?? null;
   const conf = an.confidence === "high" ? 0.8 : an.confidence === "medium" ? 0.6 : 0.4;
@@ -468,7 +527,7 @@ function finish(c: Any, e: Any | undefined, now: Date) {
     factors: [`Analyst agents rate this ${an.confidence ?? "medium"} confidence`, ...(b?.sources ? [`${Math.round((100 * b.multi_vector) / b.sources)} percent of addresses sit on more than one attack list`] : [])],
     evidence: [{ label: e.source_name, url: e.source_url }],
     findings: (an.signals ?? []).map((s: Any) => ({ agent: s.agent, text: s.finding })),
-    steps: c.history, action: an.action,
+    steps: c.history, action: c.playbook?.steps?.[0] ?? an.action,
   };
 }
 function updateCases(prev: Any[], seqIn: Record<string, number>, events: Any[], dec: Record<string, Any>, now: Date) {
@@ -541,8 +600,8 @@ async function main(req: Request): Promise<Response> {
   const now = new Date();
   const at = now.toISOString();
   const status: Any[] = [];
-  const [prevLatest, prevHist, prevEvents, prevSoc, prevSources, dec] = await Promise.all([
-    readFile("latest.json"), readFile("history.json"), readFile("events.json"), readFile("soc.json"), readFile("sources.json"), decisions(),
+  const [prevLatest, prevHist, prevEvents, prevSoc, prevSources, dec, prevAdv] = await Promise.all([
+    readFile("latest.json"), readFile("history.json"), readFile("events.json"), readFile("soc.json"), readFile("sources.json"), decisions(), readFile("advisories.json"),
   ]);
   const [lists, ds, kev] = await Promise.all([fetchLists(status), fetchDshield(prevLatest, now, status), fetchKev(status), loadCountries()]);
   if (!lists.byIp.size) {
@@ -723,6 +782,9 @@ async function main(req: Request): Promise<Response> {
       evidence: "Government catalogue (CISA KEV)", ai_powered: false,
     }, null));
   }
+  // Advisories: CISA's own fields for every flaw, and NVD's fixed versions and vendor links (cached a day).
+  for (const v of kev?.recs ?? []) KEV_BY_CVE.set(v.cve, v);
+  ADV = await loadAdvisories(prevAdv, events.filter((e) => e.kind === "exploited").map((e) => e.cve), status);
   const prior = new Map<string, Any>((prevEvents?.events ?? []).map((e: Any) => [e.id, e]));
   for (const e of events) {
     e.new = !prior.has(e.id);
@@ -825,7 +887,7 @@ async function main(req: Request): Promise<Response> {
     };
   }
 
-  const files: Record<string, unknown> = { "latest.json": latest, "history.json": hist, "events.json": eventsOut, "soc.json": socOut };
+  const files: Record<string, unknown> = { "latest.json": latest, "history.json": hist, "events.json": eventsOut, "soc.json": socOut, "advisories.json": { generated_at: at, source: "NIST NVD and CISA KEV", by_cve: ADV } };
   if (kevOut) files["kev.json"] = kevOut;
   if (srcOut) files["sources.json"] = healthCases(srcOut, consistency, now);
   await writeFiles(files, at);

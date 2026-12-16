@@ -50,7 +50,7 @@ export function caseBrief(c: Any, e: Any | null | undefined, now: Date): string 
   const sev = String(c.severity ?? e?.severity ?? "medium");
   const score = Math.round(Number(c.score ?? e?.score ?? 0));
   const status = `Case ${c.id} is open at ${String(c.state ?? "New").toLowerCase()}, scored ${score}, ${sev}.`;
-  const next = c.playbook?.steps?.[0] ? ` Next step: ${String(c.playbook.steps[0]).replace(/\.$/, "")}.` : "";
+  const next = c.playbook?.steps?.[0] ? ` Advisory: ${String(c.playbook.steps[0]).replace(/\.$/, "")}.` : "";
   const urgent = sev === "critical" ? "Urgent. " : "";
   if (!e) return `${urgent}${c.title}. ${status}${next}`;
   if (e.kind === "exploited") {
@@ -126,6 +126,21 @@ export function buzaTally(events: Any[]) {
   return { findings, checks, passed, held_or_capped: held };
 }
 
+/**
+ * A recommendation must be something an organisation can act on: it names a version, a number, a
+ * CVE, a link, a date or a specific setting, and it does not lean on vague or internal wording.
+ */
+const VAGUE = /\b(asset inventory|as (needed|appropriate)|where (appropriate|applicable)|if applicable|widen the hunt|best practices?|monitor (the situation|closely)|stay vigilant|be aware|review (the )?logs?\.?$|take (appropriate|necessary) (action|steps)|our (environment|network|systems))\b/i;
+const ANCHOR = /(\d|https:\/\/|CVE-\d{4}-\d+|sshd_config|PasswordAuthentication|SMTP AUTH|multi factor|OWASP|Core Rule Set|DNS|firewall|backups?|abuse desk|Cybersecurity Hub)/i;
+export function vagueStep(step: string): string | null {
+  const s = String(step ?? "").trim();
+  if (s.length < 25) return "too short to act on";
+  const v = VAGUE.exec(s);
+  if (v) return `vague wording: "${v[0]}"`;
+  if (!ANCHOR.test(s)) return "names no version, number, CVE, link, date or specific setting";
+  return null;
+}
+
 const minutes = (iso: string | null | undefined, now: Date) => (iso ? (+now - +new Date(iso)) / 6e4 : Infinity);
 
 /**
@@ -169,6 +184,11 @@ export function checkDesk(input: { soc: Any; events: Any; latest?: Any; ages?: R
   });
   add("briefs", "Case briefs", bad.length === 0, bad.length ? `${bad.length} brief${bad.length === 1 ? "" : "s"} disagree with the case: ${bad.slice(0, 3).map((c) => c.id).join(", ")}.` : "Every brief matches its case's score and severity.");
 
+  // Advisories: every recommendation on an open case is specific enough to act on.
+  const vague: string[] = [];
+  for (const c of open) for (const st of c.playbook?.steps ?? []) { const why = vagueStep(st); if (why) vague.push(`${c.id} (${why})`); }
+  add("advisories", "Advisories", vague.length === 0, vague.length ? `${vague.length} recommendation${vague.length === 1 ? " is" : "s are"} too vague to act on: ${vague.slice(0, 3).join(", ")}.` : "Every recommendation names a version, number, link, date or specific setting.");
+
   // Headlines and cases point at findings that exist, with the same severity.
   const byId = new Map(evs.map((e) => [e.id, e]));
   const missingHead = (input.events?.headline ?? []).filter((id: string) => !byId.has(id));
@@ -206,6 +226,8 @@ export function finishDesk(soc: Any, events: Any, latest: Any, ages: Record<stri
   const cases: Any[] = soc.cases ?? [];
   for (const c of cases) {
     if (!isOpen(c)) continue;
+    // A vague recommendation is held back, never shown.
+    if (c.playbook?.steps) c.playbook = { ...c.playbook, steps: c.playbook.steps.filter((st: string) => !vagueStep(st)) };
     const brief = { at: now.toISOString(), agent: "Izwi", title: "Anchor", kind: "brief", text: caseBrief(c, byId.get(c.event_id), now) };
     c.thread = [brief, ...(c.thread ?? []).filter((t: Any) => t.kind !== "brief")];
   }

@@ -37,6 +37,16 @@ const cueText = (c: Cue) => (typeof c === 'string' ? c : c.text);
 const cueVoice = (c: Cue): Voice => (typeof c === 'string' ? 'anchor' : c.voice);
 const cueAgent = (c: Cue): string | undefined => (typeof c === 'string' ? undefined : c.agent);
 
+// A case being read is the top priority: Izwi's hover explanations wait while it plays.
+let caseReading = false;
+/** Mark a case read as playing or finished. Hover explanations are skipped while it plays. */
+export function setCaseReading(on: boolean) {
+  caseReading = on;
+}
+export function isCaseReading(): boolean {
+  return caseReading;
+}
+
 let chosen: SpeechSynthesisVoice | null = null;
 let run = 0;
 let clips: Map<string, string> | null = null;

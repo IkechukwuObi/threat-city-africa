@@ -11,7 +11,7 @@ import type {
 } from "@/lib/types";
 
 import { colourOf, does, styleOf, titled } from "@/lib/titles";
-import { speakLines, stopSpeaking, unlockSpeech } from "@/lib/voice";
+import { setCaseReading, speakLines, stopSpeaking, unlockSpeech } from "@/lib/voice";
 import Guide from "./Guide";
 import { checkDesk, socLead } from "@/lib/consistency";
 import { getLive } from "@/lib/live";
@@ -360,7 +360,7 @@ function CaseFile({ kase, today }: { kase: SocCase; today: string }) {
           )}
           {!closed && (kase.next_step || v.action) && (
             <p style={{ marginTop: 8 }}>
-              <b>Next:</b> {kase.next_step || v.action}
+              <b>Advisory:</b> {kase.playbook?.steps?.[0] ?? v.action}
             </p>
           )}
         </div>
@@ -635,6 +635,11 @@ export default function SocDesk({
     setLine(null);
   }, [kase?.id]);
   useEffect(() => () => stopSpeaking(), []);
+  // While a case is read aloud, Izwi's hover explanations wait.
+  useEffect(() => {
+    setCaseReading(playing);
+    return () => setCaseReading(false);
+  }, [playing]);
 
   const za = events.find((e) => e.id === "home-za") ?? null;
 
@@ -1109,7 +1114,7 @@ export default function SocDesk({
               </ol>
               {kase.playbook && (
                 <div className="sd-playbook">
-                  <h3>Playbook {kase.playbook.name}</h3>
+                  <h3>{/^Advisory/.test(kase.playbook.name) ? kase.playbook.name : `Playbook ${kase.playbook.name}`}</h3>
                   <ol>
                     {kase.playbook.steps.map((s) => (
                       <li key={s}>{s}</li>

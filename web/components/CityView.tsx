@@ -19,7 +19,7 @@ import {
   shotPath,
   shotsFor,
 } from "@/lib/city";
-import { speakLines, stopSpeaking, unlockSpeech } from "@/lib/voice";
+import { setCaseReading, speakLines, stopSpeaking, unlockSpeech } from "@/lib/voice";
 import { safeSourceUrl } from "@/lib/events";
 import type { Arc, Desk, Soc, ThreatEvent } from "@/lib/types";
 import AgentRail from "./AgentRail";
@@ -1148,6 +1148,11 @@ export default function CityView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [listen, shot?.id]);
   useEffect(() => () => stopSpeaking(run.current ?? -1), []);
+  // While the briefing reads a case aloud, Izwi's hover explanations wait.
+  useEffect(() => {
+    setCaseReading(listen);
+    return () => setCaseReading(false);
+  }, [listen]);
 
   // Zoomed out, the map keeps moving by itself: a slow steady pan, which stops the moment you touch it.
   useEffect(() => {

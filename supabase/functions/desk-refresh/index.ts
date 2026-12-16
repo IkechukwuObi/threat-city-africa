@@ -215,12 +215,18 @@ async function breachFindings(items: Item[]) {
 // ---------- soc.py, the evidence rules for breach cases ----------
 type Case = Record<string, any>;
 const TITLE: Record<string, string> = { Gcina: "Case Manager, Gcina", Khetha: "Tier 1 Triage, Khetha", Khaya: "Tier 2 Hunter, Khaya", Lungisa: "Response, Lungisa", Izwi: "SOC Manager, Izwi", Indaba: "Threat Intel, Indaba", Buza: "Verification, Buza", Martin: "Human analyst, Martin" };
-const PLAYBOOK = { name: "PB-BREACH-01 Reported breach", steps: [
-  "Check whether your organisation or a supplier is the one named in the reports.",
-  "If it is a supplier, ask what data of yours it held and when it will notify you.",
-  "Reset shared passwords and warn staff and customers about phishing that uses the leak.",
-  "Under POPIA, a confirmed compromise of personal data must be reported to the Information Regulator.",
+const PLAYBOOK = { name: "Advisory: reported breach", steps: [
+  "Reset passwords that staff reused on the breached service, turn on multi factor sign-in there, and warn staff that phishing may use the leaked data.",
+  "Under POPIA section 22, a confirmed compromise of personal data must be reported to the Information Regulator and to the people affected.",
 ] };
+// Advice for organisations, built from the breach finding itself: who is named, where it was reported.
+function breachAdvisory(e: any) {
+  const org = e?.organisation ?? null;
+  const steps: string[] = [];
+  if (org && e?.source_url?.startsWith("https://")) steps.push(`If ${org} holds your data or is your supplier, ask ${org} what of yours was exposed; the report is at ${e.source_url}.`);
+  if ((e?.outlets ?? []).includes("Have I Been Pwned")) steps.push("Check your organisation's email domain against the breach at https://haveibeenpwned.com/DomainSearch.");
+  return { name: `Advisory: reported breach${org ? ` at ${org}` : ""}`, steps: [...steps, ...PLAYBOOK.steps] };
+}
 const OWNER: Record<string, string> = { New: "Gcina", Triaged: "Khetha", Investigating: "Khaya", "Response recommended": "Lungisa", Monitoring: "Gcina", Closed: "Gcina" };
 const NEXT: Record<string, [string | null, string]> = {
   Triaged: ["Khaya", "Investigate only when new evidence arrives: a second outlet, an official notice or a higher severity."],
@@ -248,7 +254,7 @@ function finishCase(c: Case, e: any) {
   const [na, ns] = NEXT[c.state] ?? [null, ""];
   c.owner = OWNER[c.state] ?? "Gcina"; c.next_agent = na; c.next_step = ns;
   c.stage = Math.max(0, STAGES.indexOf(c.state)); c.queue_state = QUEUE[c.state] ?? c.state;
-  c.tier = c.state === "Closed" ? null : TIER[c.state] ?? null; c.playbook = PLAYBOOK;
+  c.tier = c.state === "Closed" ? null : TIER[c.state] ?? null; c.playbook = breachAdvisory(e);
   c.history = c.history.slice(-8); c.thread = (c.thread ?? []).slice(-12);
   const agents = c.history.map((h: any) => h.agent);
   c.handoffs = agents.filter((a: string, i: number) => i && a !== agents[i - 1]).length;
