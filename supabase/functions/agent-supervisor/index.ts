@@ -5,6 +5,7 @@
 // for the admin page's status strip and the desk's one line. It keeps three days of heartbeats.
 
 import { agentCases, supervise, type Beat } from "./agents.ts";
+import { recentTraces } from "./tracing.ts";
 
 const URL_ = Deno.env.get("SUPABASE_URL")!;
 const KEY = (() => {
@@ -77,12 +78,14 @@ Deno.serve(async (req) => {
     },
     cost: { elevenlabs_chars_today: chars, urgent_cases: urgent },
   };
-  const langfuse = { configured: Boolean(Deno.env.get("LANGFUSE_PUBLIC_KEY") && Deno.env.get("LANGFUSE_SECRET_KEY")), host: (Deno.env.get("LANGFUSE_HOST") ?? Deno.env.get("LANGFUSE_BASE_URL") ?? "https://cloud.langfuse.com").replace(/\/+$/, "") };
+  // Read back the newest traces from Langfuse, so the admin page shows they really landed.
+  const landed = await recentTraces((k) => Deno.env.get(k), 10);
+  const langfuse = { landed, configured: Boolean(Deno.env.get("LANGFUSE_PUBLIC_KEY") && Deno.env.get("LANGFUSE_SECRET_KEY")), host: (Deno.env.get("LANGFUSE_HOST") ?? Deno.env.get("LANGFUSE_BASE_URL") ?? "https://cloud.langfuse.com").replace(/\/+$/, "") };
   const files: Record<string, unknown> = { "agents.json": { ...sup, voice, metrics, langfuse, generated_at: at, by: "Lindela", schedule: "every 15 minutes, apart from the refreshes" } };
   if (sources?.groups?.length) files["sources.json"] = agentCases(sources, sup, now);
   await writeFiles(files, at);
   // Its own heartbeat, and three days of history kept on the free tier.
   await fetch(`${URL_}/rest/v1/agent_runs`, { method: "POST", headers: { ...H, Prefer: "return=minimal" }, body: JSON.stringify([{ agent: "Supervisor", refresh: "agent-supervisor", started_at: at, finished_at: new Date().toISOString(), items: sup.agents.length, errors: sup.agents.filter((a) => a.status !== "on schedule").length, note: sup.summary }]) });
   await fetch(`${URL_}/rest/v1/agent_runs?finished_at=lt.${new Date(+now - 3 * 864e5).toISOString()}`, { method: "DELETE", headers: H });
-  return Response.json({ ok: true, at, summary: sup.summary, elevenlabs_key_set: voice.elevenlabs_key_set, flagged: sup.agents.filter((a) => a.status !== "on schedule").map((a) => `${a.agent} (${a.refresh}): ${a.status}`) });
+  return Response.json({ ok: true, at, langfuse: landed, summary: sup.summary, elevenlabs_key_set: voice.elevenlabs_key_set, flagged: sup.agents.filter((a) => a.status !== "on schedule").map((a) => `${a.agent} (${a.refresh}): ${a.status}`) });
 });

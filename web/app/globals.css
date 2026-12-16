@@ -1007,7 +1007,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--cyan); outline-
 @keyframes ip-wave { to { background-position: 40px 0, 0 0; } }
 @keyframes ip-spin { to { transform: rotate(360deg); } }
 .intro-loading { font-size: 13px; color: var(--text-2); flex: 1 1 160px; }
-.intro-water { display: block; flex: 1 1 100%; width: 100%; height: 50px; }
+.intro-water { display: block; flex: 1 1 100%; width: 100%; height: 46px; }
 @media (max-width: 760px) { .intro-card { left: 12px; right: 12px; width: auto; bottom: 150px; } }
 
 @media (max-width: 1180px) {

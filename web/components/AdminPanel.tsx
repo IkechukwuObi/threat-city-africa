@@ -287,7 +287,11 @@ export default function AdminPanel({ onBack }: { onBack?: () => void } = {}) {
           <h2>Agent quality, speed and cost</h2>
           <p className={agents.langfuse?.configured ? 'adm-ok' : 'adm-sub'}>
             {agents.langfuse?.configured ? (
-              <>Every refresh is traced to Langfuse: one trace per run, a span per agent, scores for Buza&apos;s checks and the consistency check, and the ElevenLabs characters as a generation. <a href={agents.langfuse.host} target="_blank" rel="noopener noreferrer">Open Langfuse</a></>
+              <>Every refresh is traced to Langfuse: one trace per run, a span per agent, scores for Buza&apos;s checks and the consistency check, and the ElevenLabs characters as a generation.{' '}
+                {agents.langfuse.landed?.ok
+                  ? `Langfuse holds ${agents.langfuse.landed.count?.toLocaleString('en-ZA')} traces; the newest is ${agents.langfuse.landed.names?.[0]?.name ?? 'none yet'}${agents.langfuse.landed.names?.[0]?.at ? ` at ${new Date(agents.langfuse.landed.names[0].at).toLocaleTimeString('en-ZA', { timeZone: 'Africa/Johannesburg', hour: '2-digit', minute: '2-digit' })} SAST` : ''}. `
+                  : agents.langfuse.landed?.reason ? `Could not read traces back: ${agents.langfuse.landed.reason}. ` : ''}
+                <a href={agents.langfuse.host} target="_blank" rel="noopener noreferrer">Open Langfuse</a></>
             ) : (
               'Langfuse is ready but has no keys yet. Add LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY and LANGFUSE_HOST as Supabase secrets and the next refresh starts sending traces. Until then these charts read the supervisor\'s own record of the same runs.'
             )}
@@ -468,7 +472,7 @@ function Chart({ title, rows, max }: { title: string; rows: { label: string; val
 
 type Agents = {
   at: string; ok: boolean; summary: string; voice?: { elevenlabs_key_set: boolean };
-  langfuse?: { configured: boolean; host: string };
+  langfuse?: { configured: boolean; host: string; landed?: { ok: boolean; count?: number; names?: { name: string; at: string }[]; reason?: string } };
   metrics?: {
     window: string;
     agents: { agent: string; runs: number; clean_rate: number; avg_seconds: number; items_per_run: number; cost_chars_per_case: number }[];

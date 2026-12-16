@@ -9,7 +9,22 @@
 export type TraceBeat = { agent: string; started_at: string; finished_at: string; items: number; errors: number; note?: string | null };
 export type TraceScore = { name: string; value: number; agent?: string; comment?: string };
 export type TraceGeneration = { name: string; model: string; startTime: string; endTime: string; input?: string; output?: string; units: number; unit: "CHARACTERS" | "TOKENS"; costUsd?: number };
-export type TraceResult = { sent: boolean; status?: number; reason?: string; events?: number };
+export type TraceResult = { sent: boolean; status?: number; reason?: string; events?: number; rejected?: number };
+
+/** Read back the newest traces, to prove they landed. Returns names and times only. */
+export async function recentTraces(env: (k: string) => string | undefined, limit = 10): Promise<{ ok: boolean; count?: number; names?: { name: string; at: string }[]; reason?: string }> {
+  const cfg = langfuseConfig(env);
+  if (!cfg) return { ok: false, reason: "no Langfuse keys set" };
+  try {
+    const r = await fetch(`${cfg.host}/api/public/traces?limit=${limit}`, { headers: { Authorization: `Basic ${btoa(`${cfg.pub}:${cfg.sec}`)}` }, signal: AbortSignal.timeout(10000) });
+    if (!r.ok) return { ok: false, reason: `Langfuse answered ${r.status}` };
+    const j = await r.json();
+    const data = (j?.data ?? []) as { name?: string; timestamp?: string }[];
+    return { ok: true, count: j?.meta?.totalItems ?? data.length, names: data.map((t) => ({ name: String(t.name ?? ""), at: String(t.timestamp ?? "") })) };
+  } catch (e) {
+    return { ok: false, reason: (e instanceof Error ? e.message : String(e)).slice(0, 160) };
+  }
+}
 
 export function langfuseConfig(env: (k: string) => string | undefined) {
   const pub = env("LANGFUSE_PUBLIC_KEY"), sec = env("LANGFUSE_SECRET_KEY");
@@ -58,7 +73,16 @@ export async function sendTrace(env: (k: string) => string | undefined, refresh:
       body: JSON.stringify({ batch }),
       signal: AbortSignal.timeout(10000),
     });
-    return { sent: r.ok || r.status === 207, status: r.status, events: batch.length, ...(r.ok || r.status === 207 ? {} : { reason: (await r.text()).slice(0, 160) }) };
+    const text = await r.text();
+    let rejected = 0, first: string | undefined;
+    try {
+      // Langfuse answers 207 with a list of the events it rejected, if any.
+      const j = JSON.parse(text);
+      rejected = Array.isArray(j?.errors) ? j.errors.length : 0;
+      first = j?.errors?.[0] ? String(j.errors[0].message ?? j.errors[0].error ?? "").slice(0, 160) : undefined;
+    } catch { /* not JSON */ }
+    const ok = (r.ok || r.status === 207) && rejected === 0;
+    return { sent: ok, status: r.status, events: batch.length, ...(rejected ? { rejected } : {}), ...(ok ? {} : { reason: first ?? text.slice(0, 160) }) };
   } catch (e) {
     return { sent: false, reason: (e instanceof Error ? e.message : String(e)).slice(0, 160) };
   }

@@ -2,14 +2,13 @@
 
 import { useEffect, useRef } from "react";
 
-type P = { x: number; y: number; v: number; ph: number; r: number; hue: number };
+type P = { s: number; lane: number; v: number; ph: number; r: number; gold: boolean };
 
 /**
- * The intro loader: a glass pipe that fills with data. Hundreds of small glowing particles stream
- * along it and pool behind the front like water, and each stage's tank fills with swirling particles
- * when the flow reaches it. Drawn on a canvas every frame, so it runs whatever the page's CSS motion
- * rules are. The front reaches stage k exactly as title k appears, so pipe and text stay in step.
- * progressRef holds 0..1 along the whole pipe.
+ * The intro loader: a line of flowing data. Braided streams of small glowing particles run along a
+ * gentle path from the first stage to the front, and each stage marker lights up with a burst as
+ * the stream reaches it. The front reaches stage k exactly as title k appears, so the line and the
+ * text stay in step. Drawn on a canvas every frame. progressRef holds 0..1 along the whole line.
  */
 export default function WaterPipe({
   stages,
@@ -29,115 +28,102 @@ export default function WaterPipe({
     const ctx = cv.getContext("2d");
     if (!ctx) return;
     let raf = 0;
-    const flow: P[] = [];
-    const tanks: P[][] = stages.map(() => []);
+    const ps: P[] = [];
+    const lit: number[] = stages.map(() => -1);
     let last = performance.now();
     const rnd = (a: number, b: number) => a + Math.random() * (b - a);
     const draw = (now: number) => {
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
+      const t = now / 1000;
       const dpr = window.devicePixelRatio || 1;
       const w = cv.clientWidth, h = cv.clientHeight;
       if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, w, h);
-      const pad = 16, y = 18, tube = 12, r = 12;
+      const pad = 16, y0 = 16;
+      const len = w - 2 * pad;
       const n = stages.length;
-      const xs = stages.map((_, k) => pad + ((w - 2 * pad) * k) / (n - 1));
+      const path = (s: number) => [pad + s * len, y0 + Math.sin(s * Math.PI * 3) * 3] as const;
       const p = Math.max(0, Math.min(1, progressRef.current));
-      const front = pad + (w - 2 * pad) * p;
-      const t = now / 1000;
 
-      // Glass pipe.
-      ctx.beginPath();
-      ctx.roundRect(pad, y - tube / 2, w - 2 * pad, tube, tube / 2);
-      ctx.fillStyle = "rgba(255,255,255,0.04)";
-      ctx.fill();
-      ctx.strokeStyle = "rgba(127,231,245,0.30)";
-      ctx.lineWidth = 1;
-      ctx.stroke();
+      // The route ahead: a faint dotted guide.
+      ctx.fillStyle = "rgba(255,255,255,0.18)";
+      for (let s = p; s <= 1; s += 6 / len) {
+        const [x, y] = path(s);
+        ctx.fillRect(x, y - 0.5, 1.5, 1);
+      }
 
-      // Data particles: enough to fill the length behind the front, streaming forward and pooling.
-      const want = Math.floor(Math.max(0, front - pad) * 1.6);
-      while (flow.length < want) flow.push({ x: rnd(pad, Math.max(pad + 1, front)), y: rnd(-1, 1), v: rnd(30, 90), ph: rnd(0, 6.28), r: rnd(0.7, 1.7), hue: Math.random() < 0.12 ? 40 : 188 });
-      if (flow.length > want) flow.length = want;
-      ctx.save();
-      ctx.beginPath();
-      ctx.roundRect(pad, y - tube / 2, w - 2 * pad, tube, tube / 2);
-      ctx.clip();
+      // Particles: dense braided streams from the start to the front.
+      const want = Math.floor(p * 340);
+      while (ps.length < want) ps.push({ s: rnd(0, p), lane: rnd(-1, 1), v: rnd(0.12, 0.3), ph: rnd(0, 6.28), r: rnd(0.6, 1.6), gold: Math.random() < 0.14 });
+      if (ps.length > want) ps.length = want;
       ctx.globalCompositeOperation = "lighter";
-      // a faint body of light behind the particles, so it reads as filled
-      if (front > pad) {
-        const g = ctx.createLinearGradient(pad, 0, front, 0);
-        g.addColorStop(0, "rgba(47,179,212,0.10)");
-        g.addColorStop(1, "rgba(127,231,245,0.30)");
+      for (const q of ps) {
+        q.s += q.v * dt;
+        if (q.s > p) { q.s = Math.random() * 0.02; q.v = rnd(0.12, 0.3); }
+        const [x, y] = path(q.s);
+        // three braided strands that cross and separate as they flow
+        const strand = Math.sin(q.s * 40 + q.ph * 3 - t * 3) * 4.5 * q.lane;
+        const near = Math.max(0, 1 - (p - q.s) * 20);
+        const a = 0.45 + 0.4 * Math.abs(Math.sin(t * 3 + q.ph)) + near * 0.3;
+        ctx.fillStyle = q.gold ? `rgba(233,196,106,${Math.min(1, a)})` : `rgba(127,231,245,${Math.min(1, a)})`;
+        ctx.beginPath();
+        ctx.arc(x, y + strand, q.r + near * 0.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // the front: a bright head with a soft glow
+      if (p > 0) {
+        const [fx, fy] = path(p);
+        const g = ctx.createRadialGradient(fx, fy, 0, fx, fy, 16);
+        g.addColorStop(0, "rgba(255,255,255,0.95)");
+        g.addColorStop(0.25, "rgba(127,231,245,0.55)");
+        g.addColorStop(1, "rgba(127,231,245,0)");
         ctx.fillStyle = g;
-        ctx.fillRect(pad, y - tube / 2, front - pad, tube);
-      }
-      for (const q of flow) {
-        q.x += q.v * dt;
-        if (q.x > front) { q.x = pad + Math.random() * 6; q.v = rnd(30, 90); }
-        // near the front they crowd and slow, like water piling up
-        const near = Math.max(0, 1 - (front - q.x) / 40);
-        const yy = y + q.y * (tube / 2 - 2) * (1 - near * 0.3) + Math.sin(t * 4 + q.ph + q.x / 12) * 1.4;
-        ctx.fillStyle = q.hue === 40 ? `rgba(233,196,106,${0.75 + near * 0.25})` : `rgba(127,231,245,${0.55 + near * 0.45})`;
         ctx.beginPath();
-        ctx.arc(q.x, yy, q.r + near * 0.6, 0, Math.PI * 2);
+        ctx.arc(fx, fy, 16, 0, Math.PI * 2);
         ctx.fill();
       }
-      // the front: a bright, wobbling crest of data
-      if (front > pad) {
-        const crest = ctx.createRadialGradient(front, y, 0, front, y, 14);
-        crest.addColorStop(0, "rgba(255,255,255,0.9)");
-        crest.addColorStop(0.3, "rgba(127,231,245,0.6)");
-        crest.addColorStop(1, "rgba(127,231,245,0)");
-        ctx.fillStyle = crest;
-        ctx.fillRect(front - 14, y - tube / 2, 18, tube);
-      }
-      ctx.restore();
+      ctx.globalCompositeOperation = "source-over";
 
-      // Stage tanks: particles swirl in and pool as the flow arrives.
-      xs.forEach((x, k) => {
-        const reached = front >= x - 1;
-        const level = reached ? Math.min(1, 0.25 + (front - x) / 40) : 0;
-        const pool = tanks[k];
-        const target = Math.round(level * 70);
-        while (pool.length < target) pool.push({ x: rnd(-r, r), y: r, v: rnd(1, 2.5), ph: rnd(0, 6.28), r: rnd(0.8, 1.6), hue: Math.random() < 0.15 ? 40 : 188 });
-        ctx.beginPath();
-        ctx.arc(x, y, r, 0, Math.PI * 2);
-        ctx.fillStyle = "rgba(6,10,17,0.9)";
-        ctx.fill();
-        ctx.save();
-        ctx.beginPath();
-        ctx.arc(x, y, r - 1, 0, Math.PI * 2);
-        ctx.clip();
-        ctx.globalCompositeOperation = "lighter";
-        const surface = y + r - level * 2 * r;
-        for (const q of pool) {
-          // each settles below the surface and drifts in a slow eddy
-          const homeY = surface + 2 + ((q.ph * 37) % (Math.max(2, y + r - surface - 2)));
-          q.y += (homeY - (y + q.y)) * 0.08;
-          const px = x + q.x + Math.sin(t * q.v + q.ph) * 2.2;
-          const py = y + q.y + Math.cos(t * q.v * 0.8 + q.ph) * 1.2;
-          ctx.fillStyle = q.hue === 40 ? "rgba(233,196,106,0.85)" : "rgba(127,231,245,0.8)";
-          ctx.beginPath();
-          ctx.arc(px, py, q.r, 0, Math.PI * 2);
-          ctx.fill();
-        }
-        ctx.restore();
+      // Stage markers: light up with a burst when the stream arrives.
+      for (let k = 0; k < n; k++) {
+        const s = k / (n - 1);
+        const [x, y] = path(s);
+        const reached = p >= s - 0.002;
+        if (reached && lit[k] < 0) lit[k] = t;
         const on = k === activeRef.current;
+        if (lit[k] >= 0) {
+          const age = t - lit[k];
+          if (age < 0.9) {
+            ctx.strokeStyle = `rgba(127,231,245,${0.8 * (1 - age / 0.9)})`;
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(x, y, 6 + age * 24, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+          // a few particles orbit a reached stage
+          ctx.globalCompositeOperation = "lighter";
+          for (let j = 0; j < 6; j++) {
+            const ang = t * (on ? 2.4 : 1.2) + (j * Math.PI) / 3;
+            ctx.fillStyle = j % 3 ? "rgba(127,231,245,0.8)" : "rgba(233,196,106,0.85)";
+            ctx.beginPath();
+            ctx.arc(x + Math.cos(ang) * 8, y + Math.sin(ang) * 8, 1.1, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.globalCompositeOperation = "source-over";
+        }
         ctx.beginPath();
-        ctx.arc(x, y, r, 0, Math.PI * 2);
-        ctx.lineWidth = on ? 2.5 : 1.5;
-        ctx.strokeStyle = on ? "#ffffff" : reached ? "#7fe7f5" : "rgba(255,255,255,0.35)";
-        if (on) { ctx.shadowColor = "rgba(127,231,245,0.9)"; ctx.shadowBlur = 12 + Math.sin(t * 5) * 4; }
-        ctx.stroke();
+        ctx.arc(x, y, on ? 5 : 3.5, 0, Math.PI * 2);
+        ctx.fillStyle = reached ? (on ? "#ffffff" : "#7fe7f5") : "rgba(255,255,255,0.3)";
+        if (on) { ctx.shadowColor = "rgba(127,231,245,0.95)"; ctx.shadowBlur = 14 + Math.sin(t * 5) * 4; }
+        ctx.fill();
         ctx.shadowBlur = 0;
         ctx.font = `${on ? 600 : 400} 11px Inter, system-ui, sans-serif`;
-        ctx.textAlign = "center";
-        ctx.fillStyle = reached ? "#ffffff" : "rgba(255,255,255,0.6)";
-        ctx.fillText(stages[k], x, y + r + 15);
-      });
+        ctx.textAlign = k === 0 ? "left" : k === n - 1 ? "right" : "center";
+        ctx.fillStyle = reached ? "#ffffff" : "rgba(255,255,255,0.55)";
+        ctx.fillText(stages[k], k === 0 ? x - 4 : k === n - 1 ? x + 4 : x, y + 22);
+      }
       raf = requestAnimationFrame(draw);
     };
     raf = requestAnimationFrame(draw);
