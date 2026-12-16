@@ -1,7 +1,8 @@
 // Loads DB-IP Lite (CC BY 4.0, https://db-ip.com) into the geo tables the attack refresh reads.
-// Country ranges come from the @ip-location-db/dbip-country npm package; South African
+// Country ranges come from pipeline/reference/dbip-country-ipv4-num.csv.gz (DB-IP, via the
+// @ip-location-db/dbip-country npm package); South African
 // provinces come from pipeline/reference/dbip-za-provinces.csv in the repo (built from DB-IP's
-// city database). Run by hand once a month, in parts: ?what=za, or ?what=country&part=0..5.
+// city database). Run by hand once a month, in parts: ?what=za, or ?what=country&part=0..8.
 
 const UA = "threat-city-pipeline/0.1 (portfolio research project)";
 const URL_ = Deno.env.get("SUPABASE_URL")!;
@@ -13,7 +14,7 @@ const H: Record<string, string> = KEY.startsWith("sb_")
   ? { apikey: KEY, "Content-Type": "application/json" }
   : { apikey: KEY, Authorization: `Bearer ${KEY}`, "Content-Type": "application/json" };
 const ZA_CSV = "https://raw.githubusercontent.com/IkechukwuObi/threat-city-africa/main/pipeline/reference/dbip-za-provinces.csv";
-const PART = 60000;
+const PART = 40000;
 
 async function keyOk(req: Request) {
   const given = req.headers.get("x-desk-key");
@@ -22,19 +23,13 @@ async function keyOk(req: Request) {
   return r.ok && (await r.json())[0]?.key === given;
 }
 
+// The country CSV, kept gzipped in the repo (same DB-IP release as the npm package), so each
+// part reads a 3 MB file instead of unpacking the whole 14 MB package.
+const COUNTRY_GZ = "https://raw.githubusercontent.com/IkechukwuObi/threat-city-africa/main/pipeline/reference/dbip-country-ipv4-num.csv.gz";
 async function countryCsv(): Promise<string> {
-  const meta = await (await fetch("https://registry.npmjs.org/@ip-location-db/dbip-country/latest", { headers: { "User-Agent": UA } })).json();
-  const res = await fetch(meta.dist.tarball, { headers: { "User-Agent": UA } });
-  const tar = new Uint8Array(await new Response(res.body!.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
-  let off = 0;
-  while (off + 512 <= tar.length) {
-    const name = new TextDecoder().decode(tar.subarray(off, off + 100)).replace(/\0.*$/s, "");
-    if (!name) break;
-    const size = parseInt(new TextDecoder().decode(tar.subarray(off + 124, off + 136)).replace(/\0.*$/s, "").trim(), 8);
-    if (name.endsWith("dbip-country-ipv4-num.csv")) return new TextDecoder().decode(tar.subarray(off + 512, off + 512 + size));
-    off += 512 + Math.ceil(size / 512) * 512;
-  }
-  throw new Error("country csv not found in the package");
+  const res = await fetch(COUNTRY_GZ, { headers: { "User-Agent": UA } });
+  if (!res.ok) throw new Error(`country csv ${res.status}`);
+  return await new Response(res.body!.pipeThrough(new DecompressionStream("gzip"))).text();
 }
 
 async function insert(table: string, rows: unknown[]) {
