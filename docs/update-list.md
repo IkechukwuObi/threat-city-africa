@@ -25,15 +25,23 @@ Source: the audit of 16 Dec 2026 and the debate with Martin. Status as of 16 Dec
 15. **Alert colours:** one severity scale everywhere: critical red, high orange, medium yellow, low teal. City shots are coloured by severity, and a flaw that got through is always red. Idle building rings are neutral, not blue.
 16. **Freezing alerts:** two causes fixed. The briefing loop did not restart when the desk stopped leading it, and a browser that never reports the end of speech stalled the loop; both now move on.
 17. **City camera:** a slow continuous tour over greater Johannesburg (CBD, Rosebank, Sandton, Midrand, Fourways, Muldersdrift, Randburg, Soweto, Kempton Park). Hotspots (critical, high, or got through) pull the camera in and it lingers before the tour carries on.
+18. **Consistency check on every refresh (16 Dec):** Lindela reads every agent line back against the case and finding data on both Supabase refreshes: the SOC Lead's line, the open count, the shift handover, every case brief, the headlines, each case's severity, Buza's tile, the South African count, and each panel's age (35 minutes at most). A line that disagrees is held back, a health case opens, and the desk shows a warning; the case closes once the line matches. The same file runs in the site, so the page checks itself too. 15 tests, including the SOC Lead bug and the stuck Buza tile.
+19. **SOC Lead line fixed:** it was read from the old pipeline's running order, so it stayed quiet while two high cases were open. It is now built from the live cases.
+20. **Fact-checked by Buza:** the tile was stuck because the Supabase refresh saved the held count under another name and counted findings (fixed at 20). It now counts every individual check on the findings on the desk (three per finding) and the checks run today. Exploited flaws and breaches get real checks of their own, and the tile's explanation lists the checks that actually run.
+21. **Case briefs, newsroom style:** every case now opens with a two or three sentence brief from Izwi: what is happening and why it matters, who it touches (the South African angle when the data has one), the case status and score, then the next step. Built only from the finding's own fields, and checked by the consistency check.
+22. **South African alerts by town:** DB-IP's town for every South African range (32,517 ranges, 767 towns) is in the database. South African traffic in the city view spreads over each town with three or more listed addresses, labelled "approximate, ISP location". Towns in Johannesburg land where they are; towns elsewhere come in from the city's edge on their side.
+23. **Live event feed:** shows when each finding was last confirmed on its feed, with when it first came onto the desk; breaches read "Reported breach"; the news ticker reads the Supabase news refresh.
+24. **City view layout:** the briefing and the SOC desk share one column on the right, so they stack and never overlap. The alert list folds into a small "Alerts" button.
+25. **Motion switch:** with the device's reduce-motion setting on, the city was holding still on purpose (no camera tour, alerts not moving). The city now says so on screen, with a switch to turn motion on that is remembered.
+26. **Izwi's hover guide:** she explains each part the first time it is pointed at, then stays quiet; a small (i) on the part replays her explanation. A Mute button is remembered between visits. Free voices only.
 
 ## Open
 
-- **City alerts bunch in central Johannesburg:** proposal waiting on Martin (see the report). No location is invented until he picks an option.
 - **GitHub Actions:** disabled at account level; a GitHub Support ticket is needed. The Supabase refresh no longer depends on it.
 - **BusinessTech** refuses Supabase's servers; its Google News route is rate limited at times.
 - **DShield top ports:** the SANS ports endpoint returns no rows to the refresh (it did the same for the Python pipeline); the DShield block list works.
 - **Still from the Python pipeline only:** the on-air running order (desk.json), the change log and the scoreboard. They are not refreshed on Supabase yet.
-- **Live event feed label:** breach items show as Advisory, not Reported breach.
+- **City view not checked on screen by Claude:** the cloud browser here has no WebGL, so the 3D city (camera tour, layout, town alerts) needs Martin's eyes or a connected Chrome.
 
 ## Proposed in the audit, not agreed yet
 
