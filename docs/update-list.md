@@ -42,13 +42,14 @@ Source: the audit of 16 Dec 2026 and the debate with Martin. Status as of 16 Dec
 32. **Verifier rule for advice:** the consistency check rejects any recommendation that is vague or internal (asset inventory, best practices, stay vigilant) or names no version, number, CVE, link, date or setting, and such a step is held back. 2 tests.
 33. **Izwi's priority:** a case being read aloud is never interrupted by hover. Hover explanations are skipped while a case plays, each part is explained once per browser session and again only after 30 minutes, and the (i) replays on demand.
 34. **ElevenLabs is the primary voice:** the key is a Supabase secret (checked by name only). A voice step runs on its own schedule (10, 25, 40 and 55 past) and voices the SOC Lead line, every line of the open critical and high cases and every case brief in each agent's ElevenLabs voice (eleven_flash_v2_5). Each line is saved once in a public audio bucket, so it is never paid for twice. Characters are logged per run with today's and this month's totals, under a daily cap of 20,000 characters (the ELEVENLABS_DAILY_CHARS secret changes it). If ElevenLabs fails or the cap is reached, the site plays the free pre-rendered clips or the browser's South African voice. Test: the ONLYOFFICE brief (431 characters) was voiced, saved and replayed from the cache with no second charge. Admin shows the voice source and usage; the supervisor watches the step.
+35. **Hover guide in ElevenLabs:** the voice step reads Izwi's guide lines from the site's own source (a test keeps the two identical) and voices them once in her ElevenLabs voice; after that they replay from the saved copies.
+36. **CodeRabbit review:** pull request 7 shows all of 16 December's changes against the repo as it was the night before, for CodeRabbit to review. It is review only and will not be merged.
 
 ## Open
 
 - **GitHub Actions:** disabled at account level; a GitHub Support ticket is needed. The Supabase refresh no longer depends on it.
 - **BusinessTech** refuses Supabase's servers; its Google News route is rate limited at times.
 - **DShield top ports:** the SANS ports endpoint returns no rows to the refresh (it did the same for the Python pipeline); the DShield block list works.
-- **Hover guide voice:** the guide's explanations still use the free pre-rendered clips; they are not yet in the ElevenLabs voice step.
 - **Still from the Python pipeline only:** the on-air running order (desk.json), the change log and the scoreboard. They are not refreshed on Supabase yet.
 - **City view not checked on screen by Claude:** the cloud browser here has no WebGL, so the 3D city (camera tour, layout, town alerts) needs Martin's eyes or a connected Chrome.
 
