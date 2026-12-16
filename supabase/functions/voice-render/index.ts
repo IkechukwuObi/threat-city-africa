@@ -91,7 +91,7 @@ Deno.serve(async (req) => {
   const thisMonth = usage.month?.month === month ? usage.month : { month, chars: 0 };
   const runCap = Math.min(RUN_CAP, Number(u.searchParams.get("max") ?? RUN_CAP));
   const lines = linesFrom(soc, u.searchParams.get("case"));
-  let sent = 0, voiced = 0, cached = 0, failed = 0;
+  let sent = 0, voiced = 0, cached = 0, failed = 0, credits = 0;
   let stopped: string | null = EL_KEY ? null : "no ElevenLabs key set";
   const voices: Record<string, string> = EL_KEY ? await fetch(VOICES_URL, { headers: { "User-Agent": UA } }).then((r) => (r.ok ? r.json() : {})).catch(() => ({})) : {};
   const done: { why: string; agent: string; chars: number; url: string }[] = [];
@@ -118,7 +118,9 @@ Deno.serve(async (req) => {
         if ([401, 402, 403, 429].includes(r.status) || /quota|credits/i.test(msg)) stopped = `ElevenLabs answered ${r.status}: ${msg}`;
         continue;
       }
-      const cost = Number(r.headers.get("character-cost") ?? l.text.length) || l.text.length;
+      // Characters sent count toward the cap; ElevenLabs' own charge (its character-cost header) is logged beside them.
+      const cost = l.text.length;
+      credits += Number(r.headers.get("character-cost") ?? 0) || 0;
       const mp3 = new Uint8Array(await r.arrayBuffer());
       const up = await fetch(`${URL_}/storage/v1/object/voice/${path}`, { method: "POST", headers: { ...H, "Content-Type": "audio/mpeg", "x-upsert": "true", "Cache-Control": "31536000" }, body: mp3 });
       if (!up.ok) { failed++; stopped = `storage upload ${up.status}`; continue; }
@@ -134,7 +136,7 @@ Deno.serve(async (req) => {
   // Keep the clips for lines still on the desk, plus the newest 300.
   const live = new Set(linesFrom(soc, null).map((l) => `${l.key}|${l.text}`));
   const keep = Object.fromEntries(Object.entries(clips).filter(([k], i, all) => live.has(k) || i >= all.length - 300));
-  const run = { at, lines: lines.length, voiced, cached, failed, chars: sent, stopped };
+  const run = { at, lines: lines.length, voiced, cached, failed, chars: sent, elevenlabs_charge: credits, stopped };
   const body = {
     engine: "ElevenLabs", model: MODEL, fallback: "pre-rendered free clips (Microsoft Leah and Luke, Kokoro), else the browser's South African voice",
     key_set: Boolean(EL_KEY), daily_cap: DAILY_CAP, clips: keep,
