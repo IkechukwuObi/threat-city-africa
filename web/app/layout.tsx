@@ -19,7 +19,7 @@ export const metadata: Metadata = {
   metadataBase: new URL('https://threat-city-africa.vercel.app'),
   openGraph: {
     title: 'Threat City Africa',
-    description: 'A simulated SOC run by AI agents on real public threat feeds. It protects no network.',
+    description: 'A live, AI run SOC on real South African and global threat intelligence: public attack feeds, exploited flaws and breach news.',
     images: [{ url: '/og.png', width: 1200, height: 630, alt: 'Threat City Africa, a SOC run by AI agents' }],
   },
   twitter: { card: 'summary_large_image', images: ['/og.png'] },

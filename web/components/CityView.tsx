@@ -124,14 +124,26 @@ const TERRAIN_CREDIT =
   '<a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank" rel="noopener">Terrain Tiles</a> by Mapzen, on AWS Open Data';
 // The headlines move to the next case this often (or when Izwi finishes speaking).
 const CAPTION_MS = 9000;
+/** Stops for the camera tour over greater Johannesburg: real places, for the camera only. */
+const JHB_TOUR = [
+  { name: "Johannesburg CBD", lat: -26.2041, lng: 28.0473 },
+  { name: "Rosebank", lat: -26.1458, lng: 28.0436 },
+  { name: "Sandton", lat: -26.1076, lng: 28.0567 },
+  { name: "Midrand", lat: -25.9992, lng: 28.1263 },
+  { name: "Fourways", lat: -26.0167, lng: 28.0067 },
+  { name: "Muldersdrift", lat: -26.0456, lng: 27.8506 },
+  { name: "Randburg", lat: -26.0936, lng: 27.9986 },
+  { name: "Soweto", lat: -26.2485, lng: 27.854 },
+  { name: "Kempton Park", lat: -26.1, lng: 28.233 },
+];
 // The featured attack: the camera settles first, then one bright line flies in and strikes.
 const SETTLE = 1700;
 const FEATURE_FLY = 2300;
 const PILLAR_M = 1600;
 const CITY_PITCH = 55;
 
-const STOPPED: [number, number, number] = [79, 216, 255];
-const THROUGH: [number, number, number] = [255, 59, 92];
+const STOPPED: [number, number, number] = [116, 194, 189];
+const THROUGH: [number, number, number] = [240, 98, 87];
 
 function reducedMotion() {
   return (
@@ -178,8 +190,15 @@ function sting() {
 const cityZoom = () =>
   CITY_ZOOM -
   (typeof window !== "undefined" && window.innerWidth < 720 ? 0.6 : 0);
+// Severity colours, the same scale as the desk: critical red, high orange, medium yellow, low teal.
+// A flaw that got through is always red, whatever its score.
+const SEV_RGB: Record<string, RGB> = {
+  critical: [240, 98, 87],
+  high: [242, 153, 74],
+  medium: [242, 201, 76],
+};
 const colourOf = (s: Shot): RGB =>
-  s.outcome === "through" ? THROUGH : STOPPED;
+  s.outcome === "through" ? THROUGH : (s.severity && SEV_RGB[s.severity]) || STOPPED;
 
 /** Everything the overlay draws at one moment of the volley. */
 function frame(
@@ -488,6 +507,7 @@ export default function CityView({
   shotsRef.current = shots;
   // When you last moved the map yourself: nothing else moves the camera for 30 seconds after.
   const heldAt = useRef(0);
+  const hotAt = useRef(0);
   const touchedAt = useRef(0);
   const [failed, setFailed] = useState(false);
   const [sat, setSat] = useState(false);
@@ -1033,6 +1053,11 @@ export default function CityView({
     featStart.current = performance.now() + (still ? 0 : SETTLE);
     // Never take the camera back while you are moving it or looking at the wider map.
     if (Date.now() - heldAt.current < 30000 || m.getZoom() < 9) return;
+    // Over Johannesburg the camera tours the city on its own; only a hotspot (critical, high, or a
+    // flaw that got through) pulls it in, and it lingers there before the tour picks up again.
+    const hotspot = shot.outcome === "through" || shot.severity === "critical" || shot.severity === "high";
+    if (city.id === "jhb" && !hotspot) return;
+    hotAt.current = Date.now();
     m.stop();
     // One steady camera: a gentle glide that never swings out and back in. Places that are not in
     // the city (a feed from elsewhere in South Africa) sit in a mid zoom, not a country-wide view.
@@ -1065,7 +1090,7 @@ export default function CityView({
       CAPTION_MS,
     );
     return () => clearTimeout(id);
-  }, [fi, shots.length, ready, playing, focus, listen, brief]);
+  }, [fi, shots.length, ready, playing, focus, listen, brief, withDesk, followId]);
   const run = useRef<number | undefined>(undefined);
   useEffect(() => {
     if (!listen || !shot) return;
@@ -1096,7 +1121,14 @@ export default function CityView({
       },
     );
     run.current = mine;
-    return () => stopSpeaking(mine);
+    // Some browsers never fire the end of speech; move on anyway so the briefing cannot stall.
+    const guard = window.setTimeout(() => {
+      if (run.current === mine && playing && !focus && !brief) setFi((i) => (i + 1) % Math.max(1, shots.length));
+    }, 45000);
+    return () => {
+      clearTimeout(guard);
+      stopSpeaking(mine);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [listen, shot?.id]);
   useEffect(() => () => stopSpeaking(run.current ?? -1), []);
@@ -1113,19 +1145,35 @@ export default function CityView({
     return () => clearInterval(id);
   }, [ready, still]);
 
-  // A slow drift of the camera while it plays, so the city never sits dead still.
+  // A slow, continuous tour while it plays. Over Johannesburg the camera glides between real parts
+  // of the metro (the camera only: no finding is placed by this tour); elsewhere it turns slowly.
+  // A hotspot takes the camera for a while, then the tour carries on from the nearest stop.
   useEffect(() => {
     const m = mapRef.current;
     if (!m || !ready || still || !playing || focus) return;
+    let stop = 0;
     const id = window.setInterval(() => {
-      if (!m.isMoving() && Date.now() - heldAt.current > 30000)
-        m.easeTo({
-          bearing: m.getBearing() + 5,
-          duration: 7800,
-          easing: (x: number) => x,
-        });
-    }, 8000);
+      if (m.isMoving() || Date.now() - heldAt.current < 30000 || Date.now() - hotAt.current < 20000) return;
+      if (city.id === "jhb") {
+        const c = m.getCenter();
+        if (stop === 0) {
+          // Start from the stop nearest the camera, so the tour never jumps across the city.
+          let best = 0, d = Infinity;
+          JHB_TOUR.forEach((p, i) => {
+            const dd = (p.lng - c.lng) ** 2 + (p.lat - c.lat) ** 2;
+            if (dd < d) { d = dd; best = i; }
+          });
+          stop = best;
+        }
+        stop = (stop + 1) % JHB_TOUR.length;
+        const p = JHB_TOUR[stop];
+        m.easeTo({ center: [p.lng, p.lat], zoom: cityZoom() + 0.2, pitch: 58, bearing: m.getBearing() + 8, duration: 15500, easing: (x: number) => x, essential: true });
+      } else {
+        m.easeTo({ bearing: m.getBearing() + 5, duration: 7800, easing: (x: number) => x });
+      }
+    }, 16000);
     return () => clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, still, playing, cityId, focus]);
 
   // The volley, drawn straight to the overlay each frame (no React render per frame).
@@ -1232,9 +1280,9 @@ export default function CityView({
             highlightColor: [255, 255, 255, 90],
             onClick: pick,
             getFillColor: (d) =>
-              hit[d.id] ? [...THROUGH, 40] : [79, 216, 255, 22],
+              hit[d.id] ? [...THROUGH, 40] : [215, 220, 230, 18],
             getLineColor: (d) =>
-              hit[d.id] ? [...THROUGH, 200] : [79, 216, 255, 150],
+              hit[d.id] ? [...THROUGH, 200] : [215, 220, 230, 120],
             getLineWidth: 2,
             lineWidthUnits: "pixels",
             updateTriggers: { getFillColor: [hit], getLineColor: [hit] },

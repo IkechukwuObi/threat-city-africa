@@ -1,6 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import SourcesPanel, { SOURCES_CSS } from '../../components/SourcesPanel';
+import type { Sources } from '../../lib/types';
 
 const URL_ = 'https://zrzcjwnqibgowgodeimx.supabase.co';
 // A publishable key, the same one the public site uses. It reads nothing private on its own: the
@@ -73,6 +75,7 @@ export default function Admin() {
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState<string | null>(null);
   const [said, setSaid] = useState('');
+  const [sources, setSources] = useState<Sources | null>(null);
 
   // The sign in link brings the visitor back here with the session in the address fragment.
   useEffect(() => {
@@ -91,6 +94,11 @@ export default function Admin() {
 
   const load = useCallback(async (t: string) => {
     setState('loading');
+    // Every source and Lindela's health cases, from the live refresh (sources.json).
+    fetch(`${URL_}/rest/v1/site_files?select=body&name=eq.sources.json`, { headers: { apikey: KEY }, cache: 'no-store' })
+      .then((x) => (x.ok ? x.json() : []))
+      .then((rows: { body: Sources }[]) => setSources(rows[0]?.body ?? null))
+      .catch(() => {});
     try {
       const r = await fetch(`${URL_}/rest/v1/admin_health?select=body&id=eq.sources`, {
         headers: { apikey: KEY, Authorization: `Bearer ${t}` },
@@ -181,15 +189,15 @@ export default function Admin() {
 
   return (
     <main className="adm">
-      <style>{CSS}</style>
+      <style>{CSS + SOURCES_CSS}</style>
       <header className="adm-head">
         <div className="adm-brand">
           <svg viewBox="0 0 64 64" aria-hidden width="38" height="38">
             <rect width="64" height="64" rx="14" fill="#150d09" />
-            <circle cx="32" cy="32" r="26" fill="none" stroke="#f4b942" strokeWidth="3" />
-            <path d="M14 46V36h6V28h7V46zM30 46V18h8v28zM41 46V30h7v16z" fill="#f4b942" />
-            <path d="M14 46h36" stroke="#c4452b" strokeWidth="3" />
-            <circle cx="46" cy="16" r="5" fill="#c4452b" />
+            <path d="M32 6 54 14v16c0 14-9.5 23.5-22 28C19.5 53.5 10 44 10 30V14z" fill="#f4b942" />
+            <path d="M18 44V34h6v10zM26 44V22h4v-6h4v6h4v22zM40 44V30h6v14z" fill="#150d09" />
+            <rect x="16" y="44" width="32" height="3" rx="1.5" fill="#150d09" />
+            <circle cx="47" cy="17" r="6" fill="#c4452b" stroke="#150d09" strokeWidth="2" />
           </svg>
           <div>
             <h1>Pipeline control room</h1>
@@ -231,8 +239,13 @@ export default function Admin() {
           {msg && <p className="adm-bad">{msg}</p>}
         </section>
       )}
-      {token && state === 'empty' && <p className="adm-card">Signed in. No health record yet: it is written at the end of each pipeline refresh. Run the refresh on your laptop and this fills in within a minute.</p>}
+      {token && state === 'empty' && <p className="adm-card">Signed in. The engine record from the Python pipeline is not there yet; the live source health above comes from the Supabase refresh every 15 minutes.</p>}
       {token && state === 'error' && <p className="adm-card adm-bad">Could not read the health record. It retries every minute.</p>}
+      {token && sources && (
+        <section className="adm-card adm-sources">
+          <SourcesPanel sources={sources} stale={false} />
+        </section>
+      )}
       {data && (
         <>
           <section className="adm-top">

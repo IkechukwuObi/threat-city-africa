@@ -60,7 +60,7 @@ export const CHAPTERS: Chapter[] = [
     skill: 'UEBA',
     ready: false,
     narration:
-      'Behavioural baselines for a simulated Johannesburg enterprise, surfacing the deviations that signal account compromise and insider risk.',
+      'Behavioural baselines for a Johannesburg enterprise scenario, surfacing the deviations that signal account compromise and insider risk.',
     points: [],
   },
   {

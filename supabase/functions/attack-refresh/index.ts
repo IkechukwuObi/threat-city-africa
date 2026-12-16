@@ -11,7 +11,19 @@
 // analyst.py and the evidence rules in soc.py and socops.py. Everything is computed from the
 // feeds; nothing is invented.
 
-import { COUNTRIES } from "./countries.ts";
+// Country names, centres and continents: pipeline/reference/countries.csv in the repo.
+const COUNTRIES_CSV = "https://raw.githubusercontent.com/IkechukwuObi/threat-city-africa/main/pipeline/reference/countries.csv";
+let COUNTRIES: Record<string, [string, number, number, string]> = {};
+async function loadCountries() {
+  const r = await fetch(COUNTRIES_CSV, { headers: { "User-Agent": "threat-city-pipeline/0.1 (portfolio research project)" } });
+  if (!r.ok) throw new Error(`countries.csv ${r.status}`);
+  const out: typeof COUNTRIES = {};
+  for (const line of (await r.text()).trim().split("\n").slice(1)) {
+    const [iso2, name, lat, lng, continent] = line.split(",");
+    out[iso2] = [name, +lat, +lng, continent];
+  }
+  COUNTRIES = out;
+}
 
 const UA = "threat-city-pipeline/0.1 (portfolio research project)";
 const URL_ = Deno.env.get("SUPABASE_URL")!;
@@ -534,7 +546,7 @@ Deno.serve(async (req) => {
   const [prevLatest, prevHist, prevEvents, prevSoc, prevSources, dec] = await Promise.all([
     readFile("latest.json"), readFile("history.json"), readFile("events.json"), readFile("soc.json"), readFile("sources.json"), decisions(),
   ]);
-  const [lists, ds, kev] = await Promise.all([fetchLists(status), fetchDshield(prevLatest, now, status), fetchKev(status)]);
+  const [lists, ds, kev] = await Promise.all([fetchLists(status), fetchDshield(prevLatest, now, status), fetchKev(status), loadCountries()]);
   if (!lists.byIp.size) {
     return new Response(JSON.stringify({ ok: false, at, reason: "no attack list answered", status }), { status: 502, headers: { "Content-Type": "application/json" } });
   }

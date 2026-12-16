@@ -9,7 +9,7 @@ import type {
   Sources,
   ThreatEvent,
 } from "@/lib/types";
-import SourcesPanel, { SOURCES_CSS } from "./SourcesPanel";
+
 import { colourOf, does, styleOf, titled } from "@/lib/titles";
 import { speakLines, stopSpeaking, unlockSpeech } from "@/lib/voice";
 import Guide from "./Guide";
@@ -378,6 +378,21 @@ function CaseFile({ kase, today }: { kase: SocCase; today: string }) {
   );
 }
 
+const FEEDS_CSS = `
+.sd-feeds{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-height:44px;padding:10px 14px;border:1px solid var(--line,rgba(255,255,255,.12));border-radius:10px;color:inherit;text-decoration:none;font-size:14px}
+.sd-feeds .sd-dot{width:9px;height:9px;border-radius:50%;background:#3fb27f;display:inline-block}
+.sd-feeds.bad{border-color:#c4452b;color:#f3b4a6}
+.sd-feeds.bad .sd-dot{background:#e5533a}
+.sd-feeds-go{margin-left:auto;text-decoration:underline;opacity:.85}
+.sd-feeds:focus-visible{outline:2px solid var(--amber,#e9c46a);outline-offset:2px}
+`;
+
+/** The shift on the desk right now, by the clock in Johannesburg. */
+function shiftNow(t: number): string {
+  const h = Number(new Intl.DateTimeFormat("en-ZA", { timeZone: "Africa/Johannesburg", hour: "2-digit", hour12: false }).format(new Date(t))) % 24;
+  return h >= 22 || h < 6 ? "night shift" : h >= 14 ? "evening shift" : "day shift";
+}
+
 export default function SocDesk({
   data,
   events,
@@ -559,13 +574,13 @@ export default function SocDesk({
 
   return (
     <div className="socdesk">
-      <style>{CASE_CSS + SOURCES_CSS}</style>
+      <style>{CASE_CSS + FEEDS_CSS}</style>
       <header className="sd-head">
         <div className="sd-brand">
           <h1>Threat City Africa</h1>
           <p>
             A SOC run by AI agents
-            {soc?.handover ? `, ${soc.handover.shift.toLowerCase()}` : ""}
+            {`, ${shiftNow(tick)}`}
           </p>
           <p className="sd-intro">
             Watch AI agents triage real public threat feeds. Start with the
@@ -795,9 +810,9 @@ export default function SocDesk({
       <Guide />
 
       <p className="sd-note">
-        A simulated SOC run by AI agents on public threat feeds, to show what
-        an agent run SOC could look like. It protects no network. Counts are
-        addresses on public blocklists, not victims.
+        A live, AI run SOC on real South African and global threat intelligence.
+        It analyses public attack feeds, exploited flaws and breach news, not a
+        client's own network. Counts are addresses on public blocklists, not victims.
       </p>
 
       {urgent && leadLine ? (
@@ -893,7 +908,21 @@ export default function SocDesk({
               ))}
             </ul>
           </section>
-          <SourcesPanel sources={sources} stale={outage} />
+          {sources && (() => {
+            const items = sources.groups.flatMap((g) => g.items).filter((i) => i.status !== "planned");
+            const ok = items.filter((i) => i.status === "healthy" || i.status === "quiet").length;
+            const down = items.filter((i) => i.status === "failing" || i.status === "degraded");
+            const cases = sources.cases.filter((c) => c.state === "Open").length;
+            return (
+              <a href="/admin" className={`sd-feeds ${down.length ? "bad" : ""}`}>
+                <span className="sd-dot" aria-hidden />
+                {ok} of {items.length} feeds healthy
+                {down.length ? `, ${down.map((d) => d.name).join(", ")} ${down.length === 1 ? "is" : "are"} down` : ""}
+                {cases ? `. ${cases} health case${cases === 1 ? "" : "s"} open` : ""}
+                <span className="sd-feeds-go">Source health</span>
+              </a>
+            );
+          })()}
           {soc?.handover && (
             <div className="sd-handover">
               <h3>Shift handover</h3>

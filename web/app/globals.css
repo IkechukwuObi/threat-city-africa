@@ -26,7 +26,8 @@
   --green: #3fb489;
   --critical: #f06257;
   --high: #f2994a;
-  --medium: #74c2bd;
+  --medium: #f2c94c;
+  --low: #74c2bd;
   --r-sm: 6px;
   --r: 10px;
   --sans: 'Ubuntu', 'Barlow', system-ui, sans-serif;
@@ -704,6 +705,8 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--cyan); outline-
 .sev-chip { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12.5px; font-weight: 600; background: rgba(79, 216, 255, 0.14); color: var(--cyan); }
 .sev-chip.sev-critical { background: rgba(255, 59, 92, 0.18); color: var(--critical); }
 .sev-chip.sev-high { background: rgba(255, 176, 32, 0.18); color: var(--high); }
+.sev-chip.sev-medium { background: rgba(242, 201, 76, 0.16); color: var(--medium); }
+.sev-chip.sev-low { background: rgba(116, 194, 189, 0.16); color: var(--low); }
 .city-ticker { position: absolute; left: 0; right: 0; bottom: 0; height: 36px; overflow: hidden; background: rgba(5, 7, 11, 0.82); border-top: 1px solid var(--edge); display: flex; align-items: center; }
 .ticker-track { display: inline-flex; gap: 36px; white-space: nowrap; padding-left: 100%; animation: tc-ticker 90s linear infinite; font-size: 13px; color: var(--text-2); }
 .city-ticker:hover .ticker-track, .city-ticker.paused .ticker-track { animation-play-state: paused; }
@@ -711,6 +714,8 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--cyan); outline-
 .sev-dot { display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: var(--medium); vertical-align: 1px; }
 .sev-dot.sev-critical { background: var(--critical); }
 .sev-dot.sev-high { background: var(--high); }
+.sev-dot.sev-medium { background: var(--medium); }
+.sev-dot.sev-low { background: var(--low); }
 @keyframes tc-ticker { from { transform: translateX(0); } to { transform: translateX(-100%); } }
 @media (prefers-reduced-motion: reduce) {
   .ticker-track { animation: none; padding-left: 12px; }
@@ -891,7 +896,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--cyan); outline-
 .sev-critical { --sev: var(--critical); }
 .sev-high { --sev: var(--high); }
 .sev-medium { --sev: var(--medium); }
-.sev-low { --sev: var(--muted); }
+.sev-low { --sev: var(--low); }
 .sd-sev { display: inline-block; font-family: var(--cond); font-weight: 600; font-size: 15px; padding: 2px 10px; border-radius: 999px; color: #070b12; background: var(--sev, var(--muted)); }
 
 .sd-lead { margin-top: 12px; display: flex; align-items: center; gap: 12px 16px; flex-wrap: wrap; padding: 12px 16px; border-radius: var(--r); background: var(--solid); border: 1px solid var(--edge); border-left: 4px solid var(--sev); }

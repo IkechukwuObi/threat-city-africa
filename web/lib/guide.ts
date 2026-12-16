@@ -4,7 +4,7 @@ export const GUIDE: { id: string; label: string; text: string }[] = [
   {
     id: "intro",
     label: "What is this?",
-    text: "I'm Izwi, the SOC lead. This is a simulated security desk run by thirteen AI agents on public threat feeds. Pick a topic and I'll explain it.",
+    text: "I'm Izwi, the SOC lead. This is a live security desk run by thirteen AI agents on real public threat intelligence. Pick a topic and I'll explain it.",
   },
   {
     id: "tiles",

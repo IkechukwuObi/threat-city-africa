@@ -297,7 +297,7 @@ export interface Handover {
   text: string;
 }
 
-/** The simulated SOC desk, written by the pipeline on every refresh. */
+/** The SOC desk, written by the refresh every 15 minutes. */
 export interface Soc {
   generated_at: string;
   handover?: Handover;

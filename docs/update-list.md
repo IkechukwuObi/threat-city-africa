@@ -1,6 +1,6 @@
 # Threat City Africa: agreed update list
 
-Source: the audit of 16 Dec 2026 and the debate with Martin. Status as of 16 Dec 2026, 13:30 SAST.
+Source: the audit of 16 Dec 2026 and the debate with Martin. Status as of 16 Dec 2026, 13:50 SAST.
 
 ## Done
 
@@ -16,19 +16,24 @@ Source: the audit of 16 Dec 2026 and the debate with Martin. Status as of 16 Dec
 6. **City alerts land on the real location.** Foreign traffic lands at the city edge facing its source country, South African events land at their real coordinates, and only a building that runs the affected product is hit.
 7. **Supabase phase one live (16 Dec, 13:16 SAST).** A Supabase Edge Function runs every 15 minutes on the free tier from pg_cron: news, advisories, breach cases, case decisions and Lindela. First runs: 19 of 20 feeds answering, 4 breach cases opened, News24 answering for the first time. See docs/RUNNING_ON_SUPABASE.md.
 8. **Human approval gates are real.** The admin page writes decisions to the case_decisions table, owner only.
+9. **Header split (16 Dec):** cases and news refresh time shown apart from the attack data time; the LIVE badge follows the 15 minute refresh.
+10. **Supabase phase two live (16 Dec, 13:45 SAST):** the attack refresh runs on Supabase at :07, :22, :37 and :52. It reads all six attack lists (blocklist.de SSH, login, web and mail, Emerging Threats, abuse.ch Feodo), SANS ISC DShield (hourly, as SANS asks) and CISA KEV, places every address with DB-IP Lite inside Postgres (355,800 country ranges, 20,036 South African province ranges), and rebuilds the attack findings, their analysis, the attack cases and Lindela's record. First run: 21,748 addresses, 100 percent located, 151 countries, 107 South African.
+11. **Wording:** "simulated" is gone from the site, the meta description, the guide and the README. The desk says what it is: a live, AI run SOC on real South African and global threat intelligence, which analyses public feeds and news, not a client's own network.
+12. **Shift label** follows the clock in Johannesburg, and the shift handover is rewritten every refresh.
+13. **Tab icon:** a clear Threat City Africa shield with the skyline, readable at 16 pixels.
+14. **Sources:** the full source list and Lindela's health cases moved to the private admin page; the desk keeps one live line ("X of Y feeds healthy") that turns red when a feed fails and links to admin.
+15. **Alert colours:** one severity scale everywhere: critical red, high orange, medium yellow, low teal. City shots are coloured by severity, and a flaw that got through is always red. Idle building rings are neutral, not blue.
+16. **Freezing alerts:** two causes fixed. The briefing loop did not restart when the desk stopped leading it, and a browser that never reports the end of speech stalled the loop; both now move on.
+17. **City camera:** a slow continuous tour over greater Johannesburg (CBD, Rosebank, Sandton, Midrand, Fourways, Muldersdrift, Randburg, Soweto, Kempton Park). Hotspots (critical, high, or got through) pull the camera in and it lingers before the tour carries on.
 
 ## Open
 
-- **Header split (done 16 Dec, 770ce35):** cases and news refresh time shown apart from the attack data time; checking the production deploy.
-- **Supabase phase two (in progress):** attack feeds (blocklist.de, Emerging Threats, Feodo, DShield, CISA KEV) and the DB-IP lookups move into the Supabase refresh, so attack data is fresh every 15 minutes too.
-- **City alerts bunch in central Johannesburg:** spread them where events really are, without faking precision. IP geolocation gives a province at best for South African addresses, so the honest options are an approximate spread inside the area, labelled as approximate, or placement by a real known location (the victim organisation or the sensor). Martin decides before anything invents a location.
-- **Alert colours:** alerts look mostly blue with a few reds; check the severity colours (critical, high, medium, low) map properly and fix.
-- **Alerts sometimes freeze:** investigate and fix.
-- **City view camera:** drift gently over Johannesburg instead of sitting still, and fly to a hotspot when one is active.
-
-- **GitHub Actions:** disabled at account level; a GitHub Support ticket is needed to turn it back on.
+- **City alerts bunch in central Johannesburg:** proposal waiting on Martin (see the report). No location is invented until he picks an option.
+- **GitHub Actions:** disabled at account level; a GitHub Support ticket is needed. The Supabase refresh no longer depends on it.
 - **BusinessTech** refuses Supabase's servers; its Google News route is rate limited at times.
-- **Small fixes:** remove the "refresh has stopped" line once Supabase runs; label breach items in the live event feed as Reported breach, not Advisory.
+- **DShield top ports:** the SANS ports endpoint returns no rows to the refresh (it did the same for the Python pipeline); the DShield block list works.
+- **Still from the Python pipeline only:** the on-air running order (desk.json), the change log and the scoreboard. They are not refreshed on Supabase yet.
+- **Live event feed label:** breach items show as Advisory, not Reported breach.
 
 ## Proposed in the audit, not agreed yet
 
