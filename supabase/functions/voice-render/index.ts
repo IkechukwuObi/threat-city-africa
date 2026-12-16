@@ -28,7 +28,7 @@ const EL_KEY = Deno.env.get("ELEVENLABS_API_KEY") ?? "";
 const MODEL = Deno.env.get("ELEVENLABS_MODEL") ?? "eleven_flash_v2_5";
 const GUIDE_URL = "https://raw.githubusercontent.com/IkechukwuObi/threat-city-africa/main/web/lib/guide.ts";
 const VOICES_URL = "https://raw.githubusercontent.com/IkechukwuObi/threat-city-africa/main/pipeline/threatcity/eleven_voices.json";
-const DAILY_CAP = Number(Deno.env.get("ELEVENLABS_DAILY_CHARS") ?? 20000);
+const DAILY_CAP = Number(Deno.env.get("ELEVENLABS_DAILY_CHARS") ?? 8000);
 const RUN_CAP = 6000;
 // Agent name on the desk to its voice key in eleven_voices.json.
 const VOICE_KEY: Record<string, string> = {
@@ -84,6 +84,26 @@ function linesFrom(soc: any, onlyCase: string | null, guide: string[] = []): Lin
 Deno.serve(async (req) => {
   if (!(await keyOk(req))) return new Response("forbidden", { status: 403 });
   const u = new URL(req.url);
+  // Read-only look at the voices: what each configured voice is, and South African or African
+  // accented voices in ElevenLabs' library. Never returns the key.
+  if (u.searchParams.get("voices") === "1") {
+    if (!EL_KEY) return Response.json({ ok: false, error: "no key" });
+    const H2 = { "xi-api-key": EL_KEY };
+    const ids: Record<string, string> = await fetch(VOICES_URL, { headers: { "User-Agent": UA } }).then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
+    const configured: Record<string, unknown> = {};
+    for (const [k, id] of Object.entries(ids)) {
+      const v = await fetch(`https://api.elevenlabs.io/v1/voices/${id}`, { headers: H2 }).then((r) => (r.ok ? r.json() : { error: r.status })).catch((e) => ({ error: String(e) }));
+      configured[k] = { id, name: v.name, category: v.category, labels: v.labels, description: (v.description ?? "").slice(0, 160), error: v.error };
+    }
+    const search = async (q: string) => {
+      const r = await fetch(`https://api.elevenlabs.io/v1/shared-voices?page_size=40&language=en&${q}`, { headers: H2 });
+      if (!r.ok) return { error: r.status };
+      const j = await r.json();
+      return (j.voices ?? []).map((v: any) => ({ id: v.voice_id, owner: v.public_owner_id, name: v.name, accent: v.accent, gender: v.gender, age: v.age, category: v.category, use_case: v.use_case, descriptive: v.descriptive, cloned_by: v.cloned_by_count, description: (v.description ?? "").slice(0, 140) }));
+    };
+    const mine = await fetch("https://api.elevenlabs.io/v2/voices?page_size=100", { headers: H2 }).then((r) => (r.ok ? r.json() : { error: r.status })).then((j) => (j.voices ?? []).map((v: any) => ({ id: v.voice_id, name: v.name, category: v.category, accent: v.labels?.accent }))).catch(() => []);
+    return Response.json({ ok: true, configured, my_voices: mine, south_african: await search("accent=south%20african"), african: await search("accent=african") });
+  }
   const now = new Date();
   const at = now.toISOString();
   const day = at.slice(0, 10), month = at.slice(0, 7);
