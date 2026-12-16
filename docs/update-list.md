@@ -19,9 +19,14 @@ Source: the audit of 16 Dec 2026 and the debate with Martin. Status as of 16 Dec
 
 ## Open
 
-- **Supabase phase two:** move the attack feeds (blocklists, DShield, CISA KEV) into Supabase. Until then they wait on the Python pipeline, and Lindela keeps the "Attack feeds paused" health case open.
+- **Header split (done 16 Dec, 770ce35):** cases and news refresh time shown apart from the attack data time; checking the production deploy.
+- **Supabase phase two (in progress):** attack feeds (blocklist.de, Emerging Threats, Feodo, DShield, CISA KEV) and the DB-IP lookups move into the Supabase refresh, so attack data is fresh every 15 minutes too.
+- **City alerts bunch in central Johannesburg:** spread them where events really are, without faking precision. IP geolocation gives a province at best for South African addresses, so the honest options are an approximate spread inside the area, labelled as approximate, or placement by a real known location (the victim organisation or the sensor). Martin decides before anything invents a location.
+- **Alert colours:** alerts look mostly blue with a few reds; check the severity colours (critical, high, medium, low) map properly and fix.
+- **Alerts sometimes freeze:** investigate and fix.
+- **City view camera:** drift gently over Johannesburg instead of sitting still, and fly to a hotspot when one is active.
+
 - **GitHub Actions:** disabled at account level; a GitHub Support ticket is needed to turn it back on.
-- **Header freshness:** the header reads the attack data time, so it says DELAYED while news is fresh. Proposed: show the news refresh time and the attack data time separately (waiting on Martin).
 - **BusinessTech** refuses Supabase's servers; its Google News route is rate limited at times.
 - **Small fixes:** remove the "refresh has stopped" line once Supabase runs; label breach items in the live event feed as Reported breach, not Advisory.
 
