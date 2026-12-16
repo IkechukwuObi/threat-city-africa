@@ -59,8 +59,18 @@ type Manifest = { clips?: Record<string, string | Record<string, string>>; accen
 let player: HTMLAudioElement | null = null;
 
 /** Fetch the clip manifest once. */
+// ElevenLabs clips, voiced on Supabase (voice.json): agent voice and text to the clip's public URL.
+let eleven: Map<string, string> = new Map();
+const ELEVEN_HOST = 'https://zrzcjwnqibgowgodeimx.supabase.co/storage/v1/object/public/voice/';
+
 export function loadClips(): Promise<void> {
   if (clipsLoading) return clipsLoading;
+  // ElevenLabs first; the pre-rendered free clips and the browser's voice are the fallback.
+  const elevenLoading = getLive<{ clips?: Record<string, string> }>('/data/voice.json', 'voice.json')
+    .then((v) => {
+      eleven = new Map(Object.entries(v?.clips ?? {}).filter(([, url]) => url.startsWith(ELEVEN_HOST) && url.endsWith('.mp3')));
+    })
+    .catch(() => undefined);
   clipsLoading = getLive<Manifest>('/audio/manifest.json', 'audio_manifest.json')
     .catch(() => null)
     .then((m: Manifest | null) => {
@@ -82,10 +92,13 @@ export function loadClips(): Promise<void> {
     .catch(() => {
       clips = new Map();
     });
+  clipsLoading = Promise.all([clipsLoading, elevenLoading]).then(() => undefined);
   return clipsLoading;
 }
 
 export function clipFor(line: string, voice: Voice = 'anchor'): string | null {
+  const el = eleven.get(`${voice}|${line.trim()}`);
+  if (el) return el;
   const name =
     clips?.get(`${voice}|${line.trim()}`) ?? clips?.get(`anchor|${line.trim()}`) ?? anyClip.get(line.trim());
   if (!name || !/^[a-f0-9]{16}\.mp3$/.test(name)) return null;
@@ -217,7 +230,8 @@ function speakOne(cue: Cue, mine: number, begin: () => void, onEnd: () => void) 
   const clip = clipFor(line, voice);
   // Recorded South African clips (or a mix) always play; British only clips give way to a South
   // African device voice when there is one.
-  const za = clip && clipAccent !== 'en-gb' ? null : zaNow(voice);
+  // ElevenLabs clips always play: they are the paid, primary voice.
+  const za = clip && (clip.startsWith(ELEVEN_HOST) || clipAccent !== 'en-gb') ? null : zaNow(voice);
   const src = za ? null : clip;
   if (src) {
     const a = audio();

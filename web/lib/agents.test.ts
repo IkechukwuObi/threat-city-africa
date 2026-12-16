@@ -63,7 +63,7 @@ describe("supervisor", () => {
 describe("shared copy", () => {
   it("the Supabase functions run exactly this file", () => {
     const here = readFileSync(join(__dirname, "agents.ts"), "utf8");
-    for (const fn of ["attack-refresh", "desk-refresh", "agent-supervisor"]) {
+    for (const fn of ["attack-refresh", "desk-refresh", "agent-supervisor", "voice-render"]) {
       expect(readFileSync(join(__dirname, "..", "..", "supabase", "functions", fn, "agents.ts"), "utf8")).toBe(here);
     }
   });

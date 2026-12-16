@@ -13,7 +13,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Any = any;
 
-export type Refresh = "attack-refresh" | "desk-refresh" | "agent-supervisor";
+export type Refresh = "attack-refresh" | "desk-refresh" | "voice-render" | "agent-supervisor";
 export type AgentPlan = { agent: string; role: string; refresh: Refresh; job: string; mayBeZero?: boolean };
 
 /** What each agent does, on which refresh. Both refreshes run every 15 minutes; the supervisor too. */
@@ -35,6 +35,7 @@ export const PLAN: AgentPlan[] = [
   { agent: "Qiniso", role: "Verifies every line against the sources", refresh: "desk-refresh", job: "runs the consistency check on every agent line" },
   { agent: "Lindela", role: "Pipeline health analyst", refresh: "attack-refresh", job: "checks the attack sources and opens health cases" },
   { agent: "Lindela", role: "Pipeline health analyst", refresh: "desk-refresh", job: "checks the news sources and opens health cases" },
+  { agent: "Izwi", role: "Presents the briefing", refresh: "voice-render", job: "voices new desk lines with ElevenLabs, from the cache when already voiced", mayBeZero: true },
 ];
 
 /** A run is late after two missed 15 minute refreshes and a little slack. */

@@ -77,6 +77,7 @@ export default function Admin() {
   const [said, setSaid] = useState('');
   const [sources, setSources] = useState<Sources | null>(null);
   const [agents, setAgents] = useState<Agents | null>(null);
+  const [voice, setVoice] = useState<Voice | null>(null);
 
   // The sign in link brings the visitor back here with the session in the address fragment.
   useEffect(() => {
@@ -99,6 +100,11 @@ export default function Admin() {
     fetch(`${URL_}/rest/v1/site_files?select=body&name=eq.agents.json`, { headers: { apikey: KEY }, cache: 'no-store' })
       .then((x) => (x.ok ? x.json() : []))
       .then((rows: { body: Agents }[]) => setAgents(rows[0]?.body ?? null))
+      .catch(() => {});
+    // Izwi's voice step (voice.json): ElevenLabs usage per run, today and this month.
+    fetch(`${URL_}/rest/v1/site_files?select=body&name=eq.voice.json`, { headers: { apikey: KEY }, cache: 'no-store' })
+      .then((x) => (x.ok ? x.json() : []))
+      .then((rows: { body: Voice }[]) => setVoice(rows[0]?.body ?? null))
       .catch(() => {});
     // Every source and Lindela's health cases, from the live refresh (sources.json).
     fetch(`${URL_}/rest/v1/site_files?select=body&name=eq.sources.json`, { headers: { apikey: KEY }, cache: 'no-store' })
@@ -261,7 +267,12 @@ export default function Admin() {
             ))}
           </ul>
           <p className="adm-sub">
-            Voices: {agents.voice?.elevenlabs_key_set ? 'an ElevenLabs key is set on Supabase.' : 'no ElevenLabs key is set on Supabase yet, so new lines play with the browser\'s South African voice or the last pre-rendered clips.'}
+            Voices:{' '}
+            {voice?.key_set
+              ? `ElevenLabs (${voice.model}) is the primary voice. ${voice.usage.today.chars.toLocaleString('en-ZA')} characters today and ${voice.usage.month.chars.toLocaleString('en-ZA')} this month (daily cap ${voice.daily_cap.toLocaleString('en-ZA')}); ${Object.keys(voice.clips).length} lines saved. Last run: ${voice.usage.runs[0] ? `${voice.usage.runs[0].voiced} voiced, ${voice.usage.runs[0].cached} from the cache, ${voice.usage.runs[0].chars} characters${voice.usage.runs[0].stopped ? `, ${voice.usage.runs[0].stopped}` : ''}` : 'none yet'}. Fallback: ${voice.fallback}.`
+              : agents?.voice?.elevenlabs_key_set
+                ? 'An ElevenLabs key is set on Supabase; the first voice run has not reported yet.'
+                : "No ElevenLabs key is set on Supabase, so lines play with the last pre-rendered free clips or the browser's South African voice."}
           </p>
         </section>
       )}
@@ -398,6 +409,11 @@ export default function Admin() {
 type Agents = {
   at: string; ok: boolean; summary: string; voice?: { elevenlabs_key_set: boolean };
   agents: { agent: string; refresh: string; status: string; minutes_ago: number | null; items: number | null; note: string }[];
+};
+
+type Voice = {
+  key_set: boolean; model: string; daily_cap: number; fallback: string; clips: Record<string, string>;
+  usage: { today: { chars: number }; month: { chars: number }; runs: { voiced: number; cached: number; chars: number; stopped: string | null }[] };
 };
 
 const CSS = `

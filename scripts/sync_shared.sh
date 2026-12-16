@@ -9,3 +9,4 @@ for fn in attack-refresh desk-refresh; do
   cp web/lib/agents.ts "supabase/functions/$fn/agents.ts"
 done
 cp web/lib/agents.ts supabase/functions/agent-supervisor/agents.ts
+cp web/lib/agents.ts supabase/functions/voice-render/agents.ts
