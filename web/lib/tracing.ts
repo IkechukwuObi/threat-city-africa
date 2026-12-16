@@ -16,11 +16,18 @@ export async function recentTraces(env: (k: string) => string | undefined, limit
   const cfg = langfuseConfig(env);
   if (!cfg) return { ok: false, reason: "no Langfuse keys set" };
   try {
-    const r = await fetch(`${cfg.host}/api/public/traces?limit=${limit}`, { headers: { Authorization: `Basic ${btoa(`${cfg.pub}:${cfg.sec}`)}` }, signal: AbortSignal.timeout(10000) });
-    if (!r.ok) return { ok: false, reason: `Langfuse answered ${r.status}` };
+    // Newer Langfuse versions retire the v1 traces list (410), so try the newer routes first.
+    let r: Response | null = null;
+    const tried: string[] = [];
+    for (const path of [`/api/public/v2/traces?limit=${limit}`, `/api/public/v2/observations?limit=${limit}`, `/api/public/traces?limit=${limit}`, `/api/public/observations?limit=${limit}`]) {
+      r = await fetch(`${cfg.host}${path}`, { headers: { Authorization: `Basic ${btoa(`${cfg.pub}:${cfg.sec}`)}` }, signal: AbortSignal.timeout(10000) });
+      tried.push(`${path.split("?")[0]} ${r.status}`);
+      if (r.ok) break;
+    }
+    if (!r || !r.ok) return { ok: false, reason: `Langfuse answered ${tried.join(", ")}` };
     const j = await r.json();
-    const data = (j?.data ?? []) as { name?: string; timestamp?: string }[];
-    return { ok: true, count: j?.meta?.totalItems ?? data.length, names: data.map((t) => ({ name: String(t.name ?? ""), at: String(t.timestamp ?? "") })) };
+    const data = (j?.data ?? []) as { name?: string; timestamp?: string; startTime?: string; traceName?: string }[];
+    return { ok: true, count: j?.meta?.totalItems ?? data.length, names: data.map((t) => ({ name: String(t.traceName ?? t.name ?? ""), at: String(t.timestamp ?? t.startTime ?? "") })) };
   } catch (e) {
     return { ok: false, reason: (e instanceof Error ? e.message : String(e)).slice(0, 160) };
   }
