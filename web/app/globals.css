@@ -1321,6 +1321,21 @@ html[data-theme="day"] .guide-replay span { background: #fbf5ea; border-color: #
 html[data-theme="day"] .guide-replay:hover span, html[data-theme="day"] .guide-replay:focus-visible span { background: #6e4626; color: #fbf5ea; }
 html[data-theme="day"] :focus-visible { outline-color: #6e4626; }
 html[data-theme="day"] .theme-toggle { color: var(--text); }
+/* Day intro: dark text on the light map, brown loader instead of gold. */
+html[data-theme="day"] .intro-titles { background: radial-gradient(ellipse 60% 55% at 0% 100%, rgba(246, 238, 225, 0.85), rgba(246, 238, 225, 0) 70%); }
+html[data-theme="day"] .intro-kicker { color: #6e4626; text-shadow: 0 0 8px rgba(250, 245, 236, 0.9); }
+html[data-theme="day"] .intro-title, html[data-theme="day"] .intro-line, html[data-theme="day"] .intro-list li { color: #140d07; text-shadow: 0 0 6px rgba(250, 245, 236, 0.95), 0 0 18px rgba(250, 245, 236, 0.85); }
+html[data-theme="day"] .intro-list li { border-left-color: #6e4626; }
+html[data-theme="day"] .intro-loading, html[data-theme="day"] .ip-label { color: var(--text-2); }
+html[data-theme="day"] .ip-stage.now .ip-label, html[data-theme="day"] .ip-stage.done .ip-label { color: #140d07; }
+html[data-theme="day"] .ip-tank { border-color: rgba(60, 40, 24, 0.35); background: rgba(60, 40, 24, 0.06); }
+html[data-theme="day"] .ip-stage.now .ip-tank { border-color: #3b220f; box-shadow: 0 0 8px rgba(110, 70, 38, 0.45); }
+html[data-theme="day"] .ip-water { background: linear-gradient(#8a5a2b, #4a2a12); }
+html[data-theme="day"] .ip-pipe { border-color: rgba(60, 40, 24, 0.3); background: rgba(60, 40, 24, 0.05); }
+html[data-theme="day"] .boot ul, html[data-theme="day"] .boot li { color: var(--text-2); }
+html[data-theme="day"] .boot li.done { color: var(--text); }
+html[data-theme="day"] .boot li.now .boot-mark { border-color: #6e4626; }
+html[data-theme="day"] .ip-flow { filter: sepia(1) saturate(1.6) hue-rotate(-18deg) brightness(0.5); }
 html[data-theme="day"] .boot { background: radial-gradient(circle at 50% 55%, #f3e9d8, #dcc6a4 70%); }
 .theme-toggle { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; }
 .theme-ico { width: 16px; height: 16px; border-radius: 50%; display: inline-block; }
