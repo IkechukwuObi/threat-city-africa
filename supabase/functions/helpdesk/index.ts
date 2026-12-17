@@ -1,5 +1,7 @@
-// Siza, the technical help desk agent. Runs every hour on pg_cron (33 minutes past) and looks after
-// the rest of the system the way an on-call engineer would:
+// Siza, the technical help desk agent. Runs every 15 minutes on pg_cron (3, 18, 33 and 48 past) and
+// looks after the rest of the system the way an on-call engineer would:
+//   0. the pulls themselves: attack data and news older than 30 minutes get their job re-run, and if
+//      that does not bring them back an SMS goes to the on-call phone (at most one per two hours);
 //   1. the schedule: every expected pg_cron job exists, is active and its last run succeeded;
 //   2. every job's agents: a job whose newest heartbeat is late gets re-run once;
 //   3. every live data file: one over an hour old has its writer re-run;
@@ -48,10 +50,25 @@ async function lastBeats(): Promise<Record<string, string | null>> {
   }));
   return out;
 }
-// At most two re-runs per hour, so Siza stays inside the function's time limit; the rest waits an hour.
+/** An SMS to the on-call phone through Twilio, only when all four settings are in the function's
+ * secrets. The number lives in a secret, never in the code or the public log. */
+async function sendSms(text: string): Promise<string> {
+  const sid = Deno.env.get("TWILIO_ACCOUNT_SID"), token = Deno.env.get("TWILIO_AUTH_TOKEN");
+  const from = Deno.env.get("TWILIO_FROM"), to = Deno.env.get("ALERT_SMS_TO");
+  if (!sid || !token || !from || !to) return "not set up: the Twilio settings are not in the secrets yet";
+  const r = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${sid}/Messages.json`, {
+    method: "POST",
+    headers: { Authorization: `Basic ${btoa(`${sid}:${token}`)}`, "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ From: from, To: to, Body: text.slice(0, 300) }),
+    signal: AbortSignal.timeout(15000),
+  });
+  return r.ok ? "sent" : `Twilio answered ${r.status}`;
+}
+
+// At most two re-runs per run, so Siza stays inside the function's time limit; the rest waits 15 minutes.
 let budget = 2;
 async function rerun(job: string, key: string): Promise<{ status: number; body: string }> {
-  if (budget <= 0) return { status: 0, body: "re-run budget for this hour used; tried again next hour" };
+  if (budget <= 0) return { status: 0, body: "re-run budget for this run used; tried again in 15 minutes" };
   budget--;
   const r = await fetch(`${URL_}/functions/v1/${job}`, { method: "POST", headers: { "Content-Type": "application/json", "x-desk-key": key }, body: "{}", signal: AbortSignal.timeout(140000) });
   return { status: r.status, body: (await r.text()).slice(0, 200) };
@@ -65,6 +82,43 @@ Deno.serve(async (req) => {
   const log: Entry[] = [];
   const reran = new Set<string>();
   const now = () => Date.now();
+
+  // 0. The pulls themselves. A job can report a heartbeat and still not land fresh data, so this reads
+  // the time inside the data: when attack data was last pulled, and when the news was last written.
+  const PULL_LIMIT = 30;
+  const pulls = async () => {
+    const latest = (await rest("site_files?select=body&name=eq.latest.json"))[0]?.body;
+    const news = (await rest("site_files?select=updated_at&name=eq.news.json"))[0];
+    return { "attack-refresh": (latest?.generated_at as string | undefined) ?? null, "desk-refresh": (news?.updated_at as string | undefined) ?? null } as Record<string, string | null>;
+  };
+  const stalePulls: string[] = [];
+  try {
+    const p0 = await pulls();
+    for (const [job, at] of Object.entries(p0)) {
+      const m = minsSince(at, now());
+      const what = job === "attack-refresh" ? "Attack data" : "News and cases";
+      if (m !== null && m <= PULL_LIMIT) continue;
+      const r = await rerun(job, key).catch((e) => ({ status: 0, body: String(e) }));
+      reran.add(job);
+      const am = minsSince((await pulls())[job], now());
+      const ok = am !== null && am <= 2;
+      if (!ok) stalePulls.push(`${what} last pulled ${m === null ? "never" : `${m} min ago`}`);
+      log.push({ check_name: "pull", finding: `${what} was last pulled ${m === null ? "never" : `${m} min ago`}, over the ${PULL_LIMIT} minute limit`, action: `Re-ran ${job}`, before_state: m === null ? "no pull time" : `${m} min old`, after_state: ok ? "pulled again just now" : `still ${am ?? "?"} min old, the job answered ${r.status}`, result: ok ? "fixed" : "escalated", escalated: !ok });
+    }
+    if (!log.some((l) => l.check_name === "pull")) log.push({ check_name: "pull", finding: `Attack data and news were both pulled in the last ${PULL_LIMIT} minutes`, action: "None", result: "ok" });
+  } catch (e) {
+    stalePulls.push("Could not read when the data was last pulled");
+    log.push({ check_name: "pull", finding: "Could not read when the data was last pulled", action: "None", after_state: String(e).slice(0, 160), result: "escalated", escalated: true });
+  }
+  // One SMS per stale spell: none if one went out in the last two hours.
+  if (stalePulls.length) {
+    const since2h = new Date(now() - 2 * 36e5).toISOString();
+    const recentSms = await rest(`helpdesk_log?select=at&check_name=eq.sms&result=eq.fixed&at=gte.${since2h}&limit=1`).catch(() => []);
+    if (!recentSms.length) {
+      const status = await sendSms(`Threat City: no fresh pull. ${stalePulls.join("; ")}. Siza re-ran the job and it did not recover. threat-city-africa.vercel.app/admin`).catch((e) => `failed: ${String(e).slice(0, 80)}`);
+      log.push({ check_name: "sms", finding: "Pulls are stale after a re-run", action: "Sent an SMS to the on-call phone", after_state: status, result: status === "sent" ? "fixed" : "not fixed" });
+    }
+  }
 
   // 1. The schedule.
   try {
@@ -159,7 +213,7 @@ Deno.serve(async (req) => {
   const fixed = log.filter((l) => l.result === "fixed").length, esc = log.filter((l) => l.escalated).length;
   const summary = esc ? `${fixed} fixed, ${esc} need${esc === 1 ? "s" : ""} you: ${log.filter((l) => l.escalated).map((l) => l.finding).join("; ")}` : fixed ? `${fixed} fixed, nothing needs you.` : "All checks passed, nothing to fix.";
   const finished = new Date().toISOString();
-  await rest("site_files?on_conflict=name", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify([{ name: "helpdesk.json", body: { agent: "Siza", role: "Technical help desk", schedule: "every hour, at 33 minutes past", last_run: runAt, summary, fixed, escalated: esc, checks: log, recent, rules: "Fixes only runtime issues: re-runs a late job, puts a job back on its schedule, retries failing feeds. Never changes code, secrets or billing, never deletes data. Escalates the rest." }, generated_at: finished, updated_at: finished }]) });
+  await rest("site_files?on_conflict=name", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify([{ name: "helpdesk.json", body: { agent: "Siza", role: "Technical help desk", schedule: "every 15 minutes, at 3, 18, 33 and 48 past", last_run: runAt, summary, fixed, escalated: esc, checks: log, recent, rules: "Fixes only runtime issues: re-runs a late job or a stale pull, puts a job back on its schedule, retries failing feeds. Texts the on-call phone when a pull stays stale. Never changes code, secrets or billing, never deletes data. Escalates the rest." }, generated_at: finished, updated_at: finished }]) });
   await rest("agent_runs", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify([{ agent: "Siza", refresh: "helpdesk", started_at: runAt, finished_at: finished, items: log.length, errors: esc, note: summary.slice(0, 300) }]) });
   return Response.json({ ok: true, at: runAt, summary, checks: log.length, fixed, escalated: esc, renamed: RENAMED });
 });

@@ -206,7 +206,23 @@ export default function Experience() {
       () => document.visibilityState === "visible" && loadAll(false),
       180_000,
     );
-    return () => clearInterval(id);
+    // A tab left in the background is paused by the browser, so it can show a refresh from hours
+    // ago. Pull the newest the moment the page is looked at again, or the connection comes back.
+    let lastPull = Date.now();
+    const fresh = () => {
+      if (document.visibilityState !== "visible" || Date.now() - lastPull < 20_000) return;
+      lastPull = Date.now();
+      loadAll(false);
+    };
+    document.addEventListener("visibilitychange", fresh);
+    window.addEventListener("focus", fresh);
+    window.addEventListener("online", fresh);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener("visibilitychange", fresh);
+      window.removeEventListener("focus", fresh);
+      window.removeEventListener("online", fresh);
+    };
   }, []);
 
   const headline = useMemo(() => headlineEvents(events), [events]);

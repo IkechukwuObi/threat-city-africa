@@ -21,7 +21,7 @@ export const WRITER: Record<string, string> = {
 /** Files only the old laptop pipeline wrote. The site no longer reads them, so they are listed, not flagged. */
 export const RETIRED = new Set(["writeups.json", "feedback.json", "changes.json", "audio_manifest.json", "desk_ai.json"]);
 /** Files written less often than every 15 minutes, with their own limit in minutes. */
-const LIMIT: Record<string, number> = { "helpdesk.json": 150 };
+const LIMIT: Record<string, number> = { "helpdesk.json": 40 };
 
 export type FileAge = { name: string; updated_at: string };
 export type AgentLast = { agent: string; refresh: string; last: string };
@@ -45,7 +45,7 @@ export function freshness(files: FileAge[], agents: AgentLast[], renamed: Record
   }
   const ag = [...latest.values()].filter((a) => !a.agent.endsWith("-refresh")).map((a) => {
     const m = mins(a.last);
-    const limit = a.refresh === "helpdesk" ? 150 : FRESH_LIMIT_MIN;
+    const limit = a.refresh === "helpdesk" ? 40 : FRESH_LIMIT_MIN;
     return { agent: a.agent, refresh: a.refresh, minutes: m, ok: m <= limit };
   }).sort((a, b) => Number(a.ok) - Number(b.ok) || b.minutes - a.minutes);
   const staleFiles = f.filter((x) => !x.ok).map((x) => x.name);

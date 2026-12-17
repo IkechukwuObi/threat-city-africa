@@ -36,7 +36,7 @@ export const PLAN: AgentPlan[] = [
   { agent: "Lindela", role: "Pipeline health analyst", refresh: "attack-refresh", job: "checks the attack sources and opens health cases" },
   { agent: "Lindela", role: "Pipeline health analyst", refresh: "desk-refresh", job: "checks the news sources and opens health cases" },
   { agent: "Izwi", role: "Presents the briefing", refresh: "voice-render", job: "voices new desk lines with ElevenLabs, from the cache when already voiced", mayBeZero: true },
-  { agent: "Siza", role: "Technical help desk", refresh: "helpdesk", job: "checks schedules, data and feeds every hour and fixes what is safe to fix", mayBeZero: true, lateMin: 80 },
+  { agent: "Siza", role: "Technical help desk", refresh: "helpdesk", job: "checks pulls, schedules, data and feeds every 15 minutes and fixes what is safe to fix", mayBeZero: true, lateMin: 35 },
 ];
 
 /** Runs logged under an agent's old name count under its current one. */

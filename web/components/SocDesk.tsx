@@ -573,7 +573,9 @@ export default function SocDesk({
     const get = () => getLive<{ at: string; ok: boolean; summary: string }>("/data/agents.json", "agents.json").then(setAgents).catch(() => setAgents(null));
     get();
     const id = window.setInterval(get, 180_000);
-    return () => clearInterval(id);
+    const back = () => document.visibilityState === "visible" && get();
+    document.addEventListener("visibilitychange", back);
+    return () => { clearInterval(id); document.removeEventListener("visibilitychange", back); };
   }, []);
 
   // A heartbeat that ticks while the page is open.
