@@ -435,7 +435,7 @@ const FEEDS_CSS = `
 .sd-flow-pipe i{position:absolute;top:0;left:-20%;width:14px;height:4px;border-radius:2px;background:linear-gradient(90deg,rgba(127,231,245,0),#7fe7f5);box-shadow:0 0 6px #7fe7f5;animation:sd-run 1.6s linear infinite}
 .sd-flow-pipe i:nth-child(2){animation-delay:.8s}
 @keyframes sd-run{from{left:-20%}to{left:100%}}
-.sd-flow-stream{display:block;width:110px;height:18px;margin:0 4px}
+.sd-flow-stream{display:block;width:96px;height:9px;margin:0 6px}
 @media (max-width:760px){.sd-flow-stream{display:none}}
 .sd-flow-stage:focus-visible{outline:2px solid var(--amber,#e9c46a);outline-offset:2px}
 @keyframes sd-live{50%{box-shadow:0 0 0 5px rgba(63,178,127,0)}}

@@ -21,7 +21,7 @@ export default function DataStream({ level: health = "ok" }: { level?: FlowLevel
     if (!cv) return;
     const ctx = cv.getContext("2d");
     if (!ctx) return;
-    const bubbles = Array.from({ length: 9 }, (_, k) => ({ s: k / 9 + Math.random() * 0.08, v: 0.22 + Math.random() * 0.2, r: 0.7 + Math.random() * 0.9, ph: Math.random() * 6.28 }));
+    const bubbles = Array.from({ length: 9 }, (_, k) => ({ s: k / 9 + Math.random() * 0.08, v: 0.22 + Math.random() * 0.2, r: 0.4 + Math.random() * 0.5, ph: Math.random() * 6.28 }));
     const born = performance.now();
     const c = PALETTE[health];
     let raf = 0, last = born, level = c.level;
@@ -35,7 +35,7 @@ export default function DataStream({ level: health = "ok" }: { level?: FlowLevel
       if (cv.width !== Math.round(w * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, w, h);
-      const pad = 2, tube = Math.min(12, h - 4), y = h / 2, top = y - tube / 2, bottom = y + tube / 2;
+      const pad = 2, tube = Math.min(5, h - 2), y = h / 2, top = y - tube / 2, bottom = y + tube / 2;
       const speed = c.speed;
       // Fill from left to right when it first appears, then stay full and keep flowing.
       const fillP = Math.min(1, (now - born) / 1400);
@@ -58,7 +58,7 @@ export default function DataStream({ level: health = "ok" }: { level?: FlowLevel
       ctx.beginPath();
       ctx.moveTo(pad, bottom);
       for (let x = pad; x <= front; x += 1.5) {
-        const s = Math.sin(x / 7 - t * 5 * speed) * 1.1 + Math.sin(x / 3 + t * 3 * speed) * 0.4;
+        const s = Math.sin(x / 7 - t * 5 * speed) * 0.5 + Math.sin(x / 3 + t * 3 * speed) * 0.2;
         ctx.lineTo(x, surface + s);
       }
       if (fillP < 1) ctx.quadraticCurveTo(front + 4 + Math.sin(t * 6), (surface + bottom) / 2, front, bottom);
@@ -83,14 +83,14 @@ export default function DataStream({ level: health = "ok" }: { level?: FlowLevel
         if (b.s > 1) b.s -= 1;
         const bx = pad + b.s * (w - 2 * pad);
         if (bx > front - 3) continue;
-        const by = Math.max(surface + 2, y + 1 + Math.sin(b.s * 20 + b.ph + t * 2) * tube * level * 0.25);
+        const by = Math.max(surface + 1, y + 1 + Math.sin(b.s * 20 + b.ph + t * 2) * tube * level * 0.25);
         ctx.beginPath();
         ctx.arc(bx, by, b.r, 0, Math.PI * 2);
         ctx.fill();
       }
       // Glass shine.
       ctx.fillStyle = "rgba(255,255,255,0.14)";
-      ctx.fillRect(pad + 3, top + 1.5, w - 2 * pad - 6, 1.5);
+      ctx.fillRect(pad + 3, top + 0.6, w - 2 * pad - 6, 0.8);
       ctx.restore();
       raf = requestAnimationFrame(draw);
     };
