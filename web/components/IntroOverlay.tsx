@@ -154,7 +154,7 @@ export default function IntroOverlay({
         )}
       </div>
       <div className="intro-bar">
-        <WaterPipe stages={[...beats.map((x) => x.stage), "Live"]} progressRef={progress} active={leaving ? beats.length : i} />
+        <WaterPipe progressRef={progress} done={leaving} />
         <span className="intro-loading">
           {leaving ? "The desk is live" : `${b.agent} ${b.doing}`}
         </span>
