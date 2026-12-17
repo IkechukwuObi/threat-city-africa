@@ -59,8 +59,21 @@ const SLA_TEXT: Record<string, string> = {
   "met late": "Responded late",
 };
 
-/** When the desk first went live on the public site. */
-const LIVE_SINCE = "2026-12-12T08:29:00Z";
+/** When the first version of Threat City started running: 12 Oct 2026, 10:50 SAST. */
+const LIVE_SINCE = "2026-10-12T08:50:00Z";
+
+/** "2 mo 5 d 3 h" since the start, counted in calendar months in Johannesburg time. */
+function runningFor(from: string, now: number): string {
+  const sast = (ms: number) => new Date(ms + 2 * 3_600_000);
+  const a = sast(new Date(from).getTime());
+  const b = sast(now);
+  let months = (b.getUTCFullYear() - a.getUTCFullYear()) * 12 + (b.getUTCMonth() - a.getUTCMonth());
+  const anchor = (m: number) => Date.UTC(a.getUTCFullYear(), a.getUTCMonth() + m, a.getUTCDate(), a.getUTCHours(), a.getUTCMinutes());
+  if (anchor(months) > b.getTime()) months -= 1;
+  const restH = Math.max(0, Math.floor((b.getTime() - anchor(months)) / 3_600_000));
+  const d = Math.floor(restH / 24), h = restH % 24;
+  return `${months > 0 ? `${months} mo ` : ""}${d} d ${h} h`;
+}
 
 
 /** Due first: breached and nearest SLA at the top, the way an analyst works a queue. */
@@ -580,7 +593,6 @@ export default function SocDesk({
   const attackMin = minsSince(data.generated_at);
   const attackPaused = attackMin > 60;
   const agentsFresh = !!agents && minsSince(agents.at) <= 35;
-  const liveH = Math.floor((tick - new Date(LIVE_SINCE).getTime()) / 3_600_000);
   const approvals = soc?.approvals ?? [];
   const waiting = approvals.filter(
     (a) => a.needs === "human" && (a.decision ?? "waiting") === "waiting",
@@ -731,7 +743,7 @@ export default function SocDesk({
             {attackPaused ? ", feeds paused" : ""}
           </span>
           <span className="num sd-since">
-            Live since 12 Dec, {Math.floor(liveH / 24)} d {liveH % 24} h
+            Running since 12 Oct 2026, {runningFor(LIVE_SINCE, tick)}
           </span>
           {stale && (
             <span className="sd-stale">Last refresh {ageText} ago</span>
