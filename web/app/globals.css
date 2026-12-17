@@ -1240,3 +1240,8 @@ html[data-skin="africa"] .btn-primary, html[data-skin="africa"] .btn.primary { b
   .city:not(.city-intro) .city-headline:not(.with-desk), .city:not(.city-intro) .city-brief { left: 8px; right: 8px; width: auto; bottom: 44px; }
   .city:not(.city-intro) .city-brief { max-height: 42vh; }
 }
+/* With the briefing open, the desk folds to its one line; if it is opened again the briefing gives way. */
+.city:not(.city-intro).brief-open .city-brief { max-height: calc(100vh - 84px - 58px - 62px); }
+.city:not(.city-intro).brief-open.desk-open .city-brief { max-height: 32vh; }
+.city:not(.city-intro).brief-open.desk-open .city-side:not(.with-desk) .city-desk-body { max-height: calc(100vh - 84px - 60px - 32vh - 90px); }
+@media (max-width: 760px) { .city:not(.city-intro).brief-open .city-brief { max-height: calc(100vh - 180px); } }

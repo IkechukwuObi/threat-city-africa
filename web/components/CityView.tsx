@@ -583,6 +583,11 @@ export default function CityView({
   const [deskOpen, setDeskOpen] = useState(
     () => typeof window !== "undefined" && window.innerWidth >= 720,
   );
+  // Opening the briefing folds the agent desk so the two never sit on top of each other; the desk
+  // can still be opened again, and then the briefing gets shorter to make room.
+  useEffect(() => {
+    if (brief) setDeskOpen(false);
+  }, [brief]);
   // The alert list folds into one small button, so it never covers the city.
   const [alertsOpen, setAlertsOpen] = useState(false);
   const [casesOpen, setCasesOpen] = useState(false);
@@ -1723,7 +1728,7 @@ export default function CityView({
     ) : null;
 
   return (
-    <section className={`city ${withDesk ? "city-intro" : ""}`} aria-label={`${city.name} city view`}>
+    <section className={`city ${withDesk ? "city-intro" : ""} ${deskOpen ? "desk-open" : ""} ${brief ? "brief-open" : ""}`} aria-label={`${city.name} city view`}>
       <div ref={box} className="city-map" />
       <div className={`city-top ${withDesk ? 'with-desk' : ''}`}>
         {!withDesk && (
