@@ -32,7 +32,9 @@ const VOICES_URL = "https://raw.githubusercontent.com/IkechukwuObi/threat-city-a
 // to ElevenLabs, voice.json says paused and the site uses the free voices. Clips already made stay in
 // storage and the cache, so switching back on costs nothing for lines already voiced.
 const VOICES_LIVE = true;
-const DAILY_CAP = Number(Deno.env.get("ELEVENLABS_DAILY_CHARS") ?? 8000);
+const BASE_CAP = Number(Deno.env.get("ELEVENLABS_DAILY_CHARS") ?? 8000);
+// One-day raises Ike approved, by UTC day. Every other day uses the normal cap.
+const EXTRA_CHARS: Record<string, number> = { "2026-12-17": 1500 };
 const RUN_CAP = 6000;
 // Agent name on the desk to its voice key in eleven_voices.json.
 const VOICE_KEY: Record<string, string> = {
@@ -128,6 +130,7 @@ Deno.serve(async (req) => {
     }
   const usage = prev?.usage ?? {};
   const today = usage.today?.day === day ? usage.today : { day, chars: 0 };
+  const DAILY_CAP = BASE_CAP + (EXTRA_CHARS[day] ?? 0);
   const thisMonth = usage.month?.month === month ? usage.month : { month, chars: 0 };
   const runCap = Math.min(RUN_CAP, Number(u.searchParams.get("max") ?? RUN_CAP));
   const guide = await fetch(GUIDE_URL, { headers: { "User-Agent": UA } }).then((r) => (r.ok ? r.text() : "")).then(guideLines).catch(() => [] as string[]);
