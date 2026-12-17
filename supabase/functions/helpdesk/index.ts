@@ -50,12 +50,27 @@ async function lastBeats(): Promise<Record<string, string | null>> {
   }));
   return out;
 }
-/** An SMS to the on-call phone through Twilio, only when all four settings are in the function's
- * secrets. The number lives in a secret, never in the code or the public log. */
+/** The on-call alert: a Telegram message when the bot settings are in the secrets (free), and an SMS
+ * through Twilio when its settings are. Numbers and tokens live in secrets, never in the code or the log. */
 async function sendSms(text: string): Promise<string> {
+  const out: string[] = [];
+  const tg = Deno.env.get("TELEGRAM_BOT_TOKEN"), chat = Deno.env.get("TELEGRAM_CHAT_ID");
+  if (tg && chat) {
+    const r = await fetch(`https://api.telegram.org/bot${tg}/sendMessage`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ chat_id: chat, text: text.slice(0, 1000) }), signal: AbortSignal.timeout(15000),
+    }).catch(() => null);
+    out.push(r?.ok ? "sent" : `Telegram answered ${r?.status ?? "nothing"}`);
+  }
+  const sms = await sendTwilio(text);
+  if (sms !== "skip") out.push(sms);
+  return out.length ? (out.includes("sent") ? "sent" : out.join("; ")) : "not set up: no Telegram or Twilio settings in the secrets yet";
+}
+
+async function sendTwilio(text: string): Promise<string> {
   const sid = Deno.env.get("TWILIO_ACCOUNT_SID"), token = Deno.env.get("TWILIO_AUTH_TOKEN");
   const from = Deno.env.get("TWILIO_FROM"), to = Deno.env.get("ALERT_SMS_TO");
-  if (!sid || !token || !from || !to) return "not set up: the Twilio settings are not in the secrets yet";
+  if (!sid || !token || !from || !to) return "skip";
   const r = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${sid}/Messages.json`, {
     method: "POST",
     headers: { Authorization: `Basic ${btoa(`${sid}:${token}`)}`, "Content-Type": "application/x-www-form-urlencoded" },
@@ -116,7 +131,7 @@ Deno.serve(async (req) => {
     const recentSms = await rest(`helpdesk_log?select=at&check_name=eq.sms&result=eq.fixed&at=gte.${since2h}&limit=1`).catch(() => []);
     if (!recentSms.length) {
       const status = await sendSms(`Threat City: no fresh pull. ${stalePulls.join("; ")}. Siza re-ran the job and it did not recover. threat-city-africa.vercel.app/admin`).catch((e) => `failed: ${String(e).slice(0, 80)}`);
-      log.push({ check_name: "sms", finding: "Pulls are stale after a re-run", action: "Sent an SMS to the on-call phone", after_state: status, result: status === "sent" ? "fixed" : "not fixed" });
+      log.push({ check_name: "sms", finding: "Pulls are stale after a re-run", action: "Sent an alert to the on-call phone", after_state: status, result: status === "sent" ? "fixed" : "not fixed" });
     }
   }
 
