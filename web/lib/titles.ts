@@ -16,6 +16,7 @@ export const TEAM: Record<
   Khaya: { title: "Tier 2 Hunter", does: "Investigates and hunts, South African address space first.", colour: "#34d399", voice: "Investigative: what else is linked." },
   Johan: { title: "Tier 3 IR", does: "Makes the containment call and sets the playbook steps.", colour: "#fda4af", voice: "Decisive: the call and the first step." },
   Buza: { title: "Verification", does: "Challenges every finding before it publishes.", colour: "#d6d3d1", voice: "Sceptical: what passed, what did not." },
+  Siza: { title: "Help desk", does: "Checks the pulls, schedules and feeds every 15 minutes, fixes what is safe and texts on-call when a pull stays stale.", colour: "#fcd34d", voice: "Plain: what broke, what it did." },
   Sarah: { title: "QA Review", does: "Checks every line against the sources before it airs.", colour: "#bef264", voice: "Checks, then signs off." },
 };
 

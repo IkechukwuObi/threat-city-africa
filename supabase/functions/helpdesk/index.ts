@@ -215,5 +215,23 @@ Deno.serve(async (req) => {
   const finished = new Date().toISOString();
   await rest("site_files?on_conflict=name", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify([{ name: "helpdesk.json", body: { agent: "Siza", role: "Technical help desk", schedule: "every 15 minutes, at 3, 18, 33 and 48 past", last_run: runAt, summary, fixed, escalated: esc, checks: log, recent, rules: "Fixes only runtime issues: re-runs a late job or a stale pull, puts a job back on its schedule, retries failing feeds. Texts the on-call phone when a pull stays stale. Never changes code, secrets or billing, never deletes data. Escalates the rest." }, generated_at: finished, updated_at: finished }]) });
   await rest("agent_runs", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify([{ agent: "Siza", refresh: "helpdesk", started_at: runAt, finished_at: finished, items: log.length, errors: esc, note: summary.slice(0, 300) }]) });
+  // Siza's own place on the agent desk: status and last run, refreshed in soc.json each time. Read
+  // fresh right before writing, so a refresh that ran meanwhile is kept.
+  try {
+    const soc = (await rest("site_files?select=body&name=eq.soc.json"))[0]?.body;
+    if (soc && Array.isArray(soc.agents)) {
+      const siza = {
+        name: "Siza",
+        role: "Technical help desk",
+        action: `Ran ${log.length} checks at ${finished.slice(11, 16)} UTC: ${summary}`.slice(0, 280),
+        at: finished,
+        handoff: esc ? "Martin" : null,
+        status: esc ? "needs you" : "ok",
+        autonomy: { rank: 2, level: "act", scope: "Re-runs a late job or a stale pull and puts jobs back on their schedule; never changes code, secrets or billing." },
+      };
+      const agents = soc.agents.filter((a: { name: string }) => a.name !== "Siza").concat([siza]);
+      await rest("site_files?name=eq.soc.json", { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ body: { ...soc, agents } }) });
+    }
+  } catch { /* the desk entry is a nicety; the log and heartbeat above already hold the run */ }
   return Response.json({ ok: true, at: runAt, summary, checks: log.length, fixed, escalated: esc, renamed: RENAMED });
 });
