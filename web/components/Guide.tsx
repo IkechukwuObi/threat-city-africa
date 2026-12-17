@@ -44,7 +44,7 @@ function IzwiFace() {
           <stop offset="1" stopColor="#f4b942" />
         </linearGradient>
       </defs>
-      <circle cx="28" cy="28" r="27" fill="#1c1209" stroke="#f4b942" strokeWidth="1.8" />
+      <circle className="guide-ring" cx="28" cy="28" r="27" fill="#1c1209" stroke="#f4b942" strokeWidth="1.8" />
       {/* shoulders in kitenge cloth */}
       <path d="M7 54c1-11 9-15 21-15s20 4 21 15z" fill="url(#iz-cloth)" />
       <path d="M14 52l4-6 4 6M26 52l4-6 4 6M38 52l4-6 4 6" fill="none" stroke="#fff4e2" strokeWidth="1.1" opacity=".8" />

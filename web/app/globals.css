@@ -1317,6 +1317,7 @@ html[data-theme="day"] .thread li.t-ir { border-left-color: var(--high); }
 html[data-theme="day"] .guide-face { animation-name: guideGlowDay; }
 @keyframes guideGlowDay { 0%, 100% { box-shadow: 0 0 0 2px rgba(110, 70, 38, 0.35), 0 4px 12px rgba(60, 40, 24, 0.25); } 50% { box-shadow: 0 0 0 3px rgba(110, 70, 38, 0.55), 0 6px 18px rgba(60, 40, 24, 0.3); } }
 html[data-theme="day"] .guide-hl { outline: 2px solid #6e4626; }
+html[data-theme="day"] .guide-ring { stroke: #6e4626; fill: #3b2a1e; }
 html[data-theme="day"] .guide-replay span { background: #fbf5ea; border-color: #6e4626; color: #6e4626; }
 html[data-theme="day"] .guide-replay:hover span, html[data-theme="day"] .guide-replay:focus-visible span { background: #6e4626; color: #fbf5ea; }
 html[data-theme="day"] :focus-visible { outline-color: #6e4626; }
