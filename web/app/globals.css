@@ -1178,6 +1178,33 @@ html[data-skin="africa"]:not([data-theme="day"]) .boot { background: radial-grad
 .intro-bar { background: rgba(42, 25, 14, 0.5); backdrop-filter: blur(14px) saturate(130%); -webkit-backdrop-filter: blur(14px) saturate(130%); }
 html[data-theme="day"] .intro-bar { background: rgba(250, 245, 236, 0.5); }
 
+/* Night on the Africa skin, same care as day: stronger text, clearer edges, bolder status colours. */
+html[data-skin="africa"]:not([data-theme="day"]) {
+  --text: #fffaf0;
+  --text-2: #f6e8cf;
+  --muted: #dcc7a4;
+  --edge: rgba(255, 228, 184, 0.16);
+  --edge-strong: rgba(255, 228, 184, 0.34);
+  --amber: #ffbf2e;
+  --cyan: #3fc8ff;
+  --red: #e5321f;
+  --critical: #ff4a3d;
+  --high: #ff8a1f;
+  --medium: #ffd23f;
+  --low: #2fd6c6;
+  --green: #2ee08f;
+}
+html[data-skin="africa"]:not([data-theme="day"]) .sd-dot, html[data-skin="africa"]:not([data-theme="day"]) .sd-flow-dot { background: var(--green); }
+html[data-skin="africa"]:not([data-theme="day"]) .sd-flow-stage.bad .sd-flow-dot { background: var(--critical); }
+html[data-skin="africa"]:not([data-theme="day"]) .sd-feeds.bad, html[data-skin="africa"]:not([data-theme="day"]) .sd-flow-stage.bad b, html[data-skin="africa"]:not([data-theme="day"]) .sd-flow-stage.bad span:last-child { color: #ff7a6b; }
+html[data-skin="africa"]:not([data-theme="day"]) .adm-ok, html[data-skin="africa"]:not([data-theme="day"]) .soc-sla.sla-met { color: var(--green); }
+html[data-skin="africa"]:not([data-theme="day"]) .adm-quiet, html[data-skin="africa"]:not([data-theme="day"]) .sp-quiet .sp-label, html[data-skin="africa"]:not([data-theme="day"]) .stale-flag { color: var(--medium); }
+html[data-skin="africa"]:not([data-theme="day"]) .adm-agent { border-color: var(--edge-strong); border-left: 3px solid var(--green); }
+html[data-skin="africa"]:not([data-theme="day"]) .adm-bar i { background: linear-gradient(90deg, #1aa7e0, #3fc8ff); }
+html[data-skin="africa"]:not([data-theme="day"]) .sd-tiles > *, html[data-skin="africa"]:not([data-theme="day"]) .sd-tiles .tile { border-color: var(--edge-strong); }
+html[data-skin="africa"]:not([data-theme="day"]) .avatar, html[data-skin="africa"]:not([data-theme="day"]) .soc-sev, html[data-skin="africa"]:not([data-theme="day"]) .hud i { filter: saturate(1.5) brightness(1.08); }
+html[data-skin="africa"]:not([data-theme="day"]) a { color: #ffd27a; }
+
 /* City view panels: see-through, so the map and the alerts stay visible behind them. */
 .city-headline, .city-brief { background: rgba(14, 9, 6, 0.5); backdrop-filter: blur(3px); }
 .city-desk-pill, .city-desk-body { background: rgba(14, 9, 6, 0.42); backdrop-filter: blur(3px); }

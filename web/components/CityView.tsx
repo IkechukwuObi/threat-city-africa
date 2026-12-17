@@ -198,8 +198,8 @@ const FEATURE_FLY = 2300;
 const PILLAR_M = 1600;
 const CITY_PITCH = 55;
 
-const STOPPED: [number, number, number] = [116, 194, 189];
-const THROUGH: [number, number, number] = [240, 98, 87];
+const STOPPED: [number, number, number] = [47, 214, 198];
+const THROUGH: [number, number, number] = [255, 74, 61];
 
 type RGB = [number, number, number];
 
@@ -242,9 +242,9 @@ const cityZoom = () =>
 // Severity colours, the same scale as the desk: critical red, high orange, medium yellow, low teal.
 // A flaw that got through is always red, whatever its score.
 const SEV_RGB: Record<string, RGB> = {
-  critical: [240, 98, 87],
-  high: [242, 153, 74],
-  medium: [242, 201, 76],
+  critical: [255, 74, 61],
+  high: [255, 138, 31],
+  medium: [255, 210, 63],
 };
 // Day mode sits on a light sand base, so the same scale runs deeper and stronger there.
 const SEV_RGB_DAY: Record<string, RGB> = {

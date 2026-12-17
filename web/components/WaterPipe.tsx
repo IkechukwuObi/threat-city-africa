@@ -61,7 +61,7 @@ export default function WaterPipe({
       const narrow = w < 560;
       const C = day
         ? { raw: [92, 52, 22], rec: [110, 70, 38], tag: [11, 106, 140], sev: [[192, 21, 12], [209, 77, 0], [168, 116, 0]], ink: [20, 13, 7], guide: [60, 40, 24], card: [251, 245, 234], cardEdge: [110, 70, 38], node: [110, 70, 38], blend: "source-over" as GlobalCompositeOperation }
-        : { raw: [233, 196, 106], rec: [251, 231, 176], tag: [116, 194, 189], sev: [[240, 98, 87], [242, 153, 74], [242, 201, 76]], ink: [255, 255, 255], guide: [255, 255, 255], card: [251, 231, 176], cardEdge: [233, 196, 106], node: [233, 196, 106], blend: "lighter" as GlobalCompositeOperation };
+        : { raw: [233, 196, 106], rec: [251, 231, 176], tag: [47, 214, 198], sev: [[255, 74, 61], [255, 138, 31], [255, 210, 63]], ink: [255, 250, 240], guide: [255, 255, 255], card: [251, 231, 176], cardEdge: [233, 196, 106], node: [233, 196, 106], blend: "lighter" as GlobalCompositeOperation };
       const pad = 24, y0 = 28;
       const len = w - 2 * pad;
       const xAt = (s: number) => pad + s * len;

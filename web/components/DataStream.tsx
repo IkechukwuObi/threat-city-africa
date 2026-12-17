@@ -9,9 +9,9 @@ import { useEffect, useRef } from "react";
  */
 export type FlowLevel = "ok" | "warn" | "bad";
 const PALETTE: Record<FlowLevel, { edge: string; top: string; mid: string; low: string; level: number; speed: number }> = {
-  ok: { edge: "rgba(63,180,137,0.55)", top: "#b9f0d6", mid: "#3fb489", low: "#1d5c44", level: 0.8, speed: 1 },
-  warn: { edge: "rgba(233,196,106,0.55)", top: "#fbe7b0", mid: "#e9c46a", low: "#8a6420", level: 0.6, speed: 0.6 },
-  bad: { edge: "rgba(243,150,130,0.55)", top: "#f6b3a3", mid: "#e5533a", low: "#7a2617", level: 0.35, speed: 0.35 },
+  ok: { edge: "rgba(46,224,143,0.7)", top: "#9ff5cd", mid: "#2ee08f", low: "#0f7a4c", level: 0.8, speed: 1 },
+  warn: { edge: "rgba(255,191,46,0.7)", top: "#ffe39a", mid: "#ffbf2e", low: "#9a6a00", level: 0.6, speed: 0.6 },
+  bad: { edge: "rgba(255,74,61,0.7)", top: "#ffa196", mid: "#ff4a3d", low: "#8a1a10", level: 0.35, speed: 0.35 },
 };
 
 /* Day mode on the sand base: the same three states, deeper and stronger so they read in daylight. */
