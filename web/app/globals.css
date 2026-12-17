@@ -1007,7 +1007,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--cyan); outline-
 @keyframes ip-wave { to { background-position: 40px 0, 0 0; } }
 @keyframes ip-spin { to { transform: rotate(360deg); } }
 .intro-loading { font-size: 13px; color: var(--text-2); flex: 1 1 160px; }
-.intro-water { display: block; width: 100%; height: 66px; }
+.intro-water { display: block; width: 100%; height: 72px; }
 .intro-pipeline { flex: 1 1 100%; display: grid; gap: 2px; }
 .ipl-head { display: flex; align-items: baseline; gap: 10px; font-size: 12px; }
 .ipl-head b { font-size: 13px; color: var(--text); letter-spacing: 0.01em; }
@@ -1140,10 +1140,10 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--cyan); outline-
 
 /* ---------- Africa look (default). Classic is the earlier look: pick it from Izwi's panel. ---------- */
 html[data-skin="africa"] {
-  --bg: #150d09;
-  --glass: rgba(26, 16, 10, 0.8);
-  --glass-strong: rgba(20, 12, 8, 0.95);
-  --solid: #1a100a;
+  --bg: #33200f;
+  --glass: rgba(62, 38, 22, 0.82);
+  --glass-strong: rgba(52, 31, 18, 0.95);
+  --solid: #3d2615;
   --edge: rgba(250, 222, 170, 0.09);
   --edge-strong: rgba(250, 222, 170, 0.22);
   --sheen: inset 0 1px 0 rgba(255, 236, 200, 0.03);
@@ -1153,7 +1153,7 @@ html[data-skin="africa"] {
   --amber: #f4b942;
   --green: #2fb58a;
   --cyan: #6fc3d8;
-  --band: url("data:image/svg+xml,%3Csvg xmlns='http%3A//www.w3.org/2000/svg' width='64' height='12'%3E%3Crect width='64' height='12' fill='%23150d09'/%3E%3Crect width='16' height='4' fill='%23f4b942'/%3E%3Crect x='16' width='16' height='4' fill='%23c4452b'/%3E%3Crect x='32' width='16' height='4' fill='%232fb58a'/%3E%3Crect x='48' width='16' height='4' fill='%23fff4e2'/%3E%3Cpath d='M0 12 8 4 16 12ZM32 12 40 4 48 12Z' fill='%23c4452b'/%3E%3Cpath d='M16 12 24 4 32 12ZM48 12 56 4 64 12Z' fill='%23f4b942'/%3E%3C/svg%3E");
+  --band: url("data:image/svg+xml,%3Csvg xmlns='http%3A//www.w3.org/2000/svg' width='64' height='12'%3E%3Crect width='64' height='12' fill='%2333200f'/%3E%3Crect width='16' height='4' fill='%23f4b942'/%3E%3Crect x='16' width='16' height='4' fill='%23c4452b'/%3E%3Crect x='32' width='16' height='4' fill='%232fb58a'/%3E%3Crect x='48' width='16' height='4' fill='%23fff4e2'/%3E%3Cpath d='M0 12 8 4 16 12ZM32 12 40 4 48 12Z' fill='%23c4452b'/%3E%3Cpath d='M16 12 24 4 32 12ZM48 12 56 4 64 12Z' fill='%23f4b942'/%3E%3C/svg%3E");
 }
 html[data-skin="africa"] body::before {
   content: ""; position: fixed; inset: 0; z-index: 0; pointer-events: none; opacity: 0.035;
@@ -1167,6 +1167,16 @@ html[data-skin="africa"] .sd-tiles > *:nth-child(3n) { border-top-color: var(--g
 html[data-skin="africa"] .sd-queue, html[data-skin="africa"] .sd-feed, html[data-skin="africa"] .sd-map, html[data-skin="africa"] .tile-panel { border-radius: 14px; }
 html[data-skin="africa"] h1, html[data-skin="africa"] h2, html[data-skin="africa"] h3 { letter-spacing: 0.01em; }
 html[data-skin="africa"] .btn-primary, html[data-skin="africa"] .btn.primary { background: linear-gradient(180deg, #f7c85e, #e0a22c); color: #1b1006; }
+
+/* Night on the Africa skin: a deep, moody brown rather than near black. */
+html[data-skin="africa"]:not([data-theme="day"]) body { background: radial-gradient(1200px 620px at 12% -10%, rgba(196, 69, 43, 0.16), transparent 60%), radial-gradient(900px 520px at 100% 0%, rgba(244, 185, 66, 0.08), transparent 60%), linear-gradient(180deg, #3b2412 0%, #2e1c0e 100%); }
+html[data-skin="africa"]:not([data-theme="day"]) .city-headline, html[data-skin="africa"]:not([data-theme="day"]) .city-brief { background: rgba(46, 27, 15, 0.62); }
+html[data-skin="africa"]:not([data-theme="day"]) .city-desk-pill, html[data-skin="africa"]:not([data-theme="day"]) .city-desk-body { background: rgba(46, 27, 15, 0.55); }
+html[data-skin="africa"]:not([data-theme="day"]) .city-ticker, html[data-skin="africa"]:not([data-theme="day"]) .city-alerts-pill, html[data-skin="africa"]:not([data-theme="day"]) .city-alerts { background: rgba(42, 25, 14, 0.9); }
+html[data-skin="africa"]:not([data-theme="day"]) .boot { background: radial-gradient(circle at 50% 55%, #4a2e18, #2e1c0e 70%); }
+/* The intro's pipeline panel is see-through, so the map shows behind it. */
+.intro-bar { background: rgba(42, 25, 14, 0.5); backdrop-filter: blur(14px) saturate(130%); -webkit-backdrop-filter: blur(14px) saturate(130%); }
+html[data-theme="day"] .intro-bar { background: rgba(250, 245, 236, 0.5); }
 
 /* City view panels: see-through, so the map and the alerts stay visible behind them. */
 .city-headline, .city-brief { background: rgba(14, 9, 6, 0.5); backdrop-filter: blur(3px); }
