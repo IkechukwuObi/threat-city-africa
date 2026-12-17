@@ -66,9 +66,13 @@ const ELEVEN_HOST = 'https://zrzcjwnqibgowgodeimx.supabase.co/storage/v1/object/
 export function loadClips(): Promise<void> {
   if (clipsLoading) return clipsLoading;
   // ElevenLabs first; the pre-rendered free clips and the browser's voice are the fallback.
-  const elevenLoading = getLive<{ clips?: Record<string, string> }>('/data/voice.json', 'voice.json')
+  // While the ElevenLabs voices are paused (until go live), its clips are not played and the
+  // free voices carry the narration: pre-rendered Leah, Luke and Kokoro clips, else the browser's voice.
+  const elevenLoading = getLive<{ clips?: Record<string, string>; paused?: boolean }>('/data/voice.json', 'voice.json')
     .then((v) => {
-      eleven = new Map(Object.entries(v?.clips ?? {}).filter(([, url]) => url.startsWith(ELEVEN_HOST) && url.endsWith('.mp3')));
+      eleven = v?.paused
+        ? new Map()
+        : new Map(Object.entries(v?.clips ?? {}).filter(([, url]) => url.startsWith(ELEVEN_HOST) && url.endsWith('.mp3')));
     })
     .catch(() => undefined);
   clipsLoading = getLive<Manifest>('/audio/manifest.json', 'audio_manifest.json')
@@ -249,6 +253,7 @@ function speakOne(cue: Cue, mine: number, begin: () => void, onEnd: () => void) 
     };
     a.src = src;
     a.currentTime = 0;
+    a.muted = false;
     onStart();
     a.play().catch(finish);
     return;
@@ -338,16 +343,23 @@ export function preloadCues(cues: Cue[]) {
 }
 
 /** Call inside the click that turns narration on: some phones only allow speech that starts from a tap. */
+let unlocked = false;
 export function unlockSpeech() {
   loadClips();
+  // Only once per page, and never while a line is about to play: the silent priming used to pause
+  // the shared player just after a hover line started on it, so hover explanations stayed quiet.
+  if (unlocked) return;
+  unlocked = true;
   try {
     // phones only let audio play from a tap, so start the shared player inside it
     const a = audio();
+    const before = a.src;
     a.muted = true;
     a.play()
       .catch(() => undefined)
       .finally(() => {
-        a.pause();
+        // A line that started meanwhile has its own source: leave it playing.
+        if (a.src === before) a.pause();
         a.muted = false;
       });
   } catch {

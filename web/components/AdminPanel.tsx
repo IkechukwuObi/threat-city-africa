@@ -351,7 +351,9 @@ export default function AdminPanel({ onBack }: { onBack?: () => void } = {}) {
           </ul>
           <p className="adm-sub">
             Voices:{' '}
-            {voice?.key_set
+            {voice?.paused
+              ? `ElevenLabs is paused until go live, so nothing is sent to it. The free voices speak meanwhile: ${voice.fallback}. ${Object.keys(voice.clips).length} ElevenLabs lines stay saved for go live.`
+              : voice?.key_set
               ? `ElevenLabs (${voice.model}) is the primary voice. ${voice.usage.today.chars.toLocaleString('en-ZA')} characters today and ${voice.usage.month.chars.toLocaleString('en-ZA')} this month (daily cap ${voice.daily_cap.toLocaleString('en-ZA')}); ${Object.keys(voice.clips).length} lines saved. Last run: ${voice.usage.runs[0] ? `${voice.usage.runs[0].voiced} voiced, ${voice.usage.runs[0].cached} from the cache, ${voice.usage.runs[0].chars} characters${voice.usage.runs[0].stopped ? `, ${voice.usage.runs[0].stopped}` : ''}` : 'none yet'}. Fallback: ${voice.fallback}.`
               : agents?.voice?.elevenlabs_key_set
                 ? 'An ElevenLabs key is set on Supabase; the first voice run has not reported yet.'
@@ -569,7 +571,7 @@ type Helpdesk = {
 };
 
 type Voice = {
-  key_set: boolean; model: string; daily_cap: number; fallback: string; clips: Record<string, string>;
+  key_set: boolean; paused?: boolean; model: string; daily_cap: number; fallback: string; clips: Record<string, string>;
   usage: { today: { chars: number }; month: { chars: number }; runs: { voiced: number; cached: number; chars: number; stopped: string | null }[] };
 };
 

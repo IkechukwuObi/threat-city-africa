@@ -28,6 +28,10 @@ const EL_KEY = Deno.env.get("ELEVENLABS_API_KEY") ?? "";
 const MODEL = Deno.env.get("ELEVENLABS_MODEL") ?? "eleven_flash_v2_5";
 const GUIDE_URL = "https://raw.githubusercontent.com/IkechukwuObi/threat-city-africa/main/web/lib/guide.ts";
 const VOICES_URL = "https://raw.githubusercontent.com/IkechukwuObi/threat-city-africa/main/pipeline/threatcity/eleven_voices.json";
+// Ike, 17 Dec 2026: ElevenLabs stays off until go live. While false, nothing is sent to ElevenLabs,
+// voice.json says paused and the site uses the free voices. Clips already made stay in storage and
+// the cache, so going live costs nothing for lines already voiced.
+const VOICES_LIVE = false;
 const DAILY_CAP = Number(Deno.env.get("ELEVENLABS_DAILY_CHARS") ?? 8000);
 const RUN_CAP = 6000;
 // Agent name on the desk to its voice key in eleven_voices.json.
@@ -110,7 +114,7 @@ Deno.serve(async (req) => {
   const [soc, prev] = await Promise.all([readFile("soc.json"), readFile("voice.json")]);
   const clips: Record<string, string> = { ...(prev?.clips ?? {}) };
   // When an agent's voice changes, its old clips go, so the new voice is voiced fresh.
-  const voices: Record<string, string> = EL_KEY ? await fetch(VOICES_URL, { headers: { "User-Agent": UA } }).then((r) => (r.ok ? r.json() : {})).catch(() => ({})) : {};
+  const voices: Record<string, string> = VOICES_LIVE && EL_KEY ? await fetch(VOICES_URL, { headers: { "User-Agent": UA } }).then((r) => (r.ok ? r.json() : {})).catch(() => ({})) : {};
   // voice.json before 16 Dec had no voice_ids; these were the voices then.
   const prevIds: Record<string, string> = prev?.voice_ids ?? {
     anchor: "Hh6qV44EDLMN7luK65n0", lookout: "sVA93IA0GbmJsFel9ltt", harvester: "n0ewC1nRdE3icIL01Xrs", translator: "s8LzLXDLQjmmZeX8IdDx",
@@ -129,7 +133,7 @@ Deno.serve(async (req) => {
   const guide = await fetch(GUIDE_URL, { headers: { "User-Agent": UA } }).then((r) => (r.ok ? r.text() : "")).then(guideLines).catch(() => [] as string[]);
   const lines = linesFrom(soc, u.searchParams.get("case"), guide);
   let sent = 0, voiced = 0, cached = 0, failed = 0, credits = 0;
-  let stopped: string | null = EL_KEY ? null : "no ElevenLabs key set";
+  let stopped: string | null = !VOICES_LIVE ? "ElevenLabs paused until go live" : EL_KEY ? null : "no ElevenLabs key set";
   const done: { why: string; agent: string; chars: number; url: string }[] = [];
   for (const l of lines) {
     const id = `${l.key}|${l.text}`;
@@ -175,7 +179,7 @@ Deno.serve(async (req) => {
   const run = { at, lines: lines.length, voiced, cached, failed, chars: sent, elevenlabs_charge: credits, stopped };
   const body = {
     engine: "ElevenLabs", model: MODEL, fallback: "pre-rendered free clips (Microsoft Leah and Luke, Kokoro), else the browser's South African voice",
-    key_set: Boolean(EL_KEY), daily_cap: DAILY_CAP, clips: keep,
+    key_set: Boolean(EL_KEY), paused: !VOICES_LIVE, daily_cap: DAILY_CAP, clips: keep,
     voice_ids: Object.keys(voices).length ? voices : prevIds,
     usage: { today, month: thisMonth, runs: [run, ...(usage.runs ?? [])].slice(0, 30) },
     generated_at: at,
