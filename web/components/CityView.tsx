@@ -1748,10 +1748,22 @@ export default function CityView({
       </div>
     ) : null;
 
+  // Phones: the desk pill and the alerts sit just under the top bar, whose height changes as it wraps.
+  const cityRef = useRef<HTMLElement>(null);
+  const topRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const top = topRef.current, el = cityRef.current;
+    if (!top || !el || typeof ResizeObserver === "undefined") return;
+    const sync = () => el.style.setProperty("--city-top-h", `${Math.round(top.getBoundingClientRect().bottom - el.getBoundingClientRect().top)}px`);
+    sync();
+    const ro = new ResizeObserver(sync);
+    ro.observe(top);
+    return () => ro.disconnect();
+  }, []);
   return (
-    <section className={`city ${withDesk ? "city-intro" : ""} ${deskOpen ? "desk-open" : ""} ${brief ? "brief-open" : ""}`} aria-label={`${city.name} city view`}>
+    <section ref={cityRef} className={`city ${withDesk ? "city-intro" : ""} ${deskOpen ? "desk-open" : ""} ${brief ? "brief-open" : ""}`} aria-label={`${city.name} city view`}>
       <div ref={box} className="city-map" />
-      <div className={`city-top ${withDesk ? 'with-desk' : ''}`}>
+      <div ref={topRef} className={`city-top ${withDesk ? 'with-desk' : ''}`}>
         {!withDesk && (
         <div className="city-title">
           <b>Threat City Africa</b>

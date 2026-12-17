@@ -59,6 +59,7 @@ export default function WaterPipe({
       ctx.clearRect(0, 0, w, h);
       const day = document.documentElement.dataset.theme === "day";
       const narrow = w < 560;
+      const tight = w < 400;
       const C = day
         ? { raw: [92, 52, 22], rec: [110, 70, 38], tag: [11, 106, 140], sev: [[192, 21, 12], [209, 77, 0], [168, 116, 0]], ink: [20, 13, 7], guide: [60, 40, 24], card: [251, 245, 234], cardEdge: [110, 70, 38], node: [110, 70, 38], blend: "source-over" as GlobalCompositeOperation }
         : { raw: [233, 196, 106], rec: [251, 231, 176], tag: [47, 214, 198], sev: [[255, 74, 61], [255, 138, 31], [255, 210, 63]], ink: [255, 250, 240], guide: [255, 255, 255], card: [251, 231, 176], cardEdge: [233, 196, 106], node: [233, 196, 106], blend: "lighter" as GlobalCompositeOperation };
@@ -198,7 +199,8 @@ export default function WaterPipe({
         ctx.textAlign = k === 0 ? "left" : k === n - 1 ? "right" : "center";
         ctx.font = `${k === on ? 700 : 600} 11px Ubuntu, Inter, system-ui, sans-serif`;
         ctx.fillStyle = rgba(C.ink, reached ? 1 : 0.55);
-        ctx.fillText(PIPELINE[k].stage, tx, y0 + 25);
+        // On a phone the six names do not fit side by side: name only the stage running now.
+        if (!tight || k === on) ctx.fillText(PIPELINE[k].stage, tx, y0 + 25);
         if (!narrow) {
           ctx.font = "10px Ubuntu, Inter, system-ui, sans-serif";
           ctx.fillStyle = rgba(C.ink, reached ? 0.72 : 0.4);
