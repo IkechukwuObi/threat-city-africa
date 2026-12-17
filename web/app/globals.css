@@ -1271,7 +1271,7 @@ html[data-theme="day"] body {
 }
 html[data-theme="day"] .city-map canvas,
 html[data-theme="day"] .maplibregl-canvas,
-html[data-theme="day"] .globe canvas { filter: sepia(0.5) saturate(1.35) brightness(1.45) contrast(0.95) hue-rotate(-10deg); }
+html[data-theme="day"] .globe canvas { filter: sepia(0.75) saturate(1.6) brightness(0.72) contrast(1.08) hue-rotate(-12deg); }
 html[data-theme="day"] .city-ticker { background: rgba(70, 44, 26, 0.88); }
 html[data-theme="day"] .adm { background: radial-gradient(1000px 500px at 85% -10%, rgba(255, 207, 122, 0.4), transparent 60%), linear-gradient(180deg, #7a5435, #4a3220); }
 html[data-theme="day"] .sd-headline, html[data-theme="day"] .sd-tiles > * { background: rgba(110, 74, 45, 0.6); }
