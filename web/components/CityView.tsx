@@ -246,8 +246,19 @@ const SEV_RGB: Record<string, RGB> = {
   high: [242, 153, 74],
   medium: [242, 201, 76],
 };
-const colourOf = (s: Shot): RGB =>
-  s.outcome === "through" ? THROUGH : (s.severity && SEV_RGB[s.severity]) || STOPPED;
+// Day mode sits on a light sand base, so the same scale runs deeper and stronger there.
+const SEV_RGB_DAY: Record<string, RGB> = {
+  critical: [192, 21, 12],
+  high: [209, 77, 0],
+  medium: [168, 116, 0],
+};
+const STOPPED_DAY: RGB = [11, 106, 140];
+const dayTheme = () => typeof document !== "undefined" && document.documentElement.dataset.theme === "day";
+const colourOf = (s: Shot): RGB => {
+  const d = dayTheme();
+  if (s.outcome === "through") return d ? SEV_RGB_DAY.critical : THROUGH;
+  return (s.severity && (d ? SEV_RGB_DAY : SEV_RGB)[s.severity]) || (d ? STOPPED_DAY : STOPPED);
+};
 
 /** Everything the overlay draws at one moment of the volley. */
 function frame(
