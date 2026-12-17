@@ -1306,8 +1306,28 @@ html[data-theme="day"] .adm { background: linear-gradient(180deg, #eadbc2, #dcc6
 html[data-theme="day"] .adm button { background: #6e4626; color: #fbf5ea; }
 html[data-theme="day"] .adm-bar i { background: linear-gradient(90deg, #0b6a8c, #1593bd); }
 html[data-theme="day"] .adm-table th { background: rgba(92, 64, 40, 0.08); }
+/* Day: no gold rings or outlines on the sand; active and focus states use deep brown. */
+html[data-theme="day"] .tool.on, html[data-theme="day"] .chip.on, html[data-theme="day"] .soc-tabs button.on,
+html[data-theme="day"] .rail-chip.is-owner, html[data-theme="day"] .owner-tag { border-color: #6e4626; color: #6e4626; }
+html[data-theme="day"] .city-desk-body .chip.on, html[data-theme="day"] .city-desk-body .is-owner { background: rgba(110, 70, 38, 0.1); }
+html[data-theme="day"] .sd-case.on { background: rgba(110, 70, 38, 0.08); box-shadow: inset 0 0 0 1px rgba(110, 70, 38, 0.45); }
+html[data-theme="day"] .africa-callout { border-color: var(--edge-strong); background: rgba(110, 70, 38, 0.06); }
+html[data-theme="day"] .logo { border-color: #6e4626; box-shadow: none; }
+html[data-theme="day"] .thread li.t-ir { border-left-color: var(--high); }
+html[data-theme="day"] .guide-face { animation-name: guideGlowDay; }
+@keyframes guideGlowDay { 0%, 100% { box-shadow: 0 0 0 2px rgba(110, 70, 38, 0.35), 0 4px 12px rgba(60, 40, 24, 0.25); } 50% { box-shadow: 0 0 0 3px rgba(110, 70, 38, 0.55), 0 6px 18px rgba(60, 40, 24, 0.3); } }
+html[data-theme="day"] .guide-hl { outline: 2px solid #6e4626; }
+html[data-theme="day"] .guide-replay span { background: #fbf5ea; border-color: #6e4626; color: #6e4626; }
+html[data-theme="day"] .guide-replay:hover span, html[data-theme="day"] .guide-replay:focus-visible span { background: #6e4626; color: #fbf5ea; }
+html[data-theme="day"] :focus-visible { outline-color: #6e4626; }
+html[data-theme="day"] .theme-toggle { color: var(--text); }
 html[data-theme="day"] .boot { background: radial-gradient(circle at 50% 55%, #f3e9d8, #dcc6a4 70%); }
 .theme-toggle { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; }
 .theme-ico { width: 16px; height: 16px; border-radius: 50%; display: inline-block; }
-.theme-ico.day { background: radial-gradient(circle, #ffe3a3 35%, #ffb84d 36%, #ffb84d 55%, transparent 56%); box-shadow: 0 0 10px rgba(255, 196, 92, 0.8); }
+.theme-sun { flex: none; overflow: visible; }
+.theme-sun-rays { transform-origin: 12px 12px; animation: tc-sun-turn 24s linear infinite; }
+.theme-sun-core { transform-origin: 12px 12px; animation: tc-sun-glow 3.2s ease-in-out infinite; }
+@keyframes tc-sun-turn { to { transform: rotate(360deg); } }
+@keyframes tc-sun-glow { 0%, 100% { transform: scale(1); filter: drop-shadow(0 0 1px rgba(217, 115, 13, 0.35)); } 50% { transform: scale(1.08); filter: drop-shadow(0 0 3px rgba(217, 115, 13, 0.6)); } }
+@media (prefers-reduced-motion: reduce) { .theme-sun-rays, .theme-sun-core { animation: none; } }
 .theme-ico.night { background: #f3efe6; box-shadow: inset -5px -2px 0 0 #1a120c; }
