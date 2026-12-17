@@ -34,7 +34,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <script
           dangerouslySetInnerHTML={{
             __html:
-              "try{document.documentElement.dataset.skin=localStorage.getItem('tc-skin')||'africa'}catch(e){document.documentElement.dataset.skin='africa'}",
+              "try{document.documentElement.dataset.skin=localStorage.getItem('tc-skin')||'africa'}catch(e){document.documentElement.dataset.skin='africa'}" +
+              // Day or night: the visitor's choice, or the clock in Johannesburg (day from 06:00 to 18:00).
+              ";try{var t=localStorage.getItem('tc-theme');if(t!=='day'&&t!=='night'){var h=+new Intl.DateTimeFormat('en-ZA',{timeZone:'Africa/Johannesburg',hour:'2-digit',hour12:false}).format(new Date());t=h>=6&&h<18?'day':'night'}document.documentElement.dataset.theme=t}catch(e){document.documentElement.dataset.theme='night'}",
           }}
         />
       </head>

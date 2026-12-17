@@ -1245,3 +1245,39 @@ html[data-skin="africa"] .btn-primary, html[data-skin="africa"] .btn.primary { b
 .city:not(.city-intro).brief-open.desk-open .city-brief { max-height: 32vh; }
 .city:not(.city-intro).brief-open.desk-open .city-side:not(.with-desk) .city-desk-body { max-height: calc(100vh - 84px - 60px - 32vh - 90px); }
 @media (max-width: 760px) { .city:not(.city-intro).brief-open .city-brief { max-height: calc(100vh - 180px); } }
+
+/* ---------- Day and night. Night is the original look. Day is warm and earthy, never white:
+ * sunbaked clay panels, amber light, a softer sky, and the maps toned to late afternoon sun. ---------- */
+html[data-theme="day"] {
+  --bg: #5a3d26;
+  --glass: rgba(120, 82, 50, 0.55);
+  --glass-strong: rgba(98, 66, 40, 0.92);
+  --solid: #6b4a2f;
+  --edge: rgba(255, 228, 184, 0.2);
+  --edge-strong: rgba(255, 228, 184, 0.36);
+  --sheen: inset 0 1px 0 rgba(255, 240, 214, 0.12);
+  --text: #fff8ec;
+  --text-2: #f6e2c4;
+  --muted: #e2c79f;
+  --amber: #ffcf7a;
+  --cyan: #f2b36b;
+  --lift: 0 24px 60px rgba(60, 30, 10, 0.45);
+}
+html[data-theme="day"] body {
+  background:
+    radial-gradient(1100px 520px at 85% -12%, rgba(255, 207, 122, 0.45), transparent 62%),
+    radial-gradient(900px 520px at 0% 0%, rgba(214, 120, 64, 0.28), transparent 60%),
+    linear-gradient(180deg, #7a5435 0%, #5a3d26 45%, #3f2a1a 100%);
+}
+html[data-theme="day"] .city-map canvas,
+html[data-theme="day"] .maplibregl-canvas,
+html[data-theme="day"] .globe canvas { filter: sepia(0.5) saturate(1.35) brightness(1.45) contrast(0.95) hue-rotate(-10deg); }
+html[data-theme="day"] .city-ticker { background: rgba(70, 44, 26, 0.88); }
+html[data-theme="day"] .adm { background: radial-gradient(1000px 500px at 85% -10%, rgba(255, 207, 122, 0.4), transparent 60%), linear-gradient(180deg, #7a5435, #4a3220); }
+html[data-theme="day"] .sd-headline, html[data-theme="day"] .sd-tiles > * { background: rgba(110, 74, 45, 0.6); }
+html[data-theme="day"] a { color: #ffe0a8; }
+html[data-theme="day"] .intro, html[data-theme="day"] .boot { background-color: #5a3d26; }
+.theme-toggle { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; }
+.theme-ico { width: 16px; height: 16px; border-radius: 50%; display: inline-block; }
+.theme-ico.day { background: radial-gradient(circle, #ffe3a3 35%, #ffb84d 36%, #ffb84d 55%, transparent 56%); box-shadow: 0 0 10px rgba(255, 196, 92, 0.8); }
+.theme-ico.night { background: #f3efe6; box-shadow: inset -5px -2px 0 0 #1a120c; }

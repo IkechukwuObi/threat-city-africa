@@ -177,13 +177,9 @@ export default function Experience() {
           get("/data/history.json")
             .then(setHistory)
             .catch(() => setHistory(null));
-          Promise.all([
-            get("/data/events.json"),
-            get("/data/writeups.json").catch(() => null),
-          ])
-            .then(([ev, notes]: [Events, Writeups | null]) =>
-              setEvents(withNotes(ev, notes)),
-            )
+          // The old open model write-ups stopped with the laptop pipeline, so only live findings load.
+          get("/data/events.json")
+            .then((ev: Events) => setEvents(withNotes(ev, null)))
             .catch(() => setEvents(null));
           get("/data/soc.json")
             .then(setSoc)

@@ -1,6 +1,7 @@
 'use client';
 
 import Logo from './Logo';
+import ThemeToggle from './ThemeToggle';
 import { useCallback, useEffect, useState } from 'react';
 import SourcesPanel, { SOURCES_CSS } from './SourcesPanel';
 import type { Sources } from '../lib/types';
@@ -102,6 +103,7 @@ export default function AdminPanel({ onBack }: { onBack?: () => void } = {}) {
   const [sources, setSources] = useState<Sources | null>(null);
   const [agents, setAgents] = useState<Agents | null>(null);
   const [voice, setVoice] = useState<Voice | null>(null);
+  const [desk, setDesk] = useState<Helpdesk | null>(null);
 
   const [sentAt, setSentAt] = useState<number | null>(null);
   const [now, setNow] = useState(() => Date.now());
@@ -162,6 +164,11 @@ export default function AdminPanel({ onBack }: { onBack?: () => void } = {}) {
       fetch(`${URL_}/rest/v1/site_files?select=body&name=eq.sources.json`, { headers: { apikey: KEY }, cache: 'no-store' })
         .then((x) => (x.ok ? x.json() : []))
         .then((rows: { body: Sources }[]) => setSources(rows[0]?.body ?? null))
+        .catch(() => {});
+      // Siza's help desk log (helpdesk.json): every check and fix, hourly.
+      fetch(`${URL_}/rest/v1/site_files?select=body&name=eq.helpdesk.json`, { headers: { apikey: KEY }, cache: 'no-store' })
+        .then((x) => (x.ok ? x.json() : []))
+        .then((rows: { body: Helpdesk }[]) => setDesk(rows[0]?.body ?? null))
         .catch(() => {});
     };
     pull();
@@ -278,6 +285,7 @@ export default function AdminPanel({ onBack }: { onBack?: () => void } = {}) {
           </div>
         </div>
         <nav>
+          <ThemeToggle />
           {onBack ? (
             <button className="adm-ghost" onClick={onBack}>
               Back to the SOC desk
@@ -336,7 +344,7 @@ export default function AdminPanel({ onBack }: { onBack?: () => void } = {}) {
             {agents.agents.map((a) => (
               <li key={a.agent + a.refresh} className={`adm-agent adm-${a.status.replace(/ /g, '-')}`} title={a.note}>
                 <b>{a.agent}</b>
-                <span>{a.refresh === 'desk-refresh' ? 'news' : 'attack'}</span>
+                <span>{({ 'desk-refresh': 'news', 'attack-refresh': 'attack', 'voice-render': 'voice', helpdesk: 'help desk' } as Record<string, string>)[a.refresh] ?? a.refresh}</span>
                 <small>{a.status}{a.minutes_ago !== null ? `, ${a.minutes_ago} min ago` : ''}{a.items !== null ? `, ${a.items.toLocaleString('en-ZA')} items` : ''}</small>
               </li>
             ))}
@@ -349,6 +357,48 @@ export default function AdminPanel({ onBack }: { onBack?: () => void } = {}) {
                 ? 'An ElevenLabs key is set on Supabase; the first voice run has not reported yet.'
                 : "No ElevenLabs key is set on Supabase, so lines play with the last pre-rendered free clips or the browser's South African voice."}
           </p>
+        </section>
+      )}
+      {agents?.freshness && (
+        <section className="adm-card" aria-label="Freshness guard">
+          <h2>Freshness guard</h2>
+          <p className={agents.freshness.ok ? 'adm-ok' : 'adm-bad'}>{agents.freshness.summary} Checked by the supervisor at {sast(agents.freshness.checked_at)} SAST; anything over {agents.freshness.limit_minutes} minutes is flagged.</p>
+          <details>
+            <summary>Every data file and agent</summary>
+            <table className="adm-table adm-work">
+              <thead><tr><th>Data file</th><th>Age</th><th>Written by</th></tr></thead>
+              <tbody>
+                {agents.freshness.files.map((f) => (
+                  <tr key={f.name}><td>{f.name}</td><td className={f.ok ? '' : 'adm-bad'}>{f.retired ? 'retired' : `${f.minutes} min`}</td><td>{f.writer}</td></tr>
+                ))}
+              </tbody>
+            </table>
+            <table className="adm-table adm-work">
+              <thead><tr><th>Agent</th><th>Job</th><th>Last ran</th></tr></thead>
+              <tbody>
+                {agents.freshness.agents.map((a) => (
+                  <tr key={a.agent + a.refresh}><td>{a.agent}</td><td>{a.refresh}</td><td className={a.ok ? '' : 'adm-bad'}>{a.minutes > 100000 ? 'never' : `${a.minutes} min ago`}</td></tr>
+                ))}
+              </tbody>
+            </table>
+            {agents.freshness.renamed.length > 0 && <p className="adm-sub">Runs under old names count under the new ones: {agents.freshness.renamed.join(', ')}.</p>}
+          </details>
+        </section>
+      )}
+      {desk && (
+        <section className="adm-card" aria-label="Help desk">
+          <h2>Siza, technical help desk</h2>
+          <p className={desk.escalated ? 'adm-bad' : 'adm-ok'}>Last run {sast(desk.last_run)} SAST: {desk.summary}</p>
+          <p className="adm-sub">{desk.rules} Runs {desk.schedule}.</p>
+          <table className="adm-table adm-work">
+            <thead><tr><th>When</th><th>Check</th><th>Found</th><th>Did</th><th>Before</th><th>After</th><th>Result</th></tr></thead>
+            <tbody>
+              {desk.recent.filter((r) => r.result !== 'ok').slice(0, 15).map((r, i) => (
+                <tr key={r.at + i}><td>{sast(r.at)}</td><td>{r.check_name}</td><td>{r.finding}</td><td>{r.action}</td><td>{r.before_state ?? ''}</td><td>{r.after_state ?? ''}</td><td className={r.escalated ? 'adm-bad' : 'adm-ok'}>{r.escalated ? 'needs you' : r.result}</td></tr>
+              ))}
+              {!desk.recent.some((r) => r.result !== 'ok') && <tr><td colSpan={7}>No fixes or escalations yet. Every check passed.</td></tr>}
+            </tbody>
+          </table>
         </section>
       )}
       {agents && (
@@ -506,6 +556,16 @@ type Agents = {
     cost: { elevenlabs_chars_today: number; urgent_cases: number };
   };
   agents: { agent: string; refresh: string; status: string; minutes_ago: number | null; items: number | null; note: string }[];
+  freshness?: {
+    checked_at: string; limit_minutes: number; ok: boolean; summary: string; renamed: string[];
+    files: { name: string; minutes: number; writer: string; retired: boolean; ok: boolean }[];
+    agents: { agent: string; refresh: string; minutes: number; ok: boolean }[];
+  };
+};
+
+type Helpdesk = {
+  last_run: string; summary: string; rules: string; schedule: string; fixed: number; escalated: number;
+  recent: { at: string; check_name: string; finding: string; action: string; before_state: string | null; after_state: string | null; result: string; escalated: boolean }[];
 };
 
 type Voice = {

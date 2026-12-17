@@ -1,5 +1,6 @@
 "use client";
 
+import ThemeToggle from "./ThemeToggle";
 import "maplibre-gl/dist/maplibre-gl.css";
 import * as maplibregl from "maplibre-gl";
 import { MapboxOverlay } from "@deck.gl/mapbox";
@@ -1754,6 +1755,7 @@ export default function CityView({
             </button>
           ))}
         </div>
+        <ThemeToggle className="city-theme" />
         <button
           className={`btn btn-ghost city-motion ${still ? "is-still" : ""}`}
           onClick={toggleMotion}

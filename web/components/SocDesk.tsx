@@ -17,6 +17,8 @@ import { checkDesk, socLead } from "@/lib/consistency";
 import { safeSourceUrl } from "@/lib/events";
 import DataStream, { type FlowLevel } from "./DataStream";
 import Logo from "./Logo";
+import ThemeToggle from "./ThemeToggle";
+import RunningIncidents, { RI_CSS } from "./RunningIncidents";
 import { getLive } from "@/lib/live";
 import ContextMap, { isFresh } from "./ContextMap";
 
@@ -706,7 +708,7 @@ export default function SocDesk({
 
   return (
     <div className="socdesk">
-      <style>{CASE_CSS + FEEDS_CSS}</style>
+      <style>{CASE_CSS + FEEDS_CSS + RI_CSS}</style>
       <header className="sd-head">
         <div className="sd-brand">
           <h1 className="sd-title"><Logo size={44} />Threat City Africa</h1>
@@ -736,6 +738,7 @@ export default function SocDesk({
           )}
         </p>
         <div className="sd-actions">
+          <ThemeToggle />
           {onReplayIntro && (
             <button className="btn btn-ghost" onClick={onReplayIntro}>
               Watch the intro
@@ -947,6 +950,7 @@ export default function SocDesk({
         </section>
       )}
 
+      <RunningIncidents />
       <Ticker items={news} />
       {/* The pipeline at a glance, under the alerts and the news: feeds in, agents working, every line checked. */}
       {(() => {
