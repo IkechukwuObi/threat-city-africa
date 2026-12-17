@@ -1206,3 +1206,37 @@ html[data-skin="africa"] .btn-primary, html[data-skin="africa"] .btn.primary { b
 .tc-logo { flex: none; display: block; }
 .tc-logo-ring { transform-box: fill-box; transform-origin: center; animation: tc-logo-pulse 2.4s ease-out infinite; }
 @keyframes tc-logo-pulse { 0% { transform: scale(.6); opacity: .9; } 100% { transform: scale(1.9); opacity: 0; } }
+
+/* City view layout pass (Dec 2026): one column of panels on the left that never overlap, controls in one
+ * row along the top, alerts under the score on the right, and plain text on the map wherever a panel
+ * adds nothing. Panels stay only where text sits over a busy map: the briefing and the desk list. */
+.city:not(.city-intro) .city-top:not(.with-desk) { top: 14px; left: 16px; right: 16px; gap: 12px; align-items: flex-start; }
+.city:not(.city-intro) .city-title { background: none; border: 0; backdrop-filter: none; padding: 2px 0; text-shadow: 0 1px 2px rgba(0,0,0,.9), 0 0 12px rgba(0,0,0,.7); }
+.city:not(.city-intro) .city-title b { font-size: 17px; }
+.city:not(.city-intro) .city-title small { color: var(--text); opacity: .85; }
+.city:not(.city-intro) .city-score { background: none; border: 0; backdrop-filter: none; padding: 6px 2px; text-shadow: 0 1px 2px rgba(0,0,0,.9), 0 0 10px rgba(0,0,0,.7); color: var(--text); }
+.city:not(.city-intro) .city-side:not(.with-desk) { top: 84px; left: 16px; width: min(360px, calc(100% - 32px)); }
+.city:not(.city-intro) .city-side:not(.with-desk) .city-desk-body { max-height: max(120px, calc(100vh - 84px - 60px - 330px)); }
+.city:not(.city-intro) .city-headline:not(.with-desk), .city:not(.city-intro) .city-brief { left: 16px; bottom: 50px; width: min(520px, calc(100% - 420px)); min-width: 360px; }
+.city:not(.city-intro) .city-brief { max-height: calc(100vh - 84px - 60px - 70px); }
+/* alerts sit under the score, top right, opening downward, clear of the map's zoom buttons */
+.city:not(.city-intro) .city-alerts-drawer { top: 64px; right: 16px; bottom: auto; width: min(340px, 34vw); align-content: start; }
+.city:not(.city-intro) .city-alerts-pill { order: -1; }
+.city:not(.city-intro) .city-alerts { max-height: min(46vh, calc(100vh - 260px)); }
+/* the honesty note is plain text, bottom right, left of the zoom buttons */
+.city:not(.city-intro) .city-note { right: 60px; bottom: 46px; max-width: 280px; padding: 0; background: none; color: var(--text); opacity: .8; text-shadow: 0 1px 2px rgba(0,0,0,.95), 0 0 10px rgba(0,0,0,.8); text-align: right; }
+.city:not(.city-intro) .city-note a { color: var(--amber); }
+@media (max-width: 1100px) {
+  .city:not(.city-intro) .city-headline:not(.with-desk), .city:not(.city-intro) .city-brief { width: min(520px, calc(100% - 32px)); min-width: 0; }
+  .city:not(.city-intro) .city-note { display: none; }
+}
+@media (max-width: 760px) {
+  .city:not(.city-intro) .city-top:not(.with-desk) { top: 8px; left: 8px; right: 8px; gap: 6px; }
+  .city:not(.city-intro) .city-score { margin-left: auto; padding: 4px 0; }
+  .city:not(.city-intro) .city-side:not(.with-desk) { top: 112px; left: 8px; width: calc(100% - 130px); }
+  .city:not(.city-intro) .city-side:not(.with-desk) .city-desk-body { max-height: 26vh; }
+  .city:not(.city-intro) .city-alerts-drawer { top: 112px; right: 8px; left: auto; width: auto; }
+  .city:not(.city-intro) .city-alerts { position: absolute; top: 52px; right: 0; width: calc(100vw - 16px); max-height: 34vh; }
+  .city:not(.city-intro) .city-headline:not(.with-desk), .city:not(.city-intro) .city-brief { left: 8px; right: 8px; width: auto; bottom: 44px; }
+  .city:not(.city-intro) .city-brief { max-height: 42vh; }
+}
