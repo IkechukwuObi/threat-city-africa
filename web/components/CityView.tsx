@@ -448,6 +448,11 @@ function glowPoints(city: City) {
 
 /** The map follows South African time: light from 06:00 to 18:00, dark after. */
 function autoTheme(): "day" | "night" {
+  // The map follows the site's own day and night mode, which itself follows the clock until chosen.
+  if (typeof document !== "undefined") {
+    const t = document.documentElement.dataset.theme;
+    if (t === "day" || t === "night") return t;
+  }
   try {
     const h = Number(
       new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Johannesburg", hour: "2-digit", hour12: false }).format(new Date()),
@@ -584,7 +589,11 @@ export default function CityView({
     const id = window.setInterval(() => {
       if (!manualTheme.current) setTheme(autoTheme());
     }, 60_000);
-    return () => clearInterval(id);
+    const mo = new MutationObserver(() => {
+      if (!manualTheme.current) setTheme(autoTheme());
+    });
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+    return () => { clearInterval(id); mo.disconnect(); };
   }, []);
   const themeRef = useRef<"day" | "night">(theme);
   themeRef.current = theme;
