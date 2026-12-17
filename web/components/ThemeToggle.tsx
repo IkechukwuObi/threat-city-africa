@@ -1,49 +1,62 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { SUN, hhmm, sastClock, sunTheme } from "../lib/daylight";
 
 type Theme = "day" | "night";
-function sastTheme(): Theme {
-  const h = +new Intl.DateTimeFormat("en-ZA", { timeZone: "Africa/Johannesburg", hour: "2-digit", hour12: false }).format(new Date());
-  return h >= 6 && h < 18 ? "day" : "night";
+const PICK = "tc-theme-pick";
+
+function readPick(): Theme | null {
+  try {
+    const p = sessionStorage.getItem(PICK);
+    return p === "day" || p === "night" ? p : null;
+  } catch {
+    return null;
+  }
 }
 
-/** Day or night look. It follows the clock in Johannesburg until the visitor picks one; the pick is remembered. */
+/**
+ * Day or night look. It switches on its own at sunrise and sunset in Johannesburg, checked every
+ * minute. Pressing it picks the other look for this visit only; pressing again goes back to auto.
+ */
 export default function ThemeToggle({ className = "" }: { className?: string }) {
   const [theme, setTheme] = useState<Theme>("night");
   const [auto, setAuto] = useState(true);
   useEffect(() => {
-    let pick: string | null = null;
-    try { pick = localStorage.getItem("tc-theme"); } catch { /* */ }
-    const t = pick === "day" || pick === "night" ? pick : sastTheme();
-    setAuto(!(pick === "day" || pick === "night"));
-    setTheme(t);
-    document.documentElement.dataset.theme = t;
-    // While following the clock, switch at 06:00 and 18:00 without a reload.
-    const id = setInterval(() => {
-      let p: string | null = null;
-      try { p = localStorage.getItem("tc-theme"); } catch { /* */ }
-      if (p === "day" || p === "night") return;
-      const n = sastTheme();
-      document.documentElement.dataset.theme = n;
-      setTheme(n);
-    }, 60000);
-    return () => clearInterval(id);
+    const apply = () => {
+      const pick = readPick();
+      const t = pick ?? sunTheme();
+      if (document.documentElement.dataset.theme !== t) document.documentElement.dataset.theme = t;
+      setTheme(t);
+      setAuto(!pick);
+    };
+    apply();
+    try { localStorage.removeItem("tc-theme"); } catch { /* an older version kept the pick for good */ }
+    const id = setInterval(apply, 60000);
+    // Every toggle on the page stays in step when one of them is pressed.
+    window.addEventListener("tc-theme", apply);
+    return () => { clearInterval(id); window.removeEventListener("tc-theme", apply); };
   }, []);
   const flip = () => {
-    const n: Theme = theme === "day" ? "night" : "day";
-    try { localStorage.setItem("tc-theme", n); } catch { /* */ }
-    document.documentElement.dataset.theme = n;
-    setTheme(n);
-    setAuto(false);
+    try {
+      if (auto) sessionStorage.setItem(PICK, theme === "day" ? "night" : "day");
+      else sessionStorage.removeItem(PICK);
+    } catch { /* */ }
+    window.dispatchEvent(new Event("tc-theme"));
   };
+  const { month } = sastClock();
+  const [rise, set] = SUN[month];
   return (
     <button
       type="button"
       className={`btn btn-ghost theme-toggle ${className}`}
       onClick={flip}
       aria-pressed={theme === "day"}
-      title={auto ? "Following the time in Johannesburg. Press to choose" : "Your choice, remembered on this device"}
+      title={
+        auto
+          ? `Automatic: day from ${hhmm(rise)} to ${hhmm(set)} Johannesburg time. Press for ${theme === "day" ? "night" : "day"} on this visit`
+          : "Your pick for this visit. Press to go back to automatic"
+      }
     >
       {theme === "day" ? (
         <svg aria-hidden className="theme-sun" viewBox="0 0 24 24" width="22" height="22">
@@ -65,6 +78,7 @@ export default function ThemeToggle({ className = "" }: { className?: string }) 
         <span aria-hidden className="theme-ico night" />
       )}
       {theme === "day" ? "Day" : "Night"}
+      <span className="theme-mode">{auto ? "auto" : "set"}</span>
     </button>
   );
 }

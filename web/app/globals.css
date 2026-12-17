@@ -1380,6 +1380,7 @@ html[data-theme="day"] .boot li.now .boot-mark { border-color: #6e4626; }
 html[data-theme="day"] .ip-flow { filter: sepia(1) saturate(1.6) hue-rotate(-18deg) brightness(0.5); }
 html[data-theme="day"] .boot { background: radial-gradient(circle at 50% 55%, #f3e9d8, #dcc6a4 70%); }
 .theme-toggle { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; }
+.theme-mode { font-size: 11px; font-weight: 500; color: var(--muted); padding: 1px 6px; border: 1px solid var(--edge-strong); border-radius: 999px; }
 .theme-ico { width: 16px; height: 16px; border-radius: 50%; display: inline-block; }
 .theme-sun { flex: none; overflow: visible; }
 .theme-sun-rays { transform-origin: 12px 12px; animation: tc-sun-turn 24s linear infinite; }

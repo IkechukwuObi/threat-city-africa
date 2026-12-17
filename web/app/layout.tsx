@@ -35,8 +35,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           dangerouslySetInnerHTML={{
             __html:
               "try{document.documentElement.dataset.skin=localStorage.getItem('tc-skin')||'africa'}catch(e){document.documentElement.dataset.skin='africa'}" +
-              // Day or night: the visitor's choice, or the clock in Johannesburg (day from 06:00 to 18:00).
-              ";try{var t=localStorage.getItem('tc-theme');if(t!=='day'&&t!=='night'){var h=+new Intl.DateTimeFormat('en-ZA',{timeZone:'Africa/Johannesburg',hour:'2-digit',hour12:false}).format(new Date());t=h>=6&&h<18?'day':'night'}document.documentElement.dataset.theme=t}catch(e){document.documentElement.dataset.theme='night'}",
+              // Day or night: follows sunrise and sunset in Johannesburg, unless chosen for this visit only.
+              ";try{localStorage.removeItem('tc-theme');var t=sessionStorage.getItem('tc-theme-pick');if(t!=='day'&&t!=='night'){var S=[[320,1145],[345,1130],[365,1100],[380,1070],[395,1050],[410,1045],[410,1055],[395,1070],[365,1085],[335,1100],[315,1120],[310,1140]];var d=new Date(Date.now()+72e5),m=d.getUTCHours()*60+d.getUTCMinutes(),r=S[d.getUTCMonth()];t=m>=r[0]&&m<r[1]?'day':'night'}document.documentElement.dataset.theme=t}catch(e){document.documentElement.dataset.theme='night'}",
           }}
         />
       </head>
