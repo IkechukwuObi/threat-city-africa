@@ -13,6 +13,8 @@ const UA = "threat-city-pipeline/0.1 (portfolio research project)";
 import { sendTrace } from "./tracing.ts";
 import { finishDesk, healthCases } from "./consistency.ts";
 import { beatsFor, type Beat } from "./agents.ts";
+import { trackIncidents, type Incident } from "./incidents.ts";
+import { LABELS, LABELLED_BY } from "./labels.ts";
 
 const URL_ = Deno.env.get("SUPABASE_URL")!;
 const KEY = (() => {
@@ -425,7 +427,12 @@ async function main(req: Request): Promise<Response> {
   const za = uniq.filter((x) => x.sa), world = uniq.filter((x) => !x.sa);
   const news = { fetched_at: at, items: [...za.slice(0, Math.max(MAX_ITEMS / 2, MAX_ITEMS - world.length)), ...world].slice(0, MAX_ITEMS), feeds: status, runner: "Supabase Edge Function" };
 
-  const [events, soc, sources, latest, dec] = await Promise.all([readFile("events.json"), readFile("soc.json"), readFile("sources.json"), readFile("latest.json"), decisions()]);
+  const [events, soc, sources, latest, dec, prevInc] = await Promise.all([readFile("events.json"), readFile("soc.json"), readFile("sources.json"), readFile("latest.json"), decisions(), readFile("incidents.json")]);
+  // Running incidents: Indaba adds every new report on each open one, and opens one when two outlets
+  // report an attack on the same South African organisation.
+  const inc = trackIncidents((prevInc?.incidents ?? []) as Incident[], uniq, now);
+  // The accuracy scoreboard: Indaba's South Africa tag against the labelled real headlines.
+  const sb = scoreboard(now);
   const found = await breachFindings(uniq);
   const ev = events ?? { events: [], headline: [] };
   ev.events = [...(ev.events ?? []).filter((e: any) => e.kind !== "breach"), ...found].sort((a: any, b: any) => b.score - a.score);
@@ -447,12 +454,12 @@ async function main(req: Request): Promise<Response> {
   // read back against them, and Lindela opens a health case for any line that still disagrees.
   const consistency = finishDesk(socOut, ev, latest, { "Cases and news": at, "Attack data": latest?.generated_at ?? null }, now);
   const src = healthCases(lindela(prevSources, status, news, now, latest?.generated_at ?? null), consistency, now);
-  const files: Record<string, any> = { "news.json": news, "events.json": ev, "soc.json": socOut };
+  const files: Record<string, any> = { "news.json": news, "events.json": ev, "soc.json": socOut, "incidents.json": { generated_at: at, by: "Indaba", rule: "Pinned while reports keep coming; closes after 14 days with no new report.", incidents: inc.incidents }, "scoreboard.json": sb };
   if (src.groups.length) files["sources.json"] = src;
   await writeFiles(files, at);
   const beats = beatsFor("desk-refresh", at, new Date().toISOString(), {
     // A single missed feed is normal; Indaba reports an error only for a feed Lindela calls failing (3 misses in a row).
-    Indaba: { items: uniq.length, errors: status.filter((f) => src.state?.sources?.[f.outlet]?.status === "failing").length, note: `${status.filter((f) => f.ok).length} of ${status.length} feeds answered` },
+    Indaba: { items: uniq.length + inc.added, errors: status.filter((f) => src.state?.sources?.[f.outlet]?.status === "failing").length, note: `${status.filter((f) => f.ok).length} of ${status.length} feeds answered; ${inc.incidents.filter((i) => i.state === "Open").length} running incidents, ${inc.added} new reports` },
     Gcina: { items: cases.filter((c: Case) => c.state !== "Closed" && (c.event_id ?? "").startsWith("breach-")).length, note: `${tally.opened} opened, ${tally.advanced} moved, ${tally.closed} closed` },
     Sarah: { items: consistency.total, errors: consistency.total - consistency.passed, note: consistency.checks.filter((c) => !c.ok).map((c) => c.detail).join(" ").slice(0, 300) || undefined },
     Lindela: { items: Object.keys(src.state?.sources ?? {}).length },
@@ -463,6 +470,20 @@ async function main(req: Request): Promise<Response> {
     { name: "feeds_answered", value: status.length ? status.filter((f) => f.ok).length / status.length : 0, agent: "Indaba" },
   ]);
   return new Response(JSON.stringify({ ok: true, at, langfuse: trace, feeds: status.length, answered: status.filter((f) => f.ok).length, stories: uniq.length, breach_findings: found.length, ...tally, consistency: `${consistency.passed} of ${consistency.total}`, failed: consistency.checks.filter((c) => !c.ok).map((c) => c.detail) }), { headers: { "Content-Type": "application/json" } });
+}
+
+/** Scores Indaba's South Africa tag (certain or high) against the labelled headlines. */
+function scoreboard(now: Date) {
+  let tp = 0, fp = 0, fn = 0, tn = 0;
+  const misses: string[] = [], falseAlarms: string[] = [];
+  for (const r of LABELS) {
+    const said = ["certain", "high"].includes(saConf(r.origin, `${r.title} ${r.summary}`));
+    if (said && r.sa) tp++; else if (said) { fp++; falseAlarms.push(r.title); } else if (r.sa) { fn++; misses.push(r.title); } else tn++;
+  }
+  const precision = tp + fp ? tp / (tp + fp) : null, recall = tp + fn ? tp / (tp + fn) : null;
+  const f1 = precision && recall ? (2 * precision * recall) / (precision + recall) : null;
+  const r3 = (x: number | null) => (x == null ? null : Math.round(x * 1000) / 1000);
+  return { date: now.toISOString().slice(0, 10), scored_at: now.toISOString(), task: "Is this story about South Africa?", method: "Indaba's South Africa tag (certain or high) against labelled real headlines, scored on Supabase every refresh.", labelled_by: LABELLED_BY, n: LABELS.length, positives: tp + fn, tp, fp, fn, tn, precision: r3(precision), recall: r3(recall), f1: r3(f1), misses: misses.slice(0, 8), false_alarms: falseAlarms.slice(0, 8) };
 }
 
 // The supervisor's heartbeats: one row per agent per run, and a row for the refresh itself when it fails.

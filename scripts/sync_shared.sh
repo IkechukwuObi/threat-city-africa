@@ -11,6 +11,12 @@ done
 cp web/lib/agents.ts supabase/functions/agent-supervisor/agents.ts
 cp web/lib/agents.ts supabase/functions/voice-render/agents.ts
 cp web/lib/intel.ts supabase/functions/attack-refresh/intel.ts
+cp web/lib/opsdata.ts supabase/functions/agent-supervisor/opsdata.ts
+cp web/lib/incidents.ts supabase/functions/desk-refresh/incidents.ts
+cp web/lib/labels.ts supabase/functions/desk-refresh/labels.ts
+mkdir -p supabase/functions/helpdesk
+cp web/lib/agents.ts supabase/functions/helpdesk/agents.ts
+cp web/lib/opsdata.ts supabase/functions/helpdesk/opsdata.ts
 for fn in attack-refresh desk-refresh voice-render agent-supervisor; do
   cp web/lib/tracing.ts "supabase/functions/$fn/tracing.ts"
 done

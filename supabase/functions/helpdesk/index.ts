@@ -1,0 +1,165 @@
+// Siza, the technical help desk agent. Runs every hour on pg_cron (33 minutes past) and looks after
+// the rest of the system the way an on-call engineer would:
+//   1. the schedule: every expected pg_cron job exists, is active and its last run succeeded;
+//   2. every job's agents: a job whose newest heartbeat is late gets re-run once;
+//   3. every live data file: one over an hour old has its writer re-run;
+//   4. feeds: a source Lindela calls failing gets one retry through its refresh;
+//   5. errors: a refresh that reported an error in the last two hours.
+// It fixes only what is safe at runtime (re-run a job, put a job back on its schedule) and checks the
+// result after. It never changes code, secrets or billing and never deletes data. Anything it cannot
+// fix, or that needs a code change, is escalated to the admin page. Every check and action is logged
+// in helpdesk_log, with the state before and after, and summed up in helpdesk.json.
+
+import { PLAN, RENAMED, LATE_MIN } from "./agents.ts";
+import { WRITER, RETIRED, FRESH_LIMIT_MIN } from "./opsdata.ts";
+
+const URL_ = Deno.env.get("SUPABASE_URL")!;
+const KEY = (() => {
+  try {
+    const k = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") ?? "{}");
+    if (k.default) return k.default as string;
+  } catch { /* fall through */ }
+  return Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+})();
+const H: Record<string, string> = KEY.startsWith("sb_")
+  ? { apikey: KEY, "Content-Type": "application/json" }
+  : { apikey: KEY, Authorization: `Bearer ${KEY}`, "Content-Type": "application/json" };
+
+const JOBS = ["desk-refresh", "attack-refresh", "agent-supervisor", "voice-render"] as const;
+type Entry = { check_name: string; finding: string; action: string; before_state?: string; after_state?: string; result: "fixed" | "ok" | "escalated" | "not fixed"; escalated?: boolean };
+
+async function rest(path: string, init: RequestInit = {}) {
+  const r = await fetch(`${URL_}/rest/v1/${path}`, { ...init, headers: { ...H, ...(init.headers ?? {}) } });
+  if (!r.ok) throw new Error(`${path.split("?")[0]} ${r.status} ${(await r.text()).slice(0, 160)}`);
+  const t = await r.text();
+  return t ? JSON.parse(t) : null;
+}
+async function deskKey(): Promise<string> {
+  return (await rest("desk_runner?select=key&id=eq.1"))[0]?.key;
+}
+const minsSince = (iso: string | null | undefined, now: number) => (iso ? Math.round((now - +new Date(iso)) / 6e4) : null);
+
+/** The newest heartbeat of each job (any agent row on that refresh). */
+async function lastBeats(): Promise<Record<string, string | null>> {
+  const out: Record<string, string | null> = {};
+  await Promise.all(JOBS.map(async (j) => {
+    const rows = await rest(`agent_runs?select=finished_at,errors,agent&refresh=eq.${j}&order=finished_at.desc&limit=1`);
+    out[j] = rows[0]?.finished_at ?? null;
+  }));
+  return out;
+}
+// At most two re-runs per hour, so Siza stays inside the function's time limit; the rest waits an hour.
+let budget = 2;
+async function rerun(job: string, key: string): Promise<{ status: number; body: string }> {
+  if (budget <= 0) return { status: 0, body: "re-run budget for this hour used; tried again next hour" };
+  budget--;
+  const r = await fetch(`${URL_}/functions/v1/${job}`, { method: "POST", headers: { "Content-Type": "application/json", "x-desk-key": key }, body: "{}", signal: AbortSignal.timeout(140000) });
+  return { status: r.status, body: (await r.text()).slice(0, 200) };
+}
+
+Deno.serve(async (req) => {
+  const key = await deskKey().catch(() => null);
+  if (!key || req.headers.get("x-desk-key") !== key) return new Response("forbidden", { status: 403 });
+  const started = new Date();
+  const runAt = started.toISOString();
+  const log: Entry[] = [];
+  const reran = new Set<string>();
+  const now = () => Date.now();
+
+  // 1. The schedule.
+  try {
+    const jobs: { jobname: string; schedule: string | null; present: boolean; active: boolean; expected_schedule: string; last_status: string | null; last_start: string | null; last_message: string | null }[] = await rest("rpc/helpdesk_jobs", { method: "POST", body: "{}" });
+    for (const j of jobs) {
+      const wrong = !j.present || !j.active || j.schedule !== j.expected_schedule;
+      if (wrong) {
+        const before = !j.present ? "missing from pg_cron" : !j.active ? "switched off" : `on ${j.schedule}`;
+        try {
+          const msg = await rest("rpc/helpdesk_ensure_job", { method: "POST", body: JSON.stringify({ p_jobname: j.jobname }) });
+          log.push({ check_name: "schedule", finding: `${j.jobname} was ${before}`, action: "Put it back on its schedule", before_state: before, after_state: String(msg), result: "fixed" });
+        } catch (e) {
+          log.push({ check_name: "schedule", finding: `${j.jobname} was ${before}`, action: "Tried to put it back on its schedule", before_state: before, after_state: String(e).slice(0, 160), result: "escalated", escalated: true });
+        }
+      } else if (j.last_status && j.last_status !== "succeeded" && j.jobname !== "helpdesk") {
+        log.push({ check_name: "schedule", finding: `${j.jobname}'s last scheduled call ended "${j.last_status}"`, action: "Left for the job check below, which re-runs it if its agents are late", before_state: (j.last_message ?? "").slice(0, 160), result: "ok" });
+      }
+    }
+    if (!log.some((l) => l.check_name === "schedule" && l.result !== "ok")) log.push({ check_name: "schedule", finding: `All ${jobs.length} jobs are on pg_cron, active and on their schedule`, action: "None", result: "ok" });
+  } catch (e) {
+    log.push({ check_name: "schedule", finding: "Could not read the pg_cron schedule", action: "None", after_state: String(e).slice(0, 160), result: "escalated", escalated: true });
+  }
+
+  // 2. Each job's agents: re-run a job whose newest heartbeat is late.
+  const before = await lastBeats();
+  for (const j of JOBS) {
+    const m = minsSince(before[j], now());
+    const late = PLAN.filter((p) => p.refresh === j).reduce((x, p) => Math.max(x, p.lateMin ?? LATE_MIN), j === "agent-supervisor" ? LATE_MIN : 0) || LATE_MIN;
+    if (m === null || m > late) {
+      const r = await rerun(j, key).catch((e) => ({ status: 0, body: String(e) }));
+      reran.add(j);
+      const after = (await lastBeats())[j];
+      const am = minsSince(after, now());
+      const ok = am !== null && am <= 2;
+      log.push({ check_name: "agents", finding: `${j} last ran ${m === null ? "never" : `${m} min ago`}, late after ${late} min`, action: `Re-ran ${j}`, before_state: m === null ? "no heartbeat" : `${m} min since its last heartbeat`, after_state: ok ? "fresh heartbeat just now" : `answered ${r.status}: ${r.body}`, result: ok ? "fixed" : "escalated", escalated: !ok });
+    }
+  }
+  if (!log.some((l) => l.check_name === "agents")) log.push({ check_name: "agents", finding: `All ${JOBS.length} jobs have a heartbeat within their limit`, action: "None", result: "ok" });
+
+  // 3. Data files over an hour old: re-run the job that writes each one.
+  const files: { name: string; updated_at: string }[] = await rest("site_files?select=name,updated_at");
+  const stale = files.filter((f) => !RETIRED.has(f.name) && f.name !== "helpdesk.json" && (minsSince(f.updated_at, now()) ?? 0) > FRESH_LIMIT_MIN);
+  for (const f of stale) {
+    const writer = WRITER[f.name];
+    const m = minsSince(f.updated_at, now());
+    if (!writer || writer === "helpdesk") {
+      log.push({ check_name: "data", finding: `${f.name} is ${m} min old and no job is known to write it`, action: "None", before_state: `${m} min old`, result: "escalated", escalated: true });
+      continue;
+    }
+    if (!reran.has(writer)) { await rerun(writer, key).catch(() => null); reran.add(writer); }
+    const fresh = (await rest(`site_files?select=updated_at&name=eq.${encodeURIComponent(f.name)}`))[0]?.updated_at;
+    const am = minsSince(fresh, now());
+    const ok = am !== null && am <= 5;
+    log.push({ check_name: "data", finding: `${f.name} was ${m} min old`, action: `Re-ran ${writer}, which writes it`, before_state: `${m} min old`, after_state: ok ? "rewritten just now" : `still ${am} min old`, result: ok ? "fixed" : "escalated", escalated: !ok });
+  }
+  if (!stale.length) log.push({ check_name: "data", finding: `All ${files.filter((f) => !RETIRED.has(f.name)).length} live data files are under an hour old`, action: "None", result: "ok" });
+
+  // 4. Feeds Lindela calls failing: one retry through their refresh.
+  try {
+    const src = (await rest("site_files?select=body&name=eq.sources.json"))[0]?.body;
+    const failing = (src?.groups ?? []).flatMap((g: { name: string; items: { name: string; status: string; fails?: number; error?: string }[] }) => g.items.map((i) => ({ ...i, group: g.name }))).filter((i: { status: string }) => i.status === "failing");
+    if (failing.length) {
+      const desk = failing.filter((f: { group: string }) => /news|advis|breach/i.test(f.group));
+      const job = desk.length >= failing.length / 2 ? "desk-refresh" : "attack-refresh";
+      if (!reran.has(job)) { await rerun(job, key).catch(() => null); reran.add(job); }
+      const after = (await rest("site_files?select=body&name=eq.sources.json"))[0]?.body;
+      const still = (after?.groups ?? []).flatMap((g: { items: { name: string; status: string }[] }) => g.items).filter((i: { name: string; status: string }) => i.status === "failing").map((i: { name: string }) => i.name);
+      for (const f of failing as { name: string; fails?: number; error?: string }[]) {
+        const ok = !still.includes(f.name);
+        log.push({ check_name: "feeds", finding: `${f.name} failing, ${f.fails ?? "several"} pulls in a row${f.error ? ` (${f.error})` : ""}`, action: `Retried it through ${job}`, before_state: "failing", after_state: ok ? "answering again" : "still failing; the source itself is not answering", result: ok ? "fixed" : "escalated", escalated: !ok });
+      }
+    } else log.push({ check_name: "feeds", finding: "No source is failing", action: "None", result: "ok" });
+  } catch (e) {
+    log.push({ check_name: "feeds", finding: "Could not read the source health", action: "None", after_state: String(e).slice(0, 160), result: "escalated", escalated: true });
+  }
+
+  // 5. Errors a refresh reported in the last two hours (a re-run above may already have fixed them).
+  const since = new Date(now() - 2 * 36e5).toISOString();
+  const errs: { refresh: string; finished_at: string; note: string | null }[] = await rest(`agent_runs?select=refresh,finished_at,note&errors=gt.0&finished_at=gte.${since}&order=finished_at.desc&limit=50`);
+  const jobErrs = errs.filter((e) => (JOBS as readonly string[]).includes(e.refresh) && e.note && /error|failed|status|\b5\d\d\b/i.test(e.note ?? ""));
+  const after = await lastBeats();
+  for (const j of new Set(jobErrs.map((e) => e.refresh))) {
+    const lastErr = jobErrs.find((e) => e.refresh === j)!;
+    const cleanSince = after[j] && after[j]! > lastErr.finished_at;
+    log.push({ check_name: "errors", finding: `${j} reported an error at ${lastErr.finished_at.slice(11, 16)} UTC: ${(lastErr.note ?? "").slice(0, 120)}`, action: cleanSince ? "None: it has run cleanly since" : "Escalated: an error that a re-run does not clear needs a look at the code", result: cleanSince ? "ok" : "escalated", escalated: !cleanSince });
+  }
+  if (!jobErrs.length) log.push({ check_name: "errors", finding: "No refresh reported an error in the last two hours", action: "None", result: "ok" });
+
+  // The log, a summary file for the admin page, and Siza's own heartbeat.
+  await rest("helpdesk_log", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify(log.map((l) => ({ ...l, run_at: runAt, escalated: l.escalated ?? false }))) });
+  const recent = await rest("helpdesk_log?select=at,check_name,finding,action,before_state,after_state,result,escalated&order=at.desc&limit=60");
+  const fixed = log.filter((l) => l.result === "fixed").length, esc = log.filter((l) => l.escalated).length;
+  const summary = esc ? `${fixed} fixed, ${esc} need${esc === 1 ? "s" : ""} you: ${log.filter((l) => l.escalated).map((l) => l.finding).join("; ")}` : fixed ? `${fixed} fixed, nothing needs you.` : "All checks passed, nothing to fix.";
+  const finished = new Date().toISOString();
+  await rest("site_files?on_conflict=name", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify([{ name: "helpdesk.json", body: { agent: "Siza", role: "Technical help desk", schedule: "every hour, at 33 minutes past", last_run: runAt, summary, fixed, escalated: esc, checks: log, recent, rules: "Fixes only runtime issues: re-runs a late job, puts a job back on its schedule, retries failing feeds. Never changes code, secrets or billing, never deletes data. Escalates the rest." }, generated_at: finished, updated_at: finished }]) });
+  await rest("agent_runs", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify([{ agent: "Siza", refresh: "helpdesk", started_at: runAt, finished_at: finished, items: log.length, errors: esc, note: summary.slice(0, 300) }]) });
+  return Response.json({ ok: true, at: runAt, summary, checks: log.length, fixed, escalated: esc, renamed: RENAMED });
+});

@@ -13,8 +13,8 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Any = any;
 
-export type Refresh = "attack-refresh" | "desk-refresh" | "voice-render" | "agent-supervisor";
-export type AgentPlan = { agent: string; role: string; refresh: Refresh; job: string; mayBeZero?: boolean };
+export type Refresh = "attack-refresh" | "desk-refresh" | "voice-render" | "agent-supervisor" | "helpdesk";
+export type AgentPlan = { agent: string; role: string; refresh: Refresh; job: string; mayBeZero?: boolean; lateMin?: number };
 
 /** What each agent does, on which refresh. Both refreshes run every 15 minutes; the supervisor too. */
 export const PLAN: AgentPlan[] = [
@@ -36,7 +36,11 @@ export const PLAN: AgentPlan[] = [
   { agent: "Lindela", role: "Pipeline health analyst", refresh: "attack-refresh", job: "checks the attack sources and opens health cases" },
   { agent: "Lindela", role: "Pipeline health analyst", refresh: "desk-refresh", job: "checks the news sources and opens health cases" },
   { agent: "Izwi", role: "Presents the briefing", refresh: "voice-render", job: "voices new desk lines with ElevenLabs, from the cache when already voiced", mayBeZero: true },
+  { agent: "Siza", role: "Technical help desk", refresh: "helpdesk", job: "checks schedules, data and feeds every hour and fixes what is safe to fix", mayBeZero: true, lateMin: 80 },
 ];
+
+/** Runs logged under an agent's old name count under its current one. */
+export const RENAMED: Record<string, string> = { Lungisa: "Johan", Qiniso: "Sarah", Tolk: "Pieter" };
 
 /** A run is late after two missed 15 minute refreshes and a little slack. */
 export const LATE_MIN = 35;
@@ -61,7 +65,7 @@ export type AgentStatus = {
 export function supervise(runs: Beat[], now: Date) {
   const out: AgentStatus[] = [];
   for (const p of PLAN.filter((x) => x.refresh !== "agent-supervisor")) {
-    const mine = runs.filter((r) => r.agent === p.agent && r.refresh === p.refresh).sort((a, b) => b.finished_at.localeCompare(a.finished_at));
+    const mine = runs.filter((r) => (RENAMED[r.agent] ?? r.agent) === p.agent && r.refresh === p.refresh).sort((a, b) => b.finished_at.localeCompare(a.finished_at));
     const last = mine[0] ?? null;
     const failed = runs.filter((r) => r.agent === p.refresh && r.errors > 0).sort((a, b) => b.finished_at.localeCompare(a.finished_at))[0] ?? null;
     const mins = last ? (+now - +new Date(last.finished_at)) / 6e4 : null;
@@ -69,7 +73,7 @@ export function supervise(runs: Beat[], now: Date) {
     let status: AgentStatus["status"] = "on schedule";
     let note = `${p.job}: ${last ? `${last.items.toLocaleString("en-ZA")} items` : "no run yet"}`;
     if (!last) { status = "never ran"; note = `${p.job}: no heartbeat in the last 3 hours`; }
-    else if (mins! > LATE_MIN) {
+    else if (mins! > (p.lateMin ?? LATE_MIN)) {
       status = "late";
       note = `${p.job}: last ran ${Math.round(mins!)} min ago, missed ${Math.floor(mins! / 15) - 1} runs` + (failed && failed.finished_at > last.finished_at ? ` (the ${p.refresh} failed: ${failed.note ?? "no detail"})` : "");
     } else if (last.errors > 0) { status = "errors"; note = `${p.job}: ${last.errors} error${last.errors === 1 ? "" : "s"}${last.note ? `, ${last.note}` : ""}`; }

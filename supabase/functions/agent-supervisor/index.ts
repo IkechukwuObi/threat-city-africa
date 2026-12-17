@@ -4,7 +4,8 @@
 // produced nothing or hit errors, opens or closes Lindela's health cases, and writes agents.json
 // for the admin page's status strip and the desk's one line. It keeps three days of heartbeats.
 
-import { agentCases, supervise, type Beat } from "./agents.ts";
+import { agentCases, supervise, PLAN, RENAMED, type Beat } from "./agents.ts";
+import { freshness, buildOps, buildQuality, buildSkeptic, buildDesk } from "./opsdata.ts";
 import { recentTraces } from "./tracing.ts";
 
 const URL_ = Deno.env.get("SUPABASE_URL")!;
@@ -91,11 +92,37 @@ Deno.serve(async (req) => {
   // Read back the newest traces from Langfuse, so the admin page shows they really landed.
   const landed = await recentTraces((k) => Deno.env.get(k), 10);
   const langfuse = { landed, configured: Boolean(Deno.env.get("LANGFUSE_PUBLIC_KEY") && Deno.env.get("LANGFUSE_SECRET_KEY")), host: (Deno.env.get("LANGFUSE_HOST") ?? Deno.env.get("LANGFUSE_BASE_URL") ?? "https://cloud.langfuse.com").replace(/\/+$/, "") };
-  const files: Record<string, unknown> = { "agents.json": { ...sup, voice, metrics, langfuse, generated_at: at, by: "Lindela", schedule: "every 15 minutes, apart from the refreshes" } };
+  // The freshness guard: every data file and every agent the database knows (three days of
+  // heartbeats, plus every planned agent), flagged when over an hour old.
+  const [fileRows, lastRows] = await Promise.all([
+    fetch(`${URL_}/rest/v1/site_files?select=name,updated_at`, { headers: H }).then((x) => (x.ok ? x.json() : [])).catch(() => []),
+    fetch(`${URL_}/rest/v1/agent_runs?select=agent,refresh,finished_at&order=finished_at.desc&limit=20000`, { headers: H }).then((x) => (x.ok ? x.json() : [])).catch(() => []),
+  ]);
+  const seenLast = new Map<string, { agent: string; refresh: string; last: string }>();
+  for (const b of lastRows as { agent: string; refresh: string; finished_at: string }[]) {
+    const k = `${b.agent}|${b.refresh}`;
+    if (!seenLast.has(k)) seenLast.set(k, { agent: b.agent, refresh: b.refresh, last: b.finished_at });
+  }
+  for (const p of PLAN) {
+    const k = `${p.agent}|${p.refresh}`;
+    if (![...seenLast.values()].some((x) => (RENAMED[x.agent] ?? x.agent) === p.agent && x.refresh === p.refresh)) seenLast.set(k, { agent: p.agent, refresh: p.refresh, last: "1970-01-01T00:00:00Z" });
+  }
+  const fresh = freshness(fileRows, [...seenLast.values()].filter((x) => x.agent !== "Supervisor" || x.refresh === "agent-supervisor"), RENAMED, now);
+  // The ops files the old laptop pipeline used to write, now built here from the live data.
+  const [news, latestEv, incidents, scoreboard, prevDesk] = await Promise.all([readFile("news.json"), readFile("events.json"), readFile("incidents.json"), readFile("scoreboard.json"), readFile("desk.json")]);
+  const ops = buildOps(day, soc, sources, vj, scoreboard, now);
+  const quality = buildQuality({ "events.json": latestEv, "news.json": news, "soc.json": soc }, fresh, now);
+  const files: Record<string, unknown> = {
+    "agents.json": { ...sup, voice, metrics, langfuse, freshness: fresh, generated_at: at, by: "Lindela", schedule: "every 15 minutes, apart from the refreshes" },
+    "ops.json": ops,
+    "quality.json": quality,
+    "skeptic.json": buildSkeptic(soc, now),
+    "desk.json": buildDesk(prevDesk, soc, news, incidents, now),
+  };
   if (sources?.groups?.length) files["sources.json"] = agentCases(sources, sup, now);
   await writeFiles(files, at);
   // Its own heartbeat, and three days of history kept on the free tier.
   await fetch(`${URL_}/rest/v1/agent_runs`, { method: "POST", headers: { ...H, Prefer: "return=minimal" }, body: JSON.stringify([{ agent: "Supervisor", refresh: "agent-supervisor", started_at: at, finished_at: new Date().toISOString(), items: sup.agents.length, errors: sup.agents.filter((a) => a.status !== "on schedule").length, note: sup.summary }]) });
   await fetch(`${URL_}/rest/v1/agent_runs?finished_at=lt.${new Date(+now - 3 * 864e5).toISOString()}`, { method: "DELETE", headers: H });
-  return Response.json({ ok: true, at, langfuse: landed, summary: sup.summary, elevenlabs_key_set: voice.elevenlabs_key_set, flagged: sup.agents.filter((a) => a.status !== "on schedule").map((a) => `${a.agent} (${a.refresh}): ${a.status}`) });
+  return Response.json({ ok: true, at, langfuse: landed, summary: sup.summary, freshness: fresh.summary, quality_passed: quality.passed, elevenlabs_key_set: voice.elevenlabs_key_set, flagged: sup.agents.filter((a) => a.status !== "on schedule").map((a) => `${a.agent} (${a.refresh}): ${a.status}`) });
 });
