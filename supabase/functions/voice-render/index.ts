@@ -28,10 +28,10 @@ const EL_KEY = Deno.env.get("ELEVENLABS_API_KEY") ?? "";
 const MODEL = Deno.env.get("ELEVENLABS_MODEL") ?? "eleven_flash_v2_5";
 const GUIDE_URL = "https://raw.githubusercontent.com/IkechukwuObi/threat-city-africa/main/web/lib/guide.ts";
 const VOICES_URL = "https://raw.githubusercontent.com/IkechukwuObi/threat-city-africa/main/pipeline/threatcity/eleven_voices.json";
-// Ike, 17 Dec 2026: ElevenLabs stays off until go live. While false, nothing is sent to ElevenLabs,
-// voice.json says paused and the site uses the free voices. Clips already made stay in storage and
-// the cache, so going live costs nothing for lines already voiced.
-const VOICES_LIVE = false;
+// The ElevenLabs switch. Ike turned it back on on 17 Dec 2026. Set false to pause: nothing is then sent
+// to ElevenLabs, voice.json says paused and the site uses the free voices. Clips already made stay in
+// storage and the cache, so switching back on costs nothing for lines already voiced.
+const VOICES_LIVE = true;
 const DAILY_CAP = Number(Deno.env.get("ELEVENLABS_DAILY_CHARS") ?? 8000);
 const RUN_CAP = 6000;
 // Agent name on the desk to its voice key in eleven_voices.json.
