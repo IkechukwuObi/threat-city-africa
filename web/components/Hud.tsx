@@ -1,5 +1,6 @@
 'use client';
 
+import Logo from "./Logo";
 import { hasEsri } from './DeepZoom';
 import SearchBox from './SearchBox';
 import { useEffect, useMemo, useState } from 'react';
@@ -426,9 +427,7 @@ export default function Hud({
     <div className={`hud ${city ? 'hud-city' : ''} ${(socOpen && soc) || (opsOpen && ops) ? 'has-panel' : ''} ${zoomed ? 'is-zoomed' : ''}`}>
       <header className="topbar">
         <div className="brand">
-          <div className="logo" aria-hidden>
-            <span />
-          </div>
+          <Logo size={40} />
           <div>
             <h1>
               Threat City Africa

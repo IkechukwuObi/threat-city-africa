@@ -1,5 +1,6 @@
 'use client';
 
+import Logo from './Logo';
 import { useCallback, useEffect, useState } from 'react';
 import SourcesPanel, { SOURCES_CSS } from './SourcesPanel';
 import type { Sources } from '../lib/types';
@@ -261,11 +262,7 @@ export default function AdminPanel({ onBack }: { onBack?: () => void } = {}) {
       <style>{CSS + SOURCES_CSS}</style>
       <header className="adm-head">
         <div className="adm-brand">
-          <svg viewBox="0 0 64 64" aria-hidden width="38" height="38">
-            <rect width="64" height="64" rx="14" fill="#150d09" />
-            <path d="M32 6 54 14v16c0 14-9.5 23.5-22 28C19.5 53.5 10 44 10 30V14z" fill="#f4b942" />
-            <path d="M20 19h24v8h-8v22h-8V27h-8z" fill="#150d09" />
-          </svg>
+          <Logo size={42} />
           <div>
             <h1>Pipeline control room</h1>
             <small>Threat City Africa, source and engine health. Private to you.</small>

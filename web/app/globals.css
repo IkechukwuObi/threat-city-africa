@@ -1201,3 +1201,8 @@ html[data-skin="africa"] .btn-primary, html[data-skin="africa"] .btn.primary { b
 .sd-warn { margin: 12px 0 0; padding: 10px 12px; border-radius: var(--r-sm); border: 1px solid var(--high); background: rgba(242, 153, 74, 0.1); font-size: 13.5px; }
 .sd-warn ul { margin: 6px 0; padding-left: 18px; }
 .sd-warn small { color: var(--text-2); }
+
+/* The logo's Johannesburg pulse. */
+.tc-logo { flex: none; display: block; }
+.tc-logo-ring { transform-box: fill-box; transform-origin: center; animation: tc-logo-pulse 2.4s ease-out infinite; }
+@keyframes tc-logo-pulse { 0% { transform: scale(.6); opacity: .9; } 100% { transform: scale(1.9); opacity: 0; } }

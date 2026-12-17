@@ -16,6 +16,7 @@ import Guide from "./Guide";
 import { checkDesk, socLead } from "@/lib/consistency";
 import { safeSourceUrl } from "@/lib/events";
 import DataStream from "./DataStream";
+import Logo from "./Logo";
 import { getLive } from "@/lib/live";
 import ContextMap, { isFresh } from "./ContextMap";
 
@@ -422,6 +423,7 @@ const FEEDS_CSS = `
 .sd-feeds.bad{border-color:#c4452b;color:#f3b4a6}
 .sd-feeds.bad .sd-dot{background:#e5533a}
 .sd-feeds-go{margin-left:auto;text-decoration:underline;opacity:.85}
+.sd-title{display:flex;align-items:center;gap:12px}
 .sd-flow{display:flex;align-items:center;flex-wrap:wrap;gap:4px 0;margin:10px 0 0;font-size:13px}
 .sd-flow-stage{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 6px;color:inherit;text-decoration:none;border-radius:8px}
 .sd-flow-stage:hover b{text-decoration:underline}
@@ -707,7 +709,7 @@ export default function SocDesk({
       <style>{CASE_CSS + FEEDS_CSS}</style>
       <header className="sd-head">
         <div className="sd-brand">
-          <h1>Threat City Africa</h1>
+          <h1 className="sd-title"><Logo size={44} />Threat City Africa</h1>
           <p>
             A SOC run by AI agents
             {`, ${shiftNow(tick)}`}
