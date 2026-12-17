@@ -145,23 +145,32 @@ export default function AdminPanel({ onBack }: { onBack?: () => void } = {}) {
     return () => clearInterval(id);
   }, [sentAt, blockedUntil]);
 
+  // The health numbers are public files, so they show without signing in; signing in only adds the approval lane.
+  useEffect(() => {
+    const pull = () => {
+    // The agent supervisor's record (agents.json): every agent's last run, items and status.
+      fetch(`${URL_}/rest/v1/site_files?select=body&name=eq.agents.json`, { headers: { apikey: KEY }, cache: 'no-store' })
+        .then((x) => (x.ok ? x.json() : []))
+        .then((rows: { body: Agents }[]) => setAgents(rows[0]?.body ?? null))
+        .catch(() => {});
+      // Izwi's voice step (voice.json): ElevenLabs usage per run, today and this month.
+      fetch(`${URL_}/rest/v1/site_files?select=body&name=eq.voice.json`, { headers: { apikey: KEY }, cache: 'no-store' })
+        .then((x) => (x.ok ? x.json() : []))
+        .then((rows: { body: Voice }[]) => setVoice(rows[0]?.body ?? null))
+        .catch(() => {});
+      // Every source and Lindela's health cases, from the live refresh (sources.json).
+      fetch(`${URL_}/rest/v1/site_files?select=body&name=eq.sources.json`, { headers: { apikey: KEY }, cache: 'no-store' })
+        .then((x) => (x.ok ? x.json() : []))
+        .then((rows: { body: Sources }[]) => setSources(rows[0]?.body ?? null))
+        .catch(() => {});
+    };
+    pull();
+    const id = setInterval(pull, 60000);
+    return () => clearInterval(id);
+  }, []);
+
   const load = useCallback(async (t: string) => {
     setState('loading');
-    // The agent supervisor's record (agents.json): every agent's last run, items and status.
-    fetch(`${URL_}/rest/v1/site_files?select=body&name=eq.agents.json`, { headers: { apikey: KEY }, cache: 'no-store' })
-      .then((x) => (x.ok ? x.json() : []))
-      .then((rows: { body: Agents }[]) => setAgents(rows[0]?.body ?? null))
-      .catch(() => {});
-    // Izwi's voice step (voice.json): ElevenLabs usage per run, today and this month.
-    fetch(`${URL_}/rest/v1/site_files?select=body&name=eq.voice.json`, { headers: { apikey: KEY }, cache: 'no-store' })
-      .then((x) => (x.ok ? x.json() : []))
-      .then((rows: { body: Voice }[]) => setVoice(rows[0]?.body ?? null))
-      .catch(() => {});
-    // Every source and Lindela's health cases, from the live refresh (sources.json).
-    fetch(`${URL_}/rest/v1/site_files?select=body&name=eq.sources.json`, { headers: { apikey: KEY }, cache: 'no-store' })
-      .then((x) => (x.ok ? x.json() : []))
-      .then((rows: { body: Sources }[]) => setSources(rows[0]?.body ?? null))
-      .catch(() => {});
     try {
       const r = await fetch(`${URL_}/rest/v1/admin_health?select=body&id=eq.sources`, {
         headers: { apikey: KEY, Authorization: `Bearer ${t}` },
@@ -309,6 +318,7 @@ export default function AdminPanel({ onBack }: { onBack?: () => void } = {}) {
             </div>
           ) : (
             <form onSubmit={signIn}>
+              <p className="adm-sub">Everything below is live and open to read. Sign in only to approve or send back cases.</p>
               <label htmlFor="e">Email</label>
               <input id="e" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
               <button type="submit" disabled={wait > 0}>{wait > 0 ? `Email me a sign in link (in ${wait >= 120 ? `${Math.ceil(wait / 60)} min` : `${wait} s`})` : 'Email me a sign in link'}</button>
@@ -318,7 +328,7 @@ export default function AdminPanel({ onBack }: { onBack?: () => void } = {}) {
         </section>
       )}
       {token && state === 'error' && <p className="adm-card adm-bad">Could not read the sign off lane. It retries every minute.</p>}
-      {token && agents && (
+      {agents && (
         <section className="adm-card adm-agents" aria-label="Agent status">
           <h2>Agents</h2>
           <p className={agents.ok ? 'adm-ok' : 'adm-bad'}>{agents.summary} Checked by the supervisor at {new Date(agents.at).toLocaleTimeString('en-ZA', { timeZone: 'Africa/Johannesburg', hour: '2-digit', minute: '2-digit' })} SAST.</p>
@@ -341,7 +351,7 @@ export default function AdminPanel({ onBack }: { onBack?: () => void } = {}) {
           </p>
         </section>
       )}
-      {token && agents && (
+      {agents && (
         <section className="adm-card adm-lf" aria-label="Agent quality, speed and cost">
           <h2>Agent quality, speed and cost</h2>
           {agents.metrics ? (() => {
@@ -396,7 +406,7 @@ export default function AdminPanel({ onBack }: { onBack?: () => void } = {}) {
           </p>
         </section>
       )}
-      {token && sources && (
+      {sources && (
         <section className="adm-card adm-sources">
           <SourcesPanel sources={sources} stale={false} />
         </section>

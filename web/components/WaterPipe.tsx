@@ -38,6 +38,8 @@ export default function WaterPipe({
       const t = now / 1000;
       const dpr = window.devicePixelRatio || 1;
       const w = cv.clientWidth, h = cv.clientHeight;
+      // A hidden or not yet laid out canvas has no width: drawing the route then would never end.
+      if (w < 48 || h < 8 || document.hidden) { raf = requestAnimationFrame(draw); return; }
       if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, w, h);
@@ -49,14 +51,14 @@ export default function WaterPipe({
 
       // The route ahead: a faint dotted guide.
       ctx.fillStyle = "rgba(255,255,255,0.18)";
-      for (let s = p; s <= 1; s += 6 / len) {
+      for (let s = p, step = Math.max(0.002, 6 / len); s <= 1; s += step) {
         const [x, y] = path(s);
         ctx.fillRect(x, y - 0.5, 1.5, 1);
       }
 
       // Particles: dense braided streams from the start to the front.
       const want = Math.floor(p * 340);
-      while (ps.length < want) ps.push({ s: rnd(0, p), lane: rnd(-1, 1), v: rnd(0.12, 0.3), ph: rnd(0, 6.28), r: rnd(0.6, 1.6), gold: Math.random() < 0.14 });
+      while (ps.length < want) ps.push({ s: rnd(0, p), lane: rnd(-1, 1), v: rnd(0.12, 0.3), ph: rnd(0, 6.28), r: rnd(0.6, 1.6), gold: Math.random() < 0.55 });
       if (ps.length > want) ps.length = want;
       ctx.globalCompositeOperation = "lighter";
       for (const q of ps) {
@@ -67,7 +69,7 @@ export default function WaterPipe({
         const strand = Math.sin(q.s * 40 + q.ph * 3 - t * 3) * 4.5 * q.lane;
         const near = Math.max(0, 1 - (p - q.s) * 20);
         const a = 0.45 + 0.4 * Math.abs(Math.sin(t * 3 + q.ph)) + near * 0.3;
-        ctx.fillStyle = q.gold ? `rgba(233,196,106,${Math.min(1, a)})` : `rgba(127,231,245,${Math.min(1, a)})`;
+        ctx.fillStyle = q.gold ? `rgba(233,196,106,${Math.min(1, a)})` : `rgba(251,231,176,${Math.min(1, a)})`;
         ctx.beginPath();
         ctx.arc(x, y + strand, q.r + near * 0.8, 0, Math.PI * 2);
         ctx.fill();
@@ -77,8 +79,8 @@ export default function WaterPipe({
         const [fx, fy] = path(p);
         const g = ctx.createRadialGradient(fx, fy, 0, fx, fy, 16);
         g.addColorStop(0, "rgba(255,255,255,0.95)");
-        g.addColorStop(0.25, "rgba(127,231,245,0.55)");
-        g.addColorStop(1, "rgba(127,231,245,0)");
+        g.addColorStop(0.25, "rgba(233,196,106,0.6)");
+        g.addColorStop(1, "rgba(233,196,106,0)");
         ctx.fillStyle = g;
         ctx.beginPath();
         ctx.arc(fx, fy, 16, 0, Math.PI * 2);
@@ -96,7 +98,7 @@ export default function WaterPipe({
         if (lit[k] >= 0) {
           const age = t - lit[k];
           if (age < 0.9) {
-            ctx.strokeStyle = `rgba(127,231,245,${0.8 * (1 - age / 0.9)})`;
+            ctx.strokeStyle = `rgba(233,196,106,${0.8 * (1 - age / 0.9)})`;
             ctx.lineWidth = 2;
             ctx.beginPath();
             ctx.arc(x, y, 6 + age * 24, 0, Math.PI * 2);
@@ -106,7 +108,7 @@ export default function WaterPipe({
           ctx.globalCompositeOperation = "lighter";
           for (let j = 0; j < 6; j++) {
             const ang = t * (on ? 2.4 : 1.2) + (j * Math.PI) / 3;
-            ctx.fillStyle = j % 3 ? "rgba(127,231,245,0.8)" : "rgba(233,196,106,0.85)";
+            ctx.fillStyle = j % 3 ? "rgba(251,231,176,0.85)" : "rgba(233,196,106,0.85)";
             ctx.beginPath();
             ctx.arc(x + Math.cos(ang) * 8, y + Math.sin(ang) * 8, 1.1, 0, Math.PI * 2);
             ctx.fill();
@@ -115,8 +117,8 @@ export default function WaterPipe({
         }
         ctx.beginPath();
         ctx.arc(x, y, on ? 5 : 3.5, 0, Math.PI * 2);
-        ctx.fillStyle = reached ? (on ? "#ffffff" : "#7fe7f5") : "rgba(255,255,255,0.3)";
-        if (on) { ctx.shadowColor = "rgba(127,231,245,0.95)"; ctx.shadowBlur = 14 + Math.sin(t * 5) * 4; }
+        ctx.fillStyle = reached ? (on ? "#ffffff" : "#e9c46a") : "rgba(255,255,255,0.3)";
+        if (on) { ctx.shadowColor = "rgba(233,196,106,0.95)"; ctx.shadowBlur = 14 + Math.sin(t * 5) * 4; }
         ctx.fill();
         ctx.shadowBlur = 0;
         ctx.font = `${on ? 600 : 400} 11px Inter, system-ui, sans-serif`;
