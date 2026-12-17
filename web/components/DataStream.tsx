@@ -14,6 +14,13 @@ const PALETTE: Record<FlowLevel, { edge: string; top: string; mid: string; low: 
   bad: { edge: "rgba(243,150,130,0.55)", top: "#f6b3a3", mid: "#e5533a", low: "#7a2617", level: 0.35, speed: 0.35 },
 };
 
+/* Day mode on the sand base: the same three states, deeper and stronger so they read in daylight. */
+const DAY: typeof PALETTE = {
+  ok: { edge: "rgba(13,138,74,0.65)", top: "#46c486", mid: "#0d8a4a", low: "#05502a", level: 0.8, speed: 1 },
+  warn: { edge: "rgba(168,116,0,0.65)", top: "#f0b23a", mid: "#b87400", low: "#6b4200", level: 0.6, speed: 0.6 },
+  bad: { edge: "rgba(192,21,12,0.65)", top: "#ef5b4e", mid: "#c0150c", low: "#6e0b06", level: 0.35, speed: 0.35 },
+};
+
 export default function DataStream({ level: health = "ok" }: { level?: FlowLevel }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
@@ -23,12 +30,13 @@ export default function DataStream({ level: health = "ok" }: { level?: FlowLevel
     if (!ctx) return;
     const bubbles = Array.from({ length: 9 }, (_, k) => ({ s: k / 9 + Math.random() * 0.08, v: 0.22 + Math.random() * 0.2, r: 0.4 + Math.random() * 0.5, ph: Math.random() * 6.28 }));
     const born = performance.now();
-    const c = PALETTE[health];
+    let c = PALETTE[health];
     let raf = 0, last = born, level = c.level;
     const draw = (now: number) => {
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
       const t = now / 1000;
+      c = (document.documentElement.dataset.theme === "day" ? DAY : PALETTE)[health];
       const dpr = window.devicePixelRatio || 1;
       const w = cv.clientWidth, h = cv.clientHeight;
       if (w < 16 || h < 6 || document.hidden) { raf = requestAnimationFrame(draw); return; }
