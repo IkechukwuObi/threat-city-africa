@@ -34,13 +34,15 @@ const CityView = dynamic(() => import("./CityView"), {
   ),
 });
 
+// The steps the pipeline runs every 15 minutes, in its order, each done by a named agent.
 const BOOT = [
-  "Ingesting threat intelligence feeds",
-  "Landing raw telemetry in bronze",
-  "Normalising to OCSF in silver",
-  "Enriching indicators with geolocation",
-  "Publishing the gold analytics layer",
-  "Running the SOC agents",
+  "Pulling the public threat feeds",
+  "Mapping every record to one schema",
+  "Enriching indicators with location",
+  "Correlating addresses across feeds",
+  "Scoring and ranking new alerts",
+  "Fact checking every finding",
+  "Opening the SOC desk",
 ];
 
 function Boot({ ready }: { ready: boolean }) {
@@ -115,6 +117,10 @@ export default function Experience() {
   const zoomTimer = useRef<number | null>(null);
   // The SOC desk is the main screen; the globe is one press away.
   const [view, setView] = useState<"soc" | "city" | "globe" | "admin">("soc");
+  // A sign in link that lands on the home page still opens the admin section, which reads the session.
+  useEffect(() => {
+    if (/(^|[#&])(access_token|error_code)=/.test(window.location.hash)) setView("admin");
+  }, []);
   // A ten second city map intro, once per visit, skippable, never with reduced motion.
   const [intro, setIntro] = useState(false);
 

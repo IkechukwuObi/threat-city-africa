@@ -8,7 +8,47 @@ const URL_ = 'https://zrzcjwnqibgowgodeimx.supabase.co';
 // A publishable key, the same one the public site uses. It reads nothing private on its own: the
 // admin_health table only answers to the owner's signed in account.
 const KEY = 'sb_publishable_kSRRt0pal_bZ0KMZX9hQJA_WbPBzZrK';
-const TOKEN = 'tc_admin_token';
+const TOKEN = 'tc_admin_session';
+type Session = { access: string; refresh: string | null; exp: number };
+
+/** The admin session lives in this browser's local storage, so the tab that opened the email link and
+ * the tab already showing the admin page both sign in. It refreshes itself before the hour runs out. */
+function readSession(): Session | null {
+  try {
+    const j = JSON.parse(localStorage.getItem(TOKEN) ?? 'null');
+    return j && typeof j.access === 'string' ? j : null;
+  } catch {
+    return null;
+  }
+}
+function saveSession(x: Session | null) {
+  try {
+    if (x) localStorage.setItem(TOKEN, JSON.stringify(x));
+    else localStorage.removeItem(TOKEN);
+    sessionStorage.removeItem('tc_admin_token');
+  } catch {}
+}
+async function freshSession(): Promise<Session | null> {
+  const s = readSession();
+  if (!s) return null;
+  if (s.exp - Date.now() > 120000) return s;
+  if (!s.refresh) return null;
+  try {
+    const r = await fetch(`${URL_}/auth/v1/token?grant_type=refresh_token`, {
+      method: 'POST',
+      headers: { apikey: KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refresh_token: s.refresh }),
+    });
+    if (!r.ok) return null;
+    const j = await r.json();
+    const next = { access: j.access_token, refresh: j.refresh_token ?? null, exp: Date.now() + (j.expires_in ?? 3600) * 1000 };
+    saveSession(next);
+    return next;
+  } catch {
+    return null;
+  }
+}
+const COOLDOWN_S = 60;
 
 type Source = {
   kind: string;
@@ -62,20 +102,47 @@ export default function AdminPanel({ onBack }: { onBack?: () => void } = {}) {
   const [agents, setAgents] = useState<Agents | null>(null);
   const [voice, setVoice] = useState<Voice | null>(null);
 
-  // The sign in link brings the visitor back here with the session in the address fragment.
+  const [sentAt, setSentAt] = useState<number | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  const [blockedUntil, setBlockedUntil] = useState<number | null>(null);
+
+  // The sign in link brings the visitor back with the session, or the reason it failed, in the address
+  // fragment. Any open tab of the site picks the session up.
   useEffect(() => {
     try {
       const h = new URLSearchParams(window.location.hash.replace(/^#/, ''));
       const t = h.get('access_token');
       if (t) {
-        sessionStorage.setItem(TOKEN, t);
+        const exp = Number(h.get('expires_at')) ? Number(h.get('expires_at')) * 1000 : Date.now() + Number(h.get('expires_in') || 3600) * 1000;
+        saveSession({ access: t, refresh: h.get('refresh_token'), exp });
+        history.replaceState(null, '', window.location.pathname);
+      } else if (h.get('error_code') || h.get('error_description')) {
+        const code = h.get('error_code') ?? '';
+        setMsg(code === 'otp_expired'
+          ? 'That sign in link was already used or has expired. Links work once and for one hour. Ask for a new one below.'
+          : `The sign in link did not work: ${(h.get('error_description') ?? code).replace(/\+/g, ' ')}. Ask for a new one below.`);
         history.replaceState(null, '', window.location.pathname);
       }
-      setToken(sessionStorage.getItem(TOKEN));
-    } catch {
-      setToken(null);
-    }
+    } catch {}
+    freshSession().then((x) => setToken(x?.access ?? null));
+    const onStore = (e: StorageEvent) => { if (e.key === TOKEN) setToken(readSession()?.access ?? null); };
+    window.addEventListener('storage', onStore);
+    return () => window.removeEventListener('storage', onStore);
   }, []);
+
+  // Keep the session fresh while the page is open, and tick the resend countdown.
+  useEffect(() => {
+    const id = setInterval(() => {
+      setNow(Date.now());
+      if (readSession()) freshSession().then((x) => { if (x && x.access !== token) setToken(x.access); });
+    }, 1000 * 30);
+    return () => clearInterval(id);
+  }, [token]);
+  useEffect(() => {
+    if (!sentAt && !blockedUntil) return;
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [sentAt, blockedUntil]);
 
   const load = useCallback(async (t: string) => {
     setState('loading');
@@ -101,7 +168,7 @@ export default function AdminPanel({ onBack }: { onBack?: () => void } = {}) {
       });
       if (r.status === 401 || r.status === 403) {
         try {
-          sessionStorage.removeItem(TOKEN);
+          saveSession(null);
         } catch {}
         setToken(null);
         setState('denied');
@@ -157,19 +224,37 @@ export default function AdminPanel({ onBack }: { onBack?: () => void } = {}) {
     }
   }
 
-  async function signIn(e: React.FormEvent) {
-    e.preventDefault();
+  async function signIn(e?: React.FormEvent) {
+    e?.preventDefault();
     setMsg('');
-    const r = await fetch(`${URL_}/auth/v1/otp?redirect_to=${encodeURIComponent(window.location.origin + '/admin')}`, {
-      method: 'POST',
-      headers: { apikey: KEY, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, create_user: false }),
-    });
+    let r: Response;
+    try {
+      r = await fetch(`${URL_}/auth/v1/otp?redirect_to=${encodeURIComponent(window.location.origin + '/admin')}`, {
+        method: 'POST',
+        headers: { apikey: KEY, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, create_user: false }),
+      });
+    } catch {
+      setMsg('Could not reach the sign in service. Check the connection and try again.');
+      return;
+    }
+    if (r.status === 429) {
+      // Supabase's built in email service only sends a few sign in emails an hour for the whole project.
+      const wait = Number(r.headers.get('retry-after')) || 3600;
+      setBlockedUntil(Date.now() + wait * 1000);
+      setMsg(`No email was sent: the sign in email limit for this hour is reached. The newest link already in your inbox still works if it is under an hour old and unused. A new one can go out after ${new Date(Date.now() + wait * 1000).toLocaleTimeString('en-ZA', { timeZone: 'Africa/Johannesburg', hour: '2-digit', minute: '2-digit' })} SAST.`);
+      return;
+    }
+    if (!r.ok && r.status >= 500) {
+      setMsg(`The sign in service answered ${r.status}, so no email was sent. Try again in a minute.`);
+      return;
+    }
     // The same answer whether or not the address is allowed, so the page never says who can sign in.
     setSent(true);
-    if (!r.ok && r.status >= 500) setMsg('The sign in service did not answer. Try again in a minute.');
+    setSentAt(Date.now());
   }
 
+  const wait = Math.max(0, Math.ceil(((blockedUntil ?? 0) > now ? (blockedUntil as number) - now : sentAt ? sentAt + COOLDOWN_S * 1000 - now : 0) / 1000));
 
   return (
     <main className="adm">
@@ -198,9 +283,7 @@ export default function AdminPanel({ onBack }: { onBack?: () => void } = {}) {
             <button
               className="adm-ghost"
               onClick={() => {
-                try {
-                  sessionStorage.removeItem(TOKEN);
-                } catch {}
+                saveSession(null);
                 setToken(null);
                 setSent(false);
               }}
@@ -214,13 +297,24 @@ export default function AdminPanel({ onBack }: { onBack?: () => void } = {}) {
       {!token && (
         <section className="adm-card">
           {state === 'denied' && <p className="adm-bad">That session was not accepted or has expired. Sign in again.</p>}
-          {sent ? (
-            <p>If that address is allowed, a sign in link is on its way. Open it in this same browser. If it lands on a page that will not load, the Supabase Site URL still needs to be this site's address.</p>
+          {sent && sentAt ? (
+            <div className="adm-sent">
+              <p>
+                If {email} may sign in, a link went to it at {new Date(sentAt).toLocaleTimeString('en-ZA', { timeZone: 'Africa/Johannesburg', hour: '2-digit', minute: '2-digit' })} SAST. Open it in this browser. This page signs in by itself as soon as you do, even in this tab.
+              </p>
+              <p className="adm-sub">Nothing after a few minutes? Check spam for an email from Supabase Auth, then resend.</p>
+              <div className="adm-btns">
+                <button type="button" disabled={wait > 0} onClick={() => signIn()}>
+                  {wait > 0 ? `Resend link in ${wait >= 120 ? `${Math.ceil(wait / 60)} min` : `${wait} s`}` : 'Resend link'}
+                </button>
+                <button type="button" className="adm-ghost" onClick={() => { setSent(false); setSentAt(null); setMsg(''); }}>Use another email</button>
+              </div>
+            </div>
           ) : (
             <form onSubmit={signIn}>
               <label htmlFor="e">Email</label>
               <input id="e" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
-              <button type="submit">Email me a sign in link</button>
+              <button type="submit" disabled={wait > 0}>{wait > 0 ? `Email me a sign in link (in ${wait >= 120 ? `${Math.ceil(wait / 60)} min` : `${wait} s`})` : 'Email me a sign in link'}</button>
             </form>
           )}
           {msg && <p className="adm-bad">{msg}</p>}
@@ -435,6 +529,8 @@ const CSS = `
 .adm-agent.adm-late, .adm-agent.adm-never-ran { border-left-color: #e5533a; }
 .adm-agent.adm-errors, .adm-agent.adm-produced-nothing { border-left-color: #f2994a; }
 .adm-ok { color: #8fd6b0; }
+.adm-sent { display: grid; gap: 8px; }
+.adm-btns button:disabled, .adm form button:disabled { opacity: .55; cursor: not-allowed; }
 .adm-sub { font-size: 13px; opacity: .8; }
 
 .adm { position: fixed; inset: 0; overflow-y: auto; color: var(--text); padding: 20px 20px 72px; background: radial-gradient(1000px 500px at 10% -10%, rgba(196,69,43,.16), transparent 60%), radial-gradient(800px 400px at 100% 0%, rgba(244,185,66,.12), transparent 60%), var(--bg); font-family: var(--sans); }
