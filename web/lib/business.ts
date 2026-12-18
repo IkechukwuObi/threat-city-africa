@@ -29,10 +29,12 @@ export function businessLine(x: BusinessInput): string {
     const who = x.organisation ? ` at ${x.organisation}` : "";
     return `Customer data${who} may be in criminals' hands. If they are your supplier or your customers overlap, expect convincing phishing that uses it, and check what you shared with them.`;
   }
-  if (has(/\b(ransomware|cyber\w*|hack\w*|outage|offline|shut|disrupt\w*|force majeure)\b/i, t, x.detail))
+  if (has(/\b(ransomware|outage|offline|shut down|disrupt\w*|force majeure|cyber ?-?attack\w*)\b/i, t, x.detail))
     return "If a supplier or service like this goes down, your operations or payments can stop with it. Check that your continuity plan covers it.";
-  if (has(/\b(scam\w*|fraud\w*|phishing|impersonat\w*)\b/i, t, x.detail))
+  if (has(/\b(scam\w*|fraud\w*|phishing|impersonat\w*|lures?)\b/i, t, x.detail))
     return "Your staff and customers may be the next targets. A short warning to them costs little and prevents losses.";
+  if (has(/\b(cyber\w*|hack\w*|backdoor|malware|spyware|botnet)\b/i, t, x.detail))
+    return "A live cyber incident. If the organisation named is your supplier or partner, ask them what was affected and whether your data was involved.";
   if (has(/\b(flaw\w*|vulnerab\w*|exploit\w*|patch\w*|cve-\d+)\b/i, t, x.detail))
     return "If you run the affected product, plan the patch. If not, no action is needed.";
   return "Worth knowing for the board. No direct action unless the organisation named is your supplier or partner.";

@@ -22,7 +22,7 @@ export const LENSES: Lens[] = [
   {
     id: "municipalities",
     name: "Municipalities",
-    match: /\b(municipal\w*|council\w*|city of|metro\w*|ethekwini|tshwane|ekurhuleni|johannesburg|cape town|durban|city power|eskom|electricity|power|water|government|department|ministry|public sector|state|transnet|prasa|ports?|outage|offline|ransomware|service delivery|information regulator)\b/i,
+    match: /\b(municipal\w*|council\w*|city of|metro\w*|ethekwini|tshwane|ekurhuleni|city power|eskom|electricity|power grid|power station|water|government|department|ministry|public sector|state department|transnet|prasa|ports?|outage|offline|ransomware|service delivery|information regulator)\b/i,
     note: "Government, utility and public service headlines, ransomware and outages, and flaws in software councils run. Only outages a source reported are shown.",
   },
 ];

@@ -560,11 +560,13 @@ export default function CityView({
   const lens = LENSES.find((l) => l.id === lensId) ?? null;
   const shots = useMemo(() => {
     if (!lens) return allShots;
+    // Only the alert's own words count: the anchor names this city and its made-up buildings, which
+    // would tie every alert to every sector.
     const kindOf: Record<string, string> = { banks: "bank", municipalities: "municipality" };
     return allShots.filter(
       (s) =>
         s.kind !== "noise" &&
-        (lens.match.test(`${s.caption} ${s.anchor}`) || (s.kind === "flaw" && s.outcome === "through" && s.target.kind === kindOf[lens.id])),
+        (lens.match.test(s.caption) || (s.kind === "flaw" && s.outcome === "through" && s.target.kind === kindOf[lens.id])),
     );
   }, [allShots, lens]);
   // South Africa's outline (with Lesotho inside it), so lines from abroad enter at the real border or coast.
@@ -1705,6 +1707,20 @@ export default function CityView({
     );
   };
 
+  // Every hook sits above the early return below: a map that fails to start must not change the
+  // number of hooks React sees, or the whole view crashes instead of showing the plain message.
+  // Phones: the desk pill and the alerts sit just under the top bar, whose height changes as it wraps.
+  const cityRef = useRef<HTMLElement>(null);
+  const topRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const top = topRef.current, el = cityRef.current;
+    if (!top || !el || typeof ResizeObserver === "undefined") return;
+    const sync = () => el.style.setProperty("--city-top-h", `${Math.round(top.getBoundingClientRect().bottom - el.getBoundingClientRect().top)}px`);
+    sync();
+    const ro = new ResizeObserver(sync);
+    ro.observe(top);
+    return () => ro.disconnect();
+  }, [failed]);
   if (failed) {
     return (
       <div className="city-failed">
@@ -1832,18 +1848,6 @@ export default function CityView({
       </div>
     ) : null;
 
-  // Phones: the desk pill and the alerts sit just under the top bar, whose height changes as it wraps.
-  const cityRef = useRef<HTMLElement>(null);
-  const topRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const top = topRef.current, el = cityRef.current;
-    if (!top || !el || typeof ResizeObserver === "undefined") return;
-    const sync = () => el.style.setProperty("--city-top-h", `${Math.round(top.getBoundingClientRect().bottom - el.getBoundingClientRect().top)}px`);
-    sync();
-    const ro = new ResizeObserver(sync);
-    ro.observe(top);
-    return () => ro.disconnect();
-  }, []);
   return (
     <section ref={cityRef} className={`city ${withDesk ? "city-intro" : ""} ${deskOpen ? "desk-open" : ""} ${brief ? "brief-open" : ""} ${menuOpen ? "menu-open" : ""}`} aria-label={`${city.name} city view`}>
       <div ref={box} className="city-map" />

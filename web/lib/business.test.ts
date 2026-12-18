@@ -7,7 +7,9 @@ describe("business line", () => {
     expect(businessLine({ title: "Apple Multiple Products under active exploitation" })).toContain("If you run Apple Multiple Products");
     expect(businessLine({ title: "Mail server abuse: listed addresses in China" })).toContain("No spend and no action");
     expect(businessLine({ kind: "breach", title: "Sportsmans Warehouse customers caught in Yotpo data breach" })).toContain("Customer data");
-    expect(businessLine({ kind: "headline", title: "South Africa: Transnet clears the ports, but cyber mystery lingers" })).toContain("continuity plan");
+    expect(businessLine({ kind: "headline", title: "South Africa: Transnet clears the ports, but cyber mystery lingers" })).toContain("supplier or partner");
+    expect(businessLine({ kind: "headline", title: "Global: China-Linked Hackers Use Flood Lures in Sliver Phishing Campaign" })).toContain("staff and customers");
+    expect(businessLine({ kind: "headline", title: "Polish energy giants report cyberattacks, warn of service disruptions" })).toContain("continuity plan");
     expect(businessLine({ kind: "headline", title: "In Gauteng: Scammers are targeting residents" })).toContain("staff and customers");
   });
   it("names no amount or victim the source did not give", () => {
