@@ -623,12 +623,15 @@ function noiseShot(city: City, lines: Shot[], top: Arc[], events: ThreatEvent[])
 export function alertList(shots: Shot[], max = 14): Shot[] {
   const rank = (s: Shot) =>
     s.kind === "headline" ? 0 : s.outcome === "through" ? 1 : s.kind === "flaw" ? 2 : s.kind === "noise" ? 8 : s.kind === "home" ? 3 : 4;
-  return shots
-    .filter((s) => s.kind !== "traffic" || /-0$/.test(s.id))
+  const noise = shots.filter((s) => s.kind === "noise");
+  const rest = shots
+    .filter((s) => s.kind !== "noise" && (s.kind !== "traffic" || /-0$/.test(s.id)))
     .map((s, i) => ({ s, i }))
     .sort((a, b) => rank(a.s) - rank(b.s) || a.i - b.i)
-    .slice(0, max)
+    .slice(0, max - noise.length)
     .map((x) => x.s);
+  // The background noise row always closes the list, so a visitor can see it was counted.
+  return [...rest, ...noise];
 }
 
 /** Initial great-circle bearing from the city to a point, in degrees. */

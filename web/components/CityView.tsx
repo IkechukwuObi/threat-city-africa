@@ -1837,8 +1837,8 @@ export default function CityView({
         <div className="city-title">
           <b>Threat City Africa</b>
           <small>
-            Addresses on tonight&apos;s public blocklists, drawn against a
-            made-up city
+            Tonight&apos;s biggest security headlines and exploited flaws, on a
+            real city map
           </small>
         </div>
         )}
@@ -1930,7 +1930,7 @@ export default function CityView({
       {shots.length > 1 && !brief && (
         <div className={`city-alerts-drawer ${alertsOpen ? "open" : ""}`}>
           {alertsOpen && (
-            <ul id="city-alert-list" className="city-alerts" aria-label="Choose an alert">
+            <ul id="city-alert-list" className="city-alerts" aria-label="Choose an alert" data-check="city-alerts">
               {alertList(shots).map((x) => (
                 <li key={x.id}>
                   <button

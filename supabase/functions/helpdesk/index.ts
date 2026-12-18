@@ -11,7 +11,8 @@
 //      not add up, raw HTML in titles, stories filed as breaches that are not about security, too few
 //      headlines for the city view, and agent written lines that name a CVE, place or number their own
 //      record does not hold (a likely made-up detail). Report only;
-//   7. the pages: the home page and admin page answer, and front end errors visitors' browsers
+//   7. the pages: the home page and admin page answer, and front end errors and failed view checks
+//      (what the SOC desk and city view actually render in visitors' browsers)
 //      reported in the last two hours (client_errors), grouped by message. Report only.
 // It fixes only what is safe at runtime (re-run a job, put a job back on its schedule) and checks the
 // result after. It never changes code, secrets or billing and never deletes data. Anything it cannot

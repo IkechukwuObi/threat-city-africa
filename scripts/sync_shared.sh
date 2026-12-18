@@ -23,4 +23,4 @@ for fn in attack-refresh desk-refresh voice-render agent-supervisor; do
   cp web/lib/tracing.ts "supabase/functions/$fn/tracing.ts"
 done
 # Siza's bug hunt and the headline rules it checks the city view with.
-for f in types.ts headlines.ts bughunt.ts; do sed -E "s#from \"\./(types|headlines)\"#from \"./\1.ts\"#" "web/lib/$f" > "supabase/functions/helpdesk/$f"; done
+for f in types.ts headlines.ts city.ts bughunt.ts; do sed -E 's#from "\./(types|headlines|city)"#from "./\1.ts"#' "web/lib/$f" > "supabase/functions/helpdesk/$f"; done

@@ -22,3 +22,11 @@ describe("bug hunt", () => {
     expect(unsupported("CVE-2022-32793 confirmed in 2026", '{"cve":"CVE-2022-32793"}')).toEqual([]);
   });
 });
+
+describe("city view check", () => {
+  it("fails when blocklist items crowd out the news", async () => {
+    const { checkCityView } = await import("./bughunt");
+    const f = checkCityView({ "events.json": { events: [] }, "news.json": { items: [] }, "latest.json": { arcs: [{ iso2: "US", name: "US", attacks: 9, sources: 9, startLng: 0, startLat: 0 }] } });
+    expect(f.some((x) => !x.ok)).toBe(true);
+  });
+});

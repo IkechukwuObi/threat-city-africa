@@ -8,10 +8,14 @@
  *  - text: raw HTML or entities in titles people read;
  *  - tagging: a story filed as a data breach that is not about security;
  *  - headlines: too few security headlines for the city view to lead with news;
+ *  - city view: what each city actually pins and lists, built with the same code the browser runs,
+ *    fails when blocklist and scanning items are more than a third of the pins or rows, or the
+ *    first row is not a headline or a flaw;
  *  - facts: agent written lines that name a CVE, a South African place or a large number that the
  *    record behind them does not contain (a likely made-up detail).
  */
 import { isSecurity, placeOf, rankHeadlines, type NewsItem } from "./headlines.ts";
+import { CITIES, alertList, cityAlerts } from "./city.ts";
 import type { ThreatEvent } from "./types.ts";
 
 export type Finding = { check: string; ok: boolean; finding: string };
@@ -163,6 +167,35 @@ export function checkFacts(files: Files, max = 5): Finding[] {
   return out;
 }
 
+const NOISY = new Set(["traffic", "home", "noise"]);
+
+/** The city view as a visitor sees it, for every city: built from the live files with the site's own code. */
+export function checkCityView(files: Files, now = Date.now()): Finding[] {
+  const events = arr(obj(files["events.json"])?.events) as ThreatEvent[];
+  const news = arr(obj(files["news.json"])?.items) as NewsItem[];
+  const arcs = arr(obj(files["latest.json"])?.arcs) as never[];
+  const heads = rankHeadlines(news, events, now);
+  const out: Finding[] = [];
+  const seen: string[] = [];
+  for (const city of CITIES) {
+    const shots = cityAlerts(city, arcs, events, {}, heads);
+    const pins = shots.filter((s) => s.mapped !== false);
+    const rows = alertList(shots);
+    const noisyPins = pins.filter((s) => NOISY.has(s.kind ?? "traffic")).length;
+    const noisyRows = rows.filter((s) => NOISY.has(s.kind ?? "traffic")).length;
+    const first = rows[0];
+    const problems: string[] = [];
+    if (!rows.length) problems.push("the alerts list is empty");
+    if (pins.length && noisyPins / pins.length > 1 / 3) problems.push(`${noisyPins} of ${pins.length} map pins are blocklist or scanning items`);
+    if (rows.length && noisyRows / rows.length > 1 / 3) problems.push(`${noisyRows} of ${rows.length} alert rows are blocklist or scanning items`);
+    if (first && first.kind !== "headline" && first.kind !== "flaw") problems.push("the first alert is not a headline or a flaw");
+    if (problems.length) out.push({ check: "cityview", ok: false, finding: `${city.name} city view: ${problems.join("; ")}` });
+    else seen.push(`${city.name} opens on "${(first?.caption ?? "").slice(0, 60)}"`);
+  }
+  if (!out.length) out.push({ check: "cityview", ok: true, finding: `City view leads with news and flaws in every city. ${seen.join(". ")}` });
+  return out;
+}
+
 export function bugHunt(files: Files, now = Date.now()): Finding[] {
-  return [...checkShape(files), ...checkNumbers(files), ...checkText(files), ...checkHeadlines(files, now), ...checkFacts(files)];
+  return [...checkShape(files), ...checkNumbers(files), ...checkText(files), ...checkHeadlines(files, now), ...checkCityView(files, now), ...checkFacts(files)];
 }
