@@ -1489,3 +1489,25 @@ html, body { max-width: 100%; overflow-x: clip; }
 /* Headline lane: the breaking news label and the kind tag on each alert. */
 .city-ticker-label { flex: none; position: relative; z-index: 1; height: 100%; display: flex; align-items: center; padding: 0 12px; font-size: 12px; font-weight: 700; letter-spacing: 0.04em; color: #fff; background: var(--critical, #d64545); }
 .city-alert-tag { flex: none; font-size: 11px; font-weight: 600; opacity: 0.75; margin-right: 6px; }
+
+/* The executive explainer page. */
+.explain { max-width: 860px; margin: 0 auto; padding: 28px 20px 64px; color: var(--text); line-height: 1.6; font-size: 16px; }
+.explain h1 { font-size: clamp(26px, 4vw, 36px); line-height: 1.2; margin: 6px 0 14px; }
+.explain h2 { font-size: 22px; margin: 36px 0 10px; }
+.explain h3 { font-size: 16px; margin: 0 0 6px; }
+.explain p { margin: 0 0 12px; color: var(--text-2, var(--text)); }
+.explain-kicker { text-transform: none; font-weight: 600; color: var(--accent, var(--cyan)); margin: 18px 0 0; }
+.explain-lead { font-size: 18px; }
+.explain-back, .explain-foot a { color: var(--accent, var(--cyan)); display: inline-flex; align-items: center; min-height: 44px; }
+.explain-points { padding-left: 20px; margin: 0 0 12px; }
+.explain-points li { margin: 0 0 8px; }
+.explain-points.cols { columns: 2 260px; }
+.explain-steps { padding-left: 22px; }
+.explain-steps li { margin: 0 0 10px; }
+.explain-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+.explain-grid > div { border: 1px solid var(--edge); border-radius: 10px; padding: 14px; background: var(--panel, transparent); }
+.explain-table { border: 1px solid var(--edge); border-radius: 10px; overflow: hidden; margin: 8px 0 14px; }
+.explain-row { display: grid; grid-template-columns: 1fr 2fr 0.9fr; gap: 12px; padding: 10px 14px; border-top: 1px solid var(--edge); }
+.explain-row.head { border-top: 0; font-weight: 700; }
+@media (max-width: 640px) { .explain-row { grid-template-columns: 1fr; gap: 2px; } .explain-row.head { display: none; } .explain-row span:first-child { font-weight: 700; } }
+.explain-foot { margin-top: 40px; border-top: 1px solid var(--edge); padding-top: 14px; }

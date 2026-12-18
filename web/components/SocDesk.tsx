@@ -766,6 +766,9 @@ export default function SocDesk({
               City view
             </button>
           )}
+          <a className="btn btn-ghost" href="/explained">
+            Explained
+          </a>
           {onAdmin && (
             <button className="btn btn-ghost" onClick={onAdmin}>
               Admin
