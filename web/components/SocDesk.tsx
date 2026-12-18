@@ -508,6 +508,8 @@ export default function SocDesk({
   );
   const [pick, setPick] = useState<string | null>(null);
   const [tile, setTile] = useState<string | null>(null);
+  // Phones: long sections show their first screen, with Show more for the rest.
+  const [unfold, setUnfold] = useState<{ thread?: boolean; queue?: boolean; context?: boolean }>({});
   const kase = cases.find((c) => c.id === pick) ?? open[0] ?? closed[0] ?? null;
   const ev = events.find((e) => e.id === kase?.event_id) ?? null;
   const [playing, setPlaying] = useState(false);
@@ -1043,7 +1045,7 @@ export default function SocDesk({
       )}
 
       <div className="sd-grid">
-        <aside className="sd-context" aria-label="Context">
+        <aside className={`sd-context fold ${unfold.context ? "unfolded" : ""}`} aria-label="Context">
           <section className="sd-feed" aria-labelledby="sd-feed-h">
             <h3 id="sd-feed-h">Live event feed</h3>
             <p className="sd-sub">Newest first. Places are listed addresses, not victims.</p>
@@ -1127,10 +1129,13 @@ export default function SocDesk({
               <p>{soc.handover.text}</p>
             </div>
           )}
+          <button type="button" className="fold-more btn btn-ghost" aria-expanded={!!unfold.context} onClick={() => setUnfold((u) => ({ ...u, context: !u.context }))}>
+            {unfold.context ? "Show less" : "Show more"}
+          </button>
         </aside>
         <section
           ref={caseRef}
-          className={`sd-thread ${kase ? `sev-${kase.severity}` : ""}`}
+          className={`sd-thread fold ${unfold.thread ? "unfolded" : ""} ${kase ? `sev-${kase.severity}` : ""}`}
           aria-labelledby="sd-thread-h"
         >
           {kase ? (
@@ -1250,9 +1255,12 @@ export default function SocDesk({
           ) : (
             <p>No cases on the desk yet. The next refresh opens them.</p>
           )}
+          <button type="button" className="fold-more btn btn-ghost" aria-expanded={!!unfold.thread} onClick={() => setUnfold((u) => ({ ...u, thread: !u.thread }))}>
+            {unfold.thread ? "Show less" : "Show more"}
+          </button>
         </section>
 
-        <section className="sd-queue" aria-labelledby="sd-queue-h">
+        <section className={`sd-queue fold ${unfold.queue ? "unfolded" : ""}`} aria-labelledby="sd-queue-h">
           <h2 id="sd-queue-h">
             Triage queue <span className="num">{open.length} open</span>
           </h2>
@@ -1323,6 +1331,9 @@ export default function SocDesk({
               </ul>
             </details>
           )}
+          <button type="button" className="fold-more btn btn-ghost" aria-expanded={!!unfold.queue} onClick={() => setUnfold((u) => ({ ...u, queue: !u.queue }))}>
+            {unfold.queue ? "Show less" : "Show more"}
+          </button>
         </section>
 
       </div>

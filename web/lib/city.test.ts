@@ -4,6 +4,8 @@ import { describe, expect, it } from "vitest";
 import {
   CITIES,
   type Land,
+  SPREAD_AREAS,
+  onLand,
   SHIELD_M,
   bearingTo,
   borderEntry,
@@ -66,7 +68,7 @@ describe("city shots", () => {
     );
   });
 
-  it("lands stopped traffic on the city edge facing its source, never on a building", () => {
+  it("lands stopped traffic on a spot across the city, never on a building", () => {
     const s = shots.find((x) => x.outcome === "stopped" && x.from.name)!;
     const end = shotPath(s).at(-1)!;
     expect(end[0]).toBeCloseTo(s.land.lng, 6);
@@ -100,8 +102,9 @@ describe("city volley", () => {
         expect(s.anchor.length).toBeGreaterThan(20);
         expect(s.action.length).toBeGreaterThan(10);
         const brg = bearingTo(c.center[0], c.center[1], s.land.lng, s.land.lat);
+        const nearArea = (SPREAD_AREAS[c.id] ?? []).some(([x, y]) => Math.hypot((x - s.land.lng) * 111_320 * Math.cos((y * Math.PI) / 180), (y - s.land.lat) * 110_574) < 700);
         if (s.land.z === 0)
-          expect(brg >= c.land[0] - 1 && brg <= c.land[1] + 1).toBe(true);
+          expect(nearArea || (brg >= c.land[0] - 1 && brg <= c.land[1] + 1)).toBe(true);
       }
     }
   });
@@ -123,6 +126,11 @@ describe("city entry points", () => {
       land.push(f.geometry.coordinates as Land[number]);
     else land.push(...(f.geometry.coordinates as Land));
   }
+
+  it("spreads lines only over real places on land", () => {
+    for (const pts of Object.values(SPREAD_AREAS))
+      for (const [x, y] of pts) expect(onLand(x, y, land), `${x},${y}`).toBe(true);
+  });
 
   it("enters South Africa at the border along the real bearing", () => {
     // Due north of Johannesburg the border is the Limpopo, near 22.3 S.

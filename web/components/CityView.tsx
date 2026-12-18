@@ -611,6 +611,8 @@ export default function CityView({
   }, [brief]);
   // The alert list folds into one small button, so it never covers the city.
   const [alertsOpen, setAlertsOpen] = useState(false);
+  // Phones: the city, theme, motion, desk and alert controls fold into one Options panel.
+  const [menuOpen, setMenuOpen] = useState(false);
   const [casesOpen, setCasesOpen] = useState(false);
   const [agentFocus, setAgentFocus] = useState<string | null>(null);
   const featStart = useRef<number | null>(null);
@@ -1761,7 +1763,7 @@ export default function CityView({
     return () => ro.disconnect();
   }, []);
   return (
-    <section ref={cityRef} className={`city ${withDesk ? "city-intro" : ""} ${deskOpen ? "desk-open" : ""} ${brief ? "brief-open" : ""}`} aria-label={`${city.name} city view`}>
+    <section ref={cityRef} className={`city ${withDesk ? "city-intro" : ""} ${deskOpen ? "desk-open" : ""} ${brief ? "brief-open" : ""} ${menuOpen ? "menu-open" : ""}`} aria-label={`${city.name} city view`}>
       <div ref={box} className="city-map" />
       <div ref={topRef} className={`city-top ${withDesk ? 'with-desk' : ''}`}>
         {!withDesk && (
@@ -1774,6 +1776,15 @@ export default function CityView({
         </div>
         )}
         {!withDesk && <ViewSwitch view="city" onDesk={onGlobe} />}
+        {!withDesk && (
+          <button
+            className="btn btn-ghost city-menu-btn"
+            aria-expanded={menuOpen}
+            onClick={() => setMenuOpen((o) => !o)}
+          >
+            {menuOpen ? "Close options" : `${city.name}, options`}
+          </button>
+        )}
         <div className="city-tabs" role="tablist" aria-label="Cities">
           {CITIES.map((c) => (
             <button
@@ -1781,7 +1792,7 @@ export default function CityView({
               role="tab"
               aria-selected={c.id === cityId}
               className={`city-tab ${c.id === cityId ? "on" : ""}`}
-              onClick={() => setCityId(c.id)}
+              onClick={() => { setCityId(c.id); setMenuOpen(false); }}
             >
               {c.name}
             </button>

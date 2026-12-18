@@ -1435,3 +1435,38 @@ html[data-theme="day"] .boot { background: radial-gradient(circle at 50% 55%, #f
   .city-controls > * { flex: none; }
   .city:not(.city-intro) .city-headline:not(.with-desk), .city:not(.city-intro) .city-brief { bottom: 36px; }
 }
+
+/* No sideways scrolling on any screen. */
+html, body { max-width: 100%; overflow-x: clip; }
+
+/* Phones: long desk sections show their first screen and a Show more button. */
+.fold-more { display: none; }
+@media (max-width: 640px) {
+  .sd-grid > .fold { position: relative; }
+  .sd-grid > .fold:not(.unfolded) { max-height: 68vh; overflow: hidden; }
+  .sd-grid > .fold:not(.unfolded)::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 120px; pointer-events: none; background: linear-gradient(rgba(51, 32, 15, 0), var(--bg) 85%); border-radius: inherit; }
+  html[data-theme="day"] .sd-grid > .fold:not(.unfolded)::after { background: linear-gradient(rgba(246, 238, 225, 0), var(--bg) 85%); }
+  .fold-more { display: flex; justify-content: center; width: 100%; min-height: 44px; margin-top: 10px; }
+  .sd-grid > .fold:not(.unfolded) > .fold-more { position: absolute; z-index: 2; left: 16px; right: 16px; width: auto; bottom: 12px; margin: 0; background: var(--solid); }
+  .sd-context.fold > .fold-more { grid-column: 1 / -1; }
+}
+
+/* City view on phones: one Options button holds the city tabs, day and night, motion, the desk and
+   the alerts, so the map stays clear. The briefing panel is lighter and its buttons smaller. */
+.city-menu-btn { display: none; }
+@media (max-width: 640px) {
+  .city:not(.city-intro) .city-menu-btn { display: inline-flex; min-height: 44px; margin-left: auto; background: var(--glass-strong); backdrop-filter: var(--blur); }
+  .city:not(.city-intro) .city-top .city-title { display: none; }
+  .city:not(.city-intro):not(.menu-open) .city-top .city-tabs,
+  .city:not(.city-intro):not(.menu-open) .city-top .city-theme,
+  .city:not(.city-intro):not(.menu-open) .city-top .city-motion,
+  .city:not(.city-intro):not(.menu-open) .city-top .city-score,
+  .city:not(.city-intro):not(.menu-open) .city-side:not(.with-desk),
+  .city:not(.city-intro):not(.menu-open) .city-alerts-drawer { display: none; }
+  .city:not(.city-intro).menu-open .city-top { padding: 8px; border-radius: var(--r); background: var(--glass-strong); backdrop-filter: var(--blur); border: 1px solid var(--edge); }
+  .city:not(.city-intro) .city-headline:not(.with-desk), .city:not(.city-intro) .city-brief { background: rgba(42, 25, 14, 0.55); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); padding: 8px 10px; }
+  html[data-theme="day"] .city:not(.city-intro) .city-headline:not(.with-desk), html[data-theme="day"] .city:not(.city-intro) .city-brief { background: rgba(250, 245, 236, 0.6); }
+  .city:not(.city-intro) .city-headline:not(.with-desk) .city-controls .btn { min-height: 40px; padding: 0 12px; font-size: 13px; }
+  .city:not(.city-intro) .city-headline:not(.with-desk) .city-hl-text { font-size: 14px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+}
+.socdesk { overflow-x: hidden; }

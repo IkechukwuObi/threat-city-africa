@@ -65,6 +65,33 @@ export const MAIN_AREAS: { name: string; lat: number; lng: number }[] = [
   { name: "Roodepoort", lat: -26.1625, lng: 27.8725 },
   { name: "Krugersdorp", lat: -26.0855, lng: 27.7756 },
 ];
+/** Real areas across each metro, used only to spread lines from abroad over the whole city so they
+ * do not stack on one spot. Labels are never shown as where an attack happened: a blocklist names
+ * the source addresses, not a victim, so the landing spot is only where the line is drawn. */
+export const SPREAD_AREAS: Record<string, [number, number][]> = {
+  jhb: MAIN_AREAS.map((a) => [a.lng, a.lat]),
+  cpt: [
+    [18.4241, -33.9249], [18.4466, -33.9285], [18.4719, -33.9381], [18.4766, -33.96], [18.4652, -33.9806],
+    [18.4669, -34.0006], [18.6292, -33.903], [18.5833, -33.9], [18.55, -33.91], [18.5, -33.87],
+    [18.49, -33.823], [18.647, -33.832], [18.68, -33.923], [18.62, -34.05], [18.677, -34.04],
+    [18.505, -33.965], [18.57, -33.98], [18.45, -34.06], [18.699, -33.872],
+  ],
+  dbn: [
+    [31.0, -29.85], [31.017, -29.827], [30.988, -29.871], [30.99, -29.88], [30.93, -29.838],
+    [30.857, -29.817], [30.88, -29.91], [30.88, -29.97], [31.03, -29.79],
+    [31.07, -29.727], [30.98, -29.7], [30.98, -29.74], [30.93, -29.87], [30.86, -30.05], [30.97, -29.92],
+  ],
+};
+
+/** A spot across the city for one line, the same every time for the same key, a little off the
+ * area's centre so lines into the same area do not sit on one point. */
+export function spreadPoint(city: City, key: string): [number, number] {
+  const areas = SPREAD_AREAS[city.id];
+  if (!areas?.length) return districtPoint(city, key);
+  const [lng, lat] = areas[Math.floor(h32(key + "a") * areas.length) % areas.length];
+  return offset(lng, lat, 360 * h32(key + "j"), 150 + 450 * h32(key + "d"));
+}
+
 /** Satellite imagery is 10 m a pixel, sharp to about this zoom, so a fly-in stops here when it is on. */
 export const SAT_STREET_ZOOM = 15.6;
 export const STREET_ZOOM = 17.6;
@@ -350,22 +377,18 @@ export function shotsFor(
       : (CATEGORY_SOURCE[cat] ?? FALLBACK_SOURCE);
     // No building is hit: the line comes in from the side of the city the source country lies on,
     // and lands at the city's edge on that side, because a blocklist names addresses, not victims.
-    const toward = arrivalBearing(city, a.startLng, a.startLat);
+    // Each line lands at its own spot across the metro (see spreadPoint), so the city fills up
+    // instead of one edge; the line still comes in from the side the source country lies on.
     return Array.from({ length: volleys }, (_, k) => {
       const atTower = false;
-      const [lng, lat] = offset(
-        city.center[0],
-        city.center[1],
-        clampToLand(city, toward + (k % 2 ? 1 : -1) * 6 * k),
-        1600 + 700 * k,
-      );
-      const where = `the ${compass(toward)} edge of ${city.name}, facing ${a.name}`;
+      const [lng, lat] = spreadPoint(city, `${a.iso2}-${cat}-${k}`);
+      const where = `a spot in ${city.name}`;
       return {
         id: `t-${city.id}-${a.iso2}-${k}`,
         from: { name: a.name, lng: a.startLng, lat: a.startLat },
         target,
         outcome: "stopped" as const,
-        caption: `${n(a.sources)} addresses in ${whence} are listed for ${(PLAIN[cat] ?? cat).toLowerCase()}, drawn against ${where}.`,
+        caption: `${n(a.sources)} addresses in ${whence} are listed for ${(PLAIN[cat] ?? cat).toLowerCase()}, drawn to ${where} for the map.`,
         why: `Stopped. These ${n(a.sources)} addresses are on a public blocklist tonight, so an edge that uses the list drops them. The line shows where they sit, not a confirmed attack on this city.`,
         source,
         eventId: wave?.id,
@@ -375,7 +398,7 @@ export function shotsFor(
         technique: tech(techniques[cat]),
         confidence: `High: ${n(a.sources)} listed addresses in tonight's feeds`,
         action: STOP_ACTION[cat] ?? STOP_ACTION.Scanning,
-        anchor: `${n(a.sources)} addresses in ${whence} are on tonight's blocklists for ${(PLAIN[cat] ?? cat).toLowerCase()}. Drawn against ${where} in ${city.name}, a made-up target, a blocklist would stop them.`,
+        anchor: `${n(a.sources)} addresses in ${whence} are on tonight's blocklists for ${(PLAIN[cat] ?? cat).toLowerCase()}. The line is drawn to ${where}; a blocklist would stop them.`,
         weight,
       };
     });
