@@ -251,10 +251,10 @@ export type Shot = {
 export function headlineShots(city: City, heads: Headline[], max = 8): Shot[] {
   const scope = (h: Headline): "here" | "sa" | "global" =>
     h.place?.city === city.id ? "here" : h.sa ? "sa" : "global";
-  const rank = { here: 0, sa: 1, global: 2 } as const;
+  // The biggest story leads. A story that names this city gets a lift, not an automatic first place.
   const pick = heads
-    .map((h, i) => ({ h, i, s: scope(h) }))
-    .sort((a, b) => rank[a.s] - rank[b.s] || a.i - b.i)
+    .map((h, i) => ({ h, i, s: scope(h), w: h.score + (scope(h) === "here" ? 1.5 : 0) }))
+    .sort((a, b) => b.w - a.w || a.i - b.i)
     .slice(0, max);
   const target = city.buildings[0];
   return pick.map(({ h, s }) => {

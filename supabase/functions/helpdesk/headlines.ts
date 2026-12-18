@@ -83,6 +83,7 @@ export function placeOf(title: string, summary = ""): Place | null {
 const SECURITY = /\b(cyber\w*|hack\w*|breach\w*|ransomware|malware|exploit\w*|zero-day|phishing|scam\w*|fraud\w*|leak\w*|backdoor|ddos|botnet|stolen|spyware|trojan|credential\w*|identity theft|flaw\w*|cve-\d+|compromis\w*|extortion|outage)\b/i;
 const BIG = /\b(ransomware|cyberattack|cyber-attack|cyber attack|hacked|hackers?|breach\w*|backdoor|zero-day|exploit\w*|wiper|extortion|offline|shut|disrupt\w*)\b/i;
 const SCALE = /\b(million|billion|record|nationwide|government|state|ports?|bank\w*|hospital\w*|airport|municipal\w*|department|ministry|power|telecom\w*|\d{2,3}[,.]?\d{3}[,.]?\d{3})\b/i;
+const CYBER = /\b(cyber\w*|hack\w*|breach\w*|ransomware|malware|backdoor|zero-day|exploited|vulnerabilit\w*|flaws?|cve-\d+|data (?:leak|theft|stolen|exposed)|stolen data|ddos|botnet|spyware|wiper|phishing)\b/i;
 const MINOR = /\b(scam\w*|fraud\w*)\b/i;
 const COURT = /\b(bail|pleads?|guilty|sentenced|court|accused|arrested|appear\w*)\b/i;
 
@@ -95,8 +96,10 @@ export const isSecurity = (title: string, summary = "") =>
 export function scoreOf(h: { title: string; summary: string; sa: boolean; place: Place | null; official?: boolean; published: string | null }, now: number): number {
   const t = `${h.title} ${h.summary}`;
   let s = 0;
-  if (BIG.test(t)) s += 3;
-  if (SCALE.test(t)) s += 2;
+  // Size only counts for a cyber story: "fraudsters exploit a housing shortage" is not a hack.
+  const cyber = CYBER.test(t);
+  if (cyber && BIG.test(t)) s += 3;
+  if (cyber && SCALE.test(t)) s += 2;
   if (MINOR.test(t)) s += 1;
   if (COURT.test(h.title)) s -= 1.5;
   if (h.sa) s += 4;

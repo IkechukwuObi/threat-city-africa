@@ -72,3 +72,19 @@ describe("city view alerts", () => {
     expect(s.at(-1)!.caption).toContain("800 listed addresses from 2 countries");
   });
 });
+
+describe("what leads", () => {
+  it("puts a cyberattack on national ports above a housing scam", () => {
+    const h = rankHeadlines(
+      [
+        item("s", "WARNING | Scammers are targeting Gauteng residents seeking government homes", { sa: true, sa_confidence: "certain", summary: "Fraudsters exploit housing shortage, targeting vulnerable families" }),
+        item("t", "Transnet clears the ports, but cyber mystery lingers", { sa: true, sa_confidence: "certain", summary: "investigating how hackers got in" }),
+      ],
+      [],
+      now,
+    );
+    expect(h[0].title).toContain("Transnet");
+    const jhb = CITIES.find((c) => c.id === "jhb")!;
+    expect(cityAlerts(jhb, [], [], {}, h)[0].caption).toContain("Transnet");
+  });
+});
