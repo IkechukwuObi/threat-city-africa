@@ -10,6 +10,7 @@
  *   building runs that product unpatched. Nothing else gets through.
  */
 import type { Arc, ThreatEvent } from "./types";
+import type { Headline } from "./headlines";
 
 export type Kind = "bank" | "hospital" | "municipality";
 
@@ -236,7 +237,62 @@ export type Shot = {
   eventId?: string;
   /** Where the pin goes: a real South African place when the source gives one, else where it landed. */
   pin: { lng: number; lat: number; label: string };
+  /** What the alert is: a headline, an exploited flaw, or blocklist traffic from abroad or home. */
+  kind?: "headline" | "flaw" | "home" | "traffic";
+  /** False for a headline that names no place in this city: it is read out but not drawn on the map. */
+  mapped?: boolean;
+  /** For a headline: who reported it, when, and how far it reaches. */
+  news?: { outlet: string; published: string | null; also: string[]; scope: "here" | "sa" | "global" };
 };
+
+/** Headlines as alerts for one city, biggest first: stories that name a place in this city, then
+ * South African stories, then the world. Headlines never open a case or wake anyone; they lead
+ * the screen because they are the news, and they feed the call and the skeptic check. */
+export function headlineShots(city: City, heads: Headline[], max = 8): Shot[] {
+  const scope = (h: Headline): "here" | "sa" | "global" =>
+    h.place?.city === city.id ? "here" : h.sa ? "sa" : "global";
+  const rank = { here: 0, sa: 1, global: 2 } as const;
+  const pick = heads
+    .map((h, i) => ({ h, i, s: scope(h) }))
+    .sort((a, b) => rank[a.s] - rank[b.s] || a.i - b.i)
+    .slice(0, max);
+  const target = city.buildings[0];
+  return pick.map(({ h, s }) => {
+    const here = s === "here" && h.place;
+    const lng = here ? h.place!.lng : city.center[0];
+    const lat = here ? h.place!.lat : city.center[1];
+    const label = here
+      ? h.place!.exact
+        ? h.place!.name
+        : `${h.place!.name}, the story names the province, not a street`
+      : s === "sa"
+        ? "South Africa, the story names no place in this city"
+        : "No South African place named";
+    const also = h.also.length ? ` Also reported by ${h.also.slice(0, 3).join(", ")}.` : "";
+    const lead = s === "here" ? `In ${h.place!.name}` : s === "sa" ? "South Africa" : "Global";
+    return {
+      id: `n-${city.id}-${h.id}`,
+      from: { name: null, lng: null, lat: null },
+      target,
+      outcome: "stopped" as const,
+      caption: `${lead}: ${h.title}`,
+      why: `A news report from ${h.outlet}.${also} News is the slow lane: it adds context to the call and the skeptic check, and never wakes anyone on its own.`,
+      source: h.url ? { label: h.outlet, url: h.url } : null,
+      eventId: h.eventId,
+      pin: { lng, lat, label },
+      land: { lng, lat, z: 0, label },
+      severity: null,
+      technique: "A news report, not mapped to an attack technique",
+      confidence: `Reported by ${h.outlet}${h.also.length ? ` and ${h.also.length} more` : ""}`,
+      action: "Read the story. If it names a supplier, system or bank you use, check your own exposure.",
+      anchor: `${h.outlet} reports: ${h.title}.${s === "here" ? ` It names ${h.place!.name}.` : ""}`,
+      weight: 1,
+      kind: "headline" as const,
+      mapped: !!here,
+      news: { outlet: h.outlet, published: h.published, also: h.also, scope: s },
+    };
+  });
+}
 
 /** The public list behind each kind of traffic, so every line links to its source. */
 const CATEGORY_SOURCE: Record<string, { label: string; url: string }> = {
@@ -347,6 +403,7 @@ export function shotsFor(
   arcs: Arc[],
   events: ThreatEvent[],
   techniques: Record<string, string> = {},
+  heads: Headline[] = [],
 ): Shot[] {
   const byKind = (k: Kind) =>
     city.buildings.find((x) => x.kind === k) ?? city.buildings[0];
@@ -398,6 +455,7 @@ export function shotsFor(
         technique: tech(techniques[cat]),
         confidence: `High: ${n(a.sources)} listed addresses in tonight's feeds`,
         action: STOP_ACTION[cat] ?? STOP_ACTION.Scanning,
+        kind: "traffic" as const,
         anchor: `${n(a.sources)} addresses in ${whence} are on tonight's blocklists for ${(PLAIN[cat] ?? cat).toLowerCase()}. The line is drawn to ${where}; a blocklist would stop them.`,
         weight,
       };
@@ -445,6 +503,7 @@ export function shotsFor(
           technique: tech(techniques[cat] || e.technique),
           confidence: `High: ${n(t.n)} listed addresses DB-IP places in ${t.town}`,
           action: STOP_ACTION[cat] ?? STOP_ACTION.Scanning,
+          kind: "home" as const,
           anchor: `${n(t.n)} South African addresses that DB-IP places in ${t.town}, an approximate ISP location, are on tonight's blocklists. A blocklist would stop them.`,
           weight: Math.max(0.3, Math.sqrt(t.n / most) * 0.8),
         };
@@ -492,6 +551,7 @@ export function shotsFor(
         ? `Attackers are exploiting a flaw in ${product}, and ${target.name} in ${city.name} runs it unpatched.`
         : `Attackers are exploiting a flaw in ${product}. Nobody in ${city.name} runs it, so it found nothing to break.`,
       weight: 1,
+      kind: "flaw" as const,
     };
   });
   // Interleave so a got-through moment never sits at the very end of a long list.
@@ -500,7 +560,23 @@ export function shotsFor(
     if (traffic[i]) out.push(traffic[i]);
     if (exploited[i]) out.push(exploited[i]);
   }
-  return out;
+  // The headlines lead: the screen opens on the biggest breaking story, not the busiest blocklist.
+  // Flaws come next, and blocklist traffic fills in after them.
+  const news = headlineShots(city, heads);
+  const flawsFirst = [...out.filter((x) => x.kind === "flaw"), ...out.filter((x) => x.kind !== "flaw")];
+  return [...news, ...flawsFirst];
+}
+
+/** The alerts list: headlines, then flaws, then one row per blocklist source (not every line). */
+export function alertList(shots: Shot[], max = 14): Shot[] {
+  const rank = (s: Shot) =>
+    s.kind === "headline" ? 0 : s.outcome === "through" ? 1 : s.kind === "flaw" ? 2 : s.kind === "home" ? 3 : 4;
+  return shots
+    .filter((s) => s.kind !== "traffic" || /-0$/.test(s.id))
+    .map((s, i) => ({ s, i }))
+    .sort((a, b) => rank(a.s) - rank(b.s) || a.i - b.i)
+    .slice(0, max)
+    .map((x) => x.s);
 }
 
 /** Initial great-circle bearing from the city to a point, in degrees. */
@@ -622,6 +698,8 @@ export function shotPath(
   steps = 90,
 ): [number, number, number][] {
   const L = s.land;
+  // A headline is a pin, not a line: every point sits on the spot.
+  if (s.kind === "headline") return Array.from({ length: 2 }, () => [L.lng, L.lat, 0] as [number, number, number]);
   const known = s.from.lng != null && s.from.lat != null;
   const brg = known
     ? bearingTo(L.lng, L.lat, s.from.lng!, s.from.lat!)

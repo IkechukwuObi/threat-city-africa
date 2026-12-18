@@ -21,9 +21,12 @@ import {
   footprint,
   shotPath,
   shotsFor,
+  alertList,
 } from "@/lib/city";
 import { setCaseReading, speakLines, stopSpeaking, unlockSpeech } from "@/lib/voice";
 import { safeSourceUrl } from "@/lib/events";
+import { getLive } from "@/lib/live";
+import { rankHeadlines, type NewsItem } from "@/lib/headlines";
 import type { Arc, Desk, Soc, ThreatEvent } from "@/lib/types";
 import AgentRail from "./AgentRail";
 import SocPanel from "./SocPanel";
@@ -254,8 +257,13 @@ const SEV_RGB_DAY: Record<string, RGB> = {
 };
 const STOPPED_DAY: RGB = [11, 106, 140];
 const dayTheme = () => typeof document !== "undefined" && document.documentElement.dataset.theme === "day";
+const NEWS_RGB: RGB = [64, 196, 120];
+const NEWS_RGB_DAY: RGB = [18, 128, 70];
+/** The dot class for an alert: news gets its own colour so it never reads as a blocked attack. */
+const sevClass = (s: Shot) => (s.kind === "headline" ? (s.news?.scope === "global" ? "news" : "sa") : (s.severity ?? "blocked"));
 const colourOf = (s: Shot): RGB => {
   const d = dayTheme();
+  if (s.kind === "headline") return d ? NEWS_RGB_DAY : NEWS_RGB;
   if (s.outcome === "through") return d ? SEV_RGB_DAY.critical : THROUGH;
   return (s.severity && (d ? SEV_RGB_DAY : SEV_RGB)[s.severity]) || (d ? STOPPED_DAY : STOPPED);
 };
@@ -295,6 +303,14 @@ function frame(
     const c = colourOf(s);
     const end = path[path.length - 1];
     if (i === feat) return;
+    // A headline is a pin that pulses where the story names; a story with no place here is not drawn.
+    if (s.kind === "headline") {
+      if (!s.mapped) return;
+      const u = still ? 0.5 : (((t / 3200 + i * 0.21) % 1) + 1) % 1;
+      rings.push({ p: end, r: 60 + u * 420, a: 200 * (1 - u) * dim, c, w: 2 });
+      rings.push({ p: end, r: 55, a: 220 * dim, c, w: 3 });
+      return;
+    }
     // Every alert reads as an alert: a bright comet runs in along its path from where it came from,
     // lands, and an impact ripple spreads from the spot. Each one has its own rhythm, so the
     // screen is never a swarm and never still. A small steady ring marks the place between hits.
@@ -327,7 +343,7 @@ function frame(
     color: [number, number, number, number];
     width: number;
   }[] = [];
-  if (feat >= 0 && shots[feat]) {
+  if (feat >= 0 && shots[feat] && (shots[feat].kind !== "headline" || shots[feat].mapped)) {
     const s = shots[feat];
     const path = paths[feat];
     const c = colourOf(s);
@@ -512,9 +528,25 @@ export default function CityView({
   const overlayRef = useRef<MapboxOverlay | null>(null);
   const [cityId, setCityId] = useState(CITIES[0].id);
   const city = CITIES.find((c) => c.id === cityId) ?? CITIES[0];
+  // The live news file, for the headline lane: refreshed every 15 minutes with the feeds.
+  const [news, setNews] = useState<NewsItem[]>([]);
+  useEffect(() => {
+    let live = true;
+    const get = () =>
+      getLive<{ items?: NewsItem[] }>("/data/news.json", "news.json")
+        .then((f) => live && setNews(Array.isArray(f?.items) ? f.items : []))
+        .catch(() => undefined);
+    get();
+    const id = window.setInterval(get, 5 * 60_000);
+    return () => {
+      live = false;
+      clearInterval(id);
+    };
+  }, []);
+  const heads = useMemo(() => rankHeadlines(news, events), [news, events]);
   const shots = useMemo(
-    () => shotsFor(city, arcs, events, techniques),
-    [city, arcs, events, techniques],
+    () => shotsFor(city, arcs, events, techniques, heads),
+    [city, arcs, events, techniques, heads],
   );
   // South Africa's outline (with Lesotho inside it), so lines from abroad enter at the real border or coast.
   const [land, setLand] = useState<Land | null>(null);
@@ -627,6 +659,7 @@ export default function CityView({
     let stopped = 0;
     let through = 0;
     for (const s of shots) {
+      if (s.kind === "headline") continue;
       const key = s.id.replace(/-\d+$/, "");
       if (seen.has(key)) continue;
       seen.add(key);
@@ -642,22 +675,22 @@ export default function CityView({
       if (s.outcome === "through") out[s.target.id] = "through";
     return out;
   }, [shots]);
-  // Headlines only, each with its source: South African stories first, then the desk's critical and high findings.
+  // The breaking news strip: the biggest headlines not already pinned to this city, South Africa
+  // first, then the desk's critical and high findings. Headlines inform; they never wake anyone.
   const ticker = useMemo(() => {
-    const news = (desk?.segments ?? [])
-      .filter((g) => g.kind === "news" && g.url && safeSourceUrl(g.url))
-      .sort((a, b) => Number(!!b.sa) - Number(!!a.sa))
-      .slice(0, 6)
-      .map((g) => ({
-        id: g.id,
-        sev: g.sa ? "sa" : "news",
-        text: g.title,
-        src: g.outlet ?? "Source",
-        url: safeSourceUrl(g.url!),
+    const stories = heads
+      .filter((h) => h.place?.city !== city.id)
+      .slice(0, 8)
+      .map((h) => ({
+        id: h.id,
+        sev: h.sa ? "sa" : "news",
+        text: h.sa ? `South Africa: ${h.title}` : h.title,
+        src: h.outlet || "Source",
+        url: h.url ? safeSourceUrl(h.url) : null,
       }));
     const finds = events
       .filter((e) => e.severity === "critical" || e.severity === "high")
-      .slice(0, 8)
+      .slice(0, 4)
       .map((e) => ({
         id: e.id,
         sev: e.severity as string,
@@ -665,8 +698,8 @@ export default function CityView({
         src: e.source_name,
         url: safeSourceUrl(e.source_url),
       }));
-    return [...news, ...finds];
-  }, [events, desk]);
+    return [...stories, ...finds];
+  }, [events, heads, city.id]);
   const kase = shot?.eventId
     ? (soc?.cases.find((c) => c.event_id === shot.eventId) ?? null)
     : null;
@@ -674,7 +707,7 @@ export default function CityView({
     ? (events.find((e) => e.id === shot.eventId)?.checks ?? null)
     : null;
   const evRow = shot?.eventId ? (events.find((e) => e.id === shot.eventId) ?? null) : null;
-  const published = evRow ? (evRow.first_seen ?? evRow.observed_at ?? null) : null;
+  const published = shot?.news?.published ?? (evRow ? (evRow.first_seen ?? evRow.observed_at ?? null) : null);
   const pulled = kase?.opened_at ?? null;
   const evidence = shot?.eventId ? (events.find((e) => e.id === shot.eventId)?.evidence ?? null) : null;
 
@@ -1133,6 +1166,13 @@ export default function CityView({
       const m = mapRef.current;
       if (!m) return;
       m.stop();
+      // A headline opens its briefing; it flies to the place only when the story names one here.
+      if (s.kind === "headline") {
+        setBrief(true);
+        if (s.mapped)
+          m.flyTo({ center: [s.land.lng, s.land.lat], zoom: 12.4, pitch: 55, duration: still ? 0 : 2600, essential: true });
+        return;
+      }
       m.flyTo({
         center: [s.land.lng, s.land.lat],
         zoom: satRef.current
@@ -1170,7 +1210,9 @@ export default function CityView({
     if (Date.now() - heldAt.current < 30000 || m.getZoom() < 9) return;
     // Over Johannesburg the camera tours the city on its own; only a hotspot (critical, high, or a
     // flaw that got through) pulls it in, and it lingers there before the tour picks up again.
-    const hotspot = shot.outcome === "through" || shot.severity === "critical" || shot.severity === "high";
+    // A headline with no place in this city is read over the city as it is; one that names a place goes there.
+    if (shot.kind === "headline" && !shot.mapped) return;
+    const hotspot = shot.kind === "headline" || shot.outcome === "through" || shot.severity === "critical" || shot.severity === "high";
     if (city.id === "jhb" && !hotspot) return;
     hotAt.current = Date.now();
     m.stop();
@@ -1178,7 +1220,7 @@ export default function CityView({
     // the city (a feed from elsewhere in South Africa) sit in a mid zoom, not a country-wide view.
     m.easeTo({
       center: centre,
-      zoom: shot.domestic ? 11.6 : cityZoom() + 0.5,
+      zoom: shot.domestic || shot.kind === "headline" ? 11.6 : cityZoom() + 0.5,
       pitch: 58,
       bearing: m.getBearing() + 6,
       duration: still ? 0 : SETTLE + 600,
@@ -1321,7 +1363,7 @@ export default function CityView({
       openBriefRef.current();
       return true;
     };
-    const lands = shots.map((s) => ({
+    const lands = shots.filter((s) => s.kind !== "headline" || s.mapped).map((s) => ({
       shot: s,
       p: [s.land.lng, s.land.lat, s.land.z] as [number, number, number],
     }));
@@ -1647,7 +1689,7 @@ export default function CityView({
           <p className="city-hl-text" aria-live="polite">
             {breaking && <span className="chip-breaking">BREAKING</span>}
             <span
-              className={`sev-dot sev-${shot.severity ?? "blocked"}`}
+              className={`sev-dot sev-${sevClass(shot)}`}
               aria-hidden
             />
             {shot.caption}
@@ -1864,14 +1906,15 @@ export default function CityView({
         <div className={`city-alerts-drawer ${alertsOpen ? "open" : ""}`}>
           {alertsOpen && (
             <ul id="city-alert-list" className="city-alerts" aria-label="Choose an alert">
-              {shots.slice(0, 14).map((x) => (
+              {alertList(shots).map((x) => (
                 <li key={x.id}>
                   <button
                     className={`${focus === x.id ? "on" : ""}`}
                     onClick={() => flyIn(x)}
                     title={x.caption}
                   >
-                    <span className={`sev-dot sev-${x.severity ?? "blocked"}`} aria-hidden />
+                    <span className={`sev-dot sev-${sevClass(x)}`} aria-hidden />
+                    <small className="city-alert-tag">{x.kind === "headline" ? "News" : x.kind === "flaw" ? "Flaw" : "Blocklist"}</small>
                     {x.caption.length > 52 ? `${x.caption.slice(0, 50)}…` : x.caption}
                   </button>
                 </li>
@@ -1885,7 +1928,7 @@ export default function CityView({
             aria-controls="city-alert-list"
           >
             <span className="rail-live" aria-hidden />
-            Alerts <b className="num">{Math.min(14, shots.length)}</b>
+            Alerts <b className="num">{alertList(shots).length}</b>
             <span className="city-desk-toggle">{alertsOpen ? "Hide" : "Show"}</span>
           </button>
         </div>
@@ -1939,8 +1982,10 @@ export default function CityView({
             <div>
               <dt>Severity</dt>
               <dd>
-                <span className={`sev-chip sev-${shot.severity ?? "blocked"}`}>
-                  {shot.severity
+                <span className={`sev-chip sev-${sevClass(shot)}`}>
+                  {shot.kind === "headline"
+                    ? "Headline, context only"
+                    : shot.severity
                     ? shot.severity[0].toUpperCase() + shot.severity.slice(1)
                     : "Blocked at the edge"}
                 </span>
@@ -2049,8 +2094,9 @@ export default function CityView({
       {ticker.length > 0 && !withDesk && (
         <div
           className={`city-ticker ${alive ? "" : "paused"}`}
-          aria-label="Latest headlines"
+          aria-label="Breaking news"
         >
+          <span className="city-ticker-label">Breaking news</span>
           <div className="ticker-track">
             {[...ticker, ...ticker].map((t, i) => (
               <span
