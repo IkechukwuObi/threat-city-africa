@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { placeOf, rankHeadlines, isSecurity, type NewsItem } from "./headlines";
-import { CITIES, alertList, headlineShots, shotsFor } from "./city";
+import { CITIES, alertList, cityAlerts, headlineShots, shotsFor } from "./city";
 
 const now = Date.parse("2026-12-18T19:00:00Z");
 const item = (id: string, title: string, extra: Partial<NewsItem> = {}): NewsItem => ({
@@ -45,7 +45,7 @@ describe("headlines", () => {
     expect(shots[0].kind).toBe("headline");
     expect(shots[0].mapped).toBe(true);
     const global = headlineShots(jhb, heads).find((s) => s.news?.scope === "global")!;
-    expect(global.mapped).toBe(false);
+    expect(global.pin.label).toContain("for display only");
     expect(alertList(shots)[0].kind).toBe("headline");
   });
 });
@@ -53,5 +53,22 @@ describe("headlines", () => {
 describe("not a data breach", () => {
   it("drops a breach of contract story", () => {
     expect(isSecurity("Prasa is buying locomotives it cannot run", "keeps buying trains to avoid a breach of contract")).toBe(false);
+  });
+});
+
+describe("city view alerts", () => {
+  it("shows headlines, then flaws, then one background noise row, never a swarm of blocklist lines", () => {
+    const jhb = CITIES.find((c) => c.id === "jhb")!;
+    const heads = rankHeadlines([item("w", "Hackers breach British tax agency", { sa: false })], [], now);
+    const arcs = [
+      { iso2: "US", name: "United States", attacks: 500, sources: 500, startLng: -98, startLat: 39, category: "SSH brute force" },
+      { iso2: "CN", name: "China", attacks: 300, sources: 300, startLng: 104, startLat: 35, category: "Web attack" },
+    ] as never[];
+    const s = cityAlerts(jhb, arcs, [], {}, heads);
+    expect(s[0].kind).toBe("headline");
+    expect(s[0].mapped).toBe(true);
+    expect(s.filter((x) => x.kind === "traffic" || x.kind === "home")).toHaveLength(0);
+    expect(s.filter((x) => x.kind === "noise")).toHaveLength(1);
+    expect(s.at(-1)!.caption).toContain("800 listed addresses from 2 countries");
   });
 });

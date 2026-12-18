@@ -20,7 +20,7 @@ import {
   SHIELD_M,
   footprint,
   shotPath,
-  shotsFor,
+  cityAlerts,
   alertList,
 } from "@/lib/city";
 import { setCaseReading, speakLines, stopSpeaking, unlockSpeech } from "@/lib/voice";
@@ -304,6 +304,11 @@ function frame(
     const end = path[path.length - 1];
     if (i === feat) return;
     // A headline is a pin that pulses where the story names; a story with no place here is not drawn.
+    // Background noise: one quiet ring at the city's edge, no lines.
+    if (s.kind === "noise") {
+      rings.push({ p: end, r: 220, a: 90 * dim, c, w: 1 });
+      return;
+    }
     if (s.kind === "headline") {
       if (!s.mapped) return;
       const u = still ? 0.5 : (((t / 3200 + i * 0.21) % 1) + 1) % 1;
@@ -545,7 +550,7 @@ export default function CityView({
   }, []);
   const heads = useMemo(() => rankHeadlines(news, events), [news, events]);
   const shots = useMemo(
-    () => shotsFor(city, arcs, events, techniques, heads),
+    () => cityAlerts(city, arcs, events, techniques, heads),
     [city, arcs, events, techniques, heads],
   );
   // South Africa's outline (with Lesotho inside it), so lines from abroad enter at the real border or coast.
@@ -1475,6 +1480,26 @@ export default function CityView({
               [...colourOf(d.shot), 200] as [number, number, number, number],
             updateTriggers: { getRadius: [pulse] },
           }),
+          // The top headlines carry their words on the map, so the news is what you see first.
+          new TextLayer({
+            id: "headline-labels",
+            data: lands.filter((d) => d.shot.kind === "headline").slice(0, 5),
+            getPosition: (d) => d.p,
+            getText: (d: { shot: Shot }) => {
+              const t = d.shot.caption;
+              return t.length > 46 ? `${t.slice(0, 44)}…` : t;
+            },
+            getSize: 13,
+            getColor: dayTheme() ? [20, 20, 20, 255] : [255, 255, 255, 255],
+            background: true,
+            getBackgroundColor: dayTheme() ? [250, 245, 236, 225] : [20, 14, 8, 210],
+            backgroundPadding: [6, 3],
+            getPixelOffset: [0, -22],
+            fontFamily: "Barlow, system-ui, sans-serif",
+            characterSet: "auto",
+            pickable: true,
+            onClick: pick,
+          }),
           new ScatterplotLayer({
             id: "flashes",
             data: flashes,
@@ -1914,7 +1939,7 @@ export default function CityView({
                     title={x.caption}
                   >
                     <span className={`sev-dot sev-${sevClass(x)}`} aria-hidden />
-                    <small className="city-alert-tag">{x.kind === "headline" ? "News" : x.kind === "flaw" ? "Flaw" : "Blocklist"}</small>
+                    <small className="city-alert-tag">{x.kind === "headline" ? "News" : x.kind === "flaw" ? "Flaw" : "Noise"}</small>
                     {x.caption.length > 52 ? `${x.caption.slice(0, 50)}…` : x.caption}
                   </button>
                 </li>

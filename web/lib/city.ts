@@ -238,7 +238,7 @@ export type Shot = {
   /** Where the pin goes: a real South African place when the source gives one, else where it landed. */
   pin: { lng: number; lat: number; label: string };
   /** What the alert is: a headline, an exploited flaw, or blocklist traffic from abroad or home. */
-  kind?: "headline" | "flaw" | "home" | "traffic";
+  kind?: "headline" | "flaw" | "home" | "traffic" | "noise";
   /** False for a headline that names no place in this city: it is read out but not drawn on the map. */
   mapped?: boolean;
   /** For a headline: who reported it, when, and how far it reaches. */
@@ -259,15 +259,16 @@ export function headlineShots(city: City, heads: Headline[], max = 8): Shot[] {
   const target = city.buildings[0];
   return pick.map(({ h, s }) => {
     const here = s === "here" && h.place;
-    const lng = here ? h.place!.lng : city.center[0];
-    const lat = here ? h.place!.lat : city.center[1];
+    // A story that names no place here still gets a pin, so the map leads with the news: it sits at
+    // a real area of the city for display, and its card says the spot is not where it happened.
+    const [lng, lat] = here ? [h.place!.lng, h.place!.lat] : spreadPoint(city, `news-${h.id}`);
     const label = here
       ? h.place!.exact
         ? h.place!.name
         : `${h.place!.name}, the story names the province, not a street`
       : s === "sa"
-        ? "South Africa, the story names no place in this city"
-        : "No South African place named";
+        ? `South African story, pinned in ${city.name} for display only`
+        : `World story, pinned in ${city.name} for display only`;
     const also = h.also.length ? ` Also reported by ${h.also.slice(0, 3).join(", ")}.` : "";
     const lead = s === "here" ? `In ${h.place!.name}` : s === "sa" ? "South Africa" : "Global";
     return {
@@ -288,7 +289,7 @@ export function headlineShots(city: City, heads: Headline[], max = 8): Shot[] {
       anchor: `${h.outlet} reports: ${h.title}.${s === "here" ? ` It names ${h.place!.name}.` : ""}`,
       weight: 1,
       kind: "headline" as const,
-      mapped: !!here,
+      mapped: true,
       news: { outlet: h.outlet, published: h.published, also: h.also, scope: s },
     };
   });
@@ -567,10 +568,61 @@ export function shotsFor(
   return [...news, ...flawsFirst];
 }
 
+/** What the city view shows: headlines, then exploited flaws, then all blocklist and scanning
+ * traffic folded into one background noise row. */
+export function cityAlerts(
+  city: City,
+  arcs: Arc[],
+  events: ThreatEvent[],
+  techniques: Record<string, string> = {},
+  heads: Headline[] = [],
+): Shot[] {
+  const all = shotsFor(city, arcs, events, techniques, heads);
+  const lines = all.filter((x) => x.kind === "traffic" || x.kind === "home");
+  const top = [...arcs].filter((a) => a.iso2 !== "ZA").sort((x, y) => y.attacks - x.attacks).slice(0, 10);
+  const noise = noiseShot(city, lines, top, events);
+  return [...all.filter((x) => x.kind === "headline" || x.kind === "flaw"), ...(noise ? [noise] : [])];
+}
+
+/** One row for all of tonight's blocklist and scanning traffic, at the city's edge. */
+function noiseShot(city: City, lines: Shot[], top: Arc[], events: ThreatEvent[]): Shot | null {
+  const addrs = top.reduce((n, a) => n + (a.sources || 0), 0);
+  const za = events.find((e) => e.kind === "home" && e.iso2 === "ZA");
+  const scans = events.filter((e) => e.kind === "network").length;
+  if (!lines.length && !addrs && !za) return null;
+  const countries = new Set(top.map((a) => a.iso2)).size;
+  const [lng, lat] = offset(city.center[0], city.center[1], clampToLand(city, (city.land[0] + city.land[1]) / 2), 6500);
+  const parts = [
+    addrs ? `${n(addrs)} listed addresses from ${countries} countries` : null,
+    za?.metric ? `${n(za.metric)} South African addresses` : null,
+    scans ? `${scans} busy scanning ranges` : null,
+  ].filter(Boolean);
+  const label = `Background noise, ${city.name} edge`;
+  return {
+    id: `noise-${city.id}`,
+    from: { name: null, lng: null, lat: null },
+    target: city.buildings[0],
+    outcome: "stopped",
+    caption: `Background noise: ${parts.join(", ")} on public blocklists, stopped at the edge.`,
+    why: "Stopped. Blocklists name addresses that scan, brute force and spam all day. An edge that uses the lists drops them. It is real traffic, but it is the steady hum of the internet, not news, so it sits here as one row.",
+    source: { label: "blocklist.de and SANS ISC DShield", url: "https://www.blocklist.de" },
+    pin: { lng, lat, label },
+    land: { lng, lat, z: 0, label },
+    severity: null,
+    technique: "Scanning, brute force, web and mail abuse",
+    confidence: "High: addresses on tonight's public lists",
+    action: "Keep the blocklists on at the edge. Nothing else to do.",
+    anchor: `In the background, ${parts.join(", ")} are on tonight's public blocklists. All of it is stopped at the edge.`,
+    weight: 0.3,
+    kind: "noise",
+    mapped: true,
+  };
+}
+
 /** The alerts list: headlines, then flaws, then one row per blocklist source (not every line). */
 export function alertList(shots: Shot[], max = 14): Shot[] {
   const rank = (s: Shot) =>
-    s.kind === "headline" ? 0 : s.outcome === "through" ? 1 : s.kind === "flaw" ? 2 : s.kind === "home" ? 3 : 4;
+    s.kind === "headline" ? 0 : s.outcome === "through" ? 1 : s.kind === "flaw" ? 2 : s.kind === "noise" ? 8 : s.kind === "home" ? 3 : 4;
   return shots
     .filter((s) => s.kind !== "traffic" || /-0$/.test(s.id))
     .map((s, i) => ({ s, i }))
@@ -699,7 +751,7 @@ export function shotPath(
 ): [number, number, number][] {
   const L = s.land;
   // A headline is a pin, not a line: every point sits on the spot.
-  if (s.kind === "headline") return Array.from({ length: 2 }, () => [L.lng, L.lat, 0] as [number, number, number]);
+  if (s.kind === "headline" || s.kind === "noise") return Array.from({ length: 2 }, () => [L.lng, L.lat, 0] as [number, number, number]);
   const known = s.from.lng != null && s.from.lat != null;
   const brg = known
     ? bearingTo(L.lng, L.lat, s.from.lng!, s.from.lat!)
