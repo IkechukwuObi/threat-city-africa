@@ -150,7 +150,8 @@ const LEAK = /\b(data breach|breach(?:ed|es)?|data leak|leak(?:ed|s)?|ransomware
 const VULN_ONLY = /\b(exploit\w*|vulnerab\w*|flaw|cve-\d+|patch\w*|zero[- ]day|worm|botnet|malware campaign)\b/i;
 const isIncident = (n: Item) => {
   if (n.outlet === "Have I Been Pwned") return true;
-  const blob = `${n.title} ${n.summary}`;
+  // "A breach of contract" in the summary is not a data breach (Siza caught one filed as a breach).
+  const blob = `${n.title} ${n.summary}`.replace(/\bbreach(?:es)? of (?:contract|duty|trust|promise|the peace)\b/gi, "");
   if (!BREACH.test(blob) || NOT_INCIDENT.test(n.title)) return false;
   // A story about a flaw or a worm is a vulnerability story unless it names stolen or leaked data.
   return !(VULN_ONLY.test(n.title) && !LEAK.test(n.title));
