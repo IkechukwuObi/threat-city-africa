@@ -8,7 +8,7 @@
  *  - text: raw HTML or entities in titles people read;
  *  - tagging: a story filed as a data breach that is not about security;
  *  - headlines: too few security headlines for the city view to lead with news;
- *  - facts: AI written lines that name a CVE, a South African place or a large number that the
+ *  - facts: agent written lines that name a CVE, a South African place or a large number that the
  *    record behind them does not contain (a likely made-up detail).
  */
 import { isSecurity, placeOf, rankHeadlines, type NewsItem } from "./headlines";
@@ -121,7 +121,7 @@ const digits = (s: string) => s.replace(/[ ,]/g, "");
 // Ids and dates are not counts: CVE-2022-32793, TC-20261216-011, 2026-12-18T19:45.
 const IDS = /\b[A-Z]{2,}-\d[\d-]*\b|\b\d{4}-\d{2}-\d{2}(?:T[\d:.]+Z?)?/gi;
 
-/** One AI written line against the record behind it. Returns what the line names that the record does not. */
+/** One agent written line against the record behind it. Returns what the line names that the record does not. */
 export function unsupported(line: string, source: string): string[] {
   const src = source.toLowerCase();
   const srcNums = new Set((source.replace(IDS, " ").match(BIGNUM) ?? []).map(digits));
@@ -137,7 +137,7 @@ export function unsupported(line: string, source: string): string[] {
   return [...new Set(out)];
 }
 
-/** Every AI written desk line, checked against its finding or story. */
+/** Every agent written desk line, checked against its finding or story. */
 export function checkFacts(files: Files, max = 5): Finding[] {
   const desk = obj(files["desk.json"]);
   const events = arr(obj(files["events.json"])?.events) as (ThreatEvent & Record<string, unknown>)[];
@@ -159,7 +159,7 @@ export function checkFacts(files: Files, max = 5): Finding[] {
         out.push({ check: "facts", ok: false, finding: `${l.agent}'s line on "${seg.title.slice(0, 60)}" names ${bad.join(", ")}, which its record does not contain` });
     }
   }
-  if (!out.length) out.push({ check: "facts", ok: true, finding: `${lines} AI written desk lines checked: every CVE, place and large number is in the record behind it` });
+  if (!out.length) out.push({ check: "facts", ok: true, finding: `${lines} agent written desk lines checked: every CVE, place and large number is in the record behind it` });
   return out;
 }
 
