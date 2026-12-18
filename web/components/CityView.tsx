@@ -27,6 +27,8 @@ import { setCaseReading, speakLines, stopSpeaking, unlockSpeech } from "@/lib/vo
 import { safeSourceUrl } from "@/lib/events";
 import { getLive } from "@/lib/live";
 import { rankHeadlines, type NewsItem } from "@/lib/headlines";
+import { businessLine } from "@/lib/business";
+import { LENSES } from "@/lib/lenses";
 import type { Arc, Desk, Soc, ThreatEvent } from "@/lib/types";
 import AgentRail from "./AgentRail";
 import SocPanel from "./SocPanel";
@@ -549,10 +551,22 @@ export default function CityView({
     };
   }, []);
   const heads = useMemo(() => rankHeadlines(news, events), [news, events]);
-  const shots = useMemo(
+  const allShots = useMemo(
     () => cityAlerts(city, arcs, events, techniques, heads),
     [city, arcs, events, techniques, heads],
   );
+  // A sector lens keeps only what tonight's data ties to that sector; "all" is the view for everyone.
+  const [lensId, setLensId] = useState<string>("all");
+  const lens = LENSES.find((l) => l.id === lensId) ?? null;
+  const shots = useMemo(() => {
+    if (!lens) return allShots;
+    const kindOf: Record<string, string> = { banks: "bank", municipalities: "municipality" };
+    return allShots.filter(
+      (s) =>
+        s.kind !== "noise" &&
+        (lens.match.test(`${s.caption} ${s.anchor}`) || (s.kind === "flaw" && s.outcome === "through" && s.target.kind === kindOf[lens.id])),
+    );
+  }, [allShots, lens]);
   // South Africa's outline (with Lesotho inside it), so lines from abroad enter at the real border or coast.
   const [land, setLand] = useState<Land | null>(null);
   useEffect(() => {
@@ -1720,6 +1734,7 @@ export default function CityView({
             {shot.caption}
           </p>
         )}
+        {!withDesk && <p className="cfo-line"><b>For the business:</b> {businessLine({ kind: shot.kind === "flaw" ? "exploited" : shot.kind, title: shot.caption })}</p>}
         {focus && (published || pulled) && (
           <p className="city-times">
             {published && <span>Published {when(published)}</span>}
@@ -1865,6 +1880,19 @@ export default function CityView({
             </button>
           ))}
         </div>
+        <div className="city-tabs city-lens" role="tablist" aria-label="Who is looking">
+          {[{ id: "all", name: "Everyone" }, ...LENSES].map((l) => (
+            <button
+              key={l.id}
+              role="tab"
+              aria-selected={l.id === lensId}
+              className={`city-tab ${l.id === lensId ? "on" : ""}`}
+              onClick={() => { setLensId(l.id); setFi(0); setFocus(null); setMenuOpen(false); }}
+            >
+              {l.name}
+            </button>
+          ))}
+        </div>
         <ThemeToggle className="city-theme" />
         <button
           className={`btn btn-ghost city-motion ${still ? "is-still" : ""}`}
@@ -1927,8 +1955,14 @@ export default function CityView({
       </div>
       </div>
 
-      {shots.length > 1 && !brief && (
+      {(shots.length > 1 || lens) && !brief && (
         <div className={`city-alerts-drawer ${alertsOpen ? "open" : ""}`}>
+          {alertsOpen && lens && (
+            <p className="city-lens-note">
+              {alertList(shots).length < 3 ? `Little ${lens.name.toLowerCase()} news in tonight's feeds. ` : ""}
+              {lens.note}
+            </p>
+          )}
           {alertsOpen && (
             <ul id="city-alert-list" className="city-alerts" aria-label="Choose an alert" data-check="city-alerts">
               {alertList(shots).map((x) => (
@@ -1953,7 +1987,7 @@ export default function CityView({
             aria-controls="city-alert-list"
           >
             <span className="rail-live" aria-hidden />
-            Alerts <b className="num">{alertList(shots).length}</b>
+            {lens ? `${lens.name} alerts` : "Alerts"} <b className="num">{alertList(shots).length}</b>
             <span className="city-desk-toggle">{alertsOpen ? "Hide" : "Show"}</span>
           </button>
         </div>
@@ -1981,8 +2015,15 @@ export default function CityView({
       {!shot && (
         <div className="city-headline">
           <p className="city-hl-text">
-            No listed addresses in tonight&apos;s feed for this city yet.
+            {lens
+              ? `Nothing in tonight's feeds ties to ${lens.name.toLowerCase()} yet. ${lens.note}`
+              : "Nothing in tonight's feed for this city yet."}
           </p>
+          {lens && (
+            <div className="city-controls">
+              <button className="btn btn-primary" onClick={() => setLensId("all")}>Show everything</button>
+            </div>
+          )}
         </div>
       )}
 
@@ -1992,6 +2033,7 @@ export default function CityView({
           role="dialog"
           aria-label="Briefing"
         >
+          <p className="cfo-line"><b>For the business:</b> {businessLine({ kind: shot.kind === "flaw" ? "exploited" : shot.kind, title: shot.caption })}</p>
           <p className="city-anchor">
             {breaking && <span className="chip-breaking">BREAKING</span>}
             {shot.anchor}

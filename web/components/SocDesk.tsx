@@ -1,5 +1,6 @@
 "use client";
 
+import { businessLine } from "@/lib/business";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type {
   Desk,
@@ -1015,6 +1016,9 @@ export default function SocDesk({
           aria-label="SOC Lead"
         >
           <span className="sd-sev">{sevOf(urgent.severity).label}</span>
+          <p className="cfo-line">
+            <b>For the business:</b> {businessLine({ title: urgent.title })}
+          </p>
           <p>
             <Agent name="Izwi" /> {leadLine}
           </p>
@@ -1148,6 +1152,10 @@ export default function SocDesk({
               <div className="sd-thread-head">
                 <span className="sd-sev">{sevOf(kase.severity).label}</span>
                 <h2 id="sd-thread-h">{kase.title}</h2>
+                <p className="cfo-line">
+                  <b>For the business:</b>{" "}
+                  {businessLine({ kind: ev?.kind, title: kase.title, category: ev?.category, detail: ev?.detail, organisation: (ev as { organisation?: string | null } | undefined)?.organisation ?? null })}
+                </p>
                 <p className="sd-meta num">
                   {kase.id}, {kase.queue_state ?? kase.state}
                   {kase.tier ? `, ${kase.tier}` : ""}, opened{" "}

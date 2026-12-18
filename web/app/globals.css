@@ -1511,3 +1511,8 @@ html, body { max-width: 100%; overflow-x: clip; }
 .explain-row.head { border-top: 0; font-weight: 700; }
 @media (max-width: 640px) { .explain-row { grid-template-columns: 1fr; gap: 2px; } .explain-row.head { display: none; } .explain-row span:first-child { font-weight: 700; } }
 .explain-foot { margin-top: 40px; border-top: 1px solid var(--edge); padding-top: 14px; }
+
+/* The business line above the technical detail, and sector lenses. */
+.cfo-line { margin: 6px 0 8px; font-size: 14.5px; line-height: 1.45; color: var(--text); }
+.cfo-line b { font-weight: 700; }
+.city-lens-note { margin: 0 0 6px; padding: 8px 10px; font-size: 12.5px; line-height: 1.4; color: var(--text-2); border-bottom: 1px solid var(--edge); max-width: 340px; }
