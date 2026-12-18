@@ -447,8 +447,8 @@ export default function AdminPanel({ onBack }: { onBack?: () => void } = {}) {
           <p className="adm-sub">
             {agents.langfuse?.configured ? (
               agents.langfuse.landed?.ok && agents.langfuse.landed.names?.length ? (
-                <>Langfuse is receiving every run. At {sast(agents.at)} SAST the supervisor read back the newest traces: {agents.langfuse.landed.names.slice(0, 3).map((n) => `${n.name} at ${sast(n.at)}`).join(', ')}.{' '}
-                  <a href={agents.langfuse.host} target="_blank" rel="noopener noreferrer">Open Langfuse</a></>
+                <>Langfuse is receiving every run{agents.langfuse.project?.name ? `, in the project "${agents.langfuse.project.name}"` : ''}. At {sast(agents.at)} SAST the supervisor read back the newest traces: {agents.langfuse.landed.names.slice(0, 3).map((n) => `${n.name} at ${sast(n.at)}`).join(', ')}.{' '}
+                  <a href={agents.langfuse.project?.id ? `${agents.langfuse.host}/project/${agents.langfuse.project.id}/traces` : agents.langfuse.host} target="_blank" rel="noopener noreferrer">Open the traces in Langfuse</a></>
               ) : (
                 `Langfuse keys are set, but the supervisor could not read traces back at ${sast(agents.at)} SAST${agents.langfuse.landed?.reason ? `: ${agents.langfuse.landed.reason}` : ''}.`
               )
@@ -548,7 +548,7 @@ function Chart({ title, rows, max, wide }: { title: string; rows: { label: strin
 
 type Agents = {
   at: string; ok: boolean; summary: string; voice?: { elevenlabs_key_set: boolean };
-  langfuse?: { configured: boolean; host: string; landed?: { ok: boolean; count?: number; names?: { name: string; at: string }[]; reason?: string } };
+  langfuse?: { configured: boolean; host: string; project?: { id: string; name: string } | null; landed?: { ok: boolean; count?: number; names?: { name: string; at: string }[]; reason?: string } };
   metrics?: {
     window: string;
     at?: string;

@@ -6,7 +6,7 @@
 
 import { agentCases, supervise, PLAN, RENAMED, type Beat } from "./agents.ts";
 import { freshness, buildOps, buildQuality, buildSkeptic, buildDesk } from "./opsdata.ts";
-import { recentTraces } from "./tracing.ts";
+import { langfuseProject, recentTraces } from "./tracing.ts";
 
 const URL_ = Deno.env.get("SUPABASE_URL")!;
 const KEY = (() => {
@@ -91,7 +91,8 @@ Deno.serve(async (req) => {
   };
   // Read back the newest traces from Langfuse, so the admin page shows they really landed.
   const landed = await recentTraces((k) => Deno.env.get(k), 10);
-  const langfuse = { landed, configured: Boolean(Deno.env.get("LANGFUSE_PUBLIC_KEY") && Deno.env.get("LANGFUSE_SECRET_KEY")), host: (Deno.env.get("LANGFUSE_HOST") ?? Deno.env.get("LANGFUSE_BASE_URL") ?? "https://cloud.langfuse.com").replace(/\/+$/, "") };
+  const project = await langfuseProject((k) => Deno.env.get(k));
+  const langfuse = { landed, project, configured: Boolean(Deno.env.get("LANGFUSE_PUBLIC_KEY") && Deno.env.get("LANGFUSE_SECRET_KEY")), host: (Deno.env.get("LANGFUSE_HOST") ?? Deno.env.get("LANGFUSE_BASE_URL") ?? "https://cloud.langfuse.com").replace(/\/+$/, "") };
   // The freshness guard: every data file and every agent the database knows (three days of
   // heartbeats, plus every planned agent), flagged when over an hour old.
   const [fileRows, lastRows] = await Promise.all([

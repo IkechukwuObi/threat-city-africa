@@ -36,6 +36,20 @@ export async function recentTraces(env: (k: string) => string | undefined, limit
   }
 }
 
+/** Which Langfuse project the keys write to (name and id only), so it is clear where to look. */
+export async function langfuseProject(env: (k: string) => string | undefined): Promise<{ id: string; name: string } | null> {
+  const cfg = langfuseConfig(env);
+  if (!cfg) return null;
+  try {
+    const r = await fetch(`${cfg.host}/api/public/projects`, { headers: { Authorization: `Basic ${btoa(`${cfg.pub}:${cfg.sec}`)}` }, signal: AbortSignal.timeout(10000) });
+    if (!r.ok) return null;
+    const p = (await r.json())?.data?.[0];
+    return p?.id ? { id: String(p.id), name: String(p.name ?? "") } : null;
+  } catch {
+    return null;
+  }
+}
+
 export function langfuseConfig(env: (k: string) => string | undefined) {
   const pub = env("LANGFUSE_PUBLIC_KEY"), sec = env("LANGFUSE_SECRET_KEY");
   const host = (env("LANGFUSE_HOST") ?? env("LANGFUSE_BASE_URL") ?? "https://cloud.langfuse.com").replace(/\/+$/, "");
