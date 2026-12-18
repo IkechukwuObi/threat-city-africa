@@ -27,6 +27,7 @@ async function loadCountries() {
 
 const UA = "threat-city-pipeline/0.1 (portfolio research project)";
 import { sendTrace } from "./tracing.ts";
+import { archiveClosed } from "./archive.ts";
 import { newsIntel, type NewsItem } from "./intel.ts";
 import { finishDesk, healthCases } from "./consistency.ts";
 import { beatsFor, type Beat } from "./agents.ts";
@@ -612,8 +613,8 @@ async function main(req: Request): Promise<Response> {
   const now = new Date();
   const at = now.toISOString();
   const status: Any[] = [];
-  const [prevLatest, prevHist, prevEvents, prevSoc, prevSources, dec, prevAdv] = await Promise.all([
-    readFile("latest.json"), readFile("history.json"), readFile("events.json"), readFile("soc.json"), readFile("sources.json"), decisions(), readFile("advisories.json"),
+  const [prevLatest, prevHist, prevEvents, prevSoc, prevSources, dec, prevAdv, prevClosed] = await Promise.all([
+    readFile("latest.json"), readFile("history.json"), readFile("events.json"), readFile("soc.json"), readFile("sources.json"), decisions(), readFile("advisories.json"), readFile("closed_cases.json"),
   ]);
   const newsFile = await readFile("news.json");
   const [lists, ds, kev] = await Promise.all([fetchLists(status), fetchDshield(prevLatest, now, status), fetchKev(status), loadCountries()]);
@@ -901,6 +902,8 @@ async function main(req: Request): Promise<Response> {
   }
 
   const files: Record<string, unknown> = { "latest.json": latest, "history.json": hist, "events.json": eventsOut, "soc.json": socOut, "advisories.json": { generated_at: at, source: "NIST NVD and CISA KEV", by_cve: ADV } };
+  // Every closed case is kept for good in the archive, before the desk drops it after 24 hours.
+  files["closed_cases.json"] = archiveClosed(prevClosed, cases, at);
   if (kevOut) files["kev.json"] = kevOut;
   if (srcOut) files["sources.json"] = healthCases(srcOut, consistency, now);
   await writeFiles(files, at);

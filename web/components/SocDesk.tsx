@@ -20,6 +20,7 @@ import Logo from "./Logo";
 import ThemeToggle from "./ThemeToggle";
 import RunningIncidents, { RI_CSS } from "./RunningIncidents";
 import { getLive } from "@/lib/live";
+import ClosedCases from "./ClosedCases";
 import ContextMap, { isFresh } from "./ContextMap";
 
 const SEV: Record<string, { n: number; label: string }> = {
@@ -786,7 +787,7 @@ export default function SocDesk({
             id: "today",
             label: "Cases today",
             value: `${newToday} new`,
-            note: `${closedToday} resolved`,
+            note: `${closedToday} closed`,
           },
           {
             id: "buza",
@@ -847,10 +848,11 @@ export default function SocDesk({
           )}
           {tile === "today" && (
             <>
-              <h3>Cases opened and resolved today</h3>
+              <h3>Cases opened and closed today</h3>
               <p>
-                <b>New</b> means the case was opened today. <b>Resolved</b> means the
-                agents closed it today because it dropped off the feeds.
+                <b>New</b> means the case was opened today. <b>Closed</b> means it was
+                closed today, most often because its finding dropped off the feeds, not because an attack was
+                fixed. Each one is kept in the Closed cases list with its reason.
               </p>
               <h4>New today ({newToday})</h4>
               <ul>
@@ -865,7 +867,7 @@ export default function SocDesk({
                   ))}
                 {newToday === 0 && <li>None yet today.</li>}
               </ul>
-              <h4>Resolved today ({closedToday})</h4>
+              <h4>Closed today ({closedToday})</h4>
               <ul>
                 {cases
                   .filter((c) => c.state === "Closed" && dayOf(c.updated_at) === today)
@@ -1337,6 +1339,8 @@ export default function SocDesk({
         </section>
 
       </div>
+
+      <ClosedCases />
 
       <footer className="sd-foot">
         <a href="https://db-ip.com" target="_blank" rel="noreferrer">

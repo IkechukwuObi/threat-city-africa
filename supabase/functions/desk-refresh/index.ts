@@ -11,6 +11,7 @@
 
 const UA = "threat-city-pipeline/0.1 (portfolio research project)";
 import { sendTrace } from "./tracing.ts";
+import { archiveClosed } from "./archive.ts";
 import { finishDesk, healthCases } from "./consistency.ts";
 import { beatsFor, type Beat } from "./agents.ts";
 import { trackIncidents, type Incident } from "./incidents.ts";
@@ -427,7 +428,7 @@ async function main(req: Request): Promise<Response> {
   const za = uniq.filter((x) => x.sa), world = uniq.filter((x) => !x.sa);
   const news = { fetched_at: at, items: [...za.slice(0, Math.max(MAX_ITEMS / 2, MAX_ITEMS - world.length)), ...world].slice(0, MAX_ITEMS), feeds: status, runner: "Supabase Edge Function" };
 
-  const [events, soc, sources, latest, dec, prevInc] = await Promise.all([readFile("events.json"), readFile("soc.json"), readFile("sources.json"), readFile("latest.json"), decisions(), readFile("incidents.json")]);
+  const [events, soc, sources, latest, dec, prevInc, prevClosed] = await Promise.all([readFile("events.json"), readFile("soc.json"), readFile("sources.json"), readFile("latest.json"), decisions(), readFile("incidents.json"), readFile("closed_cases.json")]);
   // Running incidents: Indaba adds every new report on each open one, and opens one when two outlets
   // report an attack on the same South African organisation.
   const inc = trackIncidents((prevInc?.incidents ?? []) as Incident[], uniq, now);
@@ -456,6 +457,8 @@ async function main(req: Request): Promise<Response> {
   const src = healthCases(lindela(prevSources, status, news, now, latest?.generated_at ?? null), consistency, now);
   const files: Record<string, any> = { "news.json": news, "events.json": ev, "soc.json": socOut, "incidents.json": { generated_at: at, by: "Indaba", rule: "Pinned while reports keep coming; closes after 14 days with no new report.", incidents: inc.incidents }, "scoreboard.json": sb };
   if (src.groups.length) files["sources.json"] = src;
+  // Every closed case is kept for good in the archive, before the desk drops it after 24 hours.
+  files["closed_cases.json"] = archiveClosed(prevClosed, cases, at);
   await writeFiles(files, at);
   const beats = beatsFor("desk-refresh", at, new Date().toISOString(), {
     // A single missed feed is normal; Indaba reports an error only for a feed Lindela calls failing (3 misses in a row).

@@ -14,7 +14,7 @@ export const FRESH_LIMIT_MIN = 60;
 export const WRITER: Record<string, string> = {
   "latest.json": "attack-refresh", "events.json": "attack-refresh", "soc.json": "attack-refresh", "history.json": "attack-refresh",
   "advisories.json": "attack-refresh", "kev.json": "attack-refresh", "sources.json": "attack-refresh",
-  "news.json": "desk-refresh", "incidents.json": "desk-refresh", "scoreboard.json": "desk-refresh",
+  "news.json": "desk-refresh", "incidents.json": "desk-refresh", "scoreboard.json": "desk-refresh", "closed_cases.json": "desk-refresh",
   "agents.json": "agent-supervisor", "ops.json": "agent-supervisor", "quality.json": "agent-supervisor", "skeptic.json": "agent-supervisor", "desk.json": "agent-supervisor",
   "voice.json": "voice-render", "helpdesk.json": "helpdesk",
 };

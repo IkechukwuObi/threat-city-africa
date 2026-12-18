@@ -1470,3 +1470,18 @@ html, body { max-width: 100%; overflow-x: clip; }
   .city:not(.city-intro) .city-headline:not(.with-desk) .city-hl-text { font-size: 14px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 }
 .socdesk { overflow-x: hidden; }
+
+/* Closed cases: the permanent record under the desk. */
+.sd-closed { margin-top: 16px; background: var(--solid); border: 1px solid var(--edge); border-radius: var(--r); padding: 16px; }
+.sd-closed h2 { margin: 0 0 4px; font-family: var(--cond); font-weight: 700; font-size: 22px; }
+.sd-closed h2 .num { font-family: var(--sans); font-size: 13px; font-weight: 400; color: var(--muted); margin-left: 8px; }
+.sd-closed-list { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 0; }
+.sd-closed-list > li + li { border-top: 1px solid var(--edge); }
+.sd-closed-list summary { cursor: pointer; display: grid; gap: 4px; padding: 10px 0; min-height: 44px; list-style: none; }
+.sd-closed-list summary::-webkit-details-marker { display: none; }
+.sd-closed-list summary .sd-sev { justify-self: start; }
+.sd-closed-list summary small { color: var(--text-2); font-size: 13px; line-height: 1.4; }
+.sd-closed-steps { margin: 0 0 8px; padding-left: 18px; display: grid; gap: 4px; font-size: 13px; color: var(--text-2); }
+.sd-closed-steps time { color: var(--muted); margin-right: 4px; }
+.sd-closed-id { margin: 0 0 10px; font-size: 12px; color: var(--muted); }
+.sd-closed-more { min-height: 44px; margin-top: 8px; }
