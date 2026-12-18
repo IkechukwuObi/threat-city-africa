@@ -5,7 +5,7 @@
  */
 export const WAREHOUSE_URL = 'https://zrzcjwnqibgowgodeimx.supabase.co';
 // A publishable key: made for browsers, and it can only read what row level security allows.
-const PUBLISHABLE_KEY = 'sb_publishable_kSRRt0pal_bZ0KMZX9hQJA_WbPBzZrK';
+export const PUBLISHABLE_KEY = 'sb_publishable_kSRRt0pal_bZ0KMZX9hQJA_WbPBzZrK';
 
 async function fromWarehouse(name: string): Promise<unknown> {
   const r = await fetch(`${WAREHOUSE_URL}/rest/v1/site_files?select=body&name=eq.${encodeURIComponent(name)}`, {

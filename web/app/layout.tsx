@@ -10,6 +10,7 @@ import '@fontsource/ubuntu/500.css';
 import '@fontsource/ubuntu/700.css';
 import type { Metadata, Viewport } from 'next';
 import './globals.css';
+import ErrorBeacon from '@/components/ErrorBeacon';
 
 export const metadata: Metadata = {
   title: 'Threat City Africa',
@@ -40,7 +41,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           }}
         />
       </head>
-      <body>{children}</body>
+      <body>
+        <ErrorBeacon />
+        {children}
+      </body>
     </html>
   );
 }

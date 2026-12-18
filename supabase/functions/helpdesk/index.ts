@@ -6,7 +6,13 @@
 //   2. every job's agents: a job whose newest heartbeat is late gets re-run once;
 //   3. every live data file: one over an hour old has its writer re-run;
 //   4. feeds: a source Lindela calls failing gets one retry through its refresh;
-//   5. errors: a refresh that reported an error in the last two hours.
+//   5. errors: a refresh that reported an error in the last two hours;
+//   6. the bug hunt: real defects in what the site shows. Empty or malformed files, totals that do
+//      not add up, raw HTML in titles, stories filed as breaches that are not about security, too few
+//      headlines for the city view, and AI written lines that name a CVE, place or number their own
+//      record does not hold (a likely made-up detail). Report only;
+//   7. the pages: the home page and admin page answer, and front end errors visitors' browsers
+//      reported in the last two hours (client_errors), grouped by message. Report only.
 // It fixes only what is safe at runtime (re-run a job, put a job back on its schedule) and checks the
 // result after. It never changes code, secrets or billing and never deletes data. Anything it cannot
 // fix, or that needs a code change, is escalated to the admin page. Every check and action is logged
@@ -14,6 +20,9 @@
 
 import { PLAN, RENAMED, LATE_MIN } from "./agents.ts";
 import { WRITER, RETIRED, FRESH_LIMIT_MIN } from "./opsdata.ts";
+import { bugHunt } from "./bughunt.ts";
+
+const SITE = "https://threat-city-africa.vercel.app";
 
 const URL_ = Deno.env.get("SUPABASE_URL")!;
 const KEY = (() => {
@@ -222,13 +231,53 @@ Deno.serve(async (req) => {
   }
   if (!jobErrs.length) log.push({ check_name: "errors", finding: "No refresh reported an error in the last two hours", action: "None", result: "ok" });
 
+  // 6. The bug hunt. Reads every live file once and checks what a visitor would actually see.
+  try {
+    const rows: { name: string; body: unknown; updated_at: string }[] = await rest("site_files?select=name,body,updated_at");
+    const files = Object.fromEntries(rows.map((r) => [r.name, r.body]));
+    for (const f of bugHunt(files, now()))
+      log.push({ check_name: f.check, finding: f.finding, action: f.ok ? "None" : "Flagged for a person: this needs a code or data fix, not a re-run", result: f.ok ? "ok" : "escalated", escalated: !f.ok });
+    // The retired files: the old pipeline wrote them; the site no longer reads them, so their age is expected.
+    const old = rows.filter((r) => RETIRED.has(r.name)).map((r) => `${r.name} (${Math.round((minsSince(r.updated_at, now()) ?? 0) / 1440)} d)`);
+    if (old.length) log.push({ check_name: "retired", finding: `${old.length} retired files are not refreshed and the site does not read them: ${old.join(", ")}`, action: "None", result: "ok" });
+  } catch (e) {
+    log.push({ check_name: "bugs", finding: "Could not run the bug hunt", action: "None", after_state: String(e).slice(0, 160), result: "escalated", escalated: true });
+  }
+
+  // 7. The pages themselves, and errors visitors' browsers reported.
+  for (const path of ["/", "/admin"]) {
+    try {
+      const r = await fetch(`${SITE}${path}`, { redirect: "manual", headers: { "User-Agent": "threat-city-helpdesk/0.1 (portfolio research project)" } });
+      const html = r.status === 200 ? await r.text() : "";
+      const ok = r.status === 200 && html.includes("Threat City");
+      log.push({ check_name: "pages", finding: ok ? `${path} answers 200 with the site` : `${path} answered ${r.status}${r.status === 200 ? " without the site in it" : ""}`, action: ok ? "None" : "Flagged for a person", result: ok ? "ok" : "escalated", escalated: !ok });
+    } catch (e) {
+      log.push({ check_name: "pages", finding: `${path} did not answer`, action: "Flagged for a person", after_state: String(e).slice(0, 160), result: "escalated", escalated: true });
+    }
+  }
+  try {
+    const since2 = new Date(now() - 2 * 36e5).toISOString();
+    const errsC: { page: string; message: string; source: string | null; line: number | null }[] = await rest(`client_errors?select=page,message,source,line&at=gte.${since2}&order=at.desc&limit=200`);
+    const groups = new Map<string, { n: number; page: string; where: string }>();
+    for (const e of errsC) {
+      const g = groups.get(e.message) ?? { n: 0, page: e.page, where: e.source ? `${e.source}:${e.line ?? "?"}` : "" };
+      g.n++;
+      groups.set(e.message, g);
+    }
+    for (const [msg, g] of [...groups].sort((a, b) => b[1].n - a[1].n).slice(0, 5))
+      log.push({ check_name: "frontend", finding: `${g.n} visitor${g.n === 1 ? "" : "s"} hit "${msg.slice(0, 120)}" on ${g.page}${g.where ? ` (${g.where})` : ""}`, action: "Flagged for a person: a front end code fix", result: "escalated", escalated: true });
+    if (!groups.size) log.push({ check_name: "frontend", finding: "No front end errors reported from visitors' browsers in the last two hours", action: "None", result: "ok" });
+  } catch (e) {
+    log.push({ check_name: "frontend", finding: "Could not read the front end error reports", action: "None", after_state: String(e).slice(0, 160), result: "escalated", escalated: true });
+  }
+
   // The log, a summary file for the admin page, and Siza's own heartbeat.
   await rest("helpdesk_log", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify(log.map((l) => ({ ...l, run_at: runAt, escalated: l.escalated ?? false }))) });
   const recent = await rest("helpdesk_log?select=at,check_name,finding,action,before_state,after_state,result,escalated&order=at.desc&limit=60");
   const fixed = log.filter((l) => l.result === "fixed").length, esc = log.filter((l) => l.escalated).length;
   const summary = esc ? `${fixed} fixed, ${esc} need${esc === 1 ? "s" : ""} you: ${log.filter((l) => l.escalated).map((l) => l.finding).join("; ")}` : fixed ? `${fixed} fixed, nothing needs you.` : "All checks passed, nothing to fix.";
   const finished = new Date().toISOString();
-  await rest("site_files?on_conflict=name", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify([{ name: "helpdesk.json", body: { agent: "Siza", role: "Technical help desk", schedule: "every 15 minutes, at 3, 18, 33 and 48 past", last_run: runAt, summary, fixed, escalated: esc, checks: log, recent, rules: "Fixes only runtime issues: re-runs a late job or a stale pull, puts a job back on its schedule, retries failing feeds. Texts the on-call phone when a pull stays stale. Never changes code, secrets or billing, never deletes data. Escalates the rest." }, generated_at: finished, updated_at: finished }]) });
+  await rest("site_files?on_conflict=name", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify([{ name: "helpdesk.json", body: { agent: "Siza", role: "Technical help desk", schedule: "every 15 minutes, at 3, 18, 33 and 48 past", last_run: runAt, summary, fixed, escalated: esc, checks: log, recent, rules: "Fixes only runtime issues: re-runs a late job or a stale pull, puts a job back on its schedule, retries failing feeds. Texts the on-call phone when a pull stays stale. Hunts for real defects every run (empty files, totals that do not add up, raw HTML, mis-filed stories, a city view without headlines, AI lines that name details their record does not hold, pages down, front end errors) and flags them; it does not change code or data to fix them. Never changes code, secrets or billing, never deletes data. Escalates the rest." }, generated_at: finished, updated_at: finished }]) });
   await rest("agent_runs", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify([{ agent: "Siza", refresh: "helpdesk", started_at: runAt, finished_at: finished, items: log.length, errors: esc, note: summary.slice(0, 300) }]) });
   // Siza's own place on the agent desk: status and last run, refreshed in soc.json each time. Read
   // fresh right before writing, so a refresh that ran meanwhile is kept.
