@@ -1531,3 +1531,25 @@ html, body { max-width: 100%; overflow-x: clip; }
 .adm-screens figure { margin: 0; display: grid; gap: 4px; }
 .adm-screens img { display: block; max-height: 260px; width: auto; border: 1px solid var(--edge); border-radius: 8px; }
 .adm-screens figcaption { font-size: 12.5px; }
+
+/* The agents on a case, in their own words */
+.sd-convo{margin-top:12px;border:1px solid var(--edge);border-radius:10px;padding:0 12px}
+.sd-convo summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:600}
+.sd-convo-note{font-size:12px;color:var(--muted);margin:0 0 8px}
+.sd-convo ol{list-style:none;margin:0 0 12px;padding:0;display:grid;gap:8px}
+.sd-convo li{border-left:3px solid;padding:2px 0 2px 10px}
+.sd-convo li p{margin:2px 0 0;font-size:14px;line-height:1.5}
+.sd-convo-role{font-size:12px;color:var(--muted)}
+
+/* The agents' standup page */
+.standup { display: grid; gap: 14px; }
+.standup-meta { color: var(--muted); font-size: 13px; margin: 0; }
+.standup .btn { justify-self: start; min-height: 44px; }
+.standup-lines, .standup-log { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.standup-lines li { border-left: 3px solid; padding: 4px 0 4px 12px; }
+.standup-lines li.on { background: rgba(255, 255, 255, 0.04); }
+.standup-lines li span, .standup-log li span { color: var(--muted); font-size: 12px; display: block; }
+.standup-lines li p { margin: 4px 0 0; line-height: 1.55; }
+.standup-week { border-collapse: collapse; font-size: 14px; }
+.standup-week th, .standup-week td { padding: 6px 12px; border-bottom: 1px solid var(--edge); text-align: left; }
+.standup-log li { padding: 8px 0; border-bottom: 1px solid var(--edge); }

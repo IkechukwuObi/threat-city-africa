@@ -13,7 +13,7 @@ import type {
 
 import { colourOf, does, styleOf, titled } from "@/lib/titles";
 import { preloadCues, setCaseReading, speakLines, stopSpeaking, unlockSpeech } from "@/lib/voice";
-import { keyOf } from "@/lib/voices";
+import { AGENT_VOICES, keyOf } from "@/lib/voices";
 import { assignCombos, caseScript } from "@/lib/narrate";
 import Guide from "./Guide";
 import { checkDesk, socLead } from "@/lib/consistency";
@@ -806,6 +806,9 @@ export default function SocDesk({
           <a className="btn btn-ghost" href="/alerts">
             Get alerts
           </a>
+          <a className="btn btn-ghost" href="/standup">
+            Standup
+          </a>
           {onAdmin && (
             <button className="btn btn-ghost" onClick={onAdmin}>
               Admin
@@ -1258,6 +1261,18 @@ export default function SocDesk({
                   </li>
                 )}
               </ol>
+              <details className="sd-convo">
+                <summary>The agents on this case, in their own words</summary>
+                <p className="sd-convo-note">Each line is built from what that agent recorded on the case: its score, its evidence, where the case stands and the advice. Press Hear the case story to hear them in their own voices.</p>
+                <ol>
+                  {scriptOf(kase).map((x, i) => (
+                    <li key={i} style={{ borderLeftColor: colourOf(x.agent) }}>
+                      <b>{x.agent}</b> <span className="sd-convo-role">{AGENT_VOICES.find((v) => v.agent === x.agent)?.role ?? ""}</span>
+                      <p>{x.text}</p>
+                    </li>
+                  ))}
+                </ol>
+              </details>
               {kase.playbook && (
                 <div className="sd-playbook">
                   <h3>{/^Advisory/.test(kase.playbook.name) ? kase.playbook.name : `Playbook ${kase.playbook.name}`}</h3>

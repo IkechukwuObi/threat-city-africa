@@ -1,0 +1,136 @@
+// The agents' morning standup, 07:30 SAST every day, before Siza's 07:53 briefing.
+//
+// Built only from what the agents recorded: the case file (soc.json), the closed cases, the run
+// history, Siza's log and registry, and the source health. Nothing is scripted. Each agenda item is
+// spoken by the agent that owns that data. Rule changes are proposed, never applied here: a small,
+// reversible one is listed for Siza's briefing, anything bigger is a pitch for Ike's yes.
+// On Fridays it adds the weekly review: this week against last week, and what the improvements did.
+// Writes standup.json (latest), standup_history.json (last 30) and improvements.json (the log).
+
+const URL_ = Deno.env.get("SUPABASE_URL")!;
+const KEY = (() => {
+  try {
+    const k = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") ?? "{}");
+    if (k.default) return k.default as string;
+  } catch { /* fall through */ }
+  return Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+})();
+const H: Record<string, string> = KEY.startsWith("sb_")
+  ? { apikey: KEY, "Content-Type": "application/json" }
+  : { apikey: KEY, Authorization: `Bearer ${KEY}`, "Content-Type": "application/json" };
+const MISSION_VERSION = "2026-12-19.1";
+
+async function rest(path: string, init: RequestInit = {}) {
+  const r = await fetch(`${URL_}/rest/v1/${path}`, { ...init, headers: { ...H, ...(init.headers ?? {}) } });
+  if (!r.ok) throw new Error(`${path.split("?")[0]} ${r.status} ${(await r.text()).slice(0, 160)}`);
+  const t = await r.text();
+  return t ? JSON.parse(t) : null;
+}
+const file = async (name: string) => (await rest(`site_files?select=body&name=eq.${name}`).catch(() => []))[0]?.body ?? null;
+const put = (name: string, body: unknown, at: string) =>
+  rest("site_files?on_conflict=name", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify([{ name, body, generated_at: at, updated_at: at }]) });
+
+type Case = { id: string; title: string; severity: string; state: string; opened_at: string; updated_at?: string; missed?: number; history?: { at: string; agent: string; note: string }[] };
+type Closed = { id: string; title: string; reason?: string; closed_at: string; opened_at: string; minutes_open?: number; closed_by?: string };
+type Line = { agent: string; item: string; text: string };
+type Improvement = { at: string; by: string; kind: "tweak" | "improvement"; text: string; why: string; size: "small, reversible" | "needs Ike's yes"; status: string };
+
+const kindOf = (t: string) => t.replace(/: listed addresses in .*/i, "").replace(/ under active exploitation$/i, ": exploited flaw").replace(/^Busiest scanning ranges.*/i, "Scanning ranges").trim();
+const n = (x: number) => x.toLocaleString("en-US");
+const plural = (x: number, one: string, many = `${one}s`) => `${n(x)} ${x === 1 ? one : many}`;
+const median = (a: number[]) => { const b = [...a].sort((x, y) => x - y); return b.length ? b[Math.floor(b.length / 2)] : 0; };
+
+function weekStats(open: Case[], closed: Closed[], from: number, to: number) {
+  const inRange = (iso: string) => { const t = Date.parse(iso); return t >= from && t < to; };
+  const opened = [...open, ...closed].filter((c) => inRange(c.opened_at)).length;
+  const done = closed.filter((c) => inRange(c.closed_at));
+  const noise = done.filter((c) => /noise|duplicate/i.test(c.reason ?? "")).length;
+  return { opened, closed: done.length, noise, median_hours_to_close: Math.round(median(done.map((c) => (c.minutes_open ?? (Date.parse(c.closed_at) - Date.parse(c.opened_at)) / 6e4) / 60)) * 10) / 10 };
+}
+
+Deno.serve(async (req) => {
+  const key = (await rest("desk_runner?select=key&id=eq.1"))[0]?.key;
+  if (!key || req.headers.get("x-desk-key") !== key) return new Response("forbidden", { status: 403 });
+  const now = Date.now();
+  const at = new Date(now).toISOString();
+  const day = 864e5;
+  const [soc, closedFile, sources, registry, prevImp, history] = await Promise.all([
+    file("soc.json"), file("closed_cases.json"), file("sources.json"), file("siza_registry.json"), file("improvements.json"), file("standup_history.json"),
+  ]);
+  const open: Case[] = ((soc?.cases ?? []) as Case[]).filter((c) => c.state !== "Closed");
+  const closed: Closed[] = (closedFile?.cases ?? []) as Closed[];
+  const runs = (await rest(`agent_runs?select=agent,refresh,started_at,finished_at,errors&started_at=gte.${new Date(now - day).toISOString()}&limit=5000`).catch(() => [])) as { agent: string; refresh: string; started_at: string; finished_at: string | null; errors: number | null }[];
+  const lines: Line[] = [];
+  const proposals: Improvement[] = [];
+
+  // 1. The last 24 hours, in real numbers (Gcina keeps the case file).
+  const last = weekStats(open, closed, now - day, now + 1);
+  const waiting = ((soc?.approvals ?? []) as { needs?: string; decision?: string }[]).filter((a) => a.needs === "human" && (a.decision ?? "waiting") === "waiting").length;
+  const bySev = ["critical", "high", "medium"].map((s) => [s, open.filter((c) => c.severity === s).length] as const).filter(([, k]) => k);
+  lines.push({ agent: "Gcina", item: "Last 24 hours", text: `In the last 24 hours we opened ${plural(last.opened, "case")} and closed ${n(last.closed)}${last.noise ? `, ${n(last.noise)} of them as noise` : ""}. ${plural(open.length, "case is", "cases are")} open${bySev.length ? `: ${bySev.map(([s, k]) => `${n(k)} ${s}`).join(", ")}` : ""}. ${waiting ? `${plural(waiting, "case waits", "cases wait")} on Martin.` : "Nothing waits on Martin."}` });
+
+  // 2. Repeated patterns (Lwazi profiles behaviour): the kinds of case that keep coming back this week.
+  const week = [...open, ...closed].filter((c) => Date.parse(c.opened_at) >= now - 7 * day);
+  const kinds = new Map<string, number>();
+  for (const c of week) kinds.set(kindOf(c.title), (kinds.get(kindOf(c.title)) ?? 0) + 1);
+  const top = [...kinds].sort((a, b) => b[1] - a[1]).slice(0, 3).filter(([, k]) => k >= 3);
+  lines.push({ agent: "Lwazi", item: "Patterns", text: top.length ? `What keeps coming back this week: ${top.map(([k, c]) => `${k.toLowerCase()} (${n(c)} cases)`).join(", ")}.` : "No kind of case came back three times or more this week." });
+
+  // 3. Noisy sources and false alarms (Lindela watches the sources; Buza's closes as noise).
+  const noisyKinds = new Map<string, number>();
+  for (const c of closed.filter((c) => Date.parse(c.closed_at) >= now - 7 * day && /noise/i.test(c.reason ?? ""))) noisyKinds.set(kindOf(c.title), (noisyKinds.get(kindOf(c.title)) ?? 0) + 1);
+  const noisy = [...noisyKinds].sort((a, b) => b[1] - a[1])[0];
+  const items = ((sources?.groups ?? []) as { name: string; items: { name: string; status: string }[] }[]).flatMap((g) => g.items ?? []);
+  const down = items.filter((i) => i.status === "failing" || i.status === "degraded");
+  lines.push({ agent: "Lindela", item: "Noisy sources", text: `${down.length ? `${down.map((d) => d.name).join(", ")} ${down.length === 1 ? "is" : "are"} not answering cleanly.` : `All ${n(items.length)} sources answered.`} ${noisy ? `The noisiest kind this week is ${noisy[0].toLowerCase()}: ${plural(noisy[1], "case")} closed as noise.` : "No kind of case was closed as noise more than once this week."}` });
+
+  // 4. Rule tweaks (Khetha owns the scores): proposed only, each small and reversible.
+  if (noisy && noisy[1] >= 3) proposals.push({ at, by: "Khetha", kind: "tweak", text: `Group ${noisy[0].toLowerCase()} into one background row instead of a case each time`, why: `${n(noisy[1])} of these closed as noise this week`, size: "small, reversible", status: "proposed" });
+  const stale = open.filter((c) => (c.missed ?? 0) > 0);
+  if (stale.length >= 5) proposals.push({ at, by: "Gcina", kind: "tweak", text: "Close a case after one extra missed refresh, not two, when it is medium and off the feeds", why: `${n(stale.length)} open cases have dropped off the feeds at least once`, size: "small, reversible", status: "proposed" });
+  lines.push({ agent: "Khetha", item: "Rule tweaks", text: proposals.length ? `I propose ${proposals.length === 1 ? "one tweak" : `${n(proposals.length)} tweaks`}: ${proposals.map((p) => `${p.text.toLowerCase()} (${p.why})`).join("; ")}. Each one is small and can be undone.` : "No rule tweak this morning: nothing in the numbers asks for one." });
+
+  // 5. Today's focus (Gcina): cases past their response time, and cases that have not moved in two days.
+  const past = open.filter((c) => (c as unknown as { sla?: { breached?: boolean } }).sla?.breached).map((c) => c.id);
+  const stuck = open.filter((c) => Date.parse(c.updated_at ?? c.opened_at) < now - 2 * day || ((c.history ?? []).at(-1) && Date.parse(c.history!.at(-1)!.at) < now - 2 * day)).map((c) => c.id);
+  lines.push({ agent: "Gcina", item: "Today's focus", text: `${past.length ? `Past their response time: ${past.slice(0, 3).join(", ")}${past.length > 3 ? ` and ${n(past.length - 3)} more` : ""}.` : "No case is past its response time."} ${stuck.length ? `${plural(stuck.length, "case has", "cases have")} not moved in two days.` : "Every open case moved in the last two days."}` });
+
+  // 6. One platform improvement a day (Siza), from what actually went wrong or slowed the agents.
+  const entries = ((registry?.entries ?? []) as { check: string; finding: string; times: number; status: string }[]);
+  const recurring = entries.filter((e) => e.status !== "clear, still watched").sort((a, b) => b.times - a.times)[0];
+  const slow = [...new Set(runs.map((r) => r.refresh))].map((job) => {
+    const secs = runs.filter((r) => r.refresh === job && r.finished_at).map((r) => (Date.parse(r.finished_at!) - Date.parse(r.started_at)) / 1000);
+    return { job, secs: median(secs) };
+  }).sort((a, b) => b.secs - a.secs)[0];
+  const errs = runs.reduce((k, r) => k + (r.errors ?? 0), 0);
+  let imp: Improvement;
+  if (recurring) imp = { at, by: "Siza", kind: "improvement", text: `Fix the cause of a problem that keeps coming back: ${recurring.finding.slice(0, 160)}`, why: `seen ${n(recurring.times)} times`, size: /policy|Ike|code/i.test(recurring.finding) ? "needs Ike's yes" : "small, reversible", status: "proposed" };
+  else if (down.length) imp = { at, by: "Siza", kind: "improvement", text: `Add a backup source for ${down[0].name}`, why: "it is not answering cleanly", size: "needs Ike's yes", status: "proposed" };
+  else if (slow && slow.secs > 60) imp = { at, by: "Siza", kind: "improvement", text: `Speed up ${slow.job}`, why: `its runs take about ${Math.round(slow.secs)} s of a 150 s limit`, size: "needs Ike's yes", status: "proposed" };
+  else imp = { at, by: "Siza", kind: "improvement", text: "Add one more independent news source for South African breaches", why: `the agents ran ${plural(runs.length, "job")} with ${plural(errs, "error")} in 24 hours, so the best gain is wider coverage`, size: "needs Ike's yes", status: "proposed" };
+  proposals.push(imp);
+  lines.push({ agent: "Siza", item: "Today's improvement", text: `${imp.text}, because ${imp.why}. ${imp.size === "small, reversible" ? "It is small and can be undone, so it goes on my list for this morning." : "It is bigger than a quick fix, so it goes to Ike as a pitch first."}` });
+
+  // Izwi opens and closes, so the standup reads as one meeting.
+  lines.unshift({ agent: "Izwi", item: "Opening", text: `${(() => { const h = (new Date(now).getUTCHours() + 2) % 24; return h < 12 ? "Morning" : h < 17 ? "Afternoon" : "Evening"; })()}, team. Standup for ${new Date(now).toLocaleDateString("en-ZA", { timeZone: "Africa/Johannesburg", weekday: "long", day: "numeric", month: "long" })}.` });
+  lines.push({ agent: "Izwi", item: "Close", text: `That's the standup: ${plural(proposals.length, "proposal")} for today, and Siza briefs Ike at 07:53.` });
+
+  // Friday: the weekly review, this week against last week, and what the improvements did.
+  const friday = new Date(now + 2 * 36e5).getUTCDay() === 5;
+  let weekly: Record<string, unknown> | null = null;
+  if (friday) {
+    const thisW = weekStats(open, closed, now - 7 * day, now + 1), lastW = weekStats(open, closed, now - 14 * day, now - 7 * day);
+    const done = ((prevImp?.log ?? []) as Improvement[]).filter((i) => Date.parse(i.at) >= now - 7 * day);
+    weekly = { this_week: thisW, last_week: lastW, improvements: done };
+    lines.splice(lines.length - 1, 0, { agent: "Sarah", item: "Weekly review", text: `This week we opened ${n(thisW.opened)} cases against ${n(lastW.opened)} last week, closed ${n(thisW.closed)} against ${n(lastW.closed)}, and ${n(thisW.noise)} closed as noise against ${n(lastW.noise)}. A case took about ${thisW.median_hours_to_close} hours to close, against ${lastW.median_hours_to_close}. ${done.length ? `${plural(done.length, "improvement was", "improvements were")} proposed this week; ${done.filter((d) => d.status === "shipped").length} shipped.` : "No improvements were logged this week."}` });
+  }
+
+  const standup = { at, mission_version: MISSION_VERSION, by: "Izwi", schedule: "07:30 SAST daily; weekly review on Fridays", lines, proposals, weekly, numbers: { last_24h: last, open: open.length, waiting_on_human: waiting, past_response_time: past.length, not_moved_2_days: stuck.length } };
+  const log = [...proposals, ...((prevImp?.log ?? []) as Improvement[])].slice(0, 200);
+  const hist = [{ at, lines: lines.length, proposals: proposals.length, numbers: standup.numbers }, ...((history?.items ?? []) as unknown[])].slice(0, 30);
+  await put("standup.json", standup, at);
+  await put("improvements.json", { updated_at: at, rule: "Small, reversible changes ship and are logged with an undo; bigger ones wait for Ike's yes.", log }, at);
+  await put("standup_history.json", { items: hist }, at);
+  await rest("agent_runs", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify([{ agent: "Izwi", refresh: "agent-standup", started_at: at, finished_at: new Date().toISOString(), items: lines.length, errors: 0, note: `Standup: ${lines.length} lines, ${proposals.length} proposals` }]) }).catch(() => undefined);
+  return Response.json({ ok: true, at, lines: lines.length, proposals: proposals.length, weekly: !!weekly });
+});
