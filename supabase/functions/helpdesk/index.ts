@@ -339,7 +339,9 @@ Deno.serve(async (req) => {
   }
 
   // The log, a summary file for the admin page, and Siza's own heartbeat.
-  await rest("helpdesk_log", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify(log.map((l) => ({ ...l, run_at: runAt, escalated: l.escalated ?? false }))) });
+  await rest("helpdesk_log", { method: "POST", headers: { Prefer: "return=minimal" }, // Every row carries the same keys: PostgREST refuses a batch whose rows differ ("All object keys
+  // must match"), which silently stopped Siza's log from 16:33 to 19:00 on 19 Dec.
+  body: JSON.stringify(log.map((l) => ({ check_name: l.check_name, finding: l.finding, action: l.action, before_state: l.before_state ?? null, after_state: l.after_state ?? null, result: l.result, escalated: l.escalated ?? false, run_at: runAt }))) });
   const recent = await rest("helpdesk_log?select=at,check_name,finding,action,before_state,after_state,result,escalated&order=at.desc&limit=60");
   const fixed = log.filter((l) => l.result === "fixed").length, esc = log.filter((l) => l.escalated).length;
   const summary = esc ? `${fixed} fixed, ${esc} need${esc === 1 ? "s" : ""} you: ${log.filter((l) => l.escalated).map((l) => l.finding).join("; ")}` : fixed ? `${fixed} fixed, nothing needs you.` : "All checks passed, nothing to fix.";
