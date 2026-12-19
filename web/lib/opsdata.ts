@@ -16,7 +16,7 @@ export const WRITER: Record<string, string> = {
   "advisories.json": "attack-refresh", "kev.json": "attack-refresh", "sources.json": "attack-refresh",
   "news.json": "desk-refresh", "incidents.json": "desk-refresh", "scoreboard.json": "desk-refresh", "closed_cases.json": "desk-refresh",
   "agents.json": "agent-supervisor", "ops.json": "agent-supervisor", "quality.json": "agent-supervisor", "skeptic.json": "agent-supervisor", "desk.json": "agent-supervisor",
-  "voice.json": "voice-render", "helpdesk.json": "helpdesk", "screens.json": "helpdesk",
+  "voice.json": "voice-render", "voice_jobs.json": "voice-render", "helpdesk.json": "helpdesk", "screens.json": "helpdesk",
 };
 /** Files only the old laptop pipeline wrote. The site no longer reads them, so they are listed, not flagged. */
 export const RETIRED = new Set(["writeups.json", "feedback.json", "changes.json", "audio_manifest.json", "desk_ai.json"]);

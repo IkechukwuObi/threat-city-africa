@@ -4,8 +4,10 @@
  * the browser's own voice reads the line, with the caption on screen either way. Nothing plays
  * until the visitor presses play or taps to hear a part explained.
  */
-import { isMade, loadTts, synth, ttsState, ttsSupported } from './tts';
-import { spoken as spokenText } from './voices';
+import { getLive } from './live';
+import { isMade, synth, ttsState, ttsSupported } from './tts';
+import { chunks, clipKey, spoken as spokenText } from './voices';
+export { chunks };
 
 
 /** An agent id from the desk roster, such as 'anchor' or 'sentinel'. */
@@ -50,9 +52,37 @@ let chosen: SpeechSynthesisVoice | null = null;
 let run = 0;
 let player: HTMLAudioElement | null = null;
 
-/** Kept for older callers: the voices are made on the device now, so there is nothing to fetch. */
+// Pre-made clips: Kokoro on GitHub's runners voices every case line and explanation ahead of
+// time, so a phone plays a small file instead of making the line itself. voice.json maps each
+// clip key (voice, speed, words) to its file on the voice-clips tag, served by jsDelivr.
+let clips: Map<string, string> = new Map();
+let clipRef: string | null = null;
+let clipsLoading: Promise<void> | null = null;
+const CLIP_HOST = 'https://cdn.jsdelivr.net/gh/IkechukwuObi/threat-city-africa@';
+
+/** Fetch the list of pre-made clips once a visit (and again after ten minutes). */
+let clipsAt = 0;
 export function loadClips(): Promise<void> {
-  return Promise.resolve();
+  if (clipsLoading && Date.now() - clipsAt < 600000) return clipsLoading;
+  clipsAt = Date.now();
+  clipsLoading = getLive<{ clips?: Record<string, string>; audio_ref?: string | null }>('/data/voice.json', 'voice.json')
+    .then((v) => {
+      clipRef = v?.audio_ref && /^[a-f0-9]{40}$/.test(v.audio_ref) ? v.audio_ref : null;
+      clips = new Map(Object.entries(v?.clips ?? {}).filter(([, f]) => /^[a-f0-9]{16}\.mp3$/.test(f)));
+    })
+    .catch(() => undefined);
+  return clipsLoading;
+}
+
+/** The pre-made clip for a sentence in an agent's voice, if there is one. */
+export function clipFor(part: string, who: string): string | null {
+  const f = clipRef ? clips.get(clipKey(who, part)) : undefined;
+  return f ? `${CLIP_HOST}${clipRef}/clips/${f}` : null;
+}
+
+/** How many pre-made clips there are, for the voice test. */
+export function clipCount(): number {
+  return clipRef ? clips.size : 0;
 }
 
 function report(message: string) {
@@ -185,40 +215,60 @@ function speakOne(cue: Cue, mine: number, begin: () => void, onEnd: () => void) 
     onStart();
     onEnd();
   }
-  // The open source voice: made on the device, then played on the shared player.
-  if (useModel()) {
-    // The first line waits for the model to download (about 92 MB, once); later lines are quick.
-    const loading = ttsState().state !== 'ready';
+  // The open source voice: a pre-made clip when there is one, else made on the device, then
+  // played on the shared player, a sentence at a time.
+  const parts = chunks(line);
+  const premade = parts.map((p) => clipFor(p, who));
+  if (premade[0] || useModel()) {
+    if (useModel()) parts.forEach((p, i) => !premade[i] && synth(p, who).catch(() => undefined));
     let gaveUp = false;
-    const wait = window.setTimeout(() => {
-      if (mine !== run || finished) return;
-      // Taking too long: show the line and let the device voice read it.
-      gaveUp = true;
-      report(`Voice check: a ${who} line took too long to make on this device`);
-      device(line, voice, mine, onStart, finish);
-    }, loading ? 120000 : 30000);
+    // Only a line that must be made on the device can keep the listener waiting.
+    const loading = ttsState().state !== 'ready';
+    const wait = premade[0]
+      ? undefined
+      : window.setTimeout(() => {
+          if (mine !== run || finished) return;
+          gaveUp = true;
+          report(`Voice check: a ${who} line took too long to make on this device`);
+          device(line, voice, mine, onStart, finish);
+        }, loading ? 120000 : 30000);
     // Show the caption while the line is made, if it is not ready at once.
-    // Long lines are made a sentence at a time, so the first sentence plays while the rest are made.
-    const parts = chunks(line);
-    parts.forEach((p) => synth(p, who).catch(() => undefined));
-    const early = window.setTimeout(() => mine === run && onStart(), isMade(parts[0], who) ? 1500 : 600);
+    const early = window.setTimeout(() => mine === run && onStart(), premade[0] || isMade(parts[0], who) ? 1500 : 600);
     let k = 0;
     const playPart = () => {
       if (mine !== run || finished || gaveUp) return;
       if (k >= parts.length) return finish();
-      const part = parts[k++];
-      synth(part, who)
+      const i = k++;
+      const part = parts[i];
+      const src: Promise<string> = premade[i]
+        ? Promise.resolve(premade[i] as string)
+        : useModel()
+          ? synth(part, who)
+          : Promise.reject(new Error('no clip and no model'));
+      src
         .then((url) => {
           clearTimeout(wait);
           clearTimeout(early);
           if (mine !== run || finished || gaveUp) return;
           const a = audio();
+          let retried = false;
           a.onended = () => {
             clearTimeout(guard);
             playPart();
           };
           a.onerror = () => {
-            report(`Voice check: a ${who} line was made but would not play`);
+            // A pre-made clip that will not load: make it on the device instead, if it can.
+            if (premade[i] && !retried && useModel()) {
+              retried = true;
+              synth(part, who)
+                .then((u) => {
+                  a.src = u;
+                  return a.play();
+                })
+                .catch(() => finish());
+              return;
+            }
+            report(`Voice check: a ${who} line would not play`);
             finish();
           };
           a.onloadedmetadata = () => {
@@ -231,14 +281,14 @@ function speakOne(cue: Cue, mine: number, begin: () => void, onEnd: () => void) 
           onStart();
           clearTimeout(guard);
           guard = window.setTimeout(finish, lineBudgetMs(part) + 30000);
-          a.play().catch(() => (k === 1 ? device(line, voice, mine, onStart, finish) : finish()));
+          a.play().catch(() => (i === 0 ? device(line, voice, mine, onStart, finish) : finish()));
         })
         .catch(() => {
           clearTimeout(wait);
           clearTimeout(early);
           if (mine !== run || finished || gaveUp) return;
           // The first sentence failed: the device voice reads the whole line. Later: move on.
-          if (k === 1) device(line, voice, mine, onStart, finish);
+          if (i === 0) device(line, voice, mine, onStart, finish);
           else finish();
         });
     };
@@ -247,18 +297,6 @@ function speakOne(cue: Cue, mine: number, begin: () => void, onEnd: () => void) 
   }
   guard = window.setTimeout(() => finish(), lineBudgetMs(line));
   device(line, voice, mine, onStart, finish);
-}
-
-/** A line split into sentences, short ones kept with the next, for sentence by sentence voicing. */
-export function chunks(line: string): string[] {
-  const out: string[] = [];
-  for (const s of line.split(/(?<=[.!?])\s+(?=[A-Z0-9"'])/)) {
-    const t = s.trim();
-    if (!t) continue;
-    if (out.length && out[out.length - 1].length < 40) out[out.length - 1] += ` ${t}`;
-    else out.push(t);
-  }
-  return out.length ? out : [line];
 }
 
 /** The browser's own voice, for a device that cannot run the model. */
@@ -313,7 +351,13 @@ export function speakLines(
       const cue = queue[i++];
       // Make the next line while this one plays, so there is no gap between lines.
       const after = queue[i];
-      if (after && useModel()) for (const p of chunks(cueText(after))) synth(p, cueAgent(after) ?? cueVoice(after)).catch(() => undefined);
+      if (after)
+        for (const p of chunks(cueText(after))) {
+          const who = cueAgent(after) ?? cueVoice(after);
+          const c = clipFor(p, who);
+          if (c) fetch(c).catch(() => undefined);
+          else if (useModel()) synth(p, who).catch(() => undefined);
+        }
       // If the voice fails or ends at once, hold the caption long enough to read (about 180 words a minute).
       let shown = Date.now();
       const words = cueText(cue).split(/\s+/).length;
@@ -335,15 +379,23 @@ export function speakLines(
 
 /** Make the first lines of a case ahead of time, once the model is already on this device. */
 export function preloadCues(cues: Cue[]) {
-  if (typeof window === 'undefined' || ttsState().state !== 'ready') return;
-  for (const c of cues) for (const p of chunks(cueText(c))) synth(p, cueAgent(c) ?? cueVoice(c)).catch(() => undefined);
+  if (typeof window === 'undefined') return;
+  loadClips().then(() => {
+    for (const c of cues)
+      for (const p of chunks(cueText(c))) {
+        const who = cueAgent(c) ?? cueVoice(c);
+        const url = clipFor(p, who);
+        if (url) fetch(url).catch(() => undefined);
+        else if (ttsState().state === 'ready') synth(p, who).catch(() => undefined);
+      }
+  });
 }
 
 /** Call inside the click that turns narration on: some phones only allow speech that starts from a tap. */
 let unlocked = false;
 export function unlockSpeech() {
-  // A tap that asks for a voice is the moment to fetch the open source model.
-  if (ttsSupported()) loadTts();
+  // Fetch the pre-made clip list; the model itself loads only if a line has no clip.
+  loadClips();
   // Only once per page, and never while a line is about to play: the silent priming used to pause
   // the shared player just after a hover line started on it, so hover explanations stayed quiet.
   if (unlocked) return;

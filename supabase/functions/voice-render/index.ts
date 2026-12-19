@@ -1,12 +1,27 @@
-// Izwi's voice step. The voices are open source now: Kokoro 82M (Apache 2.0) runs in the visitor's
-// browser, one distinct voice per agent (voices.ts), so nothing is voiced or paid for here.
-// This step runs on its own pg_cron schedule (10, 25, 40 and 55 past each hour) and publishes
-// voice.json: the engine, each agent's voice, and a check that every agent speaking on an open case
-// has a voice of its own. Siza reads the same file in its voice checks.
+// Izwi's voice step. The voices are open source: Kokoro 82M (Apache 2.0), one distinct voice per
+// agent (voices.ts). Runs on its own pg_cron schedule (10, 25, 40 and 55 past each hour).
+// - Lists every line worth pre-making (the SOC Lead line, every open case, Izwi's explanations),
+//   split into the same sentence chunks the site plays.
+// - Reads which clips already exist from the manifest on the repo's voice-clips tag.
+// - voice.json: each agent's voice, the checks, and the clips that exist (key to file, with the
+//   commit they live on), so phones play small files. voice_jobs.json: the clips still to make.
+// - When clips are missing, starts the voice-clips workflow on GitHub's free runners, which makes
+//   them with Kokoro and publishes them to the tag. That needs the GITHUB_DISPATCH_TOKEN secret
+//   (a fine grained token for this repo with Actions read and write only). Without it, nothing
+//   breaks: the browser makes any missing line itself.
 
 import { sendTrace } from "./tracing.ts";
 import { beatsFor, PLAN } from "./agents.ts";
-import { AGENT_VOICES, ENGINE, checkVoices } from "./voices.ts";
+import { AGENT_VOICES, ENGINE, checkVoices, clipJobs, voiceLines } from "./voices.ts";
+import { guideLines } from "./agents.ts";
+
+const UA = "threat-city-pipeline/0.1 (portfolio research project)";
+const REPO = "IkechukwuObi/threat-city-africa";
+const GUIDE_URL = `https://raw.githubusercontent.com/${REPO}/main/web/lib/guide.ts`;
+const MANIFEST_URL = `https://raw.githubusercontent.com/${REPO}/voice-clips/manifest.json`;
+const DISPATCH_TOKEN = Deno.env.get("GITHUB_DISPATCH_TOKEN") ?? "";
+// Clips made per runner job, most urgent first; the rest wait for the next run.
+const JOB_CAP = 600;
 
 const URL_ = Deno.env.get("SUPABASE_URL")!;
 const KEY = (() => {
@@ -31,6 +46,10 @@ async function readFile(name: string) {
   const rows = r.ok ? await r.json() : [];
   return rows[0]?.body ?? null;
 }
+async function sha16(text: string) {
+  const d = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
+  return [...d].map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 16);
+}
 async function writeFile(name: string, body: unknown, at: string) {
   const r = await fetch(`${URL_}/rest/v1/site_files?on_conflict=name`, { method: "POST", headers: { ...H, Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify([{ name, body, generated_at: at, updated_at: at }]) });
   if (!r.ok) throw new Error(`site_files write ${r.status} ${await r.text()}`);
@@ -39,22 +58,58 @@ async function writeFile(name: string, body: unknown, at: string) {
 Deno.serve(async (req) => {
   if (!(await keyOk(req))) return new Response("forbidden", { status: 403 });
   const at = new Date().toISOString();
-  const soc = await readFile("soc.json");
+  const [soc, prev] = await Promise.all([readFile("soc.json"), readFile("voice.json")]);
+  // Every clip the desk could play, and which exist on the voice-clips tag already.
+  const guide = await fetch(GUIDE_URL, { headers: { "User-Agent": UA } }).then((r) => (r.ok ? r.text() : "")).then(guideLines).catch(() => [] as string[]);
+  const jobs = clipJobs(voiceLines(soc, guide));
+  const manifest: { ref?: string; files?: string[] } = await fetch(`${MANIFEST_URL}?t=${Date.now()}`, { headers: { "User-Agent": UA } })
+    .then((r) => (r.ok ? r.json() : {}))
+    .catch(() => ({}));
+  const have = new Set(manifest.files ?? []);
+  const ref = manifest.ref && /^[a-f0-9]{40}$/.test(manifest.ref) ? manifest.ref : null;
+  const clips: Record<string, string> = {};
+  const needed: (typeof jobs[number] & { file: string })[] = [];
+  const live: string[] = [];
+  for (const j of jobs) {
+    const file = `${await sha16(j.key)}.mp3`;
+    live.push(file);
+    if (ref && have.has(file)) clips[j.key] = file;
+    else needed.push({ ...j, file });
+  }
+  // Start the runner when clips are missing, at most once every 12 minutes.
+  let dispatch = prev?.dispatch ?? { at: null, status: null };
+  const since = dispatch.at ? (Date.now() - Date.parse(dispatch.at)) / 60000 : Infinity;
+  if (needed.length && since >= 12) {
+    if (!DISPATCH_TOKEN) dispatch = { at: dispatch.at, status: "no GITHUB_DISPATCH_TOKEN secret yet, so missing lines are made in the browser" };
+    else {
+      const r = await fetch(`https://api.github.com/repos/${REPO}/actions/workflows/voice-clips.yml/dispatches`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${DISPATCH_TOKEN}`, Accept: "application/vnd.github+json", "User-Agent": UA, "X-GitHub-Api-Version": "2022-11-28" },
+        body: JSON.stringify({ ref: "main" }),
+      }).catch((e) => ({ ok: false, status: 0, text: async () => String(e) } as unknown as Response));
+      dispatch = { at, status: r.ok ? `started the clip maker for ${needed.length} lines` : `GitHub answered ${r.status}: ${(await r.text()).slice(0, 120)}` };
+    }
+  }
+  await writeFile("voice_jobs.json", { generated_at: at, needed: needed.slice(0, JOB_CAP), more: Math.max(0, needed.length - JOB_CAP), live_files: live }, at);
   const body = {
-    engine: `${ENGINE.name} (${ENGINE.licence}), run ${ENGINE.runs}`,
+    engine: `${ENGINE.name} (${ENGINE.licence}), pre-made on GitHub's runners and made ${ENGINE.runs} when a clip is missing`,
     model: ENGINE.model,
-    fallback: "the browser's own voice, on a device that cannot run the model",
+    fallback: "the browser's own voice, on a device that cannot run the model and has no clip",
     voices: AGENT_VOICES.map((v) => ({ agent: v.agent, key: v.key, role: v.role, voice: v.voice, speed: v.speed, why: v.why })),
-    clips: {},
+    audio_ref: ref,
+    clips,
+    premade: { ready: Object.keys(clips).length, missing: needed.length, total: jobs.length },
+    dispatch,
+    token_set: Boolean(DISPATCH_TOKEN),
     generated_at: at,
   };
   const checks = checkVoices(PLAN.map((p) => p.agent), soc, body);
   const problems = checks.filter((c) => !c.ok);
   await writeFile("voice.json", { ...body, checks }, at);
   const done_at = new Date().toISOString();
-  const beats = beatsFor("voice-render", at, done_at, { Izwi: { items: AGENT_VOICES.length, errors: problems.length, note: problems.length ? problems.map((p) => p.finding).join("; ").slice(0, 200) : `${AGENT_VOICES.length} agent voices set, every open case line has a voice` } });
+  const beats = beatsFor("voice-render", at, done_at, { Izwi: { items: Object.keys(clips).length, errors: problems.length, note: problems.length ? problems.map((p) => p.finding).join("; ").slice(0, 200) : `${Object.keys(clips).length} of ${jobs.length} lines pre-made, ${needed.length} still to make; ${dispatch.status ?? "clip maker not needed"}` } });
   await fetch(`${URL_}/rest/v1/agent_runs`, { method: "POST", headers: { ...H, Prefer: "return=minimal" }, body: JSON.stringify(beats) });
   const trace = await sendTrace((k) => Deno.env.get(k), "voice-render", at, done_at, beats,
     [{ name: "voice_checks", value: checks.length ? (checks.length - problems.length) / checks.length : 1, agent: "Izwi", comment: `${checks.length - problems.length} of ${checks.length} voice checks passed` }], []);
-  return Response.json({ ok: true, at, voices: AGENT_VOICES.length, checks, langfuse: trace });
+  return Response.json({ ok: true, at, voices: AGENT_VOICES.length, premade: body.premade, dispatch, checks, langfuse: trace });
 });

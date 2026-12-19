@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from 'react';
 import { getLive } from '@/lib/live';
 import { AGENT_VOICES, ENGINE, type AgentVoice } from '@/lib/voices';
 import { loadTts, onTts, synth, ttsState, ttsSupported } from '@/lib/tts';
-import { chunks, speakLines, stopSpeaking, unlockSpeech } from '@/lib/voice';
+import { chunks, clipCount, loadClips, speakLines, stopSpeaking, unlockSpeech } from '@/lib/voice';
 import type { Soc, SocCase } from '@/lib/types';
 
 const rank: Record<string, number> = { critical: 0, high: 1, medium: 2 };
@@ -51,8 +51,10 @@ export default function VoiceTest() {
   const player = useRef<HTMLAudioElement | null>(null);
   // Known only in the browser, so the first render matches the server's.
   const [supported, setSupported] = useState(true);
+  const [premade, setPremade] = useState(0);
   useEffect(() => {
     setSupported(ttsSupported());
+    loadClips().then(() => setPremade(clipCount()));
     getLive<Soc>('/data/soc.json', 'soc.json').then(setSoc).catch(() => undefined);
     return onTts(() => setEng(ttsState()));
   }, []);
@@ -127,9 +129,20 @@ export default function VoiceTest() {
         Each agent has its own voice from {ENGINE.name} ({ENGINE.licence}), made {ENGINE.runs}: no key, no account and no cost per line. No openly licensed South African English voice model exists yet, so the voices are British and American English.
       </p>
       <p className="vt-status" role="status">{status}</p>
+      <p className="vt-status">{premade ? `${premade} lines are pre-made on GitHub's free runners, so phones play them as small files with no download of the model.` : 'No pre-made clips yet, so every line is made on this device.'}</p>
       <p className="vt-case">{top ? `Reading case ${top.id}: ${top.title} (${top.severity}).` : 'Waiting for the live cases.'}</p>
       <div className="vt-actions">
         <button className="btn btn-primary" onClick={playAll}>Play all</button>
+        <button
+          className="btn btn-ghost"
+          disabled={!top?.thread?.length}
+          onClick={() => {
+            unlockSpeech();
+            if (top) speakLines((top.thread ?? []).map((t) => ({ text: t.text, voice: t.agent, agent: t.agent })), () => undefined, () => undefined);
+          }}
+        >
+          Play the case as phones hear it
+        </button>
         <button className="btn btn-ghost" onClick={testAll} disabled={!open.length}>Test every case</button>
         <button className="btn btn-ghost" onClick={() => { stopSpeaking(); player.current?.pause(); }}>Stop</button>
       </div>

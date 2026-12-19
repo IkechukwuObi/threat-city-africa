@@ -1,0 +1,66 @@
+name: voice-clips
+# Makes the desk's voice clips ahead of time with Kokoro 82M (Apache 2.0), so phones play small
+# files instead of making each line themselves. Started by the voice-render function on Supabase's
+# schedule whenever lines are missing (workflow_dispatch), or by hand. The clips live on the
+# voice-clips tag (a tag, so Vercel does not try to build it), served by jsDelivr.
+on: workflow_dispatch
+permissions:
+  contents: write  # only to replace the voice-clips tag
+concurrency:
+  group: voice-clips
+  cancel-in-progress: false
+jobs:
+  clips:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 1
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+      - name: Bring back the clips already made
+        run: |
+          mkdir -p "$RUNNER_TEMP/clips"
+          if git fetch --depth=2 origin refs/tags/voice-clips:refs/tags/voice-clips 2>/dev/null; then
+            git archive voice-clips clips | tar -x -C "$RUNNER_TEMP" || true
+          fi
+          ls "$RUNNER_TEMP/clips" | wc -l
+      - name: Cache the voice model
+        id: model
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: .voice
+          key: kokoro-onnx-v1.0-int8
+      - name: Download the voice model (Kokoro 82M, Apache 2.0)
+        if: steps.model.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p .voice
+          base=https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0
+          curl -fsSL -o .voice/kokoro-v1.0.onnx "$base/kokoro-v1.0.int8.onnx"
+          curl -fsSL -o .voice/voices-v1.0.bin "$base/voices-v1.0.bin"
+      - name: Make the missing clips
+        run: |
+          pip install -q 'kokoro-onnx==0.6.*' 'soundfile==0.13.*'
+          python scripts/voice_clips.py .voice "$RUNNER_TEMP/clips"
+      - name: Publish the clips to the voice-clips tag (one clips commit and its manifest, replaced each time)
+        run: |
+          cd "$RUNNER_TEMP"
+          git config --global user.name "threat-city-pipeline"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          export GIT_DIR="$GITHUB_WORKSPACE/.git" GIT_WORK_TREE="$RUNNER_TEMP" GIT_INDEX_FILE="$RUNNER_TEMP/clips.index"
+          rm -f "$GIT_INDEX_FILE"
+          git add -f -- clips
+          tree=$(git write-tree)
+          clips=$(git commit-tree "$tree" -m "voice: pre-made clips")
+          python - "$clips" <<'PY'
+          import json, sys
+          files = json.load(open("files.json"))
+          json.dump({"ref": sys.argv[1], "files": files}, open("manifest.json", "w"), separators=(",", ":"))
+          PY
+          git add -f -- manifest.json
+          tree2=$(git write-tree)
+          top=$(git commit-tree "$tree2" -p "$clips" -m "voice: manifest for $clips")
+          git push -f origin "$top:refs/tags/voice-clips"
+          echo "clips commit $clips, tag at $top"

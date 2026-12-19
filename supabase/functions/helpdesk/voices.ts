@@ -126,7 +126,63 @@ export function checkVoices(agents: string[], soc: unknown, voiceFile: unknown):
     finding: unvoiced.size ? `Open case lines by ${[...unvoiced].join(", ")} have no voice of their own` : `All ${lines} lines on ${cases.length} open cases have a speaker with a voice`,
   });
   const vf = voiceFile as { engine?: string } | null;
-  const paid = /eleven/i.test(JSON.stringify(vf ?? {}));
+  const paid = /eleven/i.test(vf?.engine ?? "");
   out.push({ check: "voices", ok: !paid && /kokoro/i.test(vf?.engine ?? ""), finding: paid ? "voice.json still mentions a paid voice service" : vf?.engine ? `Voice engine: ${vf.engine}` : "voice.json has no engine set yet" });
+  return out;
+}
+
+/** A line split into sentences, short ones kept with the next, for sentence by sentence voicing. */
+export function chunks(line: string): string[] {
+  const out: string[] = [];
+  for (const s of String(line ?? "").split(/(?<=[.!?])\s+(?=[A-Z0-9"'])/)) {
+    const t = s.trim();
+    if (!t) continue;
+    if (out.length && out[out.length - 1].length < 40) out[out.length - 1] += ` ${t}`;
+    else out.push(t);
+  }
+  return out.length ? out : [line];
+}
+
+/** The key a pre-made clip is stored under: the voice, its speed and the words as said. */
+export function clipKey(who: string, part: string): string {
+  const v = voiceOf(who);
+  return `${v.voice}|${v.speed}|${spoken(part)}`;
+}
+
+export type ClipJob = { key: string; agent: string; voice: string; speed: number; lang: string; text: string };
+
+type Case = { id: string; title: string; state: string; severity?: string; thread?: { agent: string; text: string }[] };
+
+/** Every line worth pre-making, most urgent first: the SOC Lead line, the critical and high
+ * cases, Izwi's explanations, then every other open case, each with the "Next case" line the
+ * reader says when it moves on. */
+export function voiceLines(soc: unknown, guide: string[]): { agent: string; text: string }[] {
+  const s = (soc ?? {}) as { lead?: { text?: string }; cases?: Case[] };
+  const open = (s.cases ?? []).filter((c) => c.state !== "Closed");
+  const rank = (c: Case) => (c.severity === "critical" ? 0 : c.severity === "high" ? 1 : 2);
+  const out: { agent: string; text: string }[] = [];
+  if (s.lead?.text) out.push({ agent: "Izwi", text: s.lead.text });
+  const caseLines = (c: Case) => {
+    out.push({ agent: "Izwi", text: `Next case, ${c.id}: ${c.title}.` });
+    for (const t of c.thread ?? []) out.push({ agent: t.agent, text: t.text });
+  };
+  for (const c of open.filter((c) => rank(c) < 2)) caseLines(c);
+  for (const g of guide) out.push({ agent: "Izwi", text: g });
+  for (const c of open.filter((c) => rank(c) === 2)) caseLines(c);
+  return out;
+}
+
+/** The lines as clips to make: one per sentence chunk and voice, no repeats. */
+export function clipJobs(lines: { agent: string; text: string }[]): ClipJob[] {
+  const seen = new Set<string>();
+  const out: ClipJob[] = [];
+  for (const l of lines)
+    for (const part of chunks(l.text)) {
+      const v = voiceOf(l.agent);
+      const key = clipKey(l.agent, part);
+      if (seen.has(key) || !spoken(part)) continue;
+      seen.add(key);
+      out.push({ key, agent: v.agent, voice: v.voice, speed: v.speed, lang: v.voice.startsWith("b") ? "en-gb" : "en-us", text: spoken(part) });
+    }
   return out;
 }
