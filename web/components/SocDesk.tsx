@@ -955,7 +955,10 @@ export default function SocDesk({
 
       {headline.length > 0 && (
         <section className="sd-headlines" aria-label="Headlines">
-          {headline.slice(0, 3).map((e) => (
+          {headline
+            .filter((e, i, all) => all.findIndex((o) => o.title === e.title) === i)
+            .slice(0, 3)
+            .map((e) => (
             <button
               key={e.id}
               className={`sd-headline sev-${e.severity}`}
