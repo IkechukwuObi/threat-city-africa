@@ -27,12 +27,17 @@ export function headlineEvents(ev: Events | null): ThreatEvent[] {
   // blocklist counts, which belong in the feed rather than the headlines.
   const story = (e: ThreatEvent) => e.kind === "exploited" || e.kind === "breach";
   const extra = ev.events.filter((e) => story(e) && !picked.includes(e));
+  // Two flaws in one vendor's products read as the same story on a tile.
+  const key = (e: ThreatEvent) =>
+    e.kind === "exploited" && e.title ? e.title.split(" ")[0].toLowerCase() : (e.title ?? e.id);
+  const home = (e: ThreatEvent) => (e.country === "South Africa" || e.iso2 === "ZA" ? 1 : 0);
   const seen = new Set<string>();
   return [...picked, ...extra]
-    .filter((e) => (seen.has(e.title ?? e.id) ? false : (seen.add(e.title ?? e.id), true)))
+    .filter((e) => (seen.has(key(e)) ? false : (seen.add(key(e)), true)))
     .sort(
       (a, b) =>
         Number(story(b)) - Number(story(a)) ||
+        home(b) - home(a) ||
         rank[a.severity] - rank[b.severity] ||
         b.score - a.score,
     )

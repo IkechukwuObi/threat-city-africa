@@ -15,8 +15,8 @@ describe('events', () => {
   });
   it('shows each story once and puts exploited flaws ahead of blocklist counts', () => {
     const flaw = { ...base, kind: 'exploited' as const, title: 'Acronis Backup under active exploitation' };
-    const ev: Events = { generated_at: '', headline: ['a', 'f1', 'f2'], events: [base, { ...flaw, id: 'f1' }, { ...flaw, id: 'f2' }, { ...flaw, id: 'm', title: 'Mitel MiCollab under active exploitation' }] };
-    expect(headlineEvents(ev).map((e) => e.id)).toEqual(['f1', 'm', 'a']);
+    const ev: Events = { generated_at: '', headline: ['a', 'f1', 'f2'], events: [base, { ...flaw, id: 'f1' }, { ...flaw, id: 'f2' }, { ...flaw, id: 'm', title: 'Mitel MiCollab under active exploitation' }, { ...flaw, id: 'm2', title: 'Mitel MiVoice under active exploitation' }, { ...base, id: 'za', kind: 'breach' as const, severity: 'medium' as const, title: 'Retailer breach', country: 'South Africa', iso2: 'ZA' }] };
+    expect(headlineEvents(ev).map((e) => e.id)).toEqual(['za', 'f1', 'm']);
   });
   it('labels global events', () => {
     expect(place({ ...base, global: true, country: null })).toBe('Global');
