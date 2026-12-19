@@ -2,8 +2,9 @@
  * The agents' voices: one open source voice per agent, matched to its job.
  *
  * Engine: Kokoro 82M (Apache 2.0 model, MIT kokoro-js), run in the visitor's own browser. No key,
- * no account and no charge per line, so every case line can be voiced. No openly licensed South
- * African English voice model exists yet, so the voices are British and American English. When a
+ * no account and no charge per line, so every case line can be voiced. The South African
+ * accented open models found so far are licensed for non-commercial use only, so the voices are
+ * British and American English with SA_LEXICON for South African names and words. When a
  * device cannot run the model, the browser's own voice reads the line instead.
  *
  * Shared word for word with Siza's checks (scripts/sync_shared.sh). No imports.

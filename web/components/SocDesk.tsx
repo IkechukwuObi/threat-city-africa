@@ -802,6 +802,9 @@ export default function SocDesk({
           <a className="btn btn-ghost" href="/explained">
             Explained
           </a>
+          <a className="btn btn-ghost" href="/alerts">
+            Get alerts
+          </a>
           {onAdmin && (
             <button className="btn btn-ghost" onClick={onAdmin}>
               Admin
