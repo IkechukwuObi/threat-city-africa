@@ -293,7 +293,6 @@ export default function Experience() {
             sources={sources}
             news={news}
             onCity={gl ? () => setView("city") : undefined}
-            onAdmin={() => setView("admin")}
             onReplayIntro={gl ? () => setIntro(true) : undefined}
           />
         </SafeBoundary>

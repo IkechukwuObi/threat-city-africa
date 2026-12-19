@@ -139,12 +139,12 @@ export const GUIDE: { id: string; label: string; text: string; brief?: string }[
   {
     id: "controls",
     label: "The buttons up top",
-    text: "Up here you can switch between day and night, watch the intro again, open the city view, read the plain language explainer, or open the admin page.",
+    text: "Up here you can switch between day and night, watch the intro again, open the city view, read the plain language explainer, or sign up for alerts.",
     brief: "These buttons switch the look and the views.",
   },
 ];
 
 /** What Izwi says once, the first time the desk can play sound (browsers need a tap first). */
 export const WELCOME = {
-  text: "Welcome to Threat City, a live security desk for South Africa. Fifteen AI agents read public threat feeds and the news, score what matters, and a human approves anything that changes the outcome. Scroll, and I'll tell you what each part is, or tap the small i on any part for more.",
+  text: "Welcome to Threat City, a live security desk for South Africa. Fifteen AI agents read public threat feeds and the news, score what matters, and a human approves anything that changes the outcome. Scroll, and I'll tell you what each part is, or tap my small face on any part for more.",
 };

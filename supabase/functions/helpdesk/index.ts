@@ -188,6 +188,24 @@ Deno.serve(async (req) => {
   }
   if (!log.some((l) => l.check_name === "agents")) log.push({ check_name: "agents", finding: `All ${JOBS.length} jobs have a heartbeat within their limit`, action: "None", result: "ok" });
 
+  // 3b. Access control: nobody without the owner's sign-in may read admin data. Every admin file and
+  // table is fetched with only the public key, the way any visitor could; each must come back empty.
+  try {
+    const anonKey = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
+    const PRIVATE = ["site_files?select=name&name=in.(helpdesk.json,quality.json,skeptic.json,changes.json,desk_ai.json,feedback.json,screens.json)", "helpdesk_log?select=id&limit=1", "admin_health?select=id&limit=1", "case_decisions?select=case_id&limit=1", "alert_subscribers?select=id&limit=1", "alert_consent_log?select=id&limit=1", "desk_runner?select=id&limit=1"];
+    const open: string[] = [];
+    for (const q of PRIVATE) {
+      const r = await fetch(`${URL_}/rest/v1/${q}`, { headers: { apikey: anonKey, "User-Agent": "threat-city-helpdesk/0.1 (portfolio research project)" } });
+      const body = r.ok ? await r.json().catch(() => []) : [];
+      if (Array.isArray(body) && body.length) open.push(q.split("?")[0] + (q.includes("name=in") ? ` (${body.map((b: { name?: string }) => b.name).join(", ")})` : ""));
+    }
+    log.push(open.length
+      ? { check_name: "access", finding: `Readable without signing in: ${open.join("; ")}`, action: "None: closing it needs a database policy change, which waits for Ike's yes", result: "escalated", escalated: true }
+      : { check_name: "access", finding: `All ${PRIVATE.length} admin files and tables refuse a visitor who has not signed in`, action: "None", result: "ok" });
+  } catch (e) {
+    log.push({ check_name: "access", finding: "Could not test the admin access rules", action: "None", after_state: String(e).slice(0, 160), result: "escalated", escalated: true });
+  }
+
   // 3. Data files over an hour old: re-run the job that writes each one.
   const files: { name: string; updated_at: string }[] = await rest("site_files?select=name,updated_at");
   const stale = files.filter((f) => !RETIRED.has(f.name) && f.name !== "helpdesk.json" && f.name !== "screens.json" && (minsSince(f.updated_at, now()) ?? 0) > FRESH_LIMIT_MIN);

@@ -147,21 +147,22 @@ export default function AdminPanel({ onBack }: { onBack?: () => void } = {}) {
     return () => clearInterval(id);
   }, [sentAt, blockedUntil]);
 
-  // The health numbers are public files, so they show without signing in; signing in only adds the approval lane.
+  // Nothing on this page loads until the owner's session is verified: the agent record, the source
+  // health and Siza's log are read with the session token, and the database answers only to it.
+  const [verified, setVerified] = useState(false);
   useEffect(() => {
+    if (!verified || !token) return;
+    const h = { apikey: KEY, Authorization: `Bearer ${token}` };
     const pull = () => {
-    // The agent supervisor's record (agents.json): every agent's last run, items and status.
-      fetch(`${URL_}/rest/v1/site_files?select=body&name=eq.agents.json`, { headers: { apikey: KEY }, cache: 'no-store' })
+      fetch(`${URL_}/rest/v1/site_files?select=body&name=eq.agents.json`, { headers: h, cache: 'no-store' })
         .then((x) => (x.ok ? x.json() : []))
         .then((rows: { body: Agents }[]) => setAgents(rows[0]?.body ?? null))
         .catch(() => {});
-      // Every source and Lindela's health cases, from the live refresh (sources.json).
-      fetch(`${URL_}/rest/v1/site_files?select=body&name=eq.sources.json`, { headers: { apikey: KEY }, cache: 'no-store' })
+      fetch(`${URL_}/rest/v1/site_files?select=body&name=eq.sources.json`, { headers: h, cache: 'no-store' })
         .then((x) => (x.ok ? x.json() : []))
         .then((rows: { body: Sources }[]) => setSources(rows[0]?.body ?? null))
         .catch(() => {});
-      // Siza's help desk log (helpdesk.json): every check and fix, hourly.
-      fetch(`${URL_}/rest/v1/site_files?select=body&name=eq.helpdesk.json`, { headers: { apikey: KEY }, cache: 'no-store' })
+      fetch(`${URL_}/rest/v1/site_files?select=body&name=eq.helpdesk.json`, { headers: h, cache: 'no-store' })
         .then((x) => (x.ok ? x.json() : []))
         .then((rows: { body: Helpdesk }[]) => setDesk(rows[0]?.body ?? null))
         .catch(() => {});
@@ -169,7 +170,14 @@ export default function AdminPanel({ onBack }: { onBack?: () => void } = {}) {
     pull();
     const id = setInterval(pull, 60000);
     return () => clearInterval(id);
-  }, []);
+  }, [verified, token]);
+  useEffect(() => {
+    if (token) return;
+    setVerified(false);
+    setAgents(null);
+    setSources(null);
+    setDesk(null);
+  }, [token]);
 
   const load = useCallback(async (t: string) => {
     setState('loading');
@@ -183,10 +191,12 @@ export default function AdminPanel({ onBack }: { onBack?: () => void } = {}) {
           saveSession(null);
         } catch {}
         setToken(null);
+        setVerified(false);
         setState('denied');
         return;
       }
       if (!r.ok) throw new Error(String(r.status));
+      setVerified(true);
       // The old Python engine record is no longer shown: the live refresh on Supabase is the one source of truth.
       setState('idle');
       // The approval lane is public in soc.json; decisions are private to this account.
@@ -321,7 +331,7 @@ export default function AdminPanel({ onBack }: { onBack?: () => void } = {}) {
             </div>
           ) : (
             <form onSubmit={signIn}>
-              <p className="adm-sub">Everything below is live and open to read. Sign in only to approve or send back cases.</p>
+              <p className="adm-sub">This page is for the analyst only. Sign in to see the agents, the sources and the sign off lane.</p>
               <label htmlFor="e">Email</label>
               <input id="e" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
               <button type="submit" disabled={wait > 0}>{wait > 0 ? `Email me a sign in link (in ${wait >= 120 ? `${Math.ceil(wait / 60)} min` : `${wait} s`})` : 'Email me a sign in link'}</button>
@@ -331,7 +341,7 @@ export default function AdminPanel({ onBack }: { onBack?: () => void } = {}) {
         </section>
       )}
       {token && state === 'error' && <p className="adm-card adm-bad">Could not read the sign off lane. It retries every minute.</p>}
-      {agents && (
+      {verified && agents && (
         <section className="adm-card adm-agents" aria-label="Agent status">
           <h2>Agents</h2>
           <p className={agents.ok ? 'adm-ok' : 'adm-bad'}>{agents.summary} Checked by the supervisor at {new Date(agents.at).toLocaleTimeString('en-ZA', { timeZone: 'Africa/Johannesburg', hour: '2-digit', minute: '2-digit' })} SAST.</p>
@@ -347,7 +357,7 @@ export default function AdminPanel({ onBack }: { onBack?: () => void } = {}) {
           <p className="adm-sub">Voices: every agent has its own open source voice (Kokoro 82M), made in the visitor's browser. ElevenLabs is no longer used. Hear and test each voice below.</p>
         </section>
       )}
-      {agents?.freshness && (
+      {verified && agents?.freshness && (
         <section className="adm-card" aria-label="Freshness guard">
           <h2>Freshness guard</h2>
           <p className={agents.freshness.ok ? 'adm-ok' : 'adm-bad'}>{agents.freshness.summary} Checked by the supervisor at {sast(agents.freshness.checked_at)} SAST; anything over {agents.freshness.limit_minutes} minutes is flagged.</p>
@@ -373,8 +383,8 @@ export default function AdminPanel({ onBack }: { onBack?: () => void } = {}) {
           </details>
         </section>
       )}
-      <div className="adm-card"><VoiceTest /></div>
-      {desk && (
+      {verified && <div className="adm-card"><VoiceTest /></div>}
+      {verified && desk && (
         <section className="adm-card" aria-label="Help desk">
           <h2>Siza, technical help desk</h2>
           <p className={desk.escalated ? 'adm-bad' : 'adm-ok'}>Last run {sast(desk.last_run)} SAST: {desk.summary}</p>
@@ -406,7 +416,7 @@ export default function AdminPanel({ onBack }: { onBack?: () => void } = {}) {
           </table>
         </section>
       )}
-      {agents && (
+      {verified && agents && (
         <section className="adm-card adm-lf" aria-label="Agent quality, speed and cost">
           <h2>Agent quality, speed and cost</h2>
           {agents.metrics ? (() => {
@@ -460,12 +470,12 @@ export default function AdminPanel({ onBack }: { onBack?: () => void } = {}) {
           </p>
         </section>
       )}
-      {sources && (
+      {verified && sources && (
         <section className="adm-card adm-sources">
           <SourcesPanel sources={sources} stale={false} />
         </section>
       )}
-      {token && state !== 'denied' && (
+      {verified && (
         <section className="adm-lane" aria-labelledby="adm-lane-h">
           <h2 id="adm-lane-h">Cases waiting for your sign off: {lane.length}</h2>
           <p className="adm-sub">

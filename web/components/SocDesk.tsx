@@ -1023,16 +1023,15 @@ export default function SocDesk({
         // red when three or more, or a fifth or more, are down. Agents: amber when any is flagged, red when the supervisor is late.
         const feedLevel: FlowLevel = !down.length ? "ok" : down.length >= 3 || down.length / Math.max(1, items.length) >= 0.2 ? "bad" : "warn";
         const agentLevel: FlowLevel = !agents || !agentsFresh ? "bad" : agents.ok ? "ok" : "warn";
-        const go = (e: React.MouseEvent) => { if (onAdmin) { e.preventDefault(); onAdmin(); } };
         const stage = (key: string, good: boolean, label: string, detail: string) => (
-          <a key={key} href="/admin" onClick={go} className={`sd-flow-stage ${good ? "" : "bad"}`} title={detail}>
+          <span key={key} className={`sd-flow-stage ${good ? "" : "bad"}`} title={detail}>
             <span className="sd-flow-dot" aria-hidden />
             <b>{label}</b>
             <span>{detail}</span>
-          </a>
+          </span>
         );
         return (
-          <nav className="sd-flow" aria-label="Pipeline health, open the admin section for detail">
+          <nav className="sd-flow" aria-label="Pipeline health">
             {sources && stage("feeds", !down.length, `${ok} of ${items.length} feeds`, down.length ? `${down.map((d) => d.name).join(", ")} down` : "all answering")}
             <DataStream level={feedLevel} />
             {agents && stage("agents", agentsOk, agentsFresh ? (agents.summary.match(/^\d+ of \d+ agents/)?.[0] ?? "Agents") : "Supervisor late", agentsFresh ? (agents.ok ? "on schedule" : agents.summary.replace(/^[^;]*;\s*/, "")) : `last check ${Math.round((tick - new Date(agents.at).getTime()) / 60000)} min ago`)}

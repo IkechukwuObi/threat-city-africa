@@ -70,7 +70,9 @@ const SPEAK: [string, string][] = [
   [".sd-head", "fresh"],
 ];
 
-/** A small "i" on each part of the desk: it sits inside the part, so it scrolls with it and never
+const IZWI_MINI = `<svg viewBox="8 2 40 44" aria-hidden="true"><path d="M7 56c1-11 9-15 21-15s20 4 21 15z" fill="#c4452b"/><rect x="23.5" y="34" width="9" height="7" rx="3.5" fill="#7a4a2f"/><circle cx="28" cy="13" r="10" fill="#120d0a"/><circle cx="19" cy="16" r="6.5" fill="#120d0a"/><circle cx="37" cy="16" r="6.5" fill="#120d0a"/><ellipse cx="28" cy="25" rx="10" ry="11.5" fill="#94603e"/><path d="M18.5 20c3-5.5 16-5.5 19 0c-5-2.2-14-2.2-19 0z" fill="#120d0a"/><circle cx="23.4" cy="24.4" r="1.5" fill="#fff"/><circle cx="32.9" cy="24.4" r="1.5" fill="#fff"/><circle cx="23.6" cy="24.6" r=".8" fill="#1a0f08"/><circle cx="33.1" cy="24.6" r=".8" fill="#1a0f08"/><path d="M25 31c1.4 1 4.6 1 6 0" fill="none" stroke="#5a1f1f" stroke-width="1.2" stroke-linecap="round"/><path d="M16.2 25a11.8 11.8 0 0 1 23.6 0" fill="none" stroke="#f4b942" stroke-width="2.2"/><rect x="13.8" y="22.6" width="3.6" height="7" rx="1.8" fill="#f4b942"/><rect x="38.6" y="22.6" width="3.6" height="7" rx="1.8" fill="#f4b942"/><path d="M40 29c0 4.6-4.6 7-9.4 7" fill="none" stroke="#f4b942" stroke-width="1.4"/></svg>`;
+
+/** A small Izwi on each part of the desk: it sits inside the part, so it scrolls with it and never
  * floats or lags while the page moves. A tap or click on it plays that part's explanation. */
 function InfoDots({ onSay, speaking }: { onSay: (id: string) => void; speaking: string | null }) {
   const sayRef = useRef(onSay);
@@ -81,7 +83,8 @@ function InfoDots({ onSay, speaking }: { onSay: (id: string) => void; speaking: 
       for (const [sel, id] of SPEAK) {
         const el = [...document.querySelectorAll(sel)].find((e) => {
           const r = e.getBoundingClientRect();
-          return r.width > 40 && r.height > 18 && !e.closest(".guide") && !used.has(e);
+          // Small parts (a severity chip, a one-line strip) get no face: it would cover their words.
+          return r.width >= 140 && r.height >= 40 && !e.closest(".guide") && !used.has(e);
         }) as HTMLElement | undefined;
         if (!el) continue;
         used.add(el);
@@ -90,13 +93,12 @@ function InfoDots({ onSay, speaking }: { onSay: (id: string) => void; speaking: 
         const b = document.createElement("button");
         b.type = "button";
         b.className = "tc-info";
-        // The news banner keeps its pause button in the corner, so its i sits just left of it.
+        // The news banner keeps its pause button in the corner, so Izwi sits just left of it.
         if (id === "news") b.style.right = "84px";
         b.dataset.speak = id;
         const label = GUIDE.find((t) => t.id === id)?.label ?? id;
-        b.setAttribute("aria-label", `Explain: ${label}`);
-        b.title = `Explain: ${label}`;
-        b.innerHTML = "<span aria-hidden=\"true\">i</span>";
+        b.setAttribute("aria-label", `Ask Izwi about ${label.toLowerCase()}`);
+        b.innerHTML = `<span class="tc-ask" aria-hidden="true">Ask Izwi</span><span class="tc-face">${IZWI_MINI}</span>`;
         const stop = (e: Event) => e.stopPropagation();
         b.addEventListener("pointerdown", stop);
         b.addEventListener("click", (e) => {
@@ -108,10 +110,30 @@ function InfoDots({ onSay, speaking }: { onSay: (id: string) => void; speaking: 
         el.appendChild(b);
       }
     };
+    // The first time each one comes into view, it pulses once so you can see it is something to tap.
+    let seen: string[] = [];
+    try { seen = JSON.parse(sessionStorage.getItem("tc-ask-seen") ?? "[]"); } catch { /* */ }
+    const io = new IntersectionObserver((es) => {
+      for (const e of es) {
+        const b = e.target as HTMLElement;
+        const id = b.dataset.speak ?? "";
+        if (!e.isIntersecting || seen.includes(id)) continue;
+        seen.push(id);
+        try { sessionStorage.setItem("tc-ask-seen", JSON.stringify(seen)); } catch { /* */ }
+        // Only the very first one also shows its "Ask Izwi" label, so the page never fills with labels.
+        b.classList.add("hello");
+        if (seen.length === 1) b.classList.add("hello-label");
+        window.setTimeout(() => b.classList.remove("hello", "hello-label"), seen.length === 1 ? 4000 : 2200);
+        io.unobserve(b);
+      }
+    }, { threshold: 1 });
+    const watch = () => document.querySelectorAll<HTMLElement>(".tc-info:not([data-watched])").forEach((b) => { b.dataset.watched = "1"; io.observe(b); });
     place();
-    const iv = window.setInterval(place, 1200);
+    watch();
+    const iv = window.setInterval(() => { place(); watch(); }, 1200);
     return () => {
       window.clearInterval(iv);
+      io.disconnect();
       document.querySelectorAll(".tc-info").forEach((b) => b.remove());
     };
   }, []);
@@ -580,7 +602,7 @@ export default function Guide() {
           </button>
         </p>
       )}
-      {open && !brief && touch && <p className="guide-hint">{explain ? "ⓘ is on: tap the small i on any part of the desk and I will explain it. Pick a topic above to hear it again." : "ⓘ is off: pick a topic above."}</p>}
+      {open && !brief && touch && <p className="guide-hint">{explain ? "ⓘ is on: tap my small face on any part of the desk and I will explain it. Pick a topic above to hear it again." : "ⓘ is off: pick a topic above."}</p>}
       {open && !touch && <p className="guide-hint">{explain ? muted ? "ⓘ is on and I'm muted: rest your pointer on a part of the page to see what it is." : "ⓘ is on: rest your pointer on a tile, the queue, the map or the feed and I will explain it once. Pick a topic above to hear it again." : "ⓘ is off: pick a topic above."}</p>}
       <style>{`.guide-hl{outline:2px dashed rgba(255,184,77,.85);outline-offset:3px;border-radius:6px}.guide-hint{margin:6px 10px 8px;font-size:12px;opacity:.8}.guide-look{background:none;border:1px solid rgba(255,255,255,.2);color:inherit;border-radius:999px;padding:1px 8px;font:inherit;cursor:pointer}`}</style>
       {replay && createPortal(
@@ -603,8 +625,8 @@ export default function Guide() {
         </button>,
         document.body,
       )}
-      <style>{`.tc-info{position:absolute;top:0;right:0;z-index:5;width:44px;height:44px;display:grid;place-items:start end;padding:6px;background:none;border:0;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}.tc-info span{width:18px;height:18px;border-radius:50%;display:grid;place-items:center;background:rgba(8,11,17,.55);border:1px solid rgba(255,184,77,.6);color:#ffb84d;font:600 11px/1 Georgia,serif;font-style:italic;opacity:.8;transition:background .15s,color .15s,opacity .15s}.tc-info:hover span,.tc-info:focus-visible span,.tc-info.on span{background:#ffb84d;color:#0b0f17;opacity:1}html[data-theme="day"] .tc-info span{background:rgba(251,245,234,.8);border-color:#6e4626;color:#6e4626}html[data-theme="day"] .tc-info:hover span,html[data-theme="day"] .tc-info.on span{background:#6e4626;color:#fbf5ea}.guide-replay{position:fixed;z-index:60;width:44px;height:44px;display:grid;place-items:center;background:none;border:0;padding:0;cursor:pointer}.guide-replay span{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;background:rgba(8,11,17,.85);border:1px solid rgba(255,184,77,.85);color:#ffb84d;font:600 13px/1 Georgia,serif;font-style:italic}.guide-replay:hover span,.guide-replay:focus-visible span{background:#ffb84d;color:#0b0f17}`}</style>
-      {tip && !open && <p className="guide-tip" role="status">Tap the small i on any part of the desk to hear what it is.</p>}
+      <style>{`.tc-info{position:absolute;top:0;right:0;z-index:5;width:44px;height:44px;display:flex;align-items:flex-start;justify-content:flex-end;gap:6px;padding:7px;background:none;border:0;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}.tc-face{flex:none;width:22px;height:22px;border-radius:50%;overflow:hidden;display:block;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.16);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);opacity:.55;transition:opacity .2s,transform .2s,box-shadow .2s}.tc-face svg{width:100%;height:100%;display:block}.tc-ask{position:absolute;right:36px;top:9px;white-space:nowrap;font:600 11px/18px var(--sans,system-ui);letter-spacing:.02em;padding:0 8px;border-radius:999px;color:var(--text,#f5ead8);background:rgba(8,11,17,.62);border:1px solid rgba(255,255,255,.12);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);opacity:0;transform:translateX(4px);pointer-events:none;transition:opacity .18s,transform .18s}.tc-info:hover .tc-face,.tc-info:focus-visible .tc-face,.tc-info.on .tc-face{opacity:1;transform:scale(1.08);box-shadow:0 0 0 3px rgba(244,185,66,.18)}.tc-info:hover .tc-ask,.tc-info:focus-visible .tc-ask,.tc-info.hello-label .tc-ask{opacity:1;transform:none}.tc-info.on .tc-face{box-shadow:0 0 0 3px rgba(244,185,66,.35)}.tc-info.hello .tc-face{opacity:.95;animation:tcHello 1.6s ease-out 1}@keyframes tcHello{0%{box-shadow:0 0 0 0 rgba(244,185,66,.55)}100%{box-shadow:0 0 0 12px rgba(244,185,66,0)}}@media (prefers-reduced-motion:reduce){.tc-info.hello .tc-face{animation:none}}html[data-theme="day"] .tc-face{background:rgba(255,255,255,.5);border-color:rgba(110,70,38,.25)}html[data-theme="day"] .tc-ask{background:rgba(251,245,234,.92);color:#3b2a1e;border-color:rgba(110,70,38,.25)}.guide-replay{position:fixed;z-index:60;width:44px;height:44px;display:grid;place-items:center;background:none;border:0;padding:0;cursor:pointer}.guide-replay span{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;background:rgba(8,11,17,.85);border:1px solid rgba(255,184,77,.85);color:#ffb84d;font:600 13px/1 Georgia,serif;font-style:italic}.guide-replay:hover span,.guide-replay:focus-visible span{background:#ffb84d;color:#0b0f17}`}</style>
+      {tip && !open && <p className="guide-tip" role="status">Tap my face on any part of the desk and I will explain it.</p>}
       <style>{`.guide-touch{max-width:calc(100vw - 20px)}.guide-touch .guide-grip{display:none}.guide-touch .guide-bar button{min-height:44px;min-width:44px}.guide-touch .guide-list{max-height:40vh;overflow:auto}.guide-touch .guide-list button{min-height:44px}.guide-tip{position:absolute;left:0;bottom:calc(100% + 8px);width:min(260px,80vw);margin:0;padding:8px 10px;border-radius:10px;background:rgba(8,11,17,.92);color:#fff;font-size:13px;border:1px solid rgba(255,184,77,.85)}.socdesk{-webkit-touch-callout:none}`}</style>
       {open && now && <p className="guide-text">{now === "welcome" ? WELCOME.text : now.startsWith("brief:") ? GUIDE.find((g) => g.id === now.slice(6))?.brief : GUIDE.find((g) => g.id === now)?.text}</p>}
     </div>
