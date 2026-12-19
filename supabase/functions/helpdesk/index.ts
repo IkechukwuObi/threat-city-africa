@@ -192,7 +192,7 @@ Deno.serve(async (req) => {
   // table is fetched with only the public key, the way any visitor could; each must come back empty.
   try {
     const anonKey = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
-    const PRIVATE = ["site_files?select=name&name=in.(helpdesk.json,quality.json,skeptic.json,changes.json,desk_ai.json,feedback.json,screens.json)", "helpdesk_log?select=id&limit=1", "admin_health?select=id&limit=1", "case_decisions?select=case_id&limit=1", "alert_subscribers?select=id&limit=1", "alert_consent_log?select=id&limit=1", "desk_runner?select=id&limit=1"];
+    const PRIVATE = ["site_files?select=name&name=in.(helpdesk.json,quality.json,skeptic.json,changes.json,desk_ai.json,feedback.json,screens.json,siza_registry.json)", "helpdesk_log?select=id&limit=1", "admin_health?select=id&limit=1", "case_decisions?select=case_id&limit=1", "alert_subscribers?select=id&limit=1", "alert_consent_log?select=id&limit=1", "desk_runner?select=id&limit=1"];
     const open: string[] = [];
     for (const q of PRIVATE) {
       const r = await fetch(`${URL_}/rest/v1/${q}`, { headers: { apikey: anonKey, "User-Agent": "threat-city-helpdesk/0.1 (portfolio research project)" } });
@@ -356,6 +356,65 @@ Deno.serve(async (req) => {
     log.push({ check_name: "screenshot", finding: "Could not take the screenshots", action: "None", after_state: String(e).slice(0, 160), result: "escalated", escalated: true });
   }
 
+  // 9. GitHub: is the clip maker able to run? Public read of the repository's workflows and last run.
+  try {
+    const gh = (path: string) => fetch(`https://api.github.com/repos/IkechukwuObi/threat-city-africa/${path}`, { headers: { "User-Agent": "threat-city-helpdesk/0.1 (portfolio research project)", Accept: "application/vnd.github+json" } }).then((r) => (r.ok ? r.json() : null));
+    const [wf, runs] = await Promise.all([gh("actions/workflows"), gh("actions/runs?per_page=1")]);
+    const flows = (wf?.workflows ?? []) as { name: string; state: string }[];
+    const off = flows.filter((f) => f.state !== "active");
+    const last = runs?.workflow_runs?.[0]?.created_at as string | undefined;
+    const days = last ? Math.round((now() - Date.parse(last)) / 864e5) : null;
+    log.push(off.length || (days !== null && days > 3)
+      ? { check_name: "github", finding: `GitHub Actions: ${off.length ? `${off.map((f) => `${f.name} is ${f.state}`).join(", ")}; ` : ""}last run ${days === null ? "unknown" : `${days} days ago`}. New voice clips wait until it runs`, action: "None: turning Actions back on is Ike's call", result: "escalated", escalated: true }
+      : { check_name: "github", finding: `GitHub Actions: ${flows.length} workflows active, last run ${days ?? "?"} days ago`, action: "None", result: "ok" });
+  } catch (e) {
+    log.push({ check_name: "github", finding: "Could not read GitHub Actions", action: "None", after_state: String(e).slice(0, 160), result: "not fixed" });
+  }
+
+  // 10. Early warnings: trends that point at a breakage before it happens, from the run history.
+  // A job whose run time keeps growing toward its 150 second limit, and a job whose error count is rising.
+  const predicted: { what: string; why: string; when: string }[] = [];
+  try {
+    const runs = await rest(`agent_runs?select=refresh,started_at,finished_at,errors&started_at=gte.${new Date(now() - 2 * 864e5).toISOString()}&order=started_at.desc&limit=2000`) as { refresh: string; started_at: string; finished_at: string | null; errors: number | null }[];
+    const byJob = new Map<string, typeof runs>();
+    for (const r of runs) if (r.finished_at) byJob.set(r.refresh, [...(byJob.get(r.refresh) ?? []), r]);
+    const med = (a: number[]) => { const b = [...a].sort((x, y) => x - y); return b.length ? b[Math.floor(b.length / 2)] : 0; };
+    for (const [job, rs] of byJob) {
+      if (rs.length < 12) continue;
+      const secs = rs.map((r) => (Date.parse(r.finished_at!) - Date.parse(r.started_at)) / 1000);
+      const recent = med(secs.slice(0, 4)), before = med(secs.slice(4, 16));
+      if (before > 0 && recent > before * 1.5 && recent > 60) {
+        const left = Math.max(0, 150 - recent);
+        predicted.push({ what: `${job} is slowing down`, why: `runs now take about ${Math.round(recent)} s, up from ${Math.round(before)} s; the limit is 150 s`, when: left < 30 ? "could start timing out within hours" : "worth a look this week" });
+      }
+      const errNow = rs.slice(0, 4).reduce((n, r) => n + (r.errors ?? 0), 0), errBefore = rs.slice(4, 16).reduce((n, r) => n + (r.errors ?? 0), 0) / 3;
+      if (errNow >= 2 && errNow > errBefore * 2) predicted.push({ what: `${job} errors are rising`, why: `${errNow} errors in its last 4 runs against about ${Math.round(errBefore)} before`, when: "likely to fail outright if it keeps climbing" });
+    }
+    log.push(predicted.length
+      ? { check_name: "predict", finding: `Early warning: ${predicted.map((p) => `${p.what} (${p.why}; ${p.when})`).join("; ")}`, action: "Flagged before it breaks", result: "escalated", escalated: true }
+      : { check_name: "predict", finding: `No job is slowing toward its limit or gathering errors (${byJob.size} jobs, last 2 days)`, action: "None", result: "ok" });
+  } catch (e) {
+    log.push({ check_name: "predict", finding: "Could not read the run history for trends", action: "None", after_state: String(e).slice(0, 160), result: "not fixed" });
+  }
+
+  // 11. Learning: every problem Siza finds becomes a permanent entry in her registry. Each run she
+  // marks whether it came back, so a problem that was fixed once is still watched for good.
+  let registry: { key: string; check: string; finding: string; first_seen: string; last_seen: string; times: number; status: string }[] = [];
+  try {
+    registry = ((await rest("site_files?select=body&name=eq.siza_registry.json"))[0]?.body?.entries ?? []) as typeof registry;
+    const norm = (t: string) => t.replace(/\d+([.,]\d+)?/g, "#").slice(0, 160);
+    const ran = new Set(log.map((l) => l.check_name));
+    for (const l of log.filter((x) => x.escalated)) {
+      const key = `${l.check_name}:${norm(l.finding)}`;
+      const e = registry.find((r) => r.key === key);
+      if (e) { e.last_seen = runAt; e.times++; e.status = "came back"; e.finding = l.finding.slice(0, 300); }
+      else registry.push({ key, check: l.check_name, finding: l.finding.slice(0, 300), first_seen: runAt, last_seen: runAt, times: 1, status: "new" });
+    }
+    for (const e of registry) if (e.last_seen !== runAt && ran.has(e.check)) e.status = "clear, still watched";
+    registry = registry.sort((a, b) => b.last_seen.localeCompare(a.last_seen)).slice(0, 300);
+    await rest("site_files?on_conflict=name", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify([{ name: "siza_registry.json", body: { agent: "Siza", updated_at: runAt, rule: "Every problem found is kept and re-checked on every run, even after it is fixed.", entries: registry }, generated_at: runAt, updated_at: runAt }]) });
+  } catch { /* the registry is a record; the checks above already ran */ }
+
   // The log, a summary file for the admin page, and Siza's own heartbeat.
   await rest("helpdesk_log", { method: "POST", headers: { Prefer: "return=minimal" }, // Every row carries the same keys: PostgREST refuses a batch whose rows differ ("All object keys
   // must match"), which silently stopped Siza's log from 16:33 to 19:00 on 19 Dec.
@@ -364,7 +423,7 @@ Deno.serve(async (req) => {
   const fixed = log.filter((l) => l.result === "fixed").length, esc = log.filter((l) => l.escalated).length;
   const summary = esc ? `${fixed} fixed, ${esc} need${esc === 1 ? "s" : ""} you: ${log.filter((l) => l.escalated).map((l) => l.finding).join("; ")}` : fixed ? `${fixed} fixed, nothing needs you.` : "All checks passed, nothing to fix.";
   const finished = new Date().toISOString();
-  await rest("site_files?on_conflict=name", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify([{ name: "helpdesk.json", body: { agent: "Siza", role: "Technical help desk", schedule: "every 15 minutes, at 3, 18, 33 and 48 past", last_run: runAt, summary, fixed, escalated: esc, checks: log, recent, screens, rules: "Fixes only runtime issues: re-runs a late job or a stale pull, puts a job back on its schedule, retries failing feeds. Texts the on-call phone when a pull stays stale. Hunts for real defects every run (empty files, totals that do not add up, raw HTML, mis-filed stories, a city view without headlines, agent lines that name details their record does not hold, pages down, front end errors) and flags them; it does not change code or data to fix them. Never changes code, secrets or billing, never deletes data. Escalates the rest." }, generated_at: finished, updated_at: finished }]) });
+  await rest("site_files?on_conflict=name", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify([{ name: "helpdesk.json", body: { agent: "Siza", role: "Technical help desk", schedule: "every 15 minutes, at 3, 18, 33 and 48 past", last_run: runAt, summary, fixed, escalated: esc, checks: log, recent, screens, briefing: { fixed: log.filter((l) => l.result === "fixed").map((l) => `${l.finding}: ${l.action}`), found: log.filter((l) => l.escalated && l.check_name !== "predict").map((l) => l.finding), predicted, needs_yes: log.filter((l) => l.escalated && /yes|Ike/.test(l.action)).map((l) => l.finding) }, registry_size: registry.length, rules: "Fixes only runtime issues: re-runs a late job or a stale pull, puts a job back on its schedule, retries failing feeds. Texts the on-call phone when a pull stays stale. Hunts for real defects every run (empty files, totals that do not add up, raw HTML, mis-filed stories, a city view without headlines, agent lines that name details their record does not hold, pages down, front end errors) and flags them; it does not change code or data to fix them. Never changes code, secrets or billing, never deletes data. Escalates the rest." }, generated_at: finished, updated_at: finished }]) });
   await rest("agent_runs", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify([{ agent: "Siza", refresh: "helpdesk", started_at: runAt, finished_at: finished, items: log.length, errors: esc, note: summary.slice(0, 300) }]) });
   // Siza's own place on the agent desk: status and last run, refreshed in soc.json each time. Read
   // fresh right before writing, so a refresh that ran meanwhile is kept.
