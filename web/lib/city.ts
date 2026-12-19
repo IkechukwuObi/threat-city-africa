@@ -544,11 +544,16 @@ export function shotsFor(
       .map((bld) => ({ bld, run: bld.runs.find((r) => r.match.test(product)) }))
       .find((x) => x.run);
     const target = hit?.bld ?? city.buildings[i % city.buildings.length];
-    // A flaw that finds nothing to break hits no building: it lands in the open, at the city centre.
-    const open = offset(city.center[0], city.center[1], clampToLand(city, (city.land[0] + city.land[1]) / 2), 400);
+    // Each flaw lands at its own place, so the view changes as new ones arrive. One that sector
+    // runs strikes that sector's tower, on its own face and height when several hit the same tower.
+    // One that finds nothing to break hits no building: it is pinned at its own real area of the
+    // city for display, and its card says the flaw is not tied to a place.
+    const sameTower = hit ? flaws.slice(0, i).filter((f) => city.buildings.find((bld) => bld.runs.some((r) => r.match.test(f.title)))?.id === target.id).length : 0;
+    const face = offset(target.lng, target.lat, (city.bearing + 90 + sameTower * 120) % 360, sameTower ? 35 : 0);
+    const open = spreadPoint(city, `flaw-${e.id}`);
     const spot = hit
-      ? { lng: target.lng, lat: target.lat, z: target.height * 0.7, label: target.name }
-      : { lng: open[0], lat: open[1], z: 0, label: `${city.name}, lower risk` };
+      ? { lng: face[0], lat: face[1], z: target.height * (0.7 - 0.15 * (sameTower % 3)), label: target.name }
+      : { lng: open[0], lat: open[1], z: 0, label: `${city.name}, lower risk, pinned for display, not where an attack happened` };
     const url = e.source_url?.startsWith("https://") ? e.source_url : null;
     const label = e.source_name || "CISA";
     return {
@@ -614,7 +619,9 @@ function noiseShot(city: City, lines: Shot[], top: Arc[], events: ThreatEvent[])
   const scans = events.filter((e) => e.kind === "network").length;
   if (!lines.length && !addrs && !za) return null;
   const countries = new Set(top.map((a) => a.iso2)).size;
-  const [lng, lat] = offset(city.center[0], city.center[1], clampToLand(city, (city.land[0] + city.land[1]) / 2), 6500);
+  // The edge it sits on moves round the city through the day, so it is not always in one spot.
+  const turn = (new Date().getUTCHours() * 0.381966) % 1;
+  const [lng, lat] = offset(city.center[0], city.center[1], clampToLand(city, city.land[0] + (city.land[1] - city.land[0]) * turn), 6500);
   const parts = [
     addrs ? `${n(addrs)} listed addresses from ${countries} countries` : null,
     za?.metric ? `${n(za.metric)} South African addresses` : null,

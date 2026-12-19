@@ -128,6 +128,8 @@ function naturalLook(m: maplibregl.Map, day: boolean) {
 
 /** The map's own suburb and village names wait until you zoom in; the main areas are named from
  * the start, and a click on any area name flies the camera there. */
+/** The camera circles the city steadily; alerts never pull it away (Ike asked for a steady hover). */
+const STEADY_HOVER = true as boolean;
 const AREA_LAYER = "tc-areas";
 function mainAreas(m: maplibregl.Map, day: boolean) {
   const layers = m.getStyle().layers ?? [];
@@ -1230,8 +1232,8 @@ export default function CityView({
     const m = mapRef.current;
     if (!m || !ready || !shot || focus) return;
     featStart.current = performance.now() + (still ? 0 : SETTLE);
-    // The intro holds one continuous orbit over the city; alerts land in it, the camera never jumps.
-    if (withDesk) return;
+    // The camera holds one continuous orbit over the city; alerts land in it, the camera never jumps.
+    if (STEADY_HOVER) return;
     const land = paths[shots.indexOf(shot)]?.at(-1);
     const centre: [number, number] =
       shot.domestic && land
@@ -1345,12 +1347,18 @@ export default function CityView({
   // The intro: swoop down from high above, then hover over the whole metro. The camera circles a
   // ring around the middle of the city's real areas, looking across it, so every part of the city
   // passes under it, with a gentle breathing zoom. Nothing else moves the camera while it plays.
+  // One steady hover, behind the desk and on the city view alike: after the swoop the camera circles
+  // the metro at a constant slow speed, at one height and one tilt, with no breathing zoom and no
+  // jumps. While you drag, zoom, rotate or open a place it stands still; when you let go it eases
+  // back into the circle from wherever you left it, never snapping.
+  const pauseRef = useRef(false);
+  pauseRef.current = !!focus || (!withDesk && !playing);
   useEffect(() => {
     const m = mapRef.current;
-    if (!m || !ready || !withDesk) return;
+    if (!m || !ready) return;
     const { centre, reachM } = metroSpan(city);
     // Wide enough to take in the metro, not the city centre: one zoom step out from the city view.
-    const base = cityZoom() - 0.6;
+    const base = withDesk ? cityZoom() - 0.6 : cityZoom() - 0.2;
     const ring = Math.min(9000, reachM * 0.45);
     const PITCH = 50;
     if (still) {
@@ -1364,16 +1372,44 @@ export default function CityView({
     let raf = 0;
     let last = 0;
     let bearing = startBrg;
+    let held = false;
+    let blend: { at: number; c: [number, number]; z: number; b: number; p: number } | null = null;
+    const BLEND = 4000;
     const t0 = performance.now() + SWOOP;
+    const ease = (t: number) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
     const hover = (now: number) => {
       raf = requestAnimationFrame(hover);
       if (now < t0) return;
-      const dt = last ? Math.min(64, now - last) : 16;
+      // Hands off while someone is moving the map or a place is open.
+      if (Date.now() - heldAt.current < (withDesk ? 8000 : 30000) || pauseRef.current || m.isMoving() && held) {
+        held = true;
+        last = 0;
+        return;
+      }
+      if (held) {
+        held = false;
+        const c = m.getCenter();
+        bearing = m.getBearing();
+        blend = { at: now, c: [c.lng, c.lat], z: m.getZoom(), b: m.getBearing(), p: m.getPitch() };
+      }
+      // Constant angular speed, measured in real time, so a slow frame never makes it lurch.
+      const dt = last ? Math.min(50, now - last) : 16;
       last = now;
-      bearing = (bearing + dt * 0.0035) % 360; // a full circle in about 100 seconds
-      const breathe = 0.2 * Math.sin((now - t0) / 9000);
-      // The camera looks at a point on the far side of the ring's middle, so the whole metro stays in view as it turns.
-      m.jumpTo({ center: at(bearing), bearing, zoom: base + breathe, pitch: PITCH });
+      bearing = (bearing + dt * 0.003) % 360; // a full circle in about two minutes
+      const target = at(bearing);
+      if (blend) {
+        const k = ease(Math.min(1, (now - blend.at) / BLEND));
+        let db = ((bearing - blend.b + 540) % 360) - 180;
+        m.jumpTo({
+          center: [blend.c[0] + (target[0] - blend.c[0]) * k, blend.c[1] + (target[1] - blend.c[1]) * k],
+          zoom: blend.z + (base - blend.z) * k,
+          pitch: blend.p + (PITCH - blend.p) * k,
+          bearing: blend.b + db * k,
+        });
+        if (k >= 1) blend = null;
+        return;
+      }
+      m.jumpTo({ center: target, bearing, zoom: base, pitch: PITCH });
     };
     raf = requestAnimationFrame(hover);
     return () => cancelAnimationFrame(raf);
@@ -1382,7 +1418,8 @@ export default function CityView({
 
   useEffect(() => {
     const m = mapRef.current;
-    if (!m || !ready || still || !playing || focus || withDesk) return;
+    // Replaced by the steady hover above: this stop-start tour changed direction every 16 seconds.
+    if (STEADY_HOVER || !m || !ready || still || !playing || focus || withDesk) return;
     let stop = 0;
     const id = window.setInterval(() => {
       if (m.isMoving() || Date.now() - heldAt.current < 30000 || Date.now() - hotAt.current < 20000) return;
