@@ -189,45 +189,76 @@ function speakOne(cue: Cue, mine: number, begin: () => void, onEnd: () => void) 
   if (useModel()) {
     // The first line waits for the model to download (about 92 MB, once); later lines are quick.
     const loading = ttsState().state !== 'ready';
+    let gaveUp = false;
     const wait = window.setTimeout(() => {
       if (mine !== run || finished) return;
       // Taking too long: show the line and let the device voice read it.
+      gaveUp = true;
+      report(`Voice check: a ${who} line took too long to make on this device`);
       device(line, voice, mine, onStart, finish);
     }, loading ? 120000 : 30000);
     // Show the caption while the line is made, if it is not ready at once.
-    const early = window.setTimeout(() => mine === run && onStart(), isMade(line, who) ? 1500 : 600);
-    synth(line, who)
-      .then((url) => {
-        clearTimeout(wait);
-        clearTimeout(early);
-        if (mine !== run || finished) return;
-        const a = audio();
-        a.onended = finish;
-        a.onerror = () => {
-          report(`Voice check: a ${who} line was made but would not play`);
-          finish();
-        };
-        a.onloadedmetadata = () => {
+    // Long lines are made a sentence at a time, so the first sentence plays while the rest are made.
+    const parts = chunks(line);
+    parts.forEach((p) => synth(p, who).catch(() => undefined));
+    const early = window.setTimeout(() => mine === run && onStart(), isMade(parts[0], who) ? 1500 : 600);
+    let k = 0;
+    const playPart = () => {
+      if (mine !== run || finished || gaveUp) return;
+      if (k >= parts.length) return finish();
+      const part = parts[k++];
+      synth(part, who)
+        .then((url) => {
+          clearTimeout(wait);
+          clearTimeout(early);
+          if (mine !== run || finished || gaveUp) return;
+          const a = audio();
+          a.onended = () => {
+            clearTimeout(guard);
+            playPart();
+          };
+          a.onerror = () => {
+            report(`Voice check: a ${who} line was made but would not play`);
+            finish();
+          };
+          a.onloadedmetadata = () => {
+            clearTimeout(guard);
+            guard = window.setTimeout(finish, (isFinite(a.duration) ? a.duration * 1000 : lineBudgetMs(part)) + 30000);
+          };
+          a.src = url;
+          a.currentTime = 0;
+          a.muted = false;
+          onStart();
           clearTimeout(guard);
-          guard = window.setTimeout(finish, (isFinite(a.duration) ? a.duration * 1000 : lineBudgetMs(line)) + 4000);
-        };
-        a.src = url;
-        a.currentTime = 0;
-        a.muted = false;
-        onStart();
-        guard = window.setTimeout(finish, lineBudgetMs(line) + 8000);
-        a.play().catch(() => device(line, voice, mine, onStart, finish));
-      })
-      .catch(() => {
-        clearTimeout(wait);
-        clearTimeout(early);
-        if (mine !== run || finished) return;
-        device(line, voice, mine, onStart, finish);
-      });
+          guard = window.setTimeout(finish, lineBudgetMs(part) + 30000);
+          a.play().catch(() => (k === 1 ? device(line, voice, mine, onStart, finish) : finish()));
+        })
+        .catch(() => {
+          clearTimeout(wait);
+          clearTimeout(early);
+          if (mine !== run || finished || gaveUp) return;
+          // The first sentence failed: the device voice reads the whole line. Later: move on.
+          if (k === 1) device(line, voice, mine, onStart, finish);
+          else finish();
+        });
+    };
+    playPart();
     return;
   }
   guard = window.setTimeout(() => finish(), lineBudgetMs(line));
   device(line, voice, mine, onStart, finish);
+}
+
+/** A line split into sentences, short ones kept with the next, for sentence by sentence voicing. */
+export function chunks(line: string): string[] {
+  const out: string[] = [];
+  for (const s of line.split(/(?<=[.!?])\s+(?=[A-Z0-9"'])/)) {
+    const t = s.trim();
+    if (!t) continue;
+    if (out.length && out[out.length - 1].length < 40) out[out.length - 1] += ` ${t}`;
+    else out.push(t);
+  }
+  return out.length ? out : [line];
 }
 
 /** The browser's own voice, for a device that cannot run the model. */
@@ -282,7 +313,7 @@ export function speakLines(
       const cue = queue[i++];
       // Make the next line while this one plays, so there is no gap between lines.
       const after = queue[i];
-      if (after && useModel()) synth(cueText(after), cueAgent(after) ?? cueVoice(after)).catch(() => undefined);
+      if (after && useModel()) for (const p of chunks(cueText(after))) synth(p, cueAgent(after) ?? cueVoice(after)).catch(() => undefined);
       // If the voice fails or ends at once, hold the caption long enough to read (about 180 words a minute).
       let shown = Date.now();
       const words = cueText(cue).split(/\s+/).length;
@@ -305,7 +336,7 @@ export function speakLines(
 /** Make the first lines of a case ahead of time, once the model is already on this device. */
 export function preloadCues(cues: Cue[]) {
   if (typeof window === 'undefined' || ttsState().state !== 'ready') return;
-  for (const c of cues) synth(cueText(c), cueAgent(c) ?? cueVoice(c)).catch(() => undefined);
+  for (const c of cues) for (const p of chunks(cueText(c))) synth(p, cueAgent(c) ?? cueVoice(c)).catch(() => undefined);
 }
 
 /** Call inside the click that turns narration on: some phones only allow speech that starts from a tap. */

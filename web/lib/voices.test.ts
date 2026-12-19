@@ -26,3 +26,11 @@ describe('agent voices', () => {
     expect(checkVoices(['Izwi'], { cases: [] }, { engine: 'Kokoro 82M' }).every((x) => x.ok)).toBe(true);
   });
 });
+
+describe('sentence chunks', () => {
+  it('splits a long line by sentence and keeps short ones together', async () => {
+    const { chunks } = await import('./voice');
+    expect(chunks('Scored 88. Case opened from a new finding on the CISA list today. It stays high.')).toEqual(['Scored 88. Case opened from a new finding on the CISA list today.', 'It stays high.']);
+    expect(chunks('One line only')).toEqual(['One line only']);
+  });
+});

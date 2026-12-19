@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from 'react';
 import { getLive } from '@/lib/live';
 import { AGENT_VOICES, ENGINE, type AgentVoice } from '@/lib/voices';
 import { loadTts, onTts, synth, ttsState, ttsSupported } from '@/lib/tts';
-import { speakLines, stopSpeaking, unlockSpeech } from '@/lib/voice';
+import { chunks, speakLines, stopSpeaking, unlockSpeech } from '@/lib/voice';
 import type { Soc, SocCase } from '@/lib/types';
 
 const rank: Record<string, number> = { critical: 0, high: 1, medium: 2 };
@@ -99,7 +99,7 @@ export default function VoiceTest() {
     for (let i = 0; i < lines.length; i++) {
       setSweep(`Voicing line ${i + 1} of ${lines.length} (case ${lines[i].c}, ${lines[i].agent})`);
       try {
-        await synth(lines[i].text, lines[i].agent);
+        for (const part of chunks(lines[i].text)) await synth(part, lines[i].agent);
         ok++;
       } catch {
         bad.push(`${lines[i].c} ${lines[i].agent}`);
