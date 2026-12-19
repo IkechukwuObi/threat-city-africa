@@ -35,7 +35,13 @@ type Closed = { id: string; title: string; reason?: string; closed_at: string; o
 type Line = { agent: string; item: string; text: string };
 type Improvement = { at: string; by: string; kind: "tweak" | "improvement"; text: string; why: string; size: "small, reversible" | "needs Ike's yes"; status: string };
 
-const kindOf = (t: string) => t.replace(/: listed addresses in .*/i, "").replace(/ under active exploitation$/i, ": exploited flaw").replace(/^Busiest scanning ranges.*/i, "Scanning ranges").trim();
+// The kind of case, not its exact story: blocklist cases by what the addresses do, the rest by type.
+const kindOf = (t: string) =>
+  /: listed addresses in /i.test(t) ? t.replace(/: listed addresses in .*/i, "").trim()
+  : / under active exploitation$/i.test(t) ? "Exploited flaws"
+  : /^Busiest scanning ranges/i.test(t) ? "Busy scanning ranges"
+  : /addresses on public blocklists/i.test(t) ? "South African listed addresses"
+  : "Breach and news reports";
 const n = (x: number) => x.toLocaleString("en-US");
 const plural = (x: number, one: string, many = `${one}s`) => `${n(x)} ${x === 1 ? one : many}`;
 const median = (a: number[]) => { const b = [...a].sort((x, y) => x - y); return b.length ? b[Math.floor(b.length / 2)] : 0; };
@@ -44,8 +50,9 @@ function weekStats(open: Case[], closed: Closed[], from: number, to: number) {
   const inRange = (iso: string) => { const t = Date.parse(iso); return t >= from && t < to; };
   const opened = [...open, ...closed].filter((c) => inRange(c.opened_at)).length;
   const done = closed.filter((c) => inRange(c.closed_at));
-  const noise = done.filter((c) => /noise|duplicate/i.test(c.reason ?? "")).length;
-  return { opened, closed: done.length, noise, median_hours_to_close: Math.round(median(done.map((c) => (c.minutes_open ?? (Date.parse(c.closed_at) - Date.parse(c.opened_at)) / 6e4) / 60)) * 10) / 10 };
+  const noise = done.filter((c) => /noise/i.test(c.reason ?? "")).length;
+  const duplicates = done.filter((c) => /duplicate/i.test(c.reason ?? "")).length;
+  return { opened, closed: done.length, noise, duplicates, median_hours_to_close: Math.round(median(done.map((c) => (c.minutes_open ?? (Date.parse(c.closed_at) - Date.parse(c.opened_at)) / 6e4) / 60)) * 10) / 10 };
 }
 
 Deno.serve(async (req) => {
@@ -67,14 +74,18 @@ Deno.serve(async (req) => {
   const last = weekStats(open, closed, now - day, now + 1);
   const waiting = ((soc?.approvals ?? []) as { needs?: string; decision?: string }[]).filter((a) => a.needs === "human" && (a.decision ?? "waiting") === "waiting").length;
   const bySev = ["critical", "high", "medium"].map((s) => [s, open.filter((c) => c.severity === s).length] as const).filter(([, k]) => k);
-  lines.push({ agent: "Gcina", item: "Last 24 hours", text: `In the last 24 hours we opened ${plural(last.opened, "case")} and closed ${n(last.closed)}${last.noise ? `, ${n(last.noise)} of them as noise` : ""}. ${plural(open.length, "case is", "cases are")} open${bySev.length ? `: ${bySev.map(([s, k]) => `${n(k)} ${s}`).join(", ")}` : ""}. ${waiting ? `${plural(waiting, "case waits", "cases wait")} on Martin.` : "Nothing waits on Martin."}` });
+  lines.push({ agent: "Gcina", item: "Last 24 hours", text: `In the last 24 hours we opened ${plural(last.opened, "case")} and closed ${n(last.closed)}${last.noise ? `, ${n(last.noise)} of them as noise` : ""}${last.duplicates ? `${last.noise ? " and" : ","} ${n(last.duplicates)} as duplicates of a story already open` : ""}. ${plural(open.length, "case is", "cases are")} open${bySev.length ? `: ${bySev.map(([s, k]) => `${n(k)} ${s}`).join(", ")}` : ""}. ${waiting ? `${plural(waiting, "case waits", "cases wait")} on Martin.` : "Nothing waits on Martin."}` });
 
   // 2. Repeated patterns (Lwazi profiles behaviour): the kinds of case that keep coming back this week.
   const week = [...open, ...closed].filter((c) => Date.parse(c.opened_at) >= now - 7 * day);
   const kinds = new Map<string, number>();
   for (const c of week) kinds.set(kindOf(c.title), (kinds.get(kindOf(c.title)) ?? 0) + 1);
   const top = [...kinds].sort((a, b) => b[1] - a[1]).slice(0, 3).filter(([, k]) => k >= 3);
-  lines.push({ agent: "Lwazi", item: "Patterns", text: top.length ? `What keeps coming back this week: ${top.map(([k, c]) => `${k.toLowerCase()} (${n(c)} cases)`).join(", ")}.` : "No kind of case came back three times or more this week." });
+  const stories = new Map<string, number>();
+  for (const c of week) stories.set(c.title, (stories.get(c.title) ?? 0) + 1);
+  const repeat = [...stories].sort((a, b) => b[1] - a[1])[0];
+  const repeatLine = repeat && repeat[1] >= 5 ? ` One story was opened as a new case ${n(repeat[1])} times this week: ${repeat[0]}. That is a duplicate problem, not a real pattern.` : "";
+  lines.push({ agent: "Lwazi", item: "Patterns", text: (top.length ? `What keeps coming back this week: ${top.map(([k, c]) => `${k.toLowerCase()} (${n(c)} cases)`).join(", ")}.` : "No kind of case came back three times or more this week.") + repeatLine });
 
   // 3. Noisy sources and false alarms (Lindela watches the sources; Buza's closes as noise).
   const noisyKinds = new Map<string, number>();
@@ -98,13 +109,14 @@ Deno.serve(async (req) => {
   // 6. One platform improvement a day (Siza), from what actually went wrong or slowed the agents.
   const entries = ((registry?.entries ?? []) as { check: string; finding: string; times: number; status: string }[]);
   const recurring = entries.filter((e) => e.status !== "clear, still watched").sort((a, b) => b.times - a.times)[0];
+  const bigger = (e: { check: string; finding: string }) => ["access", "github"].includes(e.check) || /policy|Ike|code/i.test(e.finding);
   const slow = [...new Set(runs.map((r) => r.refresh))].map((job) => {
     const secs = runs.filter((r) => r.refresh === job && r.finished_at).map((r) => (Date.parse(r.finished_at!) - Date.parse(r.started_at)) / 1000);
     return { job, secs: median(secs) };
   }).sort((a, b) => b.secs - a.secs)[0];
   const errs = runs.reduce((k, r) => k + (r.errors ?? 0), 0);
   let imp: Improvement;
-  if (recurring) imp = { at, by: "Siza", kind: "improvement", text: `Fix the cause of a problem that keeps coming back: ${recurring.finding.slice(0, 160)}`, why: `seen ${n(recurring.times)} times`, size: /policy|Ike|code/i.test(recurring.finding) ? "needs Ike's yes" : "small, reversible", status: "proposed" };
+  if (recurring) imp = { at, by: "Siza", kind: "improvement", text: `Fix the cause of an open problem: ${recurring.finding.slice(0, 160)}`, why: recurring.times > 1 ? `I have seen it ${n(recurring.times)} times` : "I found it on my last run", size: bigger(recurring) ? "needs Ike's yes" : "small, reversible", status: "proposed" };
   else if (down.length) imp = { at, by: "Siza", kind: "improvement", text: `Add a backup source for ${down[0].name}`, why: "it is not answering cleanly", size: "needs Ike's yes", status: "proposed" };
   else if (slow && slow.secs > 60) imp = { at, by: "Siza", kind: "improvement", text: `Speed up ${slow.job}`, why: `its runs take about ${Math.round(slow.secs)} s of a 150 s limit`, size: "needs Ike's yes", status: "proposed" };
   else imp = { at, by: "Siza", kind: "improvement", text: "Add one more independent news source for South African breaches", why: `the agents ran ${plural(runs.length, "job")} with ${plural(errs, "error")} in 24 hours, so the best gain is wider coverage`, size: "needs Ike's yes", status: "proposed" };
