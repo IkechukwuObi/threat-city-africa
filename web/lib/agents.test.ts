@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { agentCases, beatsFor, guideLines, PLAN, supervise, type Beat } from "./agents";
-import { GUIDE } from "./guide";
+import { GUIDE, WELCOME } from "./guide";
 
 const now = new Date("2026-12-16T12:34:00Z");
 const ago = (m: number) => new Date(+now - m * 6e4).toISOString();
@@ -64,7 +64,7 @@ describe("supervisor", () => {
 describe("guide lines for the voice step", () => {
   it("reads every guide line from the source, exactly as the site speaks it", () => {
     const src = readFileSync(join(__dirname, "guide.ts"), "utf8");
-    expect(guideLines(src)).toEqual(GUIDE.map((g) => g.text));
+    expect(guideLines(src)).toEqual([...GUIDE.flatMap((g) => (g.brief ? [g.text, g.brief] : [g.text])), WELCOME.text]);
   });
 });
 

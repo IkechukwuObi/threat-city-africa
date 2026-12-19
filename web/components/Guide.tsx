@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { GUIDE } from "@/lib/guide";
+import { GUIDE, WELCOME } from "@/lib/guide";
 import { createPortal } from "react-dom";
-import { armSpeechUnlock, isCaseReading, speakLines, stopSpeaking, unlockSpeech } from "@/lib/voice";
+import { armSpeechUnlock, isCaseReading, isSpeaking, speakLines, speechUnlocked, stopSpeaking, unlockSpeech } from "@/lib/voice";
 
 /** Izwi's guide: a see-through panel you can drag anywhere. On a laptop she explains the part the
  * pointer rests on; on a phone, the part that is pressed and held. */
@@ -70,79 +70,55 @@ const SPEAK: [string, string][] = [
   [".sd-head", "fresh"],
 ];
 
-type Spot = { id: string; x: number; y: number; label: string };
-
-/** Where each speaker sits right now: the top right corner of its section, if on screen. */
-function spots(): Spot[] {
-  const out: Spot[] = [];
-  const W = window.innerWidth;
-  const H = window.innerHeight;
-  for (const [sel, id] of SPEAK) {
-    const el = [...document.querySelectorAll(sel)].find((e) => {
-      const r = e.getBoundingClientRect();
-      return r.width > 16 && r.height > 12 && !e.closest(".guide");
-    });
-    if (!el) continue;
-    const r = el.getBoundingClientRect();
-    if (r.bottom < 10 || r.top > H - 10) continue;
-    // A roomy section gets the speaker in its top right corner; a short or narrow one (a single
-    // line, a chip) gets it just beside its right edge, centred on it.
-    const roomy = r.height >= 56 && r.width >= 120;
-    let x = roomy ? Math.min(r.right, W) - 46 : r.right + 2;
-    let y = roomy ? Math.max(r.top, 0) + 2 : r.top + r.height / 2 - 22;
-    if (x > W - 44) x = Math.min(r.right, W) - 46;
-    y = Math.min(Math.max(y, 0), H - 44);
-    const g = GUIDE.find((t) => t.id === id);
-    out.push({ id, x: Math.max(2, x), y, label: g?.label ?? id });
-  }
-  return out;
-}
-
-function Speakers({ onSay, speaking }: { onSay: (id: string) => void; speaking: string | null }) {
-  const [list, setList] = useState<Spot[]>([]);
+/** A small "i" on each part of the desk: it sits inside the part, so it scrolls with it and never
+ * floats or lags while the page moves. A tap or click on it plays that part's explanation. */
+function InfoDots({ onSay, speaking }: { onSay: (id: string) => void; speaking: string | null }) {
+  const sayRef = useRef(onSay);
+  sayRef.current = onSay;
   useEffect(() => {
-    let raf = 0;
-    const update = () => {
-      cancelAnimationFrame(raf);
-      raf = requestAnimationFrame(() => setList(spots()));
+    const place = () => {
+      const used = new Set<Element>();
+      for (const [sel, id] of SPEAK) {
+        const el = [...document.querySelectorAll(sel)].find((e) => {
+          const r = e.getBoundingClientRect();
+          return r.width > 40 && r.height > 18 && !e.closest(".guide") && !used.has(e);
+        }) as HTMLElement | undefined;
+        if (!el) continue;
+        used.add(el);
+        if (el.querySelector(`:scope > .tc-info[data-speak="${id}"]`)) continue;
+        if (getComputedStyle(el).position === "static") el.style.position = "relative";
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "tc-info";
+        // The news banner keeps its pause button in the corner, so its i sits just left of it.
+        if (id === "news") b.style.right = "84px";
+        b.dataset.speak = id;
+        const label = GUIDE.find((t) => t.id === id)?.label ?? id;
+        b.setAttribute("aria-label", `Explain: ${label}`);
+        b.title = `Explain: ${label}`;
+        b.innerHTML = "<span aria-hidden=\"true\">i</span>";
+        const stop = (e: Event) => e.stopPropagation();
+        b.addEventListener("pointerdown", stop);
+        b.addEventListener("click", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          unlockSpeech();
+          sayRef.current(id);
+        });
+        el.appendChild(b);
+      }
     };
-    update();
-    const iv = window.setInterval(update, 1500);
-    window.addEventListener("scroll", update, { capture: true, passive: true });
-    window.addEventListener("resize", update);
+    place();
+    const iv = window.setInterval(place, 1200);
     return () => {
-      cancelAnimationFrame(raf);
       window.clearInterval(iv);
-      window.removeEventListener("scroll", update, { capture: true });
-      window.removeEventListener("resize", update);
+      document.querySelectorAll(".tc-info").forEach((b) => b.remove());
     };
   }, []);
-  return createPortal(
-    <div className="guide-speakers">
-      {list.map((s) => (
-        <button
-          key={s.id}
-          type="button"
-          className={`guide-speaker ${speaking === s.id ? "on" : ""}`}
-          data-speak={s.id}
-          style={{ left: s.x, top: s.y }}
-          aria-label={`Listen: ${s.label}`}
-          title={`Listen: ${s.label}`}
-          onClick={(e) => {
-            e.stopPropagation();
-            unlockSpeech();
-            onSay(s.id);
-          }}
-        >
-          <span aria-hidden>
-            <svg viewBox="0 0 24 24" width="15" height="15"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor" /><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
-          </span>
-        </button>
-      ))}
-      <style>{`.guide-speakers{position:fixed;inset:0;pointer-events:none;z-index:61}.guide-speaker{position:fixed;width:44px;height:44px;display:grid;place-items:center;background:none;border:0;padding:0;cursor:pointer;pointer-events:auto;-webkit-tap-highlight-color:transparent}.guide-speaker span{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:rgba(8,11,17,.82);border:1px solid rgba(255,184,77,.85);color:#ffb84d}.guide-speaker:hover span,.guide-speaker:focus-visible span,.guide-speaker.on span{background:#ffb84d;color:#0b0f17}`}</style>
-    </div>,
-    document.body,
-  );
+  useEffect(() => {
+    document.querySelectorAll<HTMLElement>(".tc-info").forEach((b) => b.classList.toggle("on", b.dataset.speak === speaking));
+  }, [speaking]);
+  return null;
 }
 
 function explainFor(t: Element | null): { id: string; host: Element } | null {
@@ -153,6 +129,7 @@ function explainFor(t: Element | null): { id: string; host: Element } | null {
   }
   return null;
 }
+
 
 /** Izwi as a small character: headset, bright eyes, a mouth that moves while she talks. */
 function IzwiFace() {
@@ -290,7 +267,7 @@ export default function Guide() {
       // A case being read aloud comes first: she stays quiet, and explains this part another time.
       if (mutedRef.current || fresh || isCaseReading()) {
         const r = host.getBoundingClientRect();
-        setReplay({ id, x: Math.min(window.innerWidth - 48, r.right - 46), y: Math.max(4, r.top + 2) });
+        void r;
         return;
       }
       timer = window.setTimeout(() => {
@@ -395,6 +372,81 @@ export default function Guide() {
     };
   }, [ok, explain, touch]);
 
+  // The desk's welcome: Izwi says what Threat City is, once a visit, as soon as the browser lets
+  // sound play (it needs a first tap). If something else is speaking, she waits her turn.
+  useEffect(() => {
+    if (!ok) return;
+    let tries = 0;
+    let timer: number | undefined;
+    const done = () => { try { return sessionStorage.getItem("tc-welcome") === "1"; } catch { return false; } };
+    const go = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        if (done() || mutedRef.current || !document.querySelector(".socdesk")) return;
+        if (isSpeaking() || isCaseReading()) {
+          if (++tries < 45) go();
+          return;
+        }
+        try { sessionStorage.setItem("tc-welcome", "1"); } catch { /* */ }
+        setNow("welcome");
+        speakLines([{ text: WELCOME.text, voice: "anchor", agent: "Izwi", anyVoice: true }], () => undefined, () => setNow((n) => (n === "welcome" ? null : n)));
+      }, tries ? 2000 : 450);
+    };
+    if (speechUnlocked()) go();
+    window.addEventListener("tc-voice-unlocked", go);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("tc-voice-unlocked", go);
+    };
+  }, [ok]);
+
+  // Scroll briefs: when a part of the desk settles into view, Izwi says in one short line what it
+  // is, once per part per visit. Only after the welcome, never over other narration, never muted.
+  useEffect(() => {
+    if (!ok || !explain) return;
+    let said: string[] = [];
+    try { said = JSON.parse(sessionStorage.getItem("tc-brief-said") ?? "[]"); } catch { /* */ }
+    let timer: number | undefined;
+    const pick = () => {
+      const H = window.innerHeight;
+      let best: { id: string; area: number } | null = null;
+      for (const [sel, id] of SPEAK) {
+        if (said.includes(id)) continue;
+        if (!GUIDE.find((g) => g.id === id)?.brief) continue;
+        const el = [...document.querySelectorAll(sel)].find((e) => e.getBoundingClientRect().width > 40 && !e.closest(".guide"));
+        if (!el) continue;
+        const r = el.getBoundingClientRect();
+        // The part must cross the middle of the screen and be mostly on it.
+        if (r.top > H * 0.55 || r.bottom < H * 0.3) continue;
+        const shown = Math.min(r.bottom, H) - Math.max(r.top, 0);
+        if (shown < Math.min(r.height, H) * 0.6) continue;
+        const area = r.width * r.height;
+        if (!best || area < best.area) best = { id, area };
+      }
+      return best?.id ?? null;
+    };
+    const settle = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        let welcomed = false;
+        try { welcomed = sessionStorage.getItem("tc-welcome") === "1"; } catch { /* */ }
+        if (!welcomed || !speechUnlocked() || mutedRef.current || isSpeaking() || isCaseReading()) return;
+        const id = pick();
+        if (!id) return;
+        said.push(id);
+        try { sessionStorage.setItem("tc-brief-said", JSON.stringify(said)); } catch { /* */ }
+        const g = GUIDE.find((x) => x.id === id)!;
+        setNow(`brief:${id}`);
+        speakLines([{ text: g.brief!, voice: "anchor", agent: "Izwi", anyVoice: true }], () => undefined, () => setNow((n) => (n === `brief:${id}` ? null : n)));
+      }, 900);
+    };
+    document.addEventListener("scroll", settle, { capture: true, passive: true });
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("scroll", settle, { capture: true });
+    };
+  }, [ok, explain]);
+
   if (!ok) return null;
 
   const clamp = (x: number, y: number) => {
@@ -456,7 +508,7 @@ export default function Guide() {
 
   return (
     <div ref={box} className={`guide ${touch ? "guide-touch" : ""} ${open ? "" : "guide-min"} ${now ? "guide-speaking" : ""} ${dragging ? "guide-dragging" : ""}`} style={style} role="complementary" aria-label="Guide">
-      {explain && <Speakers onSay={(id) => say(id, true)} speaking={now} />}
+      {explain && <InfoDots onSay={(id) => { if (nowRef.current === id) { stopSpeaking(); setNow(null); } else say(id, true); }} speaking={now} />}
       <div className="guide-bar" onPointerDown={down} onPointerMove={move} onPointerUp={up}>
         <span className="guide-face" title="Izwi: tap me, or drag me anywhere">
           <IzwiFace />
@@ -528,7 +580,7 @@ export default function Guide() {
           </button>
         </p>
       )}
-      {open && !brief && touch && <p className="guide-hint">{explain ? "ⓘ is on: tap a speaker on any part of the desk, or press and hold the part, and I will explain it. Pick a topic above to hear it again." : "ⓘ is off: pick a topic above."}</p>}
+      {open && !brief && touch && <p className="guide-hint">{explain ? "ⓘ is on: tap the small i on any part of the desk and I will explain it. Pick a topic above to hear it again." : "ⓘ is off: pick a topic above."}</p>}
       {open && !touch && <p className="guide-hint">{explain ? muted ? "ⓘ is on and I'm muted: rest your pointer on a part of the page to see what it is." : "ⓘ is on: rest your pointer on a tile, the queue, the map or the feed and I will explain it once. Pick a topic above to hear it again." : "ⓘ is off: pick a topic above."}</p>}
       <style>{`.guide-hl{outline:2px dashed rgba(255,184,77,.85);outline-offset:3px;border-radius:6px}.guide-hint{margin:6px 10px 8px;font-size:12px;opacity:.8}.guide-look{background:none;border:1px solid rgba(255,255,255,.2);color:inherit;border-radius:999px;padding:1px 8px;font:inherit;cursor:pointer}`}</style>
       {replay && createPortal(
@@ -551,10 +603,10 @@ export default function Guide() {
         </button>,
         document.body,
       )}
-      <style>{`.guide-replay{position:fixed;z-index:60;width:44px;height:44px;display:grid;place-items:center;background:none;border:0;padding:0;cursor:pointer}.guide-replay span{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;background:rgba(8,11,17,.85);border:1px solid rgba(255,184,77,.85);color:#ffb84d;font:600 13px/1 Georgia,serif;font-style:italic}.guide-replay:hover span,.guide-replay:focus-visible span{background:#ffb84d;color:#0b0f17}`}</style>
-      {tip && !open && <p className="guide-tip" role="status">Tap a speaker on any part of the desk to hear what it is, or press and hold the part.</p>}
+      <style>{`.tc-info{position:absolute;top:0;right:0;z-index:5;width:44px;height:44px;display:grid;place-items:start end;padding:6px;background:none;border:0;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}.tc-info span{width:18px;height:18px;border-radius:50%;display:grid;place-items:center;background:rgba(8,11,17,.55);border:1px solid rgba(255,184,77,.6);color:#ffb84d;font:600 11px/1 Georgia,serif;font-style:italic;opacity:.8;transition:background .15s,color .15s,opacity .15s}.tc-info:hover span,.tc-info:focus-visible span,.tc-info.on span{background:#ffb84d;color:#0b0f17;opacity:1}html[data-theme="day"] .tc-info span{background:rgba(251,245,234,.8);border-color:#6e4626;color:#6e4626}html[data-theme="day"] .tc-info:hover span,html[data-theme="day"] .tc-info.on span{background:#6e4626;color:#fbf5ea}.guide-replay{position:fixed;z-index:60;width:44px;height:44px;display:grid;place-items:center;background:none;border:0;padding:0;cursor:pointer}.guide-replay span{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;background:rgba(8,11,17,.85);border:1px solid rgba(255,184,77,.85);color:#ffb84d;font:600 13px/1 Georgia,serif;font-style:italic}.guide-replay:hover span,.guide-replay:focus-visible span{background:#ffb84d;color:#0b0f17}`}</style>
+      {tip && !open && <p className="guide-tip" role="status">Tap the small i on any part of the desk to hear what it is.</p>}
       <style>{`.guide-touch{max-width:calc(100vw - 20px)}.guide-touch .guide-grip{display:none}.guide-touch .guide-bar button{min-height:44px;min-width:44px}.guide-touch .guide-list{max-height:40vh;overflow:auto}.guide-touch .guide-list button{min-height:44px}.guide-tip{position:absolute;left:0;bottom:calc(100% + 8px);width:min(260px,80vw);margin:0;padding:8px 10px;border-radius:10px;background:rgba(8,11,17,.92);color:#fff;font-size:13px;border:1px solid rgba(255,184,77,.85)}.socdesk{-webkit-touch-callout:none}`}</style>
-      {open && now && <p className="guide-text">{GUIDE.find((g) => g.id === now)?.text}</p>}
+      {open && now && <p className="guide-text">{now === "welcome" ? WELCOME.text : now.startsWith("brief:") ? GUIDE.find((g) => g.id === now.slice(6))?.brief : GUIDE.find((g) => g.id === now)?.text}</p>}
     </div>
   );
 }

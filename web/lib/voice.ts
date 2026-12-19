@@ -41,6 +41,8 @@ const cueAgent = (c: Cue): string | undefined => (typeof c === 'string' ? undefi
 // A case being read is the top priority: Izwi's hover explanations wait while it plays.
 let caseReading = false;
 /** Mark a case read as playing or finished. Hover explanations are skipped while it plays. */
+let busy = false;
+
 export function setCaseReading(on: boolean) {
   caseReading = on;
 }
@@ -178,6 +180,7 @@ if (typeof window !== 'undefined' && speechSupported()) {
 export function stopSpeaking(token?: number) {
   if (token !== undefined && token !== run) return;
   run++;
+  busy = false;
   if (speechSupported()) window.speechSynthesis.cancel();
   if (player) {
     player.pause();
@@ -342,6 +345,12 @@ export function speakLines(
     onDone();
     return mine;
   }
+  busy = true;
+  const finished = onDone;
+  onDone = () => {
+    if (mine === run) busy = false;
+    finished();
+  };
   loadClips().then(() => {
     let i = 0;
     const next = () => {
@@ -410,13 +419,17 @@ export function unlockSpeech() {
     const a = audio();
     if (a.src && a.src !== SILENT && !a.paused) {
       unlocked = true; // a line is already playing, so the player is unlocked
+      window.dispatchEvent(new Event('tc-voice-unlocked'));
     } else {
       unlocking = true;
       const before = a.src;
       a.muted = true;
       a.src = SILENT;
       a.play()
-        .then(() => { unlocked = true; })
+        .then(() => {
+          unlocked = true;
+          window.dispatchEvent(new Event('tc-voice-unlocked'));
+        })
         .catch(() => undefined)
         .finally(() => {
           unlocking = false;
@@ -447,6 +460,11 @@ export function armSpeechUnlock(): () => void {
   const off = () => events.forEach((e) => document.removeEventListener(e, on, true));
   events.forEach((e) => document.addEventListener(e, on, true));
   return off;
+}
+
+/** True while any narration is playing on this page. */
+export function isSpeaking(): boolean {
+  return busy;
 }
 
 /** True once a tap has unlocked the voice on this page. */
