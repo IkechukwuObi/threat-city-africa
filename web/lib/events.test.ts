@@ -10,8 +10,13 @@ const base: ThreatEvent = {
 
 describe('events', () => {
   it('keeps headline order and drops missing ids', () => {
-    const ev: Events = { generated_at: '', headline: ['b', 'x', 'a'], events: [base, { ...base, id: 'b' }] };
+    const ev: Events = { generated_at: '', headline: ['b', 'x', 'a'], events: [base, { ...base, id: 'b', title: 'u' }] };
     expect(headlineEvents(ev).map((e) => e.id)).toEqual(['b', 'a']);
+  });
+  it('shows each story once and puts exploited flaws ahead of blocklist counts', () => {
+    const flaw = { ...base, kind: 'exploited' as const, title: 'Acronis Backup under active exploitation' };
+    const ev: Events = { generated_at: '', headline: ['a', 'f1', 'f2'], events: [base, { ...flaw, id: 'f1' }, { ...flaw, id: 'f2' }, { ...flaw, id: 'm', title: 'Mitel MiCollab under active exploitation' }] };
+    expect(headlineEvents(ev).map((e) => e.id)).toEqual(['f1', 'm', 'a']);
   });
   it('labels global events', () => {
     expect(place({ ...base, global: true, country: null })).toBe('Global');

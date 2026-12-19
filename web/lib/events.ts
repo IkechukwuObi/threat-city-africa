@@ -20,10 +20,23 @@ export function headlineEvents(ev: Events | null): ThreatEvent[] {
   const byId = new Map(ev.events.map((e) => [e.id, e]));
   const rank = { critical: 0, high: 1, medium: 2 } as const;
   // Always open with the most critical finding, then by score.
-  return ev.headline
+  const picked = ev.headline
     .map((id) => byId.get(id))
-    .filter((e): e is ThreatEvent => !!e)
-    .sort((a, b) => rank[a.severity] - rank[b.severity] || b.score - a.score);
+    .filter((e): e is ThreatEvent => !!e);
+  // Each story once, and real news (exploited flaws, breaches) ahead of
+  // blocklist counts, which belong in the feed rather than the headlines.
+  const story = (e: ThreatEvent) => e.kind === "exploited" || e.kind === "breach";
+  const extra = ev.events.filter((e) => story(e) && !picked.includes(e));
+  const seen = new Set<string>();
+  return [...picked, ...extra]
+    .filter((e) => (seen.has(e.title ?? e.id) ? false : (seen.add(e.title ?? e.id), true)))
+    .sort(
+      (a, b) =>
+        Number(story(b)) - Number(story(a)) ||
+        rank[a.severity] - rank[b.severity] ||
+        b.score - a.score,
+    )
+    .slice(0, Math.max(ev.headline.length, 3));
 }
 
 export function place(e: ThreatEvent): string {
