@@ -54,7 +54,7 @@ let player: HTMLAudioElement | null = null;
 
 // Pre-made clips: Kokoro on GitHub's runners voices every case line and explanation ahead of
 // time, so a phone plays a small file instead of making the line itself. voice.json maps each
-// clip key (voice, speed, words) to its file on the voice-clips tag, served by jsDelivr.
+// clip key (voice, speed, words) to its file in web/public/clips, served by the site.
 let clips: Map<string, string> = new Map();
 let clipRef: string | null = null;
 let clipsLoading: Promise<void> | null = null;
@@ -67,7 +67,7 @@ export function loadClips(): Promise<void> {
   clipsAt = Date.now();
   clipsLoading = getLive<{ clips?: Record<string, string>; audio_ref?: string | null }>('/data/voice.json', 'voice.json')
     .then((v) => {
-      clipRef = v?.audio_ref && /^[a-f0-9]{40}$/.test(v.audio_ref) ? v.audio_ref : null;
+      clipRef = v?.audio_ref === 'site' || (v?.audio_ref && /^[a-f0-9]{40}$/.test(v.audio_ref)) ? v.audio_ref : null;
       clips = new Map(Object.entries(v?.clips ?? {}).filter(([, f]) => /^[a-f0-9]{16}\.mp3$/.test(f)));
     })
     .catch(() => undefined);
@@ -77,7 +77,9 @@ export function loadClips(): Promise<void> {
 /** The pre-made clip for a sentence in an agent's voice, if there is one. */
 export function clipFor(part: string, who: string): string | null {
   const f = clipRef ? clips.get(clipKey(who, part)) : undefined;
-  return f ? `${CLIP_HOST}${clipRef}/clips/${f}` : null;
+  if (!f) return null;
+  // "site": the clips are served by the site itself, from web/public/clips.
+  return clipRef === 'site' ? `/clips/${f}` : `${CLIP_HOST}${clipRef}/clips/${f}`;
 }
 
 /** How many pre-made clips there are, for the voice test. */
@@ -393,25 +395,36 @@ export function preloadCues(cues: Cue[]) {
 
 /** Call inside the click that turns narration on: some phones only allow speech that starts from a tap. */
 let unlocked = false;
+/** A twentieth of a second of silence: played inside the first tap so phones let later lines play. */
+const SILENT = 'data:audio/wav;base64,UklGRrQBAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YZABAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA';
+let unlocking = false;
+
 export function unlockSpeech() {
   // Fetch the pre-made clip list; the model itself loads only if a line has no clip.
   loadClips();
-  // Only once per page, and never while a line is about to play: the silent priming used to pause
-  // the shared player just after a hover line started on it, so hover explanations stayed quiet.
-  if (unlocked) return;
-  unlocked = true;
+  // Phones only let audio play from a tap, so the shared player is started inside one. It counts
+  // as unlocked only once that play really started: a call from a timer (a press and hold) fails on
+  // iPhones and must not stop the next real tap from unlocking it.
+  if (unlocked || unlocking) return;
   try {
-    // phones only let audio play from a tap, so start the shared player inside it
     const a = audio();
-    const before = a.src;
-    a.muted = true;
-    a.play()
-      .catch(() => undefined)
-      .finally(() => {
-        // A line that started meanwhile has its own source: leave it playing.
-        if (a.src === before) a.pause();
-        a.muted = false;
-      });
+    if (a.src && a.src !== SILENT && !a.paused) {
+      unlocked = true; // a line is already playing, so the player is unlocked
+    } else {
+      unlocking = true;
+      const before = a.src;
+      a.muted = true;
+      a.src = SILENT;
+      a.play()
+        .then(() => { unlocked = true; })
+        .catch(() => undefined)
+        .finally(() => {
+          unlocking = false;
+          // A line that started meanwhile has its own source: leave it playing.
+          if (a.src === SILENT || a.src === before) a.pause();
+          a.muted = false;
+        });
+    }
   } catch {
     /* no audio element */
   }
@@ -420,6 +433,25 @@ export function unlockSpeech() {
   const u = new SpeechSynthesisUtterance(' ');
   u.volume = 0;
   window.speechSynthesis.speak(u);
+}
+
+/** Unlock the voice on the first real tap, click or key anywhere on the page, so a press and hold
+ * (which fires from a timer) and lines read after it can play on phones. */
+export function armSpeechUnlock(): () => void {
+  if (typeof document === 'undefined') return () => undefined;
+  const events = ['touchend', 'pointerup', 'click', 'keydown'] as const;
+  const on = () => {
+    unlockSpeech();
+    if (unlocked) off();
+  };
+  const off = () => events.forEach((e) => document.removeEventListener(e, on, true));
+  events.forEach((e) => document.addEventListener(e, on, true));
+  return off;
+}
+
+/** True once a tap has unlocked the voice on this page. */
+export function speechUnlocked(): boolean {
+  return unlocked;
 }
 
 /** A short news sting made from three tones, played once when narration is switched on. */

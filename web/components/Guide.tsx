@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { GUIDE } from "@/lib/guide";
 import { createPortal } from "react-dom";
-import { isCaseReading, speakLines, stopSpeaking, unlockSpeech } from "@/lib/voice";
+import { armSpeechUnlock, isCaseReading, speakLines, stopSpeaking, unlockSpeech } from "@/lib/voice";
 
 /** Izwi's guide: a see-through panel you can drag anywhere. On a laptop she explains the part the
  * pointer rests on; on a phone, the part that is pressed and held. */
@@ -20,15 +20,15 @@ function setLook() {
 
 // Most specific first: the first selector that contains the pointed part wins.
 const EXPLAIN: [string, string | ((el: Element) => string)][] = [
+  [".sd-sev", "severity"],
   [".cfo-line", "business"],
   [".sd-lead", "lead"],
   [".sd-tiles button, .sd-tiles > *", (el) => (/buza|fact-checked/i.test(el.textContent ?? "") ? "buza" : "tiles")],
   [".sd-headlines", "headlines"],
   [".ri", "incidents"],
   [".sd-flow", "health"],
-  [".sd-queue", "queue"],
   [".cf-stages, .stage-chip", "stages"],
-  [".sd-sev", "severity"],
+  [".sd-queue", "queue"],
   [".sd-approval, .cf-approval", "human"],
   [".cf-box, .cf-how", "verdict"],
   [".sd-log", "log"],
@@ -43,6 +43,107 @@ const EXPLAIN: [string, string | ((el: Element) => string)][] = [
   [".sd-actions", "controls"],
   [".sd-head", "fresh"],
 ];
+
+/** One tap-to-listen speaker per section, so a phone (no hover) and a keyboard can hear every
+ * part. The first visible match of each is used. */
+const SPEAK: [string, string][] = [
+  [".cfo-line", "business"],
+  [".sd-lead", "lead"],
+  [".sd-tiles", "tiles"],
+  [".sd-headlines", "headlines"],
+  [".ri", "incidents"],
+  [".sd-flow", "health"],
+  [".sd-queue", "queue"],
+  [".cf-stages", "stages"],
+  [".sd-sev", "severity"],
+  [".sd-approval, .cf-approval", "human"],
+  [".cf-box, .cf-how", "verdict"],
+  [".sd-log", "log"],
+  [".sd-meta", "mitre"],
+  [".sd-thread-head", "case"],
+  [".sd-handover", "handover"],
+  [".sd-za", "province"],
+  [".sd-map", "map"],
+  [".sd-feed", "feed"],
+  [".ticker", "news"],
+  [".sd-actions", "controls"],
+  [".sd-head", "fresh"],
+];
+
+type Spot = { id: string; x: number; y: number; label: string };
+
+/** Where each speaker sits right now: the top right corner of its section, if on screen. */
+function spots(): Spot[] {
+  const out: Spot[] = [];
+  const W = window.innerWidth;
+  const H = window.innerHeight;
+  for (const [sel, id] of SPEAK) {
+    const el = [...document.querySelectorAll(sel)].find((e) => {
+      const r = e.getBoundingClientRect();
+      return r.width > 16 && r.height > 12 && !e.closest(".guide");
+    });
+    if (!el) continue;
+    const r = el.getBoundingClientRect();
+    if (r.bottom < 10 || r.top > H - 10) continue;
+    // A roomy section gets the speaker in its top right corner; a short or narrow one (a single
+    // line, a chip) gets it just beside its right edge, centred on it.
+    const roomy = r.height >= 56 && r.width >= 120;
+    let x = roomy ? Math.min(r.right, W) - 46 : r.right + 2;
+    let y = roomy ? Math.max(r.top, 0) + 2 : r.top + r.height / 2 - 22;
+    if (x > W - 44) x = Math.min(r.right, W) - 46;
+    y = Math.min(Math.max(y, 0), H - 44);
+    const g = GUIDE.find((t) => t.id === id);
+    out.push({ id, x: Math.max(2, x), y, label: g?.label ?? id });
+  }
+  return out;
+}
+
+function Speakers({ onSay, speaking }: { onSay: (id: string) => void; speaking: string | null }) {
+  const [list, setList] = useState<Spot[]>([]);
+  useEffect(() => {
+    let raf = 0;
+    const update = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => setList(spots()));
+    };
+    update();
+    const iv = window.setInterval(update, 1500);
+    window.addEventListener("scroll", update, { capture: true, passive: true });
+    window.addEventListener("resize", update);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.clearInterval(iv);
+      window.removeEventListener("scroll", update, { capture: true });
+      window.removeEventListener("resize", update);
+    };
+  }, []);
+  return createPortal(
+    <div className="guide-speakers">
+      {list.map((s) => (
+        <button
+          key={s.id}
+          type="button"
+          className={`guide-speaker ${speaking === s.id ? "on" : ""}`}
+          data-speak={s.id}
+          style={{ left: s.x, top: s.y }}
+          aria-label={`Listen: ${s.label}`}
+          title={`Listen: ${s.label}`}
+          onClick={(e) => {
+            e.stopPropagation();
+            unlockSpeech();
+            onSay(s.id);
+          }}
+        >
+          <span aria-hidden>
+            <svg viewBox="0 0 24 24" width="15" height="15"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor" /><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
+          </span>
+        </button>
+      ))}
+      <style>{`.guide-speakers{position:fixed;inset:0;pointer-events:none;z-index:61}.guide-speaker{position:fixed;width:44px;height:44px;display:grid;place-items:center;background:none;border:0;padding:0;cursor:pointer;pointer-events:auto;-webkit-tap-highlight-color:transparent}.guide-speaker span{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:rgba(8,11,17,.82);border:1px solid rgba(255,184,77,.85);color:#ffb84d}.guide-speaker:hover span,.guide-speaker:focus-visible span,.guide-speaker.on span{background:#ffb84d;color:#0b0f17}`}</style>
+    </div>,
+    document.body,
+  );
+}
 
 function explainFor(t: Element | null): { id: string; host: Element } | null {
   if (!t) return null;
@@ -114,6 +215,9 @@ export default function Guide() {
   const [touch, setTouch] = useState(false);
   const [tip, setTip] = useState(false);
   const [open, setOpen] = useState(false);
+  // Opened by a hold or a speaker on a phone: show only her words, so the panel covers little of
+  // the desk. "Show" or a tap on her face brings back the full list.
+  const [brief, setBrief] = useState(false);
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
   const [now, setNow] = useState<string | null>(null);
   const [explain, setExplain] = useState(true);
@@ -138,7 +242,7 @@ export default function Guide() {
   const [dragging, setDragging] = useState(false);
   const nowRef = useRef<string | null>(null);
   nowRef.current = now;
-  const drag = useRef<{ dx: number; dy: number; sx: number; sy: number } | null>(null);
+  const drag = useRef<{ dx: number; dy: number; sx: number; sy: number; face: boolean } | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const sayRef = useRef<(id: string, held?: boolean) => void>(() => undefined);
 
@@ -150,8 +254,10 @@ export default function Guide() {
     };
     sync();
     q.addEventListener("change", sync);
+    const disarm = armSpeechUnlock();
     return () => {
       q.removeEventListener("change", sync);
+      disarm();
       stopSpeaking();
     };
   }, []);
@@ -209,6 +315,7 @@ export default function Guide() {
     let start: { x: number; y: number } | null = null;
     let lit: Element | null = null;
     let swallow = false;
+    let pending: string | null = null;
     const cancel = () => {
       window.clearTimeout(timer);
       start = null;
@@ -229,10 +336,18 @@ export default function Guide() {
         lit.classList.add("guide-hl");
         window.getSelection()?.removeAllRanges();
         if (navigator.vibrate) navigator.vibrate(15);
-        heard.current[hit.id] = Date.now();
-        sayRef.current(hit.id, true);
+        // Speak when the finger lifts: phones (iPhones above all) only let sound start inside a
+        // tap, and a timer is not one. The highlight and the buzz show the hold was felt.
+        pending = hit.id;
         window.setTimeout(() => lit?.classList.remove("guide-hl"), 6000);
       }, 480);
+    };
+    const lift = () => {
+      if (!pending) return;
+      const id = pending;
+      pending = null;
+      heard.current[id] = Date.now();
+      sayRef.current(id, true);
     };
     const move = (e: PointerEvent) => {
       if (start && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 12) cancel();
@@ -246,6 +361,7 @@ export default function Guide() {
     };
     const up = () => {
       cancel();
+      lift();
       window.setTimeout(() => (swallow = false), 400);
     };
     const menu = (e: Event) => {
@@ -254,6 +370,7 @@ export default function Guide() {
     document.addEventListener("pointerdown", down, { passive: true });
     document.addEventListener("pointermove", move, { passive: true });
     document.addEventListener("pointerup", up);
+    document.addEventListener("touchend", lift);
     document.addEventListener("pointercancel", cancel);
     document.addEventListener("click", click, true);
     document.addEventListener("contextmenu", menu);
@@ -269,6 +386,7 @@ export default function Guide() {
       document.removeEventListener("pointerdown", down);
       document.removeEventListener("pointermove", move);
       document.removeEventListener("pointerup", up);
+      document.removeEventListener("touchend", lift);
       document.removeEventListener("pointercancel", cancel);
       document.removeEventListener("click", click, true);
       document.removeEventListener("contextmenu", menu);
@@ -289,7 +407,8 @@ export default function Guide() {
   };
   const down = (e: React.PointerEvent) => {
     const r = box.current!.getBoundingClientRect();
-    drag.current = { dx: e.clientX - r.left, dy: e.clientY - r.top, sx: e.clientX, sy: e.clientY };
+    // Where the press began: once the bar captures the pointer, the lift reports the bar, not her face.
+    drag.current = { dx: e.clientX - r.left, dy: e.clientY - r.top, sx: e.clientX, sy: e.clientY, face: !!(e.target as Element).closest(".guide-face") };
     setDragging(true);
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
   };
@@ -301,8 +420,9 @@ export default function Guide() {
     drag.current = null;
     setDragging(false);
     // A tap on her face (no drag) opens or folds the panel.
-    if (d && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 5 && (e.target as Element).closest(".guide-face")) {
+    if (d && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 5 && d.face) {
       setOpen((o) => !o);
+      setBrief(false);
       stopSpeaking();
       setNow(null);
     }
@@ -310,8 +430,12 @@ export default function Guide() {
   const say = (id: string, held = false) => {
     const g = GUIDE.find((x) => x.id === id);
     if (!g) return;
+    window.dispatchEvent(new CustomEvent("tc-guide-say", { detail: id }));
     // A hold on a phone opens the panel so the words show while she speaks.
-    if (held) setOpen(true);
+    if (held) {
+      setBrief(touch && !open ? true : brief);
+      setOpen(true);
+    }
     if (now === id && !held) {
       stopSpeaking();
       setNow(null);
@@ -332,6 +456,7 @@ export default function Guide() {
 
   return (
     <div ref={box} className={`guide ${touch ? "guide-touch" : ""} ${open ? "" : "guide-min"} ${now ? "guide-speaking" : ""} ${dragging ? "guide-dragging" : ""}`} style={style} role="complementary" aria-label="Guide">
+      {explain && <Speakers onSay={(id) => say(id, true)} speaking={now} />}
       <div className="guide-bar" onPointerDown={down} onPointerMove={move} onPointerUp={up}>
         <span className="guide-face" title="Izwi: tap me, or drag me anywhere">
           <IzwiFace />
@@ -374,16 +499,17 @@ export default function Guide() {
         <button
           onPointerDown={(e) => e.stopPropagation()}
           onClick={() => {
-            setOpen((o) => !o);
+            if (open && brief) setBrief(false);
+            else setOpen((o) => !o);
             stopSpeaking();
             setNow(null);
           }}
-          aria-expanded={open}
+          aria-expanded={open && !brief}
         >
-          {open ? "Hide" : "Show"}
+          {open && !brief ? "Hide" : "Show"}
         </button>
       </div>
-      {open && (
+      {open && !brief && (
         <ul className="guide-list">
           {GUIDE.map((g) => (
             <li key={g.id}>
@@ -394,7 +520,7 @@ export default function Guide() {
           ))}
         </ul>
       )}
-      {open && (
+      {open && !brief && (
         <p className="guide-hint">
           Look:{" "}
           <button className="guide-look" onClick={() => setLook()}>
@@ -402,7 +528,7 @@ export default function Guide() {
           </button>
         </p>
       )}
-      {open && touch && <p className="guide-hint">{explain ? "ⓘ is on: press and hold any part of the desk and I will explain it. Pick a topic above to hear it again." : "ⓘ is off: pick a topic above."}</p>}
+      {open && !brief && touch && <p className="guide-hint">{explain ? "ⓘ is on: tap a speaker on any part of the desk, or press and hold the part, and I will explain it. Pick a topic above to hear it again." : "ⓘ is off: pick a topic above."}</p>}
       {open && !touch && <p className="guide-hint">{explain ? muted ? "ⓘ is on and I'm muted: rest your pointer on a part of the page to see what it is." : "ⓘ is on: rest your pointer on a tile, the queue, the map or the feed and I will explain it once. Pick a topic above to hear it again." : "ⓘ is off: pick a topic above."}</p>}
       <style>{`.guide-hl{outline:2px dashed rgba(255,184,77,.85);outline-offset:3px;border-radius:6px}.guide-hint{margin:6px 10px 8px;font-size:12px;opacity:.8}.guide-look{background:none;border:1px solid rgba(255,255,255,.2);color:inherit;border-radius:999px;padding:1px 8px;font:inherit;cursor:pointer}`}</style>
       {replay && createPortal(
@@ -426,7 +552,7 @@ export default function Guide() {
         document.body,
       )}
       <style>{`.guide-replay{position:fixed;z-index:60;width:44px;height:44px;display:grid;place-items:center;background:none;border:0;padding:0;cursor:pointer}.guide-replay span{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;background:rgba(8,11,17,.85);border:1px solid rgba(255,184,77,.85);color:#ffb84d;font:600 13px/1 Georgia,serif;font-style:italic}.guide-replay:hover span,.guide-replay:focus-visible span{background:#ffb84d;color:#0b0f17}`}</style>
-      {tip && !open && <p className="guide-tip" role="status">Press and hold any part of the desk and I will explain it.</p>}
+      {tip && !open && <p className="guide-tip" role="status">Tap a speaker on any part of the desk to hear what it is, or press and hold the part.</p>}
       <style>{`.guide-touch{max-width:calc(100vw - 20px)}.guide-touch .guide-grip{display:none}.guide-touch .guide-bar button{min-height:44px;min-width:44px}.guide-touch .guide-list{max-height:40vh;overflow:auto}.guide-touch .guide-list button{min-height:44px}.guide-tip{position:absolute;left:0;bottom:calc(100% + 8px);width:min(260px,80vw);margin:0;padding:8px 10px;border-radius:10px;background:rgba(8,11,17,.92);color:#fff;font-size:13px;border:1px solid rgba(255,184,77,.85)}.socdesk{-webkit-touch-callout:none}`}</style>
       {open && now && <p className="guide-text">{GUIDE.find((g) => g.id === now)?.text}</p>}
     </div>

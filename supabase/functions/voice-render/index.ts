@@ -2,7 +2,7 @@
 // agent (voices.ts). Runs on its own pg_cron schedule (10, 25, 40 and 55 past each hour).
 // - Lists every line worth pre-making (the SOC Lead line, every open case, Izwi's explanations),
 //   split into the same sentence chunks the site plays.
-// - Reads which clips already exist from the manifest on the repo's voice-clips tag.
+// - Reads which clips already exist from the manifest in web/public/clips on main (the site serves them).
 // - voice.json: each agent's voice, the checks, and the clips that exist (key to file, with the
 //   commit they live on), so phones play small files. voice_jobs.json: the clips still to make.
 // - When clips are missing, starts the voice-clips workflow on GitHub's free runners, which makes
@@ -18,7 +18,7 @@ import { guideLines } from "./agents.ts";
 const UA = "threat-city-pipeline/0.1 (portfolio research project)";
 const REPO = "IkechukwuObi/threat-city-africa";
 const GUIDE_URL = `https://raw.githubusercontent.com/${REPO}/main/web/lib/guide.ts`;
-const MANIFEST_URL = `https://raw.githubusercontent.com/${REPO}/voice-clips/manifest.json`;
+const MANIFEST_URL = `https://raw.githubusercontent.com/${REPO}/main/web/public/clips/manifest.json`;
 const DISPATCH_TOKEN = Deno.env.get("GITHUB_DISPATCH_TOKEN") ?? "";
 // Clips made per runner job, most urgent first; the rest wait for the next run.
 const JOB_CAP = 600;
@@ -59,14 +59,14 @@ Deno.serve(async (req) => {
   if (!(await keyOk(req))) return new Response("forbidden", { status: 403 });
   const at = new Date().toISOString();
   const [soc, prev] = await Promise.all([readFile("soc.json"), readFile("voice.json")]);
-  // Every clip the desk could play, and which exist on the voice-clips tag already.
+  // Every clip the desk could play, and which exist on the site already.
   const guide = await fetch(GUIDE_URL, { headers: { "User-Agent": UA } }).then((r) => (r.ok ? r.text() : "")).then(guideLines).catch(() => [] as string[]);
   const jobs = clipJobs(voiceLines(soc, guide));
   const manifest: { ref?: string; files?: string[] } = await fetch(`${MANIFEST_URL}?t=${Date.now()}`, { headers: { "User-Agent": UA } })
     .then((r) => (r.ok ? r.json() : {}))
     .catch(() => ({}));
   const have = new Set(manifest.files ?? []);
-  const ref = manifest.ref && /^[a-f0-9]{40}$/.test(manifest.ref) ? manifest.ref : null;
+  const ref = manifest.ref === "site" || (manifest.ref && /^[a-f0-9]{40}$/.test(manifest.ref)) ? manifest.ref! : null;
   const clips: Record<string, string> = {};
   const needed: (typeof jobs[number] & { file: string })[] = [];
   const live: string[] = [];

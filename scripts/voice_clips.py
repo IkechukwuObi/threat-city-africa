@@ -6,7 +6,7 @@ Makes each one with Kokoro 82M (Apache 2.0) through kokoro-onnx (MIT), as a smal
 clips still on the desk, and writes the manifest the voice-render function reads.
 
 Usage: python scripts/voice_clips.py MODEL_DIR CLIPS_DIR
-CLIPS_DIR holds the clips already on the voice-clips tag; new clips are added to it and clips no
+CLIPS_DIR holds the clips already on the site (web/public/clips); new clips are added to it and clips no
 longer on the desk are removed. Runs for at most VOICE_CLIPS_MINUTES (default 20) minutes.
 """
 
