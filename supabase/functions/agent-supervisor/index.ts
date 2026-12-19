@@ -52,7 +52,7 @@ Deno.serve(async (req) => {
   // Quality, speed and cost per agent over the last 24 hours, for the admin charts. The same runs go to
   // Langfuse as traces when its keys are set (each refresh sends them itself).
   const day = await fetch(`${URL_}/rest/v1/agent_runs?select=agent,refresh,started_at,finished_at,items,errors&finished_at=gte.${new Date(+now - 864e5).toISOString()}&limit=20000`, { headers: H }).then((x) => (x.ok ? x.json() : [])).catch(() => []) as Beat[];
-  const soc = await readFile("soc.json");
+  const [soc, vj] = await Promise.all([readFile("soc.json"), readFile("voice.json")]);
   const byAgent = new Map<string, { runs: number; clean: number; secs: number; items: number }>();
   // Runs logged before the renames count under the agent's current name.
   const RENAMED: Record<string, string> = { Lungisa: "Johan", Qiniso: "Sarah", Tolk: "Pieter" };
