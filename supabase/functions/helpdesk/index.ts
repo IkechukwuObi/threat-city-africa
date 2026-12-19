@@ -13,7 +13,10 @@
 //      record does not hold (a likely made-up detail). Report only;
 //   7. the pages: the home page and admin page answer, and front end errors and failed view checks
 //      (what the SOC desk and city view actually render in visitors' browsers)
-//      reported in the last two hours (client_errors), grouped by message. Report only.
+//      reported in the last two hours (client_errors), grouped by message. Report only;
+//   8. screenshots: every two hours, Microlink's free service (no account, 50 a day) renders the home
+//      page on a desktop and on a phone. Siza keeps the pictures in Supabase storage for the admin
+//      page and flags a render that fails or comes back nearly blank. Report only.
 // It fixes only what is safe at runtime (re-run a job, put a job back on its schedule) and checks the
 // result after. It never changes code, secrets or billing and never deletes data. Anything it cannot
 // fix, or that needs a code change, is escalated to the admin page. Every check and action is logged
@@ -185,7 +188,7 @@ Deno.serve(async (req) => {
 
   // 3. Data files over an hour old: re-run the job that writes each one.
   const files: { name: string; updated_at: string }[] = await rest("site_files?select=name,updated_at");
-  const stale = files.filter((f) => !RETIRED.has(f.name) && f.name !== "helpdesk.json" && (minsSince(f.updated_at, now()) ?? 0) > FRESH_LIMIT_MIN);
+  const stale = files.filter((f) => !RETIRED.has(f.name) && f.name !== "helpdesk.json" && f.name !== "screens.json" && (minsSince(f.updated_at, now()) ?? 0) > FRESH_LIMIT_MIN);
   for (const f of stale) {
     const writer = WRITER[f.name];
     const m = minsSince(f.updated_at, now());
@@ -272,13 +275,68 @@ Deno.serve(async (req) => {
     log.push({ check_name: "frontend", finding: "Could not read the front end error reports", action: "None", after_state: String(e).slice(0, 160), result: "escalated", escalated: true });
   }
 
+  // 8. Screenshots of what a visitor sees, rendered by Microlink's free tier (50 a day, no account).
+  // Two views every two hours is 24 a day, inside the limit even with a manual run or two.
+  let screens: { taken_at: string; shots: { view: string; path: string; bytes: number; ok: boolean; note: string }[] } | null = null;
+  try {
+    const prev = (await rest("site_files?select=body&name=eq.screens.json"))[0]?.body as typeof screens;
+    screens = prev ?? null;
+    const age = minsSince(prev?.taken_at, now());
+    if (age === null || age >= 115) {
+      const views = [
+        { view: "Home page, desktop", path: "home-desktop.png", w: 1280, h: 800, mobile: false },
+        { view: "Home page, phone", path: "home-phone.png", w: 390, h: 844, mobile: true },
+      ];
+      const shots: { view: string; path: string; bytes: number; ok: boolean; note: string }[] = [];
+      for (const v of views) {
+        const q = new URLSearchParams({
+          url: `${SITE}/?intro=0`,
+          screenshot: "true",
+          meta: "false",
+          waitForTimeout: "9000",
+          "viewport.width": String(v.w),
+          "viewport.height": String(v.h),
+          "viewport.isMobile": String(v.mobile),
+          "viewport.deviceScaleFactor": "1",
+        });
+        try {
+          const r = await fetch(`https://api.microlink.io/?${q}`, { headers: { "User-Agent": "threat-city-helpdesk/0.1 (portfolio research project)" } });
+          const j = await r.json().catch(() => null);
+          const img = j?.data?.screenshot?.url as string | undefined;
+          if (!r.ok || j?.status !== "success" || !img?.startsWith("https://")) {
+            shots.push({ view: v.view, path: v.path, bytes: 0, ok: false, note: `Microlink answered ${r.status}${j?.message ? `: ${String(j.message).slice(0, 100)}` : ""}` });
+            continue;
+          }
+          const pic = await fetch(img);
+          const buf = new Uint8Array(await pic.arrayBuffer());
+          await fetch(`${URL_}/storage/v1/object/siza-screens/${v.path}`, {
+            method: "POST",
+            headers: { ...H, "Content-Type": "image/png", "x-upsert": "true", "cache-control": "60" },
+            body: buf,
+          });
+          // A page that renders nearly empty compresses to a very small picture.
+          const blank = buf.length < 25_000;
+          shots.push({ view: v.view, path: v.path, bytes: buf.length, ok: !blank, note: blank ? "The page rendered nearly blank" : "Rendered" });
+        } catch (e) {
+          shots.push({ view: v.view, path: v.path, bytes: 0, ok: false, note: `Could not render: ${String(e).slice(0, 100)}` });
+        }
+      }
+      screens = { taken_at: new Date().toISOString(), shots };
+      await rest("site_files?on_conflict=name", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify([{ name: "screens.json", body: screens, generated_at: screens.taken_at, updated_at: screens.taken_at }]) });
+      for (const sh of shots)
+        log.push({ check_name: "screenshot", finding: sh.ok ? `${sh.view} rendered (${Math.round(sh.bytes / 1024)} KB)` : `${sh.view}: ${sh.note}`, action: sh.ok ? "Kept the picture for the admin page" : "Flagged for a person", result: sh.ok ? "ok" : "escalated", escalated: !sh.ok });
+    }
+  } catch (e) {
+    log.push({ check_name: "screenshot", finding: "Could not take the screenshots", action: "None", after_state: String(e).slice(0, 160), result: "escalated", escalated: true });
+  }
+
   // The log, a summary file for the admin page, and Siza's own heartbeat.
   await rest("helpdesk_log", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify(log.map((l) => ({ ...l, run_at: runAt, escalated: l.escalated ?? false }))) });
   const recent = await rest("helpdesk_log?select=at,check_name,finding,action,before_state,after_state,result,escalated&order=at.desc&limit=60");
   const fixed = log.filter((l) => l.result === "fixed").length, esc = log.filter((l) => l.escalated).length;
   const summary = esc ? `${fixed} fixed, ${esc} need${esc === 1 ? "s" : ""} you: ${log.filter((l) => l.escalated).map((l) => l.finding).join("; ")}` : fixed ? `${fixed} fixed, nothing needs you.` : "All checks passed, nothing to fix.";
   const finished = new Date().toISOString();
-  await rest("site_files?on_conflict=name", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify([{ name: "helpdesk.json", body: { agent: "Siza", role: "Technical help desk", schedule: "every 15 minutes, at 3, 18, 33 and 48 past", last_run: runAt, summary, fixed, escalated: esc, checks: log, recent, rules: "Fixes only runtime issues: re-runs a late job or a stale pull, puts a job back on its schedule, retries failing feeds. Texts the on-call phone when a pull stays stale. Hunts for real defects every run (empty files, totals that do not add up, raw HTML, mis-filed stories, a city view without headlines, agent lines that name details their record does not hold, pages down, front end errors) and flags them; it does not change code or data to fix them. Never changes code, secrets or billing, never deletes data. Escalates the rest." }, generated_at: finished, updated_at: finished }]) });
+  await rest("site_files?on_conflict=name", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify([{ name: "helpdesk.json", body: { agent: "Siza", role: "Technical help desk", schedule: "every 15 minutes, at 3, 18, 33 and 48 past", last_run: runAt, summary, fixed, escalated: esc, checks: log, recent, screens, rules: "Fixes only runtime issues: re-runs a late job or a stale pull, puts a job back on its schedule, retries failing feeds. Texts the on-call phone when a pull stays stale. Hunts for real defects every run (empty files, totals that do not add up, raw HTML, mis-filed stories, a city view without headlines, agent lines that name details their record does not hold, pages down, front end errors) and flags them; it does not change code or data to fix them. Never changes code, secrets or billing, never deletes data. Escalates the rest." }, generated_at: finished, updated_at: finished }]) });
   await rest("agent_runs", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify([{ agent: "Siza", refresh: "helpdesk", started_at: runAt, finished_at: finished, items: log.length, errors: esc, note: summary.slice(0, 300) }]) });
   // Siza's own place on the agent desk: status and last run, refreshed in soc.json each time. Read
   // fresh right before writing, so a refresh that ran meanwhile is kept.

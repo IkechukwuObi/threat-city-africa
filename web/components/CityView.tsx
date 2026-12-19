@@ -22,6 +22,8 @@ import {
   shotPath,
   cityAlerts,
   cityOfTheDay,
+  metroSpan,
+  offset,
   alertList,
 } from "@/lib/city";
 import { setCaseReading, speakLines, stopSpeaking, unlockSpeech } from "@/lib/voice";
@@ -163,7 +165,7 @@ function mainAreas(m: maplibregl.Map, day: boolean) {
         "text-field": ["get", "name"],
         "text-size": ["interpolate", ["linear"], ["zoom"], 8, 11, 12, 15],
         "text-allow-overlap": false,
-        "text-padding": 4,
+        "text-padding": 12,
         ...(font ? { "text-font": font as string[] } : {}),
       },
       paint: {
@@ -1340,40 +1342,40 @@ export default function CityView({
   // A slow, continuous tour while it plays. Over Johannesburg the camera glides between real parts
   // of the metro (the camera only: no finding is placed by this tour); elsewhere it turns slowly.
   // A hotspot takes the camera for a while, then the tour carries on from the nearest stop.
-  // The intro: swoop down from high above, then one slow continuous orbit around the city centre,
-  // with a gentle breathing zoom. Nothing else moves the camera while the intro plays.
+  // The intro: swoop down from high above, then hover over the whole metro. The camera circles a
+  // ring around the middle of the city's real areas, looking across it, so every part of the city
+  // passes under it, with a gentle breathing zoom. Nothing else moves the camera while it plays.
   useEffect(() => {
     const m = mapRef.current;
     if (!m || !ready || !withDesk) return;
-    const base = cityZoom() + 0.35;
+    const { centre, reachM } = metroSpan(city);
+    // Wide enough to take in the metro, not the city centre: one zoom step out from the city view.
+    const base = cityZoom() - 0.6;
+    const ring = Math.min(9000, reachM * 0.45);
+    const PITCH = 50;
     if (still) {
-      m.jumpTo({ center: city.center, zoom: base, pitch: 58, bearing: city.bearing });
+      m.jumpTo({ center: centre, zoom: base, pitch: PITCH, bearing: city.bearing });
       return;
     }
     const SWOOP = 5200;
-    m.easeTo({
-      center: city.center,
-      zoom: base,
-      pitch: 58,
-      bearing: city.bearing,
-      duration: SWOOP,
-      easing: (t: number) => 1 - Math.pow(1 - t, 3),
-      essential: true,
-    });
+    const startBrg = city.bearing;
+    const at = (deg: number): [number, number] => offset(centre[0], centre[1], deg + 180, ring);
+    m.easeTo({ center: at(startBrg), zoom: base, pitch: PITCH, bearing: startBrg, duration: SWOOP, easing: (t: number) => 1 - Math.pow(1 - t, 3), essential: true });
     let raf = 0;
     let last = 0;
-    let bearing = city.bearing;
+    let bearing = startBrg;
     const t0 = performance.now() + SWOOP;
-    const spin = (now: number) => {
-      raf = requestAnimationFrame(spin);
+    const hover = (now: number) => {
+      raf = requestAnimationFrame(hover);
       if (now < t0) return;
       const dt = last ? Math.min(64, now - last) : 16;
       last = now;
-      bearing = (bearing + dt * 0.004) % 360; // about 4 degrees a second
-      const breathe = 0.22 * Math.sin((now - t0) / 9000);
-      m.jumpTo({ center: city.center, bearing, zoom: base + breathe, pitch: 58 });
+      bearing = (bearing + dt * 0.0035) % 360; // a full circle in about 100 seconds
+      const breathe = 0.2 * Math.sin((now - t0) / 9000);
+      // The camera looks at a point on the far side of the ring's middle, so the whole metro stays in view as it turns.
+      m.jumpTo({ center: at(bearing), bearing, zoom: base + breathe, pitch: PITCH });
     };
-    raf = requestAnimationFrame(spin);
+    raf = requestAnimationFrame(hover);
     return () => cancelAnimationFrame(raf);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, withDesk, still, cityId]);
@@ -1546,7 +1548,9 @@ export default function CityView({
           // The top headlines carry their words on the map, so the news is what you see first.
           new TextLayer({
             id: "headline-labels",
-            data: lands.filter((d) => d.shot.kind === "headline").slice(0, 5),
+            // One label at a time, for the headline being read now: several labels on the map at
+            // once collided with each other and with the place names. None in the intro, whose titles say it.
+            data: !withDesk && !focusedShot && featured?.kind === "headline" ? lands.filter((d) => d.shot.id === featured.id) : [],
             getPosition: (d) => d.p,
             getText: (d: { shot: Shot }) => {
               const t = d.shot.caption;
@@ -1557,7 +1561,7 @@ export default function CityView({
             background: true,
             getBackgroundColor: dayTheme() ? [250, 245, 236, 225] : [20, 14, 8, 210],
             backgroundPadding: [6, 3],
-            getPixelOffset: [0, -22],
+            getPixelOffset: [0, -30],
             fontFamily: "Barlow, system-ui, sans-serif",
             characterSet: "auto",
             pickable: true,

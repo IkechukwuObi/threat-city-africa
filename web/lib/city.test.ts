@@ -237,3 +237,13 @@ describe("city of the day", () => {
     expect(cityOfTheDay(new Date("2026-12-19T23:30:00Z")).id).toBe("cpt");
   });
 });
+
+import { metroSpan } from "./city";
+describe("metro span", () => {
+  it("finds a middle and reach that cover the whole metro", () => {
+    const jhb = CITIES.find((c) => c.id === "jhb")!;
+    const { reachM } = metroSpan(jhb);
+    expect(reachM).toBeGreaterThan(10_000);
+    expect(reachM).toBeLessThan(60_000);
+  });
+});

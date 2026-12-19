@@ -84,6 +84,16 @@ export const SPREAD_AREAS: Record<string, [number, number][]> = {
   ],
 };
 
+/** The middle of the whole metro (the centre of its real areas) and how far its areas reach, in
+ * metres, so the intro camera can circle the entire city rather than the city centre. */
+export function metroSpan(city: City): { centre: [number, number]; reachM: number } {
+  const areas = SPREAD_AREAS[city.id] ?? [city.center];
+  const lng = areas.reduce((t, a) => t + a[0], 0) / areas.length;
+  const lat = areas.reduce((t, a) => t + a[1], 0) / areas.length;
+  const reachM = Math.max(...areas.map((a) => distanceKm(lng, lat, a[0], a[1]) * 1000));
+  return { centre: [lng, lat], reachM };
+}
+
 /** A spot across the city for one line, the same every time for the same key, a little off the
  * area's centre so lines into the same area do not sit on one point. */
 export function spreadPoint(city: City, key: string): [number, number] {
@@ -209,6 +219,17 @@ export const CITIES: City[] = [
     ],
   },
 ];
+
+/** The city the intro opens on: it changes every day, in the order Johannesburg, Cape Town, Durban,
+ * by the date in Johannesburg. 19 December 2026 is Johannesburg, the 20th Cape Town, the 21st Durban. */
+export function cityOfTheDay(now: Date = new Date()): City {
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Johannesburg", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(now);
+  const get = (t: string) => Number(parts.find((p) => p.type === t)?.value);
+  const day = Math.floor(Date.UTC(get("year"), get("month") - 1, get("day")) / 86_400_000);
+  const start = Math.floor(Date.UTC(2026, 11, 19) / 86_400_000);
+  const n = CITIES.length;
+  return CITIES[(((day - start) % n) + n) % n];
+}
 
 export type Shot = {
   id: string;

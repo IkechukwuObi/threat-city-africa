@@ -141,8 +141,10 @@ export default function Experience() {
       /* private mode: play it */
     }
     // ?intro=1 plays it on demand, even after it has been seen.
-    const asked = new URLSearchParams(window.location.search).get("intro") === "1";
-    if (ok && (asked || (!calm && !seen))) setIntro(true);
+    const q = new URLSearchParams(window.location.search).get("intro");
+    const asked = q === "1";
+    // ?intro=0 opens straight on the desk: Siza's screenshots use it.
+    if (ok && q !== "0" && (asked || (!calm && !seen))) setIntro(true);
   }, []);
   const endIntro = useCallback(() => {
     setIntro(false);

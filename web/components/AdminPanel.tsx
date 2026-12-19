@@ -392,6 +392,22 @@ export default function AdminPanel({ onBack }: { onBack?: () => void } = {}) {
           <h2>Siza, technical help desk</h2>
           <p className={desk.escalated ? 'adm-bad' : 'adm-ok'}>Last run {sast(desk.last_run)} SAST: {desk.summary}</p>
           <p className="adm-sub">{desk.rules} Runs {desk.schedule}.</p>
+          {desk.screens?.shots?.length ? (
+            <div className="adm-screens">
+              <p className="adm-sub">What a visitor sees, rendered by Microlink at {sast(desk.screens.taken_at)} SAST (every two hours):</p>
+              <div className="adm-screens-row">
+                {desk.screens.shots.map((sh) => (
+                  <figure key={sh.path}>
+                    {sh.bytes > 0 ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={`${URL_}/storage/v1/object/public/siza-screens/${sh.path}?t=${encodeURIComponent(desk.screens!.taken_at)}`} alt={`${sh.view}, as Siza saw it`} loading="lazy" />
+                    ) : null}
+                    <figcaption className={sh.ok ? 'adm-ok' : 'adm-bad'}>{sh.view}: {sh.note}</figcaption>
+                  </figure>
+                ))}
+              </div>
+            </div>
+          ) : null}
           <table className="adm-table adm-work">
             <thead><tr><th>When</th><th>Check</th><th>Found</th><th>Did</th><th>Before</th><th>After</th><th>Result</th></tr></thead>
             <tbody>
@@ -568,6 +584,7 @@ type Agents = {
 type Helpdesk = {
   last_run: string; summary: string; rules: string; schedule: string; fixed: number; escalated: number;
   recent: { at: string; check_name: string; finding: string; action: string; before_state: string | null; after_state: string | null; result: string; escalated: boolean }[];
+  screens?: { taken_at: string; shots: { view: string; path: string; bytes: number; ok: boolean; note: string }[] } | null;
 };
 
 type Voice = {

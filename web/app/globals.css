@@ -1524,3 +1524,8 @@ html, body { max-width: 100%; overflow-x: clip; }
 @keyframes introMapIn { from { opacity: 0; filter: brightness(0.4) blur(3px); } to { opacity: 1; filter: none; } }
 .intro .city-map { animation: introMapIn 2.4s cubic-bezier(.16,1,.3,1) both; }
 @media (prefers-reduced-motion: reduce) { .intro .city-map { animation: none; } }
+/* Siza's screenshots on the admin page. */
+.adm-screens-row { display: flex; flex-wrap: wrap; gap: 12px; margin: 6px 0 12px; }
+.adm-screens figure { margin: 0; display: grid; gap: 4px; }
+.adm-screens img { display: block; max-height: 260px; width: auto; border: 1px solid var(--edge); border-radius: 8px; }
+.adm-screens figcaption { font-size: 12.5px; }

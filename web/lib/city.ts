@@ -84,6 +84,16 @@ export const SPREAD_AREAS: Record<string, [number, number][]> = {
   ],
 };
 
+/** The middle of the whole metro (the centre of its real areas) and how far its areas reach, in
+ * metres, so the intro camera can circle the entire city rather than the city centre. */
+export function metroSpan(city: City): { centre: [number, number]; reachM: number } {
+  const areas = SPREAD_AREAS[city.id] ?? [city.center];
+  const lng = areas.reduce((t, a) => t + a[0], 0) / areas.length;
+  const lat = areas.reduce((t, a) => t + a[1], 0) / areas.length;
+  const reachM = Math.max(...areas.map((a) => distanceKm(lng, lat, a[0], a[1]) * 1000));
+  return { centre: [lng, lat], reachM };
+}
+
 /** A spot across the city for one line, the same every time for the same key, a little off the
  * area's centre so lines into the same area do not sit on one point. */
 export function spreadPoint(city: City, key: string): [number, number] {
