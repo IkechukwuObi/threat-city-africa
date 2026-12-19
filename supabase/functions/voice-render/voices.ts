@@ -9,6 +9,8 @@
  * Shared word for word with Siza's checks (scripts/sync_shared.sh). No imports.
  */
 
+import { caseScripts } from "./narrate.ts";
+
 export const ENGINE = {
   name: "Kokoro 82M",
   licence: "Apache 2.0 model, MIT library",
@@ -257,11 +259,13 @@ export function voiceLines(soc: unknown, guide: string[]): { agent: string; text
   const s = (soc ?? {}) as { lead?: { text?: string }; cases?: Case[] };
   const open = (s.cases ?? []).filter((c) => c.state !== "Closed");
   const rank = (c: Case) => (c.severity === "critical" ? 0 : c.severity === "high" ? 1 : 2);
+  // The same per-case stories the desk reads aloud (narrate.ts), with the same wording per case.
+  const scripts = caseScripts(open as never);
   const out: { agent: string; text: string }[] = [];
   if (s.lead?.text) out.push({ agent: "Izwi", text: s.lead.text });
   const caseLines = (c: Case) => {
-    out.push({ agent: "Izwi", text: `Next case, ${c.id}: ${c.title}.` });
-    for (const t of c.thread ?? []) out.push({ agent: t.agent, text: t.text });
+    out.push({ agent: "Izwi", text: `Next case, ${c.id}.` });
+    for (const t of scripts.get(c.id) ?? []) out.push({ agent: t.agent, text: t.text });
   };
   for (const c of open.filter((c) => rank(c) < 2)) caseLines(c);
   for (const g of guide) out.push({ agent: "Izwi", text: g });

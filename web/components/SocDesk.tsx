@@ -14,6 +14,7 @@ import type {
 import { colourOf, does, styleOf, titled } from "@/lib/titles";
 import { preloadCues, setCaseReading, speakLines, stopSpeaking, unlockSpeech } from "@/lib/voice";
 import { keyOf } from "@/lib/voices";
+import { assignCombos, caseScript } from "@/lib/narrate";
 import Guide from "./Guide";
 import { checkDesk, socLead } from "@/lib/consistency";
 import { safeSourceUrl } from "@/lib/events";
@@ -691,19 +692,19 @@ export default function SocDesk({
   const advancing = useRef<string | null>(null);
   const openRef = useRef(open);
   openRef.current = open;
+  // Each case is read as its own story, written from its facts, not the raw case log, so no two
+  // cases sound the same. The wording each case gets depends on the other open cases.
+  const combos = useMemo(() => assignCombos(open as never), [open]);
+  const scriptOf = (c: SocCase) =>
+    caseScript(c as never, combos.get(c.id)).map((x) => ({ text: x.text, voice: keyOf(x.agent), agent: x.agent }));
   const readCase = (c: SocCase, first: boolean) => {
-    const rows = c.thread ?? [];
-    const cues = rows.map((r) => ({ text: r.text, voice: keyOf(r.agent), agent: r.agent }));
+    const cues = scriptOf(c);
     // Moving on to the next case, Izwi says which case it is.
-    if (!first) cues.unshift({ text: `Next case, ${c.id}: ${c.title}.`, voice: "anchor", agent: "Izwi" });
-    let n = first ? 0 : -1;
+    if (!first) cues.unshift({ text: `Next case, ${c.id}.`, voice: "anchor", agent: "Izwi" });
     setPlaying(true);
     speakLines(
       cues,
-      () => {
-        const k = n++;
-        setLine(k >= 0 ? k : null);
-      },
+      () => setLine(null),
       () => {
         setLine(null);
         const list = openRef.current;
@@ -744,7 +745,7 @@ export default function SocDesk({
     setPlaying(false);
     setLine(null);
     // Make the first lines' audio as soon as a case opens, so pressing play starts at once.
-    preloadCues(thread.slice(0, 3).map((r) => ({ text: r.text, voice: keyOf(r.agent), agent: r.agent })));
+    if (kase) preloadCues(scriptOf(kase).slice(0, 3));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [kase?.id]);
   useEffect(() => () => stopSpeaking(), []);

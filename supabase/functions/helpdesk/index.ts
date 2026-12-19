@@ -26,6 +26,7 @@ import { PLAN, RENAMED, LATE_MIN } from "./agents.ts";
 import { WRITER, RETIRED, FRESH_LIMIT_MIN } from "./opsdata.ts";
 import { bugHunt } from "./bughunt.ts";
 import { checkVoices } from "./voices.ts";
+import { checkScripts } from "./narrate.ts";
 
 const SITE = "https://threat-city-africa.vercel.app";
 
@@ -245,6 +246,9 @@ Deno.serve(async (req) => {
     // The voices: every agent has its own open source voice, and every open case line can be voiced.
     for (const f of checkVoices(PLAN.map((p) => p.agent), files["soc.json"], files["voice.json"]))
       log.push({ check_name: f.check, finding: f.finding, action: f.ok ? "None" : "Flagged for a person: a voice setting needs a fix", result: f.ok ? "ok" : "escalated", escalated: !f.ok });
+    // The narration: each case has its own story, and no two read alike.
+    for (const f of checkScripts(files["soc.json"]))
+      log.push({ check_name: f.check, finding: f.finding, action: f.ok ? "None" : "Flagged for a person: duplicate cases or narration need a fix", result: f.ok ? "ok" : "escalated", escalated: !f.ok });
     // The retired files: the old pipeline wrote them; the site no longer reads them, so their age is expected.
     const old = rows.filter((r) => RETIRED.has(r.name)).map((r) => `${r.name} (${Math.round((minsSince(r.updated_at, now()) ?? 0) / 1440)} d)`);
     if (old.length) log.push({ check_name: "retired", finding: `${old.length} retired files are not refreshed and the site does not read them: ${old.join(", ")}`, action: "None", result: "ok" });

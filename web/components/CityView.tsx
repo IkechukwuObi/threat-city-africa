@@ -49,9 +49,9 @@ import {
 import ViewSwitch from "./ViewSwitch";
 
 /**
- * The city screen. Real streets, terrain and buildings from open data; a made-up bank, hospital and
- * municipality in the middle; tonight's real attack traffic thrown at them. Each shot either stops
- * at the shield or gets through, with the reason in one plain sentence.
+ * The city screen. Real streets, terrain and buildings from open data; three towers in the middle
+ * that stand for sectors (a large bank, a public hospital, a municipal office), not named organisations; tonight's real attack traffic thrown at them. Each shot either stops
+ * at the shield or is marked at risk, with the reason in one plain sentence.
  */
 
 /** Evenly spaced points along a polyline, so something riding it moves at a steady speed. */
@@ -564,7 +564,7 @@ export default function CityView({
   const lens = LENSES.find((l) => l.id === lensId) ?? null;
   const shots = useMemo(() => {
     if (!lens) return allShots;
-    // Only the alert's own words count: the anchor names this city and its made-up buildings, which
+    // Only the alert's own words count: the anchor names this city and its sector towers, which
     // would tie every alert to every sector.
     const kindOf: Record<string, string> = { banks: "bank", municipalities: "municipality" };
     return allShots.filter(
@@ -1962,7 +1962,7 @@ export default function CityView({
             <b className="num">{score.stopped}</b> stopped
           </span>
           <span className="score-through">
-            <b className="num">{score.through}</b> got through
+            <b className="num">{score.through}</b> at risk
           </span>
         </div>
       </div>
@@ -2251,8 +2251,9 @@ export default function CityView({
       )}
 
       <p className="city-note">
-        The bank, hospital and municipality are made up, and so is the software
-        they run. The attacks are real, from tonight&apos;s public feeds.{" "}
+        The three marked towers stand for sectors, a large bank, a public hospital and a municipal
+        office, not named organisations or real addresses. A real organisation is named only when a
+        public report names it, linked. The attacks are real, from tonight&apos;s public feeds.{" "}
         <a href="https://db-ip.com" target="_blank" rel="noopener noreferrer">
           IP Geolocation by DB-IP
         </a>

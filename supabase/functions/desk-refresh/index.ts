@@ -271,9 +271,22 @@ function breachCases(prev: Case[], seqIn: Record<string, number>, found: any[], 
   const seq = { ...seqIn };
   const cases = prev.filter((c) => (c.event_id ?? "").startsWith("breach-"));
   const others = prev.filter((c) => !(c.event_id ?? "").startsWith("breach-"));
-  const byEvent = new Map(cases.map((c) => [c.event_id, c]));
-  const live = new Map(found.map((e) => [e.id, e]));
+  // One case per story. The map used to keep whichever case came last for a story, so when that one
+  // was closed a fresh case opened every refresh beside the open one (29 copies of 3 stories on
+  // 19 Dec). Now the earliest open case wins, and any other open copy is closed as a duplicate.
   const tally = { opened: 0, advanced: 0, closed: 0 };
+  const byEvent = new Map<string, Case>();
+  const byOpened = [...cases].sort((a, b) => String(a.opened_at).localeCompare(String(b.opened_at)));
+  for (const c of byOpened) {
+    const had = byEvent.get(c.event_id);
+    if (!had) { byEvent.set(c.event_id, c); continue; }
+    if (c.state === "Closed") continue;
+    if (had.state === "Closed") { byEvent.set(c.event_id, c); continue; }
+    c.close_reason = `Duplicate of ${had.id}, the same story`;
+    step(c, "Closed", "Gcina", `Closed: a duplicate of ${had.id}, the same story. The work carries on there.`, at);
+    c.updated_at = at; tally.closed++;
+  }
+  const live = new Map(found.map((e) => [e.id, e]));
   for (const e of found) {
     let c = byEvent.get(e.id);
     if (!c || c.state === "Closed") {

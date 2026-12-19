@@ -10,8 +10,11 @@ for fn in attack-refresh desk-refresh; do
 done
 cp web/lib/agents.ts supabase/functions/agent-supervisor/agents.ts
 cp web/lib/agents.ts supabase/functions/voice-render/agents.ts
-cp web/lib/voices.ts supabase/functions/voice-render/voices.ts
-cp web/lib/voices.ts supabase/functions/helpdesk/voices.ts
+# The voices and the per-case stories they read (Deno needs the .ts on relative imports).
+for fn in voice-render helpdesk; do
+  sed -E 's#from "\./narrate"#from "./narrate.ts"#' web/lib/voices.ts > "supabase/functions/$fn/voices.ts"
+  cp web/lib/narrate.ts "supabase/functions/$fn/narrate.ts"
+done
 cp web/lib/intel.ts supabase/functions/attack-refresh/intel.ts
 cp web/lib/opsdata.ts supabase/functions/agent-supervisor/opsdata.ts
 cp web/lib/incidents.ts supabase/functions/desk-refresh/incidents.ts

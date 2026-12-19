@@ -1,13 +1,14 @@
 /**
- * The city screen: tonight's real feed played against a made-up city. The cities, terrain and
- * buildings around the targets are real open data; the bank, hospital and municipality are made up,
- * and so is the software each one runs. What stops an attack and what gets through follows one
- * plain rule, shown on screen:
+ * The city screen: tonight's real feed played over real cities. The cities, terrain and buildings
+ * are real open data. The three marked towers in each city stand for a sector (a large bank, a
+ * public hospital, a municipal office), never a named organisation: a real organisation is named
+ * only when a public report names it, with the source linked. Two plain rules, shown on screen:
  *
  * - Traffic from a listed address (scans, brute force, web and mail attacks in the feeds) hits the
- *   shield and stops, because every address in the feed is on a blocklist the city uses.
- * - A flaw that attackers are exploiting right now (the CISA catalogue) gets through when a
- *   building runs that product unpatched. Nothing else gets through.
+ *   shield and stops, because every address in the feed is on a public blocklist.
+ * - A flaw that attackers are exploiting right now (the CISA catalogue) puts at risk any
+ *   organisation that runs that product unpatched. The sector tower it lights up is the sector
+ *   where that kind of system is common; no organisation's own systems are claimed.
  */
 import type { Arc, ThreatEvent } from "./types.ts";
 import type { Headline } from "./headlines.ts";
@@ -21,7 +22,7 @@ export type Building = {
   lng: number;
   lat: number;
   height: number;
-  /** Made-up software inventory, matched against the exploited-flaw catalogue. */
+  /** Kinds of system common in this sector (a general pattern, not any organisation's inventory). */
   runs: { label: string; match: RegExp }[];
 };
 
@@ -125,6 +126,9 @@ const STACK: Record<Kind, { label: string; match: RegExp }[]> = {
   ],
 };
 
+/** The sector a tower stands for, in words. */
+const SECTOR: Record<Kind, string> = { bank: "large banks", hospital: "public hospitals", municipality: "municipal offices" };
+
 const b = (
   id: string,
   kind: Kind,
@@ -142,7 +146,7 @@ const b = (
   runs: STACK[kind],
 });
 
-/** Building names are invented for this project and stand for no real organisation. */
+/** Each marked tower stands for a sector in that city, not a named organisation or a real address. */
 export const CITIES: City[] = [
   {
     id: "jhb",
@@ -152,11 +156,11 @@ export const CITIES: City[] = [
     bearing: -20,
     land: [0, 360],
     buildings: [
-      b("jhb-bank", "bank", "Highveld Ledger Bank", -26.2051, 28.0418, 150),
+      b("jhb-bank", "bank", "A large Johannesburg bank", -26.2051, 28.0418, 150),
       b(
         "jhb-hosp",
         "hospital",
-        "Jacaranda Ward Hospital",
+        "A Johannesburg public hospital",
         -26.1992,
         28.0482,
         70,
@@ -164,7 +168,7 @@ export const CITIES: City[] = [
       b(
         "jhb-muni",
         "municipality",
-        "Egoli Civic Centre",
+        "A Gauteng municipal office",
         -26.2072,
         28.0497,
         60,
@@ -179,11 +183,11 @@ export const CITIES: City[] = [
     bearing: 200,
     land: [95, 290],
     buildings: [
-      b("cpt-bank", "bank", "Tidewater Mutual Bank", -33.9183, 18.4262, 130),
+      b("cpt-bank", "bank", "A large Cape Town bank", -33.9183, 18.4262, 130),
       b(
         "cpt-hosp",
         "hospital",
-        "Lionshead Care Hospital",
+        "A Cape Town public hospital",
         -33.9246,
         18.4188,
         60,
@@ -191,7 +195,7 @@ export const CITIES: City[] = [
       b(
         "cpt-muni",
         "municipality",
-        "Foreshore Civic Hall",
+        "A Western Cape municipal office",
         -33.9214,
         18.4306,
         55,
@@ -206,12 +210,12 @@ export const CITIES: City[] = [
     bearing: 70,
     land: [185, 355],
     buildings: [
-      b("dbn-bank", "bank", "Indigo Coast Bank", -29.8574, 31.0242, 120),
-      b("dbn-hosp", "hospital", "Palmgrove Hospital", -29.8622, 31.0172, 60),
+      b("dbn-bank", "bank", "A large Durban bank", -29.8574, 31.0242, 120),
+      b("dbn-hosp", "hospital", "A Durban public hospital", -29.8622, 31.0172, 60),
       b(
         "dbn-muni",
         "municipality",
-        "Harbour Civic Centre",
+        "A KwaZulu-Natal municipal office",
         -29.8597,
         31.0293,
         55,
@@ -544,7 +548,7 @@ export function shotsFor(
     const open = offset(city.center[0], city.center[1], clampToLand(city, (city.land[0] + city.land[1]) / 2), 400);
     const spot = hit
       ? { lng: target.lng, lat: target.lat, z: target.height * 0.7, label: target.name }
-      : { lng: open[0], lat: open[1], z: 0, label: `${city.name}, no exposure` };
+      : { lng: open[0], lat: open[1], z: 0, label: `${city.name}, lower risk` };
     const url = e.source_url?.startsWith("https://") ? e.source_url : null;
     const label = e.source_name || "CISA";
     return {
@@ -554,8 +558,8 @@ export function shotsFor(
       outcome: hit ? ("through" as const) : ("stopped" as const),
       caption: `Attackers are using a new flaw in ${product}.`,
       why: hit
-        ? `Got through. ${target.name} runs ${hit.run!.label} and has not patched yet, so this needs a person now.`
-        : `Stopped. Nobody in this city runs ${product}, so the attack finds nothing to break.`,
+        ? `At risk. ${label} confirms attacks on ${product}. ${hit.run!.label} are common in ${SECTOR[target.kind]}, so any ${city.name} organisation running ${product} unpatched is open to this now.`
+        : `Lower risk here. ${label} confirms attacks on ${product}, which is not a system these sectors commonly run, but any ${city.name} organisation that runs it unpatched is exposed.`,
       source: url ? { label, url } : null,
       eventId: e.id,
       pin: { lng: spot.lng, lat: spot.lat, label: spot.label },
@@ -566,12 +570,10 @@ export function shotsFor(
           : "medium",
       technique: tech(e.technique),
       confidence: `Confirmed: ${label} lists it as exploited in the wild`,
-      action: hit
-        ? `Patch ${hit.run!.label} at ${target.name} today, then hunt for signs of compromise.`
-        : `No exposure here. Keep ${product} on the watch list in case it is bought later.`,
+      action: `If you run ${product}, patch it today, then look for signs of compromise.`,
       anchor: hit
-        ? `Attackers are exploiting a flaw in ${product}, and ${target.name} in ${city.name} runs it unpatched.`
-        : `Attackers are exploiting a flaw in ${product}. Nobody in ${city.name} runs it, so it found nothing to break.`,
+        ? `${label} confirms attackers are exploiting ${product}. It is common in ${SECTOR[target.kind]}, so any ${city.name} organisation running it unpatched is at risk tonight.`
+        : `${label} confirms attackers are exploiting ${product}. Few ${city.name} banks, hospitals or municipalities run it, but anyone who does should patch now.`,
       weight: 1,
       kind: "flaw" as const,
     };
@@ -805,7 +807,7 @@ export function shotPath(
   return pts;
 }
 
-/** A square footprint for a made-up tower, `size` metres on a side. */
+/** A square footprint for a sector tower, `size` metres on a side. */
 export function footprint(bld: Building, size = 46): [number, number][] {
   const h = size / 2;
   const c: [number, number][] = [
