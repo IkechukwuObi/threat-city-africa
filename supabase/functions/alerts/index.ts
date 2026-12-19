@@ -46,6 +46,9 @@ const H: Record<string, string> = KEY.startsWith("sb_")
   : { apikey: KEY, Authorization: `Bearer ${KEY}`, "Content-Type": "application/json" };
 const TG = Deno.env.get("TELEGRAM_BOT_TOKEN") ?? "";
 const OWNER_CHAT = Deno.env.get("TELEGRAM_CHAT_ID") ?? "";
+// Email goes through Brevo's free plan (300 emails a day, no card) with one verified sender address,
+// or through Resend once the site has its own domain. Whichever key is set is used; Brevo first.
+const BREVO = Deno.env.get("BREVO_API_KEY") ?? "";
 const RESEND = Deno.env.get("RESEND_API_KEY") ?? "";
 const EMAIL_FROM = Deno.env.get("ALERTS_EMAIL_FROM") ?? "";
 
@@ -141,7 +144,15 @@ async function pushSend(sub: unknown, payload: Record<string, string>) {
   }
 }
 async function emailSend(to: string, subject: string, text: string) {
-  if (!RESEND || !EMAIL_FROM) return false;
+  if (!EMAIL_FROM || !(BREVO || RESEND)) return false;
+  if (BREVO) {
+    const r = await fetch("https://api.brevo.com/v3/smtp/email", {
+      method: "POST",
+      headers: { "api-key": BREVO, "Content-Type": "application/json", Accept: "application/json", "User-Agent": UA },
+      body: JSON.stringify({ sender: { name: "Threat City alerts", email: EMAIL_FROM }, to: [{ email: to }], subject, textContent: text }),
+    });
+    return r.ok;
+  }
   const r = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: { Authorization: `Bearer ${RESEND}`, "Content-Type": "application/json", "User-Agent": UA },
@@ -156,7 +167,7 @@ async function config() {
     channels: {
       telegram: { live: !!name, note: name ? "Free. Confirm by pressing Start in the Threat City bot." : "Not connected yet." },
       push: { live: true, note: "Free. Confirm by tapping the first notification. On iPhone, add the site to your Home Screen first.", key: (await vapid()).publicKey },
-      email: { live: !!(RESEND && EMAIL_FROM), note: RESEND && EMAIL_FROM ? "Free. Confirm with the link we email you." : "Coming soon: needs an email service to be connected." },
+      email: { live: !!((BREVO || RESEND) && EMAIL_FROM), note: (BREVO || RESEND) && EMAIL_FROM ? "Free. Confirm with the link we email you." : "Coming soon: needs an email service to be connected." },
       sms: { live: false, note: "Not available yet: every SMS to a South African number costs a carrier fee, so this waits for a paid provider." },
       call: { live: false, note: "Not available yet: voice calls cost a carrier fee, so this waits for a paid provider." },
     },
@@ -354,7 +365,7 @@ async function dispatch() {
           await log(s.id, "unsubscribed", "push", "browser removed the notification permission");
         } else any = res === "ok" || any;
       }
-      if (s.email_verified_at && s.email) any = (await emailSend(String(s.email), `Threat City alert: ${c.title}`, `${line}\n\n${SITE}\n\nTo change or stop these alerts, use the manage link from your sign-up, or reply STOP.\n`)) || any;
+      if (s.email_verified_at && s.email) any = (await emailSend(String(s.email), `Threat City alert: ${c.title}`, `${line}\n\n${SITE}\n\nTo change or stop these alerts, open the manage link you were given when you signed up, at ${SITE}/alerts/manage.\n`)) || any;
       if (any) {
         n++;
         s.alerts_day = today;

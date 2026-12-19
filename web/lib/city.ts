@@ -825,3 +825,51 @@ export function footprint(bld: Building, size = 46): [number, number][] {
   ];
   return [...c, c[0]];
 }
+
+/**
+ * The camera's glide route: a smooth closed loop through the city's real areas, so the view moves
+ * across the whole city (Sandton, Midrand, Soweto and the rest) instead of turning on one spot.
+ * The areas are ordered by their direction from the metro centre, pulled a little towards it so
+ * the loop stays over built-up streets, then joined with a Catmull-Rom curve and resampled every
+ * `stepM` metres so the camera can move at a constant speed.
+ */
+export function glideRoute(city: City, stepM = 200): [number, number][] {
+  const areas = SPREAD_AREAS[city.id] ?? [city.center];
+  const { centre } = metroSpan(city);
+  if (areas.length < 3) {
+    // Too few places to make a loop: a ring around the centre.
+    return Array.from({ length: 180 }, (_, i) => offset(centre[0], centre[1], i * 2, 6000));
+  }
+  const angle = (p: [number, number]) => Math.atan2(p[1] - centre[1], (p[0] - centre[0]) * Math.cos((centre[1] * Math.PI) / 180));
+  const pts = [...areas]
+    .sort((a, b) => angle(a) - angle(b))
+    .map(([lng, lat]) => [centre[0] + (lng - centre[0]) * 0.8, centre[1] + (lat - centre[1]) * 0.8] as [number, number]);
+  // Catmull-Rom through the loop, finely sampled.
+  const fine: [number, number][] = [];
+  const n = pts.length;
+  for (let i = 0; i < n; i++) {
+    const p0 = pts[(i - 1 + n) % n], p1 = pts[i], p2 = pts[(i + 1) % n], p3 = pts[(i + 2) % n];
+    for (let k = 0; k < 40; k++) {
+      const t = k / 40, t2 = t * t, t3 = t2 * t;
+      const c = (a: number, b: number, d: number, e: number) =>
+        0.5 * (2 * b + (-a + d) * t + (2 * a - 5 * b + 4 * d - e) * t2 + (-a + 3 * b - 3 * d + e) * t3);
+      fine.push([c(p0[0], p1[0], p2[0], p3[0]), c(p0[1], p1[1], p2[1], p3[1])]);
+    }
+  }
+  // Resample at an even spacing.
+  const out: [number, number][] = [fine[0]];
+  let carry = 0;
+  for (let i = 1; i <= fine.length; i++) {
+    const a = fine[i - 1], b = fine[i % fine.length];
+    const seg = distanceKm(a[0], a[1], b[0], b[1]) * 1000;
+    let d = stepM - carry;
+    while (d <= seg) {
+      const f = d / seg;
+      out.push([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]);
+      d += stepM;
+    }
+    carry = seg - (d - stepM);
+  }
+  return out;
+}
+

@@ -59,7 +59,7 @@ export default function Privacy() {
         <h2>Double opt in, and stopping</h2>
         <ul className="explain-points">
           <li>Nothing is sent until you confirm on the channel itself: press Start in Telegram, tap the first notification, or open the email link.</li>
-          <li>Every alert tells you how to stop: send /stop in Telegram, reply STOP or use your manage link for email, and use your manage link or your browser settings for notifications.</li>
+          <li>Every alert tells you how to stop: send /stop in Telegram, use your manage link for email, and use your manage link or your browser settings for notifications.</li>
           <li>Your manage link lets you change channels and choices, download everything we hold, or delete it.</li>
         </ul>
       </section>
@@ -70,7 +70,7 @@ export default function Privacy() {
           Your details are stored by our database provider, Supabase, in London, United Kingdom. The United Kingdom has data
           protection law (the UK GDPR and the Data Protection Act 2018) that gives protection substantially similar to POPIA,
           which section 72 of POPIA allows for. Alerts also pass through the service you choose: Telegram, your browser
-          maker&apos;s notification service (such as Google, Apple, Mozilla or Microsoft), or our email provider. These may process
+          maker&apos;s notification service (such as Google, Apple, Mozilla or Microsoft), or our email provider, Brevo (in the EU). These may process
           the message outside South Africa. By signing up you agree to this transfer.
         </p>
       </section>

@@ -23,13 +23,15 @@ import {
   cityAlerts,
   cityOfTheDay,
   metroSpan,
+  glideRoute,
+  bearingTo,
   offset,
   alertList,
 } from "@/lib/city";
 import { setCaseReading, speakLines, stopSpeaking, unlockSpeech } from "@/lib/voice";
 import { safeSourceUrl } from "@/lib/events";
 import { getLive } from "@/lib/live";
-import { rankHeadlines, type NewsItem } from "@/lib/headlines";
+import { isBreakingFinding, isBreakingHeadline, rankHeadlines, type NewsItem } from "@/lib/headlines";
 import { businessLine } from "@/lib/business";
 import { LENSES } from "@/lib/lenses";
 import type { Arc, Desk, Soc, ThreatEvent } from "@/lib/types";
@@ -276,6 +278,25 @@ const colourOf = (s: Shot): RGB => {
 };
 
 /** Everything the overlay draws at one moment of the volley. */
+/** Small line icons for the city view's slim bottom bar. */
+function BarIcon({ name }: { name: "play" | "pause" | "sound" | "mute" | "next" | "up" | "down" }) {
+  const d: Record<string, string> = {
+    play: "M8 5v14l11-7z",
+    pause: "M7 5h3.5v14H7zM13.5 5H17v14h-3.5z",
+    sound: "M4 9v6h4l5 4V5L8 9zM16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12",
+    mute: "M4 9v6h4l5 4V5L8 9zM16.5 9.5l5 5M21.5 9.5l-5 5",
+    next: "M6 5l9 7-9 7zM16.5 5H19v14h-2.5z",
+    up: "M6 15l6-6 6 6",
+    down: "M6 9l6 6 6-6",
+  };
+  const filled = name === "play" || name === "pause" || name === "next";
+  return (
+    <svg aria-hidden viewBox="0 0 24 24" width="20" height="20" className="bar-ico">
+      <path d={d[name]} fill={filled ? "currentColor" : "none"} stroke={filled ? "none" : "currentColor"} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 function frame(
   shots: Shot[],
   paths: [number, number, number][][],
@@ -626,6 +647,8 @@ export default function CityView({
 
   const [listen, setListen] = useState(false);
   const [still, setStill] = useState(false);
+  // The bottom bar stays one slim line; a tap on the headline opens the details and the rest of the controls.
+  const [barOpen, setBarOpen] = useState(false);
   const alive = !alertsPaused && !still;
   const [ready, setReady] = useState(false);
   // The real road at each alert's location, found from the map's own street tiles once they are drawn.
@@ -671,7 +694,6 @@ export default function CityView({
   // The alert list folds into one small button, so it never covers the city.
   const [alertsOpen, setAlertsOpen] = useState(false);
   // Phones: the city, theme, motion, desk and alert controls fold into one Options panel.
-  const [menuOpen, setMenuOpen] = useState(false);
   const [casesOpen, setCasesOpen] = useState(false);
   const [agentFocus, setAgentFocus] = useState<string | null>(null);
   const featStart = useRef<number | null>(null);
@@ -702,22 +724,23 @@ export default function CityView({
       if (s.outcome === "through") out[s.target.id] = "through";
     return out;
   }, [shots]);
-  // The breaking news strip: the biggest headlines not already pinned to this city, South Africa
-  // first, then the desk's critical and high findings. Headlines inform; they never wake anyone.
+  // The breaking news strip: only real breaking news. A South African story from the last six hours
+  // or a critical finding first seen in the last six hours. On a quiet night it does not show.
   const ticker = useMemo(() => {
+    const now = Date.now();
     const stories = heads
-      .filter((h) => h.place?.city !== city.id)
-      .slice(0, 8)
+      .filter((h) => h.place?.city !== city.id && isBreakingHeadline(h, now))
+      .slice(0, 6)
       .map((h) => ({
         id: h.id,
-        sev: h.sa ? "sa" : "news",
-        text: h.sa ? `South Africa: ${h.title}` : h.title,
+        sev: "sa",
+        text: `South Africa: ${h.title}`,
         src: h.outlet || "Source",
         url: h.url ? safeSourceUrl(h.url) : null,
       }));
     const finds = events
-      .filter((e) => e.severity === "critical" || e.severity === "high")
-      .slice(0, 4)
+      .filter((e) => isBreakingFinding(e, now))
+      .slice(0, 3)
       .map((e) => ({
         id: e.id,
         sev: e.severity as string,
@@ -1356,22 +1379,43 @@ export default function CityView({
   useEffect(() => {
     const m = mapRef.current;
     if (!m || !ready) return;
-    const { centre, reachM } = metroSpan(city);
-    // Wide enough to take in the metro, not the city centre: one zoom step out from the city view.
-    const base = withDesk ? cityZoom() - 0.6 : cityZoom() - 0.2;
-    const ring = Math.min(9000, reachM * 0.45);
-    const PITCH = 50;
+    const { centre } = metroSpan(city);
+    // The camera glides along a loop through the city's real areas, looking ahead as it goes, so the
+    // view travels across the city rather than turning on one spot. Alerts keep landing at their own
+    // places while it moves.
+    const route = glideRoute(city, 200);
+    const STEP = 200;
+    const LOOP = route.length * STEP;
+    const SPEED = withDesk ? 0.45 : 0.75; // metres of ground per millisecond
+    const AHEAD = 20; // look about 4 km ahead along the route
+    const base = withDesk ? cityZoom() - 0.3 : cityZoom() + 0.4;
+    const PITCH = 55;
+    const pointAt = (dist: number): [number, number] => {
+      const x = ((dist % LOOP) + LOOP) % LOOP / STEP;
+      const i = Math.floor(x), f = x - i;
+      const p = route[i % route.length], q = route[(i + 1) % route.length];
+      return [p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f];
+    };
+    const headingAt = (dist: number) => {
+      const p = pointAt(dist), q = pointAt(dist + AHEAD * STEP);
+      return bearingTo(p[0], p[1], q[0], q[1]);
+    };
+    // Start on the part of the loop nearest the city centre.
+    let dist = 0;
+    let best = Infinity;
+    route.forEach((p, i) => {
+      const d = (p[0] - city.center[0]) ** 2 + (p[1] - city.center[1]) ** 2;
+      if (d < best) { best = d; dist = i * STEP; }
+    });
     if (still) {
-      m.jumpTo({ center: centre, zoom: base, pitch: PITCH, bearing: city.bearing });
+      m.jumpTo({ center: centre, zoom: withDesk ? cityZoom() - 0.6 : cityZoom() - 0.2, pitch: 50, bearing: city.bearing });
       return;
     }
     const SWOOP = 5200;
-    const startBrg = city.bearing;
-    const at = (deg: number): [number, number] => offset(centre[0], centre[1], deg + 180, ring);
-    m.easeTo({ center: at(startBrg), zoom: base, pitch: PITCH, bearing: startBrg, duration: SWOOP, easing: (t: number) => 1 - Math.pow(1 - t, 3), essential: true });
+    let bearing = headingAt(dist);
+    m.easeTo({ center: pointAt(dist), zoom: base, pitch: PITCH, bearing, duration: SWOOP, easing: (t: number) => 1 - Math.pow(1 - t, 3), essential: true });
     let raf = 0;
     let last = 0;
-    let bearing = startBrg;
     let held = false;
     let blend: { at: number; c: [number, number]; z: number; b: number; p: number } | null = null;
     const BLEND = 4000;
@@ -1388,18 +1432,29 @@ export default function CityView({
       }
       if (held) {
         held = false;
+        // Pick the glide back up from the part of the loop nearest where you left the map.
         const c = m.getCenter();
+        let bi = 0, bd = Infinity;
+        route.forEach((p, i) => {
+          const d = (p[0] - c.lng) ** 2 + (p[1] - c.lat) ** 2;
+          if (d < bd) { bd = d; bi = i; }
+        });
+        dist = bi * STEP;
         bearing = m.getBearing();
         blend = { at: now, c: [c.lng, c.lat], z: m.getZoom(), b: m.getBearing(), p: m.getPitch() };
       }
-      // Constant angular speed, measured in real time, so a slow frame never makes it lurch.
+      // Constant speed, measured in real time, so a slow frame never makes it lurch.
       const dt = last ? Math.min(50, now - last) : 16;
       last = now;
-      bearing = (bearing + dt * 0.003) % 360; // a full circle in about two minutes
-      const target = at(bearing);
+      dist += dt * SPEED;
+      const want = headingAt(dist);
+      // The heading eases towards the road ahead, so turns are wide and gentle.
+      const turn = ((want - bearing + 540) % 360) - 180;
+      bearing = (bearing + turn * (1 - Math.exp(-dt / 2600)) + 360) % 360;
+      const target = pointAt(dist);
       if (blend) {
         const k = ease(Math.min(1, (now - blend.at) / BLEND));
-        let db = ((bearing - blend.b + 540) % 360) - 180;
+        const db = ((bearing - blend.b + 540) % 360) - 180;
         m.jumpTo({
           center: [blend.c[0] + (target[0] - blend.c[0]) * k, blend.c[1] + (target[1] - blend.c[1]) * k],
           zoom: blend.z + (base - blend.z) * k,
@@ -1823,8 +1878,106 @@ export default function CityView({
     );
   }
 
+  const compactEl =
+    shot && !brief && !withDesk ? (
+      <div className={`city-bar ${through ? "through" : ""} ${breaking ? "breaking" : ""} ${barOpen ? "open" : ""}`}>
+        <div className="city-bar-row">
+          <button
+            type="button"
+            className="city-bar-text"
+            aria-expanded={barOpen}
+            aria-label={`${shot.caption}. ${barOpen ? "Hide" : "Show"} details`}
+            onClick={() => setBarOpen((o) => !o)}
+          >
+            <span className={`sev-dot sev-${sevClass(shot)}`} aria-hidden />
+            <span className="city-bar-cap" aria-live="polite">{shot.caption}</span>
+            <BarIcon name={barOpen ? "down" : "up"} />
+          </button>
+          <div className="city-bar-icons">
+            {!still && (
+              <button
+                type="button"
+                className="icon-btn"
+                aria-label={alertsPaused ? "Play the alerts" : "Pause the alerts"}
+                title={alertsPaused ? "Play" : "Pause"}
+                aria-pressed={alertsPaused}
+                onClick={() => {
+                  const pause = !alertsPaused;
+                  manualPause.current = pause;
+                  setAlertsPaused(pause);
+                  setPlaying(!pause);
+                }}
+              >
+                <BarIcon name={alertsPaused ? "play" : "pause"} />
+              </button>
+            )}
+            <button
+              type="button"
+              className={`icon-btn ${listen ? "on" : ""}`}
+              aria-label={listen ? "Stop Izwi" : "Listen to Izwi"}
+              title={listen ? "Stop Izwi" : "Listen"}
+              aria-pressed={listen}
+              onClick={() => {
+                if (!listen) unlockSpeech();
+                setListen((v) => !v);
+              }}
+            >
+              <BarIcon name={listen ? "mute" : "sound"} />
+            </button>
+            <button
+              type="button"
+              className="icon-btn"
+              aria-label="Next alert"
+              title="Next"
+              disabled={!shots.length}
+              onClick={() => setFi((i) => (i + 1) % Math.max(1, shots.length))}
+            >
+              <BarIcon name="next" />
+            </button>
+          </div>
+        </div>
+        {barOpen && (
+          <div className="city-bar-more">
+            <p className="cfo-line"><b>For the business:</b> {businessLine({ kind: shot.kind === "flaw" ? "exploited" : shot.kind, title: shot.caption })}</p>
+            {(published || pulled) && (
+              <p className="city-times">
+                {published && <span>Published {when(published)}</span>}
+                {pulled && <span>Pulled into the SOC {when(pulled)}</span>}
+              </p>
+            )}
+            {url && (
+              <a className="city-source" href={url} target="_blank" rel="noopener noreferrer">
+                Source: {shot.source?.label}
+              </a>
+            )}
+            <div className="city-chips">
+              <button className="chip-btn primary" onClick={() => setBrief(true)}>Briefing</button>
+              {focus && <button className="chip-btn" onClick={backToCity}>Back to the city</button>}
+              <button className="chip-btn" onClick={() => goWide("africa")}>Africa</button>
+              <button className="chip-btn" onClick={() => goWide("world")}>World</button>
+              <button className="chip-btn" aria-pressed={sat} onClick={() => setSat((v) => !v)}>{sat ? "Street map" : "Satellite"}</button>
+            </div>
+            <div className="city-chips" role="tablist" aria-label="Who is looking">
+              <span className="city-chips-label">Show for</span>
+              {[{ id: "all", name: "Everyone" }, ...LENSES].map((l) => (
+                <button
+                  key={l.id}
+                  role="tab"
+                  aria-selected={l.id === lensId}
+                  className={`chip-btn ${l.id === lensId ? "on" : ""}`}
+                  onClick={() => { setLensId(l.id); setFi(0); setFocus(null); }}
+                >
+                  {l.name}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+    ) : null;
+
   const headlineEl =
-    shot && !brief ? (
+    shot && !brief && withDesk ? (
       <div
         className={`city-headline ${through ? "through" : ""} ${breaking ? "breaking" : ""} ${withDesk ? "with-desk" : ""}`}
       >
@@ -1920,24 +2073,14 @@ export default function CityView({
             onClick={() => setSat((v) => !v)}
             aria-pressed={sat}
           >
-            {sat ? "Night map" : "Satellite"}
-          </button>
-          <button
-            className="btn btn-ghost"
-            onClick={() => {
-              manualTheme.current = true;
-              setTheme((t) => (t === "day" ? "night" : "day"));
-            }}
-            aria-pressed={theme === "day"}
-          >
-            {theme === "day" ? "Night" : "Day"}
+            {sat ? "Street map" : "Satellite"}
           </button>
         </div>
       </div>
     ) : null;
 
   return (
-    <section ref={cityRef} className={`city ${withDesk ? "city-intro" : ""} ${deskOpen ? "desk-open" : ""} ${brief ? "brief-open" : ""} ${menuOpen ? "menu-open" : ""}`} aria-label={`${city.name} city view`}>
+    <section ref={cityRef} className={`city ${withDesk ? "city-intro" : ""} ${deskOpen ? "desk-open" : ""} ${brief ? "brief-open" : ""}`} aria-label={`${city.name} city view`}>
       <div ref={box} className="city-map" />
       <div ref={topRef} className={`city-top ${withDesk ? 'with-desk' : ''}`}>
         {!withDesk && (
@@ -1949,50 +2092,48 @@ export default function CityView({
           </small>
         </div>
         )}
-        {!withDesk && <ViewSwitch view="city" onDesk={onGlobe} />}
         {!withDesk && (
-          <button
-            className="btn btn-ghost city-menu-btn"
-            aria-expanded={menuOpen}
-            onClick={() => setMenuOpen((o) => !o)}
-          >
-            {menuOpen ? "Close options" : `${city.name}, options`}
-          </button>
+          <div className="city-nav">
+            <ViewSwitch view="city" onDesk={onGlobe} />
+            <div className="city-picker" role="tablist" aria-label="Cities">
+              {CITIES.map((c) => (
+                <button
+                  key={c.id}
+                  role="tab"
+                  aria-selected={c.id === cityId}
+                  className={`city-pick ${c.id === cityId ? "on" : ""}`}
+                  onClick={() => setCityId(c.id)}
+                >
+                  {c.name}
+                </button>
+              ))}
+            </div>
+          </div>
         )}
-        <div className="city-tabs" role="tablist" aria-label="Cities">
-          {CITIES.map((c) => (
-            <button
-              key={c.id}
-              role="tab"
-              aria-selected={c.id === cityId}
-              className={`city-tab ${c.id === cityId ? "on" : ""}`}
-              onClick={() => { setCityId(c.id); setMenuOpen(false); }}
-            >
-              {c.name}
-            </button>
-          ))}
-        </div>
-        <div className="city-tabs city-lens" role="tablist" aria-label="Who is looking">
-          {[{ id: "all", name: "Everyone" }, ...LENSES].map((l) => (
-            <button
-              key={l.id}
-              role="tab"
-              aria-selected={l.id === lensId}
-              className={`city-tab ${l.id === lensId ? "on" : ""}`}
-              onClick={() => { setLensId(l.id); setFi(0); setFocus(null); setMenuOpen(false); }}
-            >
-              {l.name}
-            </button>
-          ))}
-        </div>
+        {withDesk && (
+          <div className="city-tabs" role="tablist" aria-label="Cities">
+            {CITIES.map((c) => (
+              <button
+                key={c.id}
+                role="tab"
+                aria-selected={c.id === cityId}
+                className={`city-tab ${c.id === cityId ? "on" : ""}`}
+                onClick={() => setCityId(c.id)}
+              >
+                {c.name}
+              </button>
+            ))}
+          </div>
+        )}
         <ThemeToggle className="city-theme" />
         <button
-          className={`btn btn-ghost city-motion ${still ? "is-still" : ""}`}
+          className={`icon-btn city-motion ${still ? "is-still" : ""}`}
           onClick={toggleMotion}
           aria-pressed={still}
-          title={still ? "Motion is paused" : "Motion is on. Press to pause it"}
+          aria-label={still ? "Motion is paused. Press to play" : "Pause motion"}
+          title={still ? "Motion is paused. Press to play" : "Pause motion"}
         >
-          {still ? "Motion paused. Play" : "Pause motion"}
+          <BarIcon name={still ? "play" : "pause"} />
         </button>
         <div className="city-score" aria-label="Tonight's score">
           <span className="score-stop">
@@ -2103,7 +2244,7 @@ export default function CityView({
         />
       )}
 
-      {!withDesk && headlineEl}
+      {compactEl}
       {!shot && (
         <div className="city-headline">
           <p className="city-hl-text">
@@ -2234,17 +2375,7 @@ export default function CityView({
               onClick={() => setSat((v) => !v)}
               aria-pressed={sat}
             >
-              {sat ? "Night map" : "Satellite"}
-            </button>
-            <button
-              className="btn btn-ghost"
-              onClick={() => {
-                manualTheme.current = true;
-                setTheme((t) => (t === "day" ? "night" : "day"));
-              }}
-              aria-pressed={theme === "day"}
-            >
-              {theme === "day" ? "Night" : "Day"}
+              {sat ? "Street map" : "Satellite"}
             </button>
           </div>
         </div>

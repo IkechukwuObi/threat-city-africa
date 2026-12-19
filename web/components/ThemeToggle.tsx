@@ -52,6 +52,7 @@ export default function ThemeToggle({ className = "" }: { className?: string }) 
       className={`btn btn-ghost theme-toggle ${className}`}
       onClick={flip}
       aria-pressed={theme === "day"}
+      aria-label={theme === "day" ? "Day look. Press for the night look" : "Night look. Press for the day look"}
       title={
         auto
           ? `Automatic: day from ${hhmm(rise)} to ${hhmm(set)} Johannesburg time. Press for ${theme === "day" ? "night" : "day"} on this visit`
@@ -77,8 +78,6 @@ export default function ThemeToggle({ className = "" }: { className?: string }) 
       ) : (
         <span aria-hidden className="theme-ico night" />
       )}
-      {theme === "day" ? "Day" : "Night"}
-      <span className="theme-mode">{auto ? "auto" : "set"}</span>
     </button>
   );
 }

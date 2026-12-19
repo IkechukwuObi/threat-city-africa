@@ -25,6 +25,7 @@ import RunningIncidents, { RI_CSS } from "./RunningIncidents";
 import { getLive } from "@/lib/live";
 import ClosedCases from "./ClosedCases";
 import ContextMap, { isFresh } from "./ContextMap";
+import { SHOW_INTRO_BUTTON } from "@/lib/flags";
 
 const SEV: Record<string, { n: number; label: string }> = {
   critical: { n: 1, label: "Critical" },
@@ -790,7 +791,7 @@ export default function SocDesk({
         </p>
         <div className="sd-actions">
           <ThemeToggle />
-          {onReplayIntro && (
+          {SHOW_INTRO_BUTTON && onReplayIntro && (
             <button className="btn btn-ghost" onClick={onReplayIntro}>
               Watch the intro
             </button>

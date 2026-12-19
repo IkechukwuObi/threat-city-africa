@@ -200,6 +200,13 @@ export function lineBudgetMs(line: string): number {
   return 4000 + words * 650;
 }
 
+/** On a page whose lines change every day (the standup), a line with no pre-made clip is read at
+ * once by the device's own voice instead of waiting for the open source model to download. */
+let deviceFirst = false;
+export function setDeviceFirst(on: boolean) {
+  deviceFirst = on;
+}
+
 function speakOne(cue: Cue, mine: number, begin: () => void, onEnd: () => void) {
   const line = cueText(cue);
   const voice = cueVoice(cue);
@@ -224,8 +231,9 @@ function speakOne(cue: Cue, mine: number, begin: () => void, onEnd: () => void) 
   // played on the shared player, a sentence at a time.
   const parts = chunks(line);
   const premade = parts.map((p) => clipFor(p, who));
-  if (premade[0] || useModel()) {
-    if (useModel()) parts.forEach((p, i) => !premade[i] && synth(p, who).catch(() => undefined));
+  if (premade[0] || (useModel() && !(deviceFirst && ttsState().state !== 'ready'))) {
+    const modelOk = useModel() && !(deviceFirst && ttsState().state !== 'ready');
+    if (modelOk) parts.forEach((p, i) => !premade[i] && synth(p, who).catch(() => undefined));
     let gaveUp = false;
     // Only a line that must be made on the device can keep the listener waiting.
     const loading = ttsState().state !== 'ready';
@@ -247,7 +255,7 @@ function speakOne(cue: Cue, mine: number, begin: () => void, onEnd: () => void) 
       const part = parts[i];
       const src: Promise<string> = premade[i]
         ? Promise.resolve(premade[i] as string)
-        : useModel()
+        : modelOk
           ? synth(part, who)
           : Promise.reject(new Error('no clip and no model'));
       src
@@ -294,6 +302,7 @@ function speakOne(cue: Cue, mine: number, begin: () => void, onEnd: () => void) 
           if (mine !== run || finished || gaveUp) return;
           // The first sentence failed: the device voice reads the whole line. Later: move on.
           if (i === 0) device(line, voice, mine, onStart, finish);
+          else if (deviceFirst) device(parts.slice(i).join(' '), voice, mine, () => undefined, finish);
           else finish();
         });
     };

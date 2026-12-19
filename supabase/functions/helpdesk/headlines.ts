@@ -168,3 +168,25 @@ export function rankHeadlines(news: NewsItem[], events: ThreatEvent[], now = Dat
   }
   return out;
 }
+
+/** How long a story counts as breaking: six hours from when it was published or first seen. */
+export const BREAKING_MS = 6 * 3600 * 1000;
+
+/**
+ * The breaking news strip shows only real breaking news: a South African story published in the
+ * last six hours, or a critical finding first seen in the last six hours. Anything older, or with
+ * no time on it, is not breaking, so on a quiet night the strip does not show at all.
+ */
+export function isBreakingHeadline(h: { sa: boolean; published: string | null }, now = Date.now()): boolean {
+  if (!h.sa || !h.published) return false;
+  const t = Date.parse(h.published);
+  return Number.isFinite(t) && t <= now + 5 * 60000 && now - t <= BREAKING_MS;
+}
+
+export function isBreakingFinding(e: { severity: string; first_seen?: string; observed_at?: string }, now = Date.now()): boolean {
+  if (e.severity !== "critical") return false;
+  const seen = e.first_seen ?? e.observed_at;
+  if (!seen) return false;
+  const t = Date.parse(seen);
+  return Number.isFinite(t) && t <= now + 5 * 60000 && now - t <= BREAKING_MS;
+}

@@ -44,30 +44,18 @@ const EXPLAIN: [string, string | ((el: Element) => string)][] = [
   [".sd-head", "fresh"],
 ];
 
-/** One tap-to-listen speaker per section, so a phone (no hover) and a keyboard can hear every
- * part. The first visible match of each is used. */
+/** Izwi's small face sits on the main parts of the desk only, one per big card, never on strips,
+ * banners or buttons where it would cover words. The rest is told as you scroll (the briefs), and
+ * a tap on the big Izwi at the corner explains whatever part you are looking at. */
 const SPEAK: [string, string][] = [
-  [".cfo-line", "business"],
   [".sd-lead", "lead"],
-  [".sd-tiles", "tiles"],
   [".sd-headlines", "headlines"],
   [".ri", "incidents"],
-  [".sd-flow", "health"],
   [".sd-queue", "queue"],
-  [".cf-stages", "stages"],
-  [".sd-sev", "severity"],
-  [".sd-approval, .cf-approval", "human"],
-  [".cf-box, .cf-how", "verdict"],
-  [".sd-log", "log"],
-  [".sd-meta", "mitre"],
   [".sd-thread-head", "case"],
-  [".sd-handover", "handover"],
-  [".sd-za", "province"],
+  [".sd-approval, .cf-approval", "human"],
   [".sd-map", "map"],
   [".sd-feed", "feed"],
-  [".ticker", "news"],
-  [".sd-actions", "controls"],
-  [".sd-head", "fresh"],
 ];
 
 const IZWI_MINI = `<svg viewBox="8 2 40 44" aria-hidden="true"><path d="M7 56c1-11 9-15 21-15s20 4 21 15z" fill="#c4452b"/><rect x="23.5" y="34" width="9" height="7" rx="3.5" fill="#7a4a2f"/><circle cx="28" cy="13" r="10" fill="#120d0a"/><circle cx="19" cy="16" r="6.5" fill="#120d0a"/><circle cx="37" cy="16" r="6.5" fill="#120d0a"/><ellipse cx="28" cy="25" rx="10" ry="11.5" fill="#94603e"/><path d="M18.5 20c3-5.5 16-5.5 19 0c-5-2.2-14-2.2-19 0z" fill="#120d0a"/><circle cx="23.4" cy="24.4" r="1.5" fill="#fff"/><circle cx="32.9" cy="24.4" r="1.5" fill="#fff"/><circle cx="23.6" cy="24.6" r=".8" fill="#1a0f08"/><circle cx="33.1" cy="24.6" r=".8" fill="#1a0f08"/><path d="M25 31c1.4 1 4.6 1 6 0" fill="none" stroke="#5a1f1f" stroke-width="1.2" stroke-linecap="round"/><path d="M16.2 25a11.8 11.8 0 0 1 23.6 0" fill="none" stroke="#f4b942" stroke-width="2.2"/><rect x="13.8" y="22.6" width="3.6" height="7" rx="1.8" fill="#f4b942"/><rect x="38.6" y="22.6" width="3.6" height="7" rx="1.8" fill="#f4b942"/><path d="M40 29c0 4.6-4.6 7-9.4 7" fill="none" stroke="#f4b942" stroke-width="1.4"/></svg>`;
@@ -84,7 +72,7 @@ function InfoDots({ onSay, speaking }: { onSay: (id: string) => void; speaking: 
         const el = [...document.querySelectorAll(sel)].find((e) => {
           const r = e.getBoundingClientRect();
           // Small parts (a severity chip, a one-line strip) get no face: it would cover their words.
-          return r.width >= 140 && r.height >= 40 && !e.closest(".guide") && !used.has(e);
+          return r.width >= 240 && r.height >= 120 && !e.closest(".guide") && !used.has(e);
         }) as HTMLElement | undefined;
         if (!el) continue;
         used.add(el);
@@ -93,8 +81,6 @@ function InfoDots({ onSay, speaking }: { onSay: (id: string) => void; speaking: 
         const b = document.createElement("button");
         b.type = "button";
         b.className = "tc-info";
-        // The news banner keeps its pause button in the corner, so Izwi sits just left of it.
-        if (id === "news") b.style.right = "84px";
         b.dataset.speak = id;
         const label = GUIDE.find((t) => t.id === id)?.label ?? id;
         b.setAttribute("aria-label", `Ask Izwi about ${label.toLowerCase()}`);

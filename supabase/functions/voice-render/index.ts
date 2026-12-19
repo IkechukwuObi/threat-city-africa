@@ -58,10 +58,14 @@ async function writeFile(name: string, body: unknown, at: string) {
 Deno.serve(async (req) => {
   if (!(await keyOk(req))) return new Response("forbidden", { status: 403 });
   const at = new Date().toISOString();
-  const [soc, prev] = await Promise.all([readFile("soc.json"), readFile("voice.json")]);
+  const [soc, prev, standup] = await Promise.all([readFile("soc.json"), readFile("voice.json"), readFile("standup.json")]);
   // Every clip the desk could play, and which exist on the site already.
   const guide = await fetch(GUIDE_URL, { headers: { "User-Agent": UA } }).then((r) => (r.ok ? r.text() : "")).then(guideLines).catch(() => [] as string[]);
-  const jobs = clipJobs(voiceLines(soc, guide));
+  // The morning standup is new each day: its lines are queued too, each in its own agent's voice.
+  const standupLines = ((standup?.lines ?? []) as { agent?: string; text?: string }[])
+    .filter((l) => typeof l.agent === "string" && typeof l.text === "string" && l.text.trim())
+    .map((l) => ({ agent: l.agent as string, text: l.text as string }));
+  const jobs = clipJobs([...voiceLines(soc, guide), ...standupLines]);
   const manifest: { ref?: string; files?: string[] } = await fetch(`${MANIFEST_URL}?t=${Date.now()}`, { headers: { "User-Agent": UA } })
     .then((r) => (r.ok ? r.json() : {}))
     .catch(() => ({}));

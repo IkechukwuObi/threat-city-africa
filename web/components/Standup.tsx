@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { getLive } from '@/lib/live';
-import { speakLines, stopSpeaking, unlockSpeech } from '@/lib/voice';
+import { setDeviceFirst, speakLines, stopSpeaking, unlockSpeech } from '@/lib/voice';
 import { AGENT_VOICES, keyOf } from '@/lib/voices';
 import { colourOf } from '@/lib/titles';
 
@@ -28,7 +28,13 @@ export default function Standup() {
   useEffect(() => {
     getLive<StandupFile>('/data/standup.json', 'standup.json').then(setS).catch(() => setFailed(true));
     getLive<{ log: Improvement[] }>('/data/improvements.json', 'improvements.json').then((x) => setLog(x?.log ?? [])).catch(() => undefined);
-    return () => stopSpeaking();
+    // The standup is new every morning, so a line without a pre-made clip is read by the phone's own
+    // voice straight away rather than waiting for the voice model to download.
+    setDeviceFirst(true);
+    return () => {
+      setDeviceFirst(false);
+      stopSpeaking();
+    };
   }, []);
   if (failed) return <p>The first standup runs at 07:30. Its notes appear here once it has.</p>;
   if (!s) return <p>Loading the standup.</p>;
