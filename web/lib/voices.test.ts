@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AGENT_VOICES, KOKORO_VOICES, checkVoices, spoken, voiceOf } from './voices';
+import { AGENT_VOICES, ELEVEN_VOICE_IDS, KOKORO_VOICES, LEXICON_IPA, SA_LEXICON, VOICE_PROVIDER, checkVoices, chunks, clipKey, spoken, voiceOf } from './voices';
 import { PLAN } from './agents';
 
 describe('agent voices', () => {
@@ -32,5 +32,45 @@ describe('sentence chunks', () => {
     const { chunks } = await import('./voice');
     expect(chunks('Scored 88. Case opened from a new finding on the CISA list today. It stays high.')).toEqual(['Scored 88. Case opened from a new finding on the CISA list today.', 'It stays high.']);
     expect(chunks('One line only')).toEqual(['One line only']);
+  });
+});
+
+// Kokoro 82M's sound set (kokoro-onnx tokenizer vocab).
+const KOKORO_SOUNDS = new Set([..." !\"(),.:;?AIOQSTWYabcdefhijklmnopqrstuvwxyzæçðøŋœɐɑɒɔɕɖəɚɛɜɟɡɣɤɥɨɪɯɰɲɳɴɸɹɻɽɾʁʂʃʈʊʋʌʎʒʔʝʣʤʥʦʧʨʰʲˈˌː̃βθχᵊᵝᵻ—“”…→↓↗↘ꭧ"]);
+
+describe("South African pronunciation", () => {
+  it("never lets two agents share a voice", () => {
+    const ids = AGENT_VOICES.map((v) => v.voice);
+    expect(new Set(ids).size).toBe(ids.length);
+    const f = checkVoices(AGENT_VOICES.map((v) => v.agent), { cases: [] }, { engine: "Kokoro 82M" });
+    expect(f.find((x) => x.finding.startsWith("No two agents share a voice"))?.ok).toBe(true);
+  });
+  it("respells names, places and words the way South Africans say them", () => {
+    expect(spoken("Lwazi and Siza checked Gqeberha, eThekwini and Gauteng.")).toBe("Lwahzee and Seezah checked Gheh-beh-rha, Eh-teh-kweenee and Howteng.");
+    expect(spoken("An Absa and Capitec lure in KwaZulu-Natal")).toBe("An Absah and Cappitek lure in Kwah-Zooloo Natahl");
+    expect(spoken("Izwi")).toBe("Eezwee");
+  });
+  it("gives every agent name a lexicon entry", () => {
+    const words = new Set(SA_LEXICON.map((l) => l.word));
+    const missing = AGENT_VOICES.map((v) => v.agent).filter((a) => !words.has(a) && !["Sarah"].includes(a));
+    expect(missing).toEqual([]);
+  });
+  it("uses only sounds Kokoro can make, and one respelling per word", () => {
+    for (const l of SA_LEXICON) for (const ch of l.ipa) expect(KOKORO_SOUNDS.has(ch), `${l.word}: ${ch}`).toBe(true);
+    const says = SA_LEXICON.map((l) => l.say);
+    expect(new Set(says).size).toBe(says.length);
+    expect(Object.keys(LEXICON_IPA).length).toBe(says.length);
+  });
+});
+
+describe("ElevenLabs slot", () => {
+  it("has one empty slot per agent and stays on Kokoro", () => {
+    expect(VOICE_PROVIDER).toBe("kokoro");
+    for (const v of AGENT_VOICES) expect(ELEVEN_VOICE_IDS[v.key]).toBe("");
+    const f = checkVoices(AGENT_VOICES.map((v) => v.agent), { cases: [] }, { engine: "Kokoro 82M" });
+    expect(f.find((x) => x.finding.startsWith("ElevenLabs slot ready for all 15"))?.ok).toBe(true);
+  });
+  it("keys clips by provider so a switch makes fresh clips", () => {
+    expect(clipKey("Izwi", "Hello.", "kokoro")).not.toBe(clipKey("Izwi", "Hello.", "elevenlabs"));
   });
 });

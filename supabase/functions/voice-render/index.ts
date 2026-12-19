@@ -12,7 +12,7 @@
 
 import { sendTrace } from "./tracing.ts";
 import { beatsFor, PLAN } from "./agents.ts";
-import { AGENT_VOICES, ENGINE, checkVoices, clipJobs, voiceLines } from "./voices.ts";
+import { AGENT_VOICES, ELEVEN_MODEL, ELEVEN_VOICE_IDS, ENGINE, LEXICON_IPA, VOICE_PROVIDER, checkVoices, clipJobs, voiceLines } from "./voices.ts";
 import { guideLines } from "./agents.ts";
 
 const UA = "threat-city-pipeline/0.1 (portfolio research project)";
@@ -90,9 +90,13 @@ Deno.serve(async (req) => {
       dispatch = { at, status: r.ok ? `started the clip maker for ${needed.length} lines` : `GitHub answered ${r.status}: ${(await r.text()).slice(0, 120)}` };
     }
   }
-  await writeFile("voice_jobs.json", { generated_at: at, needed: needed.slice(0, JOB_CAP), more: Math.max(0, needed.length - JOB_CAP), live_files: live }, at);
+  await writeFile("voice_jobs.json", { generated_at: at, provider: VOICE_PROVIDER, eleven_model: ELEVEN_MODEL, lexicon: LEXICON_IPA, needed: needed.slice(0, JOB_CAP), more: Math.max(0, needed.length - JOB_CAP), live_files: live }, at);
   const body = {
-    engine: `${ENGINE.name} (${ENGINE.licence}), pre-made on GitHub's runners and made ${ENGINE.runs} when a clip is missing`,
+    engine: VOICE_PROVIDER === "elevenlabs"
+      ? `ElevenLabs (${ELEVEN_MODEL}), pre-made clips, with ${ENGINE.name} ${ENGINE.runs} when a clip is missing`
+      : `${ENGINE.name} (${ENGINE.licence}), pre-made clips, and made ${ENGINE.runs} when a clip is missing`,
+    provider: VOICE_PROVIDER,
+    eleven_slots: Object.values(ELEVEN_VOICE_IDS).filter(Boolean).length,
     model: ENGINE.model,
     fallback: "the browser's own voice, on a device that cannot run the model and has no clip",
     voices: AGENT_VOICES.map((v) => ({ agent: v.agent, key: v.key, role: v.role, voice: v.voice, speed: v.speed, why: v.why })),

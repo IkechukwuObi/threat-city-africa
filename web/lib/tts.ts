@@ -3,7 +3,7 @@
  * (public/tts-worker.js). Nothing downloads until a voice is first asked for. Each line becomes a
  * WAV blob, kept for the visit, so a replay or the next listener of the same line is instant.
  */
-import { spoken, voiceOf } from './voices';
+import { spoken, voiceOf, LEXICON_IPA } from './voices';
 
 export type TtsState = 'idle' | 'loading' | 'ready' | 'failed';
 
@@ -51,6 +51,7 @@ function start(): Worker | null {
     changed();
     return null;
   }
+  worker.postMessage({ type: 'lexicon', map: LEXICON_IPA });
   state = 'loading';
   changed();
   worker.onmessage = (e: MessageEvent) => {

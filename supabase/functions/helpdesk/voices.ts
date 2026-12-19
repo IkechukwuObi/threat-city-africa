@@ -18,6 +18,19 @@ export const ENGINE = {
   download_mb: 92,
 };
 
+/** Which service makes the voices. Switching back to ElevenLabs is this one line plus a voice id per
+ * agent in ELEVEN_VOICE_IDS (and the ELEVENLABS_API_KEY secret where the clips are made). Every agent
+ * keeps the same place in the roster, and Siza checks that no two agents share a voice on either. */
+export type VoiceProvider = "kokoro" | "elevenlabs";
+export const VOICE_PROVIDER: VoiceProvider = "kokoro";
+/** ElevenLabs model to use when VOICE_PROVIDER is "elevenlabs". */
+export const ELEVEN_MODEL = "eleven_multilingual_v2";
+/** ElevenLabs voice id per agent key, empty until the switch back. One distinct id per agent. */
+export const ELEVEN_VOICE_IDS: Record<string, string> = {
+  anchor: "", lookout: "", harvester: "", translator: "", cartographer: "", seismograph: "", profiler: "", sentinel: "",
+  tracker: "", marshal: "", custodian: "", skeptic: "", auditor: "", health: "", helpdesk: "",
+};
+
 export type AgentVoice = { agent: string; key: string; role: string; voice: string; speed: number; why: string };
 
 /** One distinct Kokoro voice per agent. key is the desk roster id the case threads use. */
@@ -78,10 +91,74 @@ const LEXICON: [RegExp, string | ((...m: string[]) => string)][] = [
   [/\bSANS ISC\b/g, "Sans I S C"],
 ];
 
+
+/** South African names, places, agent names and isiZulu, Sesotho and Afrikaans words, said the
+ * way South Africans say them. `say` is a respelling any voice can read (the in-browser voice and the
+ * phone's own voice use it); `ipa` is the exact sound Kokoro makes for the pre-made clips and the
+ * in-browser model, so the clips never guess. Kokoro has no click sounds, so the clicks in Gcina and
+ * Gqeberha are said as a hard g, the way many South Africans say them in English. */
+export const SA_LEXICON: { word: string; say: string; ipa: string }[] = [
+  // Agents
+  { word: "Izwi", say: "Eezwee", ipa: "ˈiːzwi" },
+  { word: "Indaba", say: "Indahbah", ipa: "ɪndˈɑːbɑ" },
+  { word: "Vuna", say: "Voonah", ipa: "vˈuːnɑ" },
+  { word: "Pieter", say: "Peeter", ipa: "pˈiːtəɹ" },
+  { word: "Ndawo", say: "Ndahwo", ipa: "ndˈɑːwɔ" },
+  { word: "Dumo", say: "Doomo", ipa: "dˈuːmɔ" },
+  { word: "Lwazi", say: "Lwahzee", ipa: "lwˈɑːzi" },
+  { word: "Khetha", say: "Kettah", ipa: "kˈɛtɑ" },
+  { word: "Khaya", say: "Kahyah", ipa: "kˈɑːjɑ" },
+  { word: "Johan", say: "Yohan", ipa: "jˈʊəhɑn" },
+  { word: "Gcina", say: "Gheenah", ipa: "ɡˈiːnɑ" },
+  { word: "Buza", say: "Boozah", ipa: "bˈuːzɑ" },
+  { word: "Lindela", say: "Lindehlah", ipa: "lɪndˈɛːlɑ" },
+  { word: "Siza", say: "Seezah", ipa: "sˈiːzɑ" },
+  // Places
+  { word: "Gqeberha", say: "Gheh-beh-rha", ipa: "ɡɛbˈɛːxɑ" },
+  { word: "Mopani", say: "Mopahnee", ipa: "mɔpˈɑːni" },
+  { word: "Polokwane", say: "Polo-kwahneh", ipa: "pɔlɔkwˈɑːnɛ" },
+  { word: "Mbombela", say: "Mbombehlah", ipa: "mbɔmbˈɛːlɑ" },
+  { word: "eThekwini", say: "Eh-teh-kweenee", ipa: "ɛtɛkwˈiːni" },
+  { word: "Tshwane", say: "Tshwahneh", ipa: "ʧwˈɑːnɛ" },
+  { word: "Soweto", say: "Sowehto", ipa: "sɔwˈɛtɔ" },
+  { word: "Khayelitsha", say: "Kai-eh-leetsha", ipa: "kɑːjɛlˈiːʧɑ" },
+  { word: "Mangaung", say: "Mungowng", ipa: "mɑŋɡˈaʊŋ" },
+  { word: "Gauteng", say: "Howteng", ipa: "xaʊtˈɛŋ" },
+  { word: "Ekurhuleni", say: "Eh-koo-roo-lehnee", ipa: "ɛkuːɹuːlˈɛni" },
+  { word: "Mthatha", say: "Mtahtah", ipa: "mtˈɑːtɑ" },
+  { word: "Bloemfontein", say: "Bloomfontayn", ipa: "blˈuːmfɔntˌeɪn" },
+  { word: "Braamfontein", say: "Brahmfontayn", ipa: "bɹˈɑːmfɔntˌeɪn" },
+  { word: "Mpumalanga", say: "Mpoomahlanga", ipa: "mpuːmɑlˈɑŋɡɑ" },
+  { word: "KwaZulu-Natal", say: "Kwah-Zooloo Natahl", ipa: "kwɑːzˈuːluː nɑtˈɑːl" },
+  { word: "Msunduzi", say: "Msoondoozee", ipa: "msundˈuːzi" },
+  { word: "Emfuleni", say: "Emfoolehnee", ipa: "ɛmfuːlˈɛni" },
+  { word: "eMalahleni", say: "Emah-lah-shlehnee", ipa: "ɛmɑlɑʃlˈɛni" },
+  { word: "Mamelodi", say: "Mahmeh-lordee", ipa: "mɑmɛlˈɔːdi" },
+  { word: "Umhlanga", say: "Oomshlanga", ipa: "umʃlˈɑŋɡɑ" },
+  { word: "Makhanda", say: "Makahnda", ipa: "mɑkˈɑndɑ" },
+  { word: "Komani", say: "Komahnee", ipa: "kɔmˈɑːni" },
+  { word: "Diepsloot", say: "Deepsloot", ipa: "dˈiːpsluːt" },
+  { word: "Mzansi", say: "Mzahnsee", ipa: "mzˈɑːnsi" },
+  // Banks and companies
+  { word: "Absa", say: "Absah", ipa: "ˈæbsɑ" },
+  { word: "Capitec", say: "Cappitek", ipa: "kˈæpɪtɛk" },
+  { word: "Investec", say: "Investek", ipa: "ɪnvˈɛstɛk" },
+  // Words
+  { word: "Ubuntu", say: "Oobuntoo", ipa: "uːbˈuntu" },
+  { word: "Lekgotla", say: "Lekhotla", ipa: "lɛxˈɔtlɑ" },
+  { word: "Batho Pele", say: "Bahto Pehleh", ipa: "bˈɑːtɔ pˈɛlɛ" },
+];
+
+const LEX_RE = new RegExp(`\\b(${SA_LEXICON.map((l) => l.word.replace(/-/g, "\\-")).join("|")})\\b`, "g");
+const LEX_SAY = new Map(SA_LEXICON.map((l) => [l.word, l.say]));
+/** Respelling to Kokoro sound, for the engines that take sounds directly. */
+export const LEXICON_IPA: Record<string, string> = Object.fromEntries(SA_LEXICON.map((l) => [l.say, l.ipa]));
+
 /** The line as the voice should read it: links dropped, shorthand said in full. */
 export function spoken(text: string): string {
   let t = String(text ?? "");
   for (const [re, rep] of LEXICON) t = t.replace(re, rep as never);
+  t = t.replace(LEX_RE, (w) => LEX_SAY.get(w) ?? w);
   return t.replace(/\s{2,}/g, " ").trim();
 }
 
@@ -107,7 +184,7 @@ export function checkVoices(agents: string[], soc: unknown, voiceFile: unknown):
     if (seen.has(v.voice)) shared.push(`${seen.get(v.voice)} and ${v.agent} share ${v.voice}`);
     seen.set(v.voice, v.agent);
   }
-  out.push({ check: "voices", ok: !shared.length, finding: shared.length ? shared.join("; ") : `Each agent has its own voice (${seen.size} distinct)` });
+  out.push({ check: "voices", ok: !shared.length, finding: shared.length ? `Two agents share a voice: ${shared.join("; ")}` : `No two agents share a voice: ${AGENT_VOICES.length} agents, ${seen.size} distinct voices` });
   const bad = AGENT_VOICES.filter((v) => !KOKORO_VOICES.includes(v.voice)).map((v) => `${v.agent} (${v.voice})`);
   out.push({ check: "voices", ok: !bad.length, finding: bad.length ? `Not a Kokoro voice: ${bad.join(", ")}` : "Every voice is a real Kokoro 82M voice" });
   // Every line of every open case: is its speaker one the reader can voice?
@@ -126,8 +203,27 @@ export function checkVoices(agents: string[], soc: unknown, voiceFile: unknown):
     finding: unvoiced.size ? `Open case lines by ${[...unvoiced].join(", ")} have no voice of their own` : `All ${lines} lines on ${cases.length} open cases have a speaker with a voice`,
   });
   const vf = voiceFile as { engine?: string } | null;
+  const wantPaid = (VOICE_PROVIDER as VoiceProvider) === "elevenlabs";
   const paid = /eleven/i.test(vf?.engine ?? "");
-  out.push({ check: "voices", ok: !paid && /kokoro/i.test(vf?.engine ?? ""), finding: paid ? "voice.json still mentions a paid voice service" : vf?.engine ? `Voice engine: ${vf.engine}` : "voice.json has no engine set yet" });
+  out.push({
+    check: "voices",
+    ok: wantPaid ? paid : !paid && /kokoro/i.test(vf?.engine ?? ""),
+    finding: !vf?.engine ? "voice.json has no engine set yet" : paid !== wantPaid ? `voice.json says ${vf.engine} but the switch is set to ${VOICE_PROVIDER}` : `Voice engine: ${vf.engine}`,
+  });
+  // The ElevenLabs slots: one per agent, and no two agents on the same voice there either.
+  const ids = AGENT_VOICES.map((v) => [v.agent, ELEVEN_VOICE_IDS[v.key]] as const);
+  const noSlot = AGENT_VOICES.filter((v) => !(v.key in ELEVEN_VOICE_IDS)).map((v) => v.agent);
+  const filled = ids.filter(([, id]) => id);
+  const dupIds = filled.filter(([, id], i) => filled.findIndex(([, j]) => j === id) !== i).map(([a]) => a);
+  const emptyWhenOn = wantPaid ? ids.filter(([, id]) => !id).map(([a]) => a) : [];
+  out.push({
+    check: "voices",
+    ok: !noSlot.length && !dupIds.length && !emptyWhenOn.length,
+    finding: noSlot.length ? `No ElevenLabs slot for ${noSlot.join(", ")}`
+      : dupIds.length ? `ElevenLabs voice id shared by ${dupIds.join(", ")} and another agent`
+      : emptyWhenOn.length ? `ElevenLabs is switched on but ${emptyWhenOn.join(", ")} has no voice id`
+      : `ElevenLabs slot ready for all ${ids.length} agents (${filled.length} filled, switch set to ${VOICE_PROVIDER})`,
+  });
   return out;
 }
 
@@ -144,12 +240,13 @@ export function chunks(line: string): string[] {
 }
 
 /** The key a pre-made clip is stored under: the voice, its speed and the words as said. */
-export function clipKey(who: string, part: string): string {
+export function clipKey(who: string, part: string, provider: VoiceProvider = VOICE_PROVIDER): string {
   const v = voiceOf(who);
+  if (provider === "elevenlabs") return `eleven:${ELEVEN_VOICE_IDS[v.key] ?? ""}|${ELEVEN_MODEL}|${spoken(part)}`;
   return `${v.voice}|${v.speed}|${spoken(part)}`;
 }
 
-export type ClipJob = { key: string; agent: string; voice: string; speed: number; lang: string; text: string };
+export type ClipJob = { key: string; agent: string; voice: string; speed: number; lang: string; text: string; provider: VoiceProvider; eleven_id: string };
 
 type Case = { id: string; title: string; state: string; severity?: string; thread?: { agent: string; text: string }[] };
 
@@ -182,7 +279,10 @@ export function clipJobs(lines: { agent: string; text: string }[]): ClipJob[] {
       const key = clipKey(l.agent, part);
       if (seen.has(key) || !spoken(part)) continue;
       seen.add(key);
-      out.push({ key, agent: v.agent, voice: v.voice, speed: v.speed, lang: v.voice.startsWith("b") ? "en-gb" : "en-us", text: spoken(part) });
+      out.push({
+        key, agent: v.agent, voice: v.voice, speed: v.speed, lang: v.voice.startsWith("b") ? "en-gb" : "en-us", text: spoken(part),
+        provider: VOICE_PROVIDER, eleven_id: ELEVEN_VOICE_IDS[v.key] ?? "",
+      });
     }
   return out;
 }
