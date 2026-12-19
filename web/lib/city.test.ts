@@ -225,3 +225,15 @@ describe("city headlines", () => {
     }
   });
 });
+
+import { cityOfTheDay } from "./city";
+describe("city of the day", () => {
+  it("rotates Johannesburg, Cape Town, Durban by the Johannesburg date", () => {
+    expect(cityOfTheDay(new Date("2026-12-19T06:00:00Z")).id).toBe("jhb");
+    expect(cityOfTheDay(new Date("2026-12-20T06:00:00Z")).id).toBe("cpt");
+    expect(cityOfTheDay(new Date("2026-12-21T06:00:00Z")).id).toBe("dbn");
+    expect(cityOfTheDay(new Date("2026-12-22T06:00:00Z")).id).toBe("jhb");
+    // 23:30 UTC on the 19th is already the 20th in Johannesburg.
+    expect(cityOfTheDay(new Date("2026-12-19T23:30:00Z")).id).toBe("cpt");
+  });
+});

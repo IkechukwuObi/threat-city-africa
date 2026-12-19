@@ -31,12 +31,15 @@ export default function IntroOverlay({
   events,
   news,
   onDone,
+  cityName = "Johannesburg",
 }: {
   data: Latest;
   soc: Soc | null;
   events: ThreatEvent[];
   news?: NewsFile;
   onDone: () => void;
+  /** Today's intro city, which changes daily. */
+  cityName?: string;
 }) {
   const n = (v: number) => v.toLocaleString("en-ZA");
   const za = events.find((e) => e.id === "home-za");
@@ -54,7 +57,7 @@ export default function IntroOverlay({
   if (urgent[0]) heads.push(`Desk: ${urgent[0].title}`);
   const beats: { kicker: string; title: string; line: string; list?: string[]; stage: string; agent: string; doing: string }[] = [
     {
-      kicker: "Johannesburg, live",
+      kicker: `${cityName}, live`,
       title: "Threat City Africa",
       line: "A security operations centre run by AI agents, working from real public threat feeds.",
       stage: "Start", agent: "Izwi", doing: "is opening tonight's briefing",
@@ -110,7 +113,17 @@ export default function IntroOverlay({
         if (c.into >= BEAT_MS) {
           c.into = 0;
           if (c.beat >= beats.length - 1) { progress.current = 1; leave(); }
-          else { c.beat += 1; setI(c.beat); }
+          else {
+            c.beat += 1;
+            const next = c.beat;
+            // The old title eases up and out, then the new one rises in: no hard cut between beats.
+            const out = card.current?.animate(
+              [{ opacity: 1, transform: "translateY(0)", filter: "blur(0)" }, { opacity: 0, transform: "translateY(-14px)", filter: "blur(4px)" }],
+              { duration: 420, easing: "cubic-bezier(.4,0,.6,1)", fill: "forwards" },
+            );
+            if (out) out.onfinish = () => setI(next);
+            else setI(next);
+          }
         }
       }
       if (!leaving) progress.current = (c.beat + Math.min(1, c.into / BEAT_MS)) / beats.length;
@@ -120,21 +133,20 @@ export default function IntroOverlay({
     return () => cancelAnimationFrame(raf);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [paused, leaving]);
-  // Words fade and drop in, one after another, each time a title arrives.
+  // Words rise in softly, one after another, each time a title arrives.
   useEffect(() => {
     const el = card.current;
     if (!el) return;
     const calm = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    const drop = calm ? 8 : 26;
+    const rise = calm ? 6 : 16;
     el.querySelectorAll<HTMLElement>(".iw, .intro-kicker, .intro-list li").forEach((w, k) => {
       const delay = Number(w.dataset.delay ?? (w.classList.contains("intro-kicker") ? 0 : 600 + k * 90));
       w.animate(
         [
-          { opacity: 0, transform: `translateY(-${drop}px)`, filter: "blur(6px)" },
-          { opacity: 1, transform: "translateY(3px)", filter: "blur(0)", offset: 0.75 },
+          { opacity: 0, transform: `translateY(${rise}px)`, filter: "blur(5px)" },
           { opacity: 1, transform: "translateY(0)", filter: "blur(0)" },
         ],
-        { duration: 750, delay, easing: "cubic-bezier(.2,.8,.2,1)", fill: "backwards" },
+        { duration: 820, delay, easing: "cubic-bezier(.16,1,.3,1)", fill: "backwards" },
       );
     });
   }, [i]);

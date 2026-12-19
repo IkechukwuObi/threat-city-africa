@@ -210,6 +210,17 @@ export const CITIES: City[] = [
   },
 ];
 
+/** The city the intro opens on: it changes every day, in the order Johannesburg, Cape Town, Durban,
+ * by the date in Johannesburg. 19 December 2026 is Johannesburg, the 20th Cape Town, the 21st Durban. */
+export function cityOfTheDay(now: Date = new Date()): City {
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Johannesburg", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(now);
+  const get = (t: string) => Number(parts.find((p) => p.type === t)?.value);
+  const day = Math.floor(Date.UTC(get("year"), get("month") - 1, get("day")) / 86_400_000);
+  const start = Math.floor(Date.UTC(2026, 11, 19) / 86_400_000);
+  const n = CITIES.length;
+  return CITIES[(((day - start) % n) + n) % n];
+}
+
 export type Shot = {
   id: string;
   /** Where the line starts: the attackers' country when the feed knows it. */

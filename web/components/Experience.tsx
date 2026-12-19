@@ -6,6 +6,7 @@ import { headlineEvents } from "@/lib/events";
 import { getLive } from "@/lib/live";
 import AdminPanel from "./AdminPanel";
 import IntroOverlay from "./IntroOverlay";
+import { cityOfTheDay } from "@/lib/city";
 import type {
   Sources,
   Desk,
@@ -307,7 +308,7 @@ export default function Experience() {
                 withDesk
               />
             </SafeBoundary>
-            <IntroOverlay data={data} soc={soc} events={events?.events ?? []} news={news} onDone={endIntro} />
+            <IntroOverlay data={data} soc={soc} events={events?.events ?? []} news={news} onDone={endIntro} cityName={cityOfTheDay().name} />
           </div>
         )}
         <Boot ready={!!data} />

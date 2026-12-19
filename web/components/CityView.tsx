@@ -21,6 +21,7 @@ import {
   footprint,
   shotPath,
   cityAlerts,
+  cityOfTheDay,
   alertList,
 } from "@/lib/city";
 import { setCaseReading, speakLines, stopSpeaking, unlockSpeech } from "@/lib/voice";
@@ -533,7 +534,8 @@ export default function CityView({
   const box = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const overlayRef = useRef<MapboxOverlay | null>(null);
-  const [cityId, setCityId] = useState(CITIES[0].id);
+  // The intro opens on a different city each day; the city view itself starts on Johannesburg.
+  const [cityId, setCityId] = useState(() => (withDesk ? cityOfTheDay().id : CITIES[0].id));
   const city = CITIES.find((c) => c.id === cityId) ?? CITIES[0];
   // The live news file, for the headline lane: refreshed every 15 minutes with the feeds.
   const [news, setNews] = useState<NewsItem[]>([]);
@@ -779,9 +781,10 @@ export default function CityView({
         container: box.current,
         style: themeRef.current === "day" ? STYLE_FALLBACK : STYLE_DARK,
         center: city.center,
-        zoom: cityZoom(),
-        pitch: CITY_PITCH,
-        bearing: city.bearing,
+        // The intro opens high over the city and swoops down into its orbit.
+        zoom: withDesk ? cityZoom() - 2.4 : cityZoom(),
+        pitch: withDesk ? 10 : CITY_PITCH,
+        bearing: withDesk ? city.bearing - 70 : city.bearing,
         maxPitch: 78,
         maxZoom: 19,
         attributionControl: {
@@ -1112,6 +1115,9 @@ export default function CityView({
     if (!m || !ready) return;
     setFocus(null);
     heldAt.current = 0;
+    setFi(0);
+    // The intro moves its own camera (the swoop and the orbit below).
+    if (withDesk) return;
     if (!manualPause.current) setPlaying(true);
     m.flyTo({
       center: city.center,
@@ -1221,6 +1227,9 @@ export default function CityView({
   useEffect(() => {
     const m = mapRef.current;
     if (!m || !ready || !shot || focus) return;
+    featStart.current = performance.now() + (still ? 0 : SETTLE);
+    // The intro holds one continuous orbit over the city; alerts land in it, the camera never jumps.
+    if (withDesk) return;
     const land = paths[shots.indexOf(shot)]?.at(-1);
     const centre: [number, number] =
       shot.domestic && land
@@ -1331,9 +1340,47 @@ export default function CityView({
   // A slow, continuous tour while it plays. Over Johannesburg the camera glides between real parts
   // of the metro (the camera only: no finding is placed by this tour); elsewhere it turns slowly.
   // A hotspot takes the camera for a while, then the tour carries on from the nearest stop.
+  // The intro: swoop down from high above, then one slow continuous orbit around the city centre,
+  // with a gentle breathing zoom. Nothing else moves the camera while the intro plays.
   useEffect(() => {
     const m = mapRef.current;
-    if (!m || !ready || still || !playing || focus) return;
+    if (!m || !ready || !withDesk) return;
+    const base = cityZoom() + 0.35;
+    if (still) {
+      m.jumpTo({ center: city.center, zoom: base, pitch: 58, bearing: city.bearing });
+      return;
+    }
+    const SWOOP = 5200;
+    m.easeTo({
+      center: city.center,
+      zoom: base,
+      pitch: 58,
+      bearing: city.bearing,
+      duration: SWOOP,
+      easing: (t: number) => 1 - Math.pow(1 - t, 3),
+      essential: true,
+    });
+    let raf = 0;
+    let last = 0;
+    let bearing = city.bearing;
+    const t0 = performance.now() + SWOOP;
+    const spin = (now: number) => {
+      raf = requestAnimationFrame(spin);
+      if (now < t0) return;
+      const dt = last ? Math.min(64, now - last) : 16;
+      last = now;
+      bearing = (bearing + dt * 0.004) % 360; // about 4 degrees a second
+      const breathe = 0.22 * Math.sin((now - t0) / 9000);
+      m.jumpTo({ center: city.center, bearing, zoom: base + breathe, pitch: 58 });
+    };
+    raf = requestAnimationFrame(spin);
+    return () => cancelAnimationFrame(raf);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, withDesk, still, cityId]);
+
+  useEffect(() => {
+    const m = mapRef.current;
+    if (!m || !ready || still || !playing || focus || withDesk) return;
     let stop = 0;
     const id = window.setInterval(() => {
       if (m.isMoving() || Date.now() - heldAt.current < 30000 || Date.now() - hotAt.current < 20000) return;
