@@ -102,7 +102,7 @@ Deno.serve(async (req) => {
   lines.push({ agent: "Khetha", item: "Rule tweaks", text: proposals.length ? `I propose ${proposals.length === 1 ? "one tweak" : `${n(proposals.length)} tweaks`}: ${proposals.map((p) => `${p.text.toLowerCase()} (${p.why})`).join("; ")}. Each one is small and can be undone.` : "No rule tweak this morning: nothing in the numbers asks for one." });
 
   // 5. Today's focus (Gcina): cases past their response time, and cases that have not moved in two days.
-  const past = open.filter((c) => (c as unknown as { sla?: { breached?: boolean } }).sla?.breached).map((c) => c.id);
+  const past = open.filter((c) => (c as unknown as { sla?: { state?: string } }).sla?.state === "breached").map((c) => c.id);
   const stuck = open.filter((c) => Date.parse(c.updated_at ?? c.opened_at) < now - 2 * day || ((c.history ?? []).at(-1) && Date.parse(c.history!.at(-1)!.at) < now - 2 * day)).map((c) => c.id);
   lines.push({ agent: "Gcina", item: "Today's focus", text: `${past.length ? `Past their response time: ${past.slice(0, 3).join(", ")}${past.length > 3 ? ` and ${n(past.length - 3)} more` : ""}.` : "No case is past its response time."} ${stuck.length ? `${plural(stuck.length, "case has", "cases have")} not moved in two days.` : "Every open case moved in the last two days."}` });
 
