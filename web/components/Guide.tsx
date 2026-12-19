@@ -5,7 +5,8 @@ import { GUIDE } from "@/lib/guide";
 import { createPortal } from "react-dom";
 import { isCaseReading, speakLines, stopSpeaking, unlockSpeech } from "@/lib/voice";
 
-/** Izwi's guide: a see-through panel you can drag anywhere. Desktop only. */
+/** Izwi's guide: a see-through panel you can drag anywhere. On a laptop she explains the part the
+ * pointer rests on; on a phone, the part that is pressed and held. */
 function setLook() {
   const el = document.documentElement;
   const next = el.dataset.skin === "classic" ? "africa" : "classic";
@@ -17,18 +18,40 @@ function setLook() {
   }
 }
 
+// Most specific first: the first selector that contains the pointed part wins.
 const EXPLAIN: [string, string | ((el: Element) => string)][] = [
+  [".cfo-line", "business"],
+  [".sd-lead", "lead"],
   [".sd-tiles button, .sd-tiles > *", (el) => (/buza|fact-checked/i.test(el.textContent ?? "") ? "buza" : "tiles")],
+  [".sd-headlines", "headlines"],
+  [".ri", "incidents"],
+  [".sd-flow", "health"],
   [".sd-queue", "queue"],
   [".cf-stages, .stage-chip", "stages"],
   [".sd-sev", "severity"],
-  [".sd-approval", "human"],
+  [".sd-approval, .cf-approval", "human"],
+  [".cf-box, .cf-how", "verdict"],
+  [".sd-log", "log"],
+  [".sd-meta", "mitre"],
+  [".sd-thread-head .btn", "story"],
+  [".sd-thread-head", "case"],
+  [".sd-handover", "handover"],
+  [".sd-za", "province"],
   [".sd-map", "map"],
   [".sd-feed, .feed-text", "feed"],
   [".ticker", "news"],
+  [".sd-actions", "controls"],
   [".sd-head", "fresh"],
-  [".sd-headlines", "story"],
 ];
+
+function explainFor(t: Element | null): { id: string; host: Element } | null {
+  if (!t) return null;
+  for (const [sel, key] of EXPLAIN) {
+    const h = t.closest(sel);
+    if (h) return { id: typeof key === "function" ? key(h) : key, host: h };
+  }
+  return null;
+}
 
 /** Izwi as a small character: headset, bright eyes, a mouth that moves while she talks. */
 function IzwiFace() {
@@ -87,6 +110,9 @@ const REPEAT_MS = 30 * 60 * 1000;
 
 export default function Guide() {
   const [ok, setOk] = useState(false);
+  // A phone or tablet: no hover, so a part is explained when it is pressed and held.
+  const [touch, setTouch] = useState(false);
+  const [tip, setTip] = useState(false);
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
   const [now, setNow] = useState<string | null>(null);
@@ -114,11 +140,14 @@ export default function Guide() {
   nowRef.current = now;
   const drag = useRef<{ dx: number; dy: number; sx: number; sy: number } | null>(null);
   const box = useRef<HTMLDivElement>(null);
-  const sayRef = useRef<(id: string) => void>(() => undefined);
+  const sayRef = useRef<(id: string, held?: boolean) => void>(() => undefined);
 
   useEffect(() => {
     const q = window.matchMedia("(min-width: 1000px) and (pointer: fine)");
-    const sync = () => setOk(q.matches);
+    const sync = () => {
+      setOk(true);
+      setTouch(!q.matches);
+    };
     sync();
     q.addEventListener("change", sync);
     return () => {
@@ -129,7 +158,7 @@ export default function Guide() {
 
   // Explain mode: rest the pointer on a part of the page and Izwi explains it.
   useEffect(() => {
-    if (!ok || !explain) return;
+    if (!ok || !explain || touch) return;
     let timer: number | undefined;
     let lit: Element | null = null;
     const clear = () => {
@@ -142,17 +171,9 @@ export default function Guide() {
       const t = e.target as Element | null;
       if (t?.closest(".guide-replay")) return;
       if (!t || t.closest(".guide")) return clear();
-      let id: string | null = null;
-      let host: Element | null = null;
-      for (const [sel, key] of EXPLAIN) {
-        const h = t.closest(sel);
-        if (h) {
-          id = typeof key === "function" ? key(h) : key;
-          host = h;
-          break;
-        }
-      }
-      if (!id || !host) return clear();
+      const hit = explainFor(t);
+      if (!hit) return clear();
+      const { id, host } = hit;
       if (host === lit) return;
       clear();
       lit = host;
@@ -178,7 +199,83 @@ export default function Guide() {
       document.removeEventListener("pointerover", over);
       clear();
     };
-  }, [ok, explain]);
+  }, [ok, explain, touch]);
+
+  // Phones: press and hold a part of the desk for about half a second and Izwi explains it.
+  // A quick tap still does what it always did; the hold only adds the explanation.
+  useEffect(() => {
+    if (!ok || !explain || !touch) return;
+    let timer: number | undefined;
+    let start: { x: number; y: number } | null = null;
+    let lit: Element | null = null;
+    let swallow = false;
+    const cancel = () => {
+      window.clearTimeout(timer);
+      start = null;
+    };
+    const down = (e: PointerEvent) => {
+      if (e.pointerType === "mouse") return;
+      const t = e.target as Element | null;
+      if (!t || t.closest(".guide")) return;
+      const hit = explainFor(t);
+      if (!hit) return;
+      start = { x: e.clientX, y: e.clientY };
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        start = null;
+        swallow = true;
+        lit?.classList.remove("guide-hl");
+        lit = hit.host;
+        lit.classList.add("guide-hl");
+        window.getSelection()?.removeAllRanges();
+        if (navigator.vibrate) navigator.vibrate(15);
+        heard.current[hit.id] = Date.now();
+        sayRef.current(hit.id, true);
+        window.setTimeout(() => lit?.classList.remove("guide-hl"), 6000);
+      }, 480);
+    };
+    const move = (e: PointerEvent) => {
+      if (start && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 12) cancel();
+    };
+    // The tap that ends a hold should not also open what was held.
+    const click = (e: MouseEvent) => {
+      if (!swallow) return;
+      swallow = false;
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    const up = () => {
+      cancel();
+      window.setTimeout(() => (swallow = false), 400);
+    };
+    const menu = (e: Event) => {
+      if (swallow || start) e.preventDefault();
+    };
+    document.addEventListener("pointerdown", down, { passive: true });
+    document.addEventListener("pointermove", move, { passive: true });
+    document.addEventListener("pointerup", up);
+    document.addEventListener("pointercancel", cancel);
+    document.addEventListener("click", click, true);
+    document.addEventListener("contextmenu", menu);
+    // First visit on a phone: say once how it works.
+    try {
+      if (localStorage.getItem("tc-guide-tip") !== "1") {
+        setTip(true);
+        localStorage.setItem("tc-guide-tip", "1");
+        window.setTimeout(() => setTip(false), 9000);
+      }
+    } catch { /* */ }
+    return () => {
+      document.removeEventListener("pointerdown", down);
+      document.removeEventListener("pointermove", move);
+      document.removeEventListener("pointerup", up);
+      document.removeEventListener("pointercancel", cancel);
+      document.removeEventListener("click", click, true);
+      document.removeEventListener("contextmenu", menu);
+      window.clearTimeout(timer);
+      lit?.classList.remove("guide-hl");
+    };
+  }, [ok, explain, touch]);
 
   if (!ok) return null;
 
@@ -210,10 +307,12 @@ export default function Guide() {
       setNow(null);
     }
   };
-  const say = (id: string) => {
+  const say = (id: string, held = false) => {
     const g = GUIDE.find((x) => x.id === id);
     if (!g) return;
-    if (now === id) {
+    // A hold on a phone opens the panel so the words show while she speaks.
+    if (held) setOpen(true);
+    if (now === id && !held) {
       stopSpeaking();
       setNow(null);
       return;
@@ -227,10 +326,12 @@ export default function Guide() {
   sayRef.current = say;
   const style: React.CSSProperties = pos
     ? { left: pos.x, top: pos.y }
-    : { right: 24, bottom: 24 };
+    : touch
+      ? { left: 10, bottom: 10 }
+      : { right: 24, bottom: 24 };
 
   return (
-    <div ref={box} className={`guide ${open ? "" : "guide-min"} ${now ? "guide-speaking" : ""} ${dragging ? "guide-dragging" : ""}`} style={style} role="complementary" aria-label="Guide">
+    <div ref={box} className={`guide ${touch ? "guide-touch" : ""} ${open ? "" : "guide-min"} ${now ? "guide-speaking" : ""} ${dragging ? "guide-dragging" : ""}`} style={style} role="complementary" aria-label="Guide">
       <div className="guide-bar" onPointerDown={down} onPointerMove={move} onPointerUp={up}>
         <span className="guide-face" title="Izwi: tap me, or drag me anywhere">
           <IzwiFace />
@@ -301,7 +402,8 @@ export default function Guide() {
           </button>
         </p>
       )}
-      {open && <p className="guide-hint">{explain ? muted ? "ⓘ is on and I'm muted: rest your pointer on a part of the page to see what it is." : "ⓘ is on: rest your pointer on a tile, the queue, the map or the feed and I will explain it once. Pick a topic above to hear it again." : "ⓘ is off: pick a topic above."}</p>}
+      {open && touch && <p className="guide-hint">{explain ? "ⓘ is on: press and hold any part of the desk and I will explain it. Pick a topic above to hear it again." : "ⓘ is off: pick a topic above."}</p>}
+      {open && !touch && <p className="guide-hint">{explain ? muted ? "ⓘ is on and I'm muted: rest your pointer on a part of the page to see what it is." : "ⓘ is on: rest your pointer on a tile, the queue, the map or the feed and I will explain it once. Pick a topic above to hear it again." : "ⓘ is off: pick a topic above."}</p>}
       <style>{`.guide-hl{outline:2px dashed rgba(255,184,77,.85);outline-offset:3px;border-radius:6px}.guide-hint{margin:6px 10px 8px;font-size:12px;opacity:.8}.guide-look{background:none;border:1px solid rgba(255,255,255,.2);color:inherit;border-radius:999px;padding:1px 8px;font:inherit;cursor:pointer}`}</style>
       {replay && createPortal(
         <button
@@ -324,6 +426,8 @@ export default function Guide() {
         document.body,
       )}
       <style>{`.guide-replay{position:fixed;z-index:60;width:44px;height:44px;display:grid;place-items:center;background:none;border:0;padding:0;cursor:pointer}.guide-replay span{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;background:rgba(8,11,17,.85);border:1px solid rgba(255,184,77,.85);color:#ffb84d;font:600 13px/1 Georgia,serif;font-style:italic}.guide-replay:hover span,.guide-replay:focus-visible span{background:#ffb84d;color:#0b0f17}`}</style>
+      {tip && !open && <p className="guide-tip" role="status">Press and hold any part of the desk and I will explain it.</p>}
+      <style>{`.guide-touch{max-width:calc(100vw - 20px)}.guide-touch .guide-grip{display:none}.guide-touch .guide-bar button{min-height:44px;min-width:44px}.guide-touch .guide-list{max-height:40vh;overflow:auto}.guide-touch .guide-list button{min-height:44px}.guide-tip{position:absolute;left:0;bottom:calc(100% + 8px);width:min(260px,80vw);margin:0;padding:8px 10px;border-radius:10px;background:rgba(8,11,17,.92);color:#fff;font-size:13px;border:1px solid rgba(255,184,77,.85)}.socdesk{-webkit-touch-callout:none}`}</style>
       {open && now && <p className="guide-text">{GUIDE.find((g) => g.id === now)?.text}</p>}
     </div>
   );

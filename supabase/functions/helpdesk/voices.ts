@@ -1,0 +1,132 @@
+/**
+ * The agents' voices: one open source voice per agent, matched to its job.
+ *
+ * Engine: Kokoro 82M (Apache 2.0 model, MIT kokoro-js), run in the visitor's own browser. No key,
+ * no account and no charge per line, so every case line can be voiced. No openly licensed South
+ * African English voice model exists yet, so the voices are British and American English. When a
+ * device cannot run the model, the browser's own voice reads the line instead.
+ *
+ * Shared word for word with Siza's checks (scripts/sync_shared.sh). No imports.
+ */
+
+export const ENGINE = {
+  name: "Kokoro 82M",
+  licence: "Apache 2.0 model, MIT library",
+  model: "onnx-community/Kokoro-82M-v1.0-ONNX",
+  dtype: "q8",
+  runs: "in the visitor's browser",
+  download_mb: 92,
+};
+
+export type AgentVoice = { agent: string; key: string; role: string; voice: string; speed: number; why: string };
+
+/** One distinct Kokoro voice per agent. key is the desk roster id the case threads use. */
+export const AGENT_VOICES: AgentVoice[] = [
+  { agent: "Izwi", key: "anchor", role: "SOC Lead", voice: "af_heart", speed: 1, why: "warm and clear, the voice that sets the scene" },
+  { agent: "Indaba", key: "lookout", role: "Threat intel", voice: "af_bella", speed: 1.04, why: "quick and bright, brings in the news" },
+  { agent: "Vuna", key: "harvester", role: "Feed engineer", voice: "am_echo", speed: 0.98, why: "steady and plain, counts what came in" },
+  { agent: "Pieter", key: "translator", role: "Data engineer", voice: "bm_george", speed: 0.97, why: "precise, talks records and fields" },
+  { agent: "Ndawo", key: "cartographer", role: "Enrichment", voice: "bm_daniel", speed: 0.96, why: "unhurried, says where and how sure" },
+  { agent: "Dumo", key: "seismograph", role: "Detection engineer", voice: "bm_lewis", speed: 0.95, why: "low and dry, numbers first" },
+  { agent: "Lwazi", key: "profiler", role: "Behaviour analyst", voice: "bf_isabella", speed: 0.97, why: "methodical and calm" },
+  { agent: "Khetha", key: "sentinel", role: "Triage", voice: "am_michael", speed: 1, why: "direct, gives the score and the reason" },
+  { agent: "Khaya", key: "tracker", role: "South Africa hunter", voice: "am_puck", speed: 1.02, why: "lively, the home ground voice" },
+  { agent: "Johan", key: "marshal", role: "Containment", voice: "am_fenrir", speed: 0.97, why: "firm, says what to do" },
+  { agent: "Gcina", key: "custodian", role: "Case manager", voice: "bf_alice", speed: 0.98, why: "orderly, keeps the case log" },
+  { agent: "Buza", key: "skeptic", role: "Skeptic", voice: "am_onyx", speed: 0.95, why: "deep and doubtful, checks before anything is built on it" },
+  { agent: "Sarah", key: "auditor", role: "Auditor", voice: "bf_lily", speed: 0.98, why: "careful, reads every line back" },
+  { agent: "Lindela", key: "health", role: "Pipeline health", voice: "am_eric", speed: 0.98, why: "matter of fact, watches the sources" },
+  { agent: "Siza", key: "helpdesk", role: "Help desk", voice: "af_sarah", speed: 1, why: "friendly, checks and fixes" },
+];
+
+const ALIAS: Record<string, string> = { analyst: "sentinel", Lungisa: "Johan", Qiniso: "Sarah", Tolk: "Pieter" };
+
+/** The voice for an agent name ("Khetha", "Khetha agent") or a roster key ("sentinel"). */
+export function voiceOf(who: string | undefined | null): AgentVoice {
+  const w = ALIAS[(who ?? "").replace(/ agent$/, "")] ?? (who ?? "").replace(/ agent$/, "");
+  return AGENT_VOICES.find((v) => v.key === w || v.agent === w) ?? AGENT_VOICES[0];
+}
+
+/** The roster key for an agent name, for code that only has the name. */
+export function keyOf(agent: string | undefined | null): string {
+  return voiceOf(agent).key;
+}
+
+// How the voices say the desk's terms: the caption keeps the written form, the voice reads these.
+const LEXICON: [RegExp, string | ((...m: string[]) => string)][] = [
+  [/\s*\(?(?:as published )?(?:at )?https?:\/\/\S+?\)?(?=[.,;]?(?:\s|$))/g, ""],
+  [/\s+and(?=[.,;]|$)/g, ""],
+  [/\bATT&CK\b/g, "attack"],
+  [/\bDB-IP\b/g, "D B I P"],
+  [/\bDShield\b/g, "D Shield"],
+  [/\bPAN-OS\b/g, "Pan O S"],
+  [/\bCISA\b/g, "Sissa"],
+  [/\bCSIRTs?\b/g, "cyber response team"],
+  [/\bMITRE\b/g, "Mitre"],
+  [/\bSev ([1-4])\b/g, "Severity $1"],
+  [/\bL([1-3])\b/g, "Level $1"],
+  [/\b([Cc]ase )TC-\d{8}-0*(\d+)\b/g, "$1$2"],
+  [/\bTC-\d{8}-0*(\d+)\b/g, "case $1"],
+  [/\bRI-\d{8}-0*(\d+)\b/g, "running incident $1"],
+  [/\bCVE-(\d{4})-(\d+)\b/g, "C V E $1, $2"],
+  [/\bOCSF\b/g, "O C S F"],
+  [/\bSOC\b/g, "sock"],
+  [/\bKEV\b/g, "K E V"],
+  [/\bSAST\b/g, "South African time"],
+  [/\b(SSH|SLA|ISP|IP|DNS|RDP|VPN|URL|API|AI|ML|UTC|ID|IR)(s?)\b/g, (_m, a, s) => a.split("").join(" ") + (s ? "'s" : "")],
+  [/\bblocklist\.de\b/g, "blocklist dot D E"],
+  [/\bSANS ISC\b/g, "Sans I S C"],
+];
+
+/** The line as the voice should read it: links dropped, shorthand said in full. */
+export function spoken(text: string): string {
+  let t = String(text ?? "");
+  for (const [re, rep] of LEXICON) t = t.replace(re, rep as never);
+  return t.replace(/\s{2,}/g, " ").trim();
+}
+
+/** Every voice Kokoro 82M v1.0 ships in English. */
+export const KOKORO_VOICES = [
+  "af_heart", "af_alloy", "af_aoede", "af_bella", "af_jessica", "af_kore", "af_nicole", "af_nova", "af_river", "af_sarah", "af_sky",
+  "am_adam", "am_echo", "am_eric", "am_fenrir", "am_liam", "am_michael", "am_onyx", "am_puck", "am_santa",
+  "bf_alice", "bf_emma", "bf_isabella", "bf_lily", "bm_daniel", "bm_fable", "bm_george", "bm_lewis",
+];
+
+export type VoiceFinding = { check: string; ok: boolean; finding: string };
+
+/** Siza's voice checks: every agent has its own real Kokoro voice, every agent that speaks on an
+ * open case can be voiced, and no paid voice service is in use. */
+export function checkVoices(agents: string[], soc: unknown, voiceFile: unknown): VoiceFinding[] {
+  const out: VoiceFinding[] = [];
+  const names = new Set(AGENT_VOICES.map((v) => v.agent));
+  const missing = [...new Set(agents)].filter((a) => !names.has(a));
+  out.push({ check: "voices", ok: !missing.length, finding: missing.length ? `No voice set for ${missing.join(", ")}` : `All ${names.size} agents have a voice` });
+  const seen = new Map<string, string>();
+  const shared: string[] = [];
+  for (const v of AGENT_VOICES) {
+    if (seen.has(v.voice)) shared.push(`${seen.get(v.voice)} and ${v.agent} share ${v.voice}`);
+    seen.set(v.voice, v.agent);
+  }
+  out.push({ check: "voices", ok: !shared.length, finding: shared.length ? shared.join("; ") : `Each agent has its own voice (${seen.size} distinct)` });
+  const bad = AGENT_VOICES.filter((v) => !KOKORO_VOICES.includes(v.voice)).map((v) => `${v.agent} (${v.voice})`);
+  out.push({ check: "voices", ok: !bad.length, finding: bad.length ? `Not a Kokoro voice: ${bad.join(", ")}` : "Every voice is a real Kokoro 82M voice" });
+  // Every line of every open case: is its speaker one the reader can voice?
+  const cases = ((soc as { cases?: { id: string; state: string; thread?: { agent: string }[] }[] })?.cases ?? []).filter((c) => c.state !== "Closed");
+  let lines = 0;
+  const unvoiced = new Set<string>();
+  for (const c of cases)
+    for (const t of c.thread ?? []) {
+      lines++;
+      const a = (ALIAS[t.agent.replace(/ agent$/, "")] ?? t.agent.replace(/ agent$/, ""));
+      if (!names.has(a)) unvoiced.add(t.agent);
+    }
+  out.push({
+    check: "voices",
+    ok: !unvoiced.size,
+    finding: unvoiced.size ? `Open case lines by ${[...unvoiced].join(", ")} have no voice of their own` : `All ${lines} lines on ${cases.length} open cases have a speaker with a voice`,
+  });
+  const vf = voiceFile as { engine?: string } | null;
+  const paid = /eleven/i.test(JSON.stringify(vf ?? {}));
+  out.push({ check: "voices", ok: !paid && /kokoro/i.test(vf?.engine ?? ""), finding: paid ? "voice.json still mentions a paid voice service" : vf?.engine ? `Voice engine: ${vf.engine}` : "voice.json has no engine set yet" });
+  return out;
+}

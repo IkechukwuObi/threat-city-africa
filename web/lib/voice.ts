@@ -1,13 +1,12 @@
 /**
- * The live desk voices: every agent on the desk has its own voice. Lines play as clips
- * pre-rendered by the pipeline.
- * When those clips are not South African English and the device has a South African voice (for
- * example Microsoft Leah or Luke in Edge), the device voice is used instead. A line with no clip
- * uses the device's South African voice if it has one; otherwise the caption shows and nothing
- * plays, so the desk never speaks with an American or British voice. Nothing plays until the
- * visitor presses play.
+ * The live desk voices: every agent on the desk has its own open source voice (lib/voices.ts),
+ * made on the visitor's device by Kokoro 82M (lib/tts.ts). If the device cannot run the model,
+ * the browser's own voice reads the line, with the caption on screen either way. Nothing plays
+ * until the visitor presses play or taps to hear a part explained.
  */
-import { getLive } from './live';
+import { isMade, loadTts, synth, ttsState, ttsSupported } from './tts';
+import { spoken as spokenText } from './voices';
+
 
 /** An agent id from the desk roster, such as 'anchor' or 'sentinel'. */
 export type Voice = string;
@@ -49,64 +48,20 @@ export function isCaseReading(): boolean {
 
 let chosen: SpeechSynthesisVoice | null = null;
 let run = 0;
-let clips: Map<string, string> | null = null;
-// Same text, any agent's clip: a recorded South African line beats the device's own voice.
-let anyClip: Map<string, string> = new Map();
-let clipAccent = 'en-gb';
-let clipsLoading: Promise<void> | null = null;
-let audioRef: string | null = null;
-type Manifest = { clips?: Record<string, string | Record<string, string>>; accent?: string; audio_ref?: string };
 let player: HTMLAudioElement | null = null;
 
-/** Fetch the clip manifest once. */
-// ElevenLabs clips, voiced on Supabase (voice.json): agent voice and text to the clip's public URL.
-let eleven: Map<string, string> = new Map();
-const ELEVEN_HOST = 'https://zrzcjwnqibgowgodeimx.supabase.co/storage/v1/object/public/voice/';
-
+/** Kept for older callers: the voices are made on the device now, so there is nothing to fetch. */
 export function loadClips(): Promise<void> {
-  if (clipsLoading) return clipsLoading;
-  // ElevenLabs first; the pre-rendered free clips and the browser's voice are the fallback.
-  // While the ElevenLabs voices are paused (until go live), its clips are not played and the
-  // free voices carry the narration: pre-rendered Leah, Luke and Kokoro clips, else the browser's voice.
-  const elevenLoading = getLive<{ clips?: Record<string, string>; paused?: boolean }>('/data/voice.json', 'voice.json')
-    .then((v) => {
-      eleven = v?.paused
-        ? new Map()
-        : new Map(Object.entries(v?.clips ?? {}).filter(([, url]) => url.startsWith(ELEVEN_HOST) && url.endsWith('.mp3')));
-    })
-    .catch(() => undefined);
-  clipsLoading = getLive<Manifest>('/audio/manifest.json', 'audio_manifest.json')
-    .catch(() => null)
-    .then((m: Manifest | null) => {
-      clips = new Map();
-      // Clips live on the audio branch; this commit of it is served by a public CDN, so a line
-      // voiced after the last deploy still plays.
-      audioRef = m?.audio_ref && /^[a-f0-9]{40}$/.test(m.audio_ref) ? m.audio_ref : null;
-      clipAccent = (m?.accent ?? 'en-gb').toLowerCase();
-      for (const [k, v] of Object.entries(m?.clips ?? {})) {
-        // new manifests group clips by voice; older ones were a flat list for one voice
-        if (typeof v === 'string') clips.set(`anchor|${k}`, v);
-        else
-          for (const [text, name] of Object.entries(v)) {
-            clips.set(`${k}|${text}`, name);
-            if (!anyClip.has(text)) anyClip.set(text, name);
-          }
-      }
-    })
-    .catch(() => {
-      clips = new Map();
-    });
-  clipsLoading = Promise.all([clipsLoading, elevenLoading]).then(() => undefined);
-  return clipsLoading;
+  return Promise.resolve();
 }
 
-export function clipFor(line: string, voice: Voice = 'anchor'): string | null {
-  const el = eleven.get(`${voice}|${line.trim()}`);
-  if (el) return el;
-  const name =
-    clips?.get(`${voice}|${line.trim()}`) ?? clips?.get(`anchor|${line.trim()}`) ?? anyClip.get(line.trim());
-  if (!name || !/^[a-f0-9]{16}\.mp3$/.test(name)) return null;
-  return audioRef ? `https://cdn.jsdelivr.net/gh/IkechukwuObi/threat-city-africa@${audioRef}/${name}` : `/audio/${name}`;
+function report(message: string) {
+  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('tc-report', { detail: message }));
+}
+
+/** Use the open source voices unless this device has shown it cannot run them. */
+function useModel(): boolean {
+  return ttsSupported() && ttsState().state !== 'failed';
 }
 
 function audio(): HTMLAudioElement {
@@ -213,16 +168,15 @@ export function lineBudgetMs(line: string): number {
 function speakOne(cue: Cue, mine: number, begin: () => void, onEnd: () => void) {
   const line = cueText(cue);
   const voice = cueVoice(cue);
+  const who = cueAgent(cue) ?? voice;
   let finished = false;
   let started = false;
-  // A voice that fails before it starts still shows its caption.
   const onStart = () => {
     if (started) return;
     started = true;
     begin();
   };
-  // Some browsers drop the end event (long Web Speech lines in Chrome, a stalled clip); move on anyway.
-  const guard = window.setTimeout(() => finish(), lineBudgetMs(line));
+  let guard: number | undefined;
   function finish() {
     if (finished) return;
     finished = true;
@@ -231,43 +185,61 @@ function speakOne(cue: Cue, mine: number, begin: () => void, onEnd: () => void) 
     onStart();
     onEnd();
   }
-  const clip = clipFor(line, voice);
-  // Recorded South African clips (or a mix) always play; British only clips give way to a South
-  // African device voice when there is one.
-  // ElevenLabs clips always play: they are the paid, primary voice.
-  const za = clip && (clip.startsWith(ELEVEN_HOST) || clipAccent !== 'en-gb') ? null : zaNow(voice);
-  const src = za ? null : clip;
-  if (src) {
-    const a = audio();
-    a.onended = finish;
-    // If the CDN copy fails, try the copy built into the site before staying quiet.
-    let retried = false;
-    a.onerror = () => {
-      if (!retried && src.startsWith('https://cdn.jsdelivr.net/')) {
-        retried = true;
-        a.src = `/audio/${src.split('/').pop()}`;
-        a.play().catch(finish);
-        return;
-      }
-      finish();
-    };
-    a.src = src;
-    a.currentTime = 0;
-    a.muted = false;
-    onStart();
-    a.play().catch(finish);
+  // The open source voice: made on the device, then played on the shared player.
+  if (useModel()) {
+    // The first line waits for the model to download (about 92 MB, once); later lines are quick.
+    const loading = ttsState().state !== 'ready';
+    const wait = window.setTimeout(() => {
+      if (mine !== run || finished) return;
+      // Taking too long: show the line and let the device voice read it.
+      device(line, voice, mine, onStart, finish);
+    }, loading ? 120000 : 30000);
+    // Show the caption while the line is made, if it is not ready at once.
+    const early = window.setTimeout(() => mine === run && onStart(), isMade(line, who) ? 1500 : 600);
+    synth(line, who)
+      .then((url) => {
+        clearTimeout(wait);
+        clearTimeout(early);
+        if (mine !== run || finished) return;
+        const a = audio();
+        a.onended = finish;
+        a.onerror = () => {
+          report(`Voice check: a ${who} line was made but would not play`);
+          finish();
+        };
+        a.onloadedmetadata = () => {
+          clearTimeout(guard);
+          guard = window.setTimeout(finish, (isFinite(a.duration) ? a.duration * 1000 : lineBudgetMs(line)) + 4000);
+        };
+        a.src = url;
+        a.currentTime = 0;
+        a.muted = false;
+        onStart();
+        guard = window.setTimeout(finish, lineBudgetMs(line) + 8000);
+        a.play().catch(() => device(line, voice, mine, onStart, finish));
+      })
+      .catch(() => {
+        clearTimeout(wait);
+        clearTimeout(early);
+        if (mine !== run || finished) return;
+        device(line, voice, mine, onStart, finish);
+      });
     return;
   }
-  // No recorded clip and no South African voice on this device: show the line and stay quiet,
-  // never an American or British voice. The guide is the one exception (anyVoice) until her
-  // clips are recorded, so she is never silent.
+  guard = window.setTimeout(() => finish(), lineBudgetMs(line));
+  device(line, voice, mine, onStart, finish);
+}
+
+/** The browser's own voice, for a device that cannot run the model. */
+function device(line: string, voice: Voice, mine: number, onStart: () => void, finish: () => void) {
   if (!speechSupported()) {
     onStart();
     setTimeout(finish, Math.max(1800, line.split(/\s+/).length * 330));
     return;
   }
   ensureVoice();
-  const u = new SpeechSynthesisUtterance(line);
+  const u = new SpeechSynthesisUtterance(spokenText(line));
+  const za = zaNow(voice);
   const v = za ?? bestVoice(window.speechSynthesis.getVoices(), profile(voice).za) ?? chosen;
   if (v) {
     u.voice = v;
@@ -280,6 +252,8 @@ function speakOne(cue: Cue, mine: number, begin: () => void, onEnd: () => void) 
   u.onstart = () => mine === run && onStart();
   u.onend = finish;
   u.onerror = finish;
+  // Chrome drops the end of long lines now and then: never let one line hold the queue.
+  window.setTimeout(finish, lineBudgetMs(line) + 2000);
   window.speechSynthesis.speak(u);
 }
 
@@ -306,9 +280,9 @@ export function speakLines(
         return;
       }
       const cue = queue[i++];
-      // warm the next clip so there is no gap between lines
-      const after = queue[i] && clipFor(cueText(queue[i]), cueVoice(queue[i]));
-      if (after) fetch(after).catch(() => undefined);
+      // Make the next line while this one plays, so there is no gap between lines.
+      const after = queue[i];
+      if (after && useModel()) synth(cueText(after), cueAgent(after) ?? cueVoice(after)).catch(() => undefined);
       // If the voice fails or ends at once, hold the caption long enough to read (about 180 words a minute).
       let shown = Date.now();
       const words = cueText(cue).split(/\s+/).length;
@@ -328,24 +302,17 @@ export function speakLines(
   return mine;
 }
 
-/** Warm the audio for the first lines of a briefing, so it starts the moment play is pressed. */
-const warmed = new Set<string>();
+/** Make the first lines of a case ahead of time, once the model is already on this device. */
 export function preloadCues(cues: Cue[]) {
-  if (typeof window === 'undefined') return;
-  loadClips().then(() => {
-    for (const c of cues) {
-      const url = clipFor(cueText(c), cueVoice(c));
-      if (!url || warmed.has(url)) continue;
-      warmed.add(url);
-      fetch(url).catch(() => undefined);
-    }
-  });
+  if (typeof window === 'undefined' || ttsState().state !== 'ready') return;
+  for (const c of cues) synth(cueText(c), cueAgent(c) ?? cueVoice(c)).catch(() => undefined);
 }
 
 /** Call inside the click that turns narration on: some phones only allow speech that starts from a tap. */
 let unlocked = false;
 export function unlockSpeech() {
-  loadClips();
+  // A tap that asks for a voice is the moment to fetch the open source model.
+  if (ttsSupported()) loadTts();
   // Only once per page, and never while a line is about to play: the silent priming used to pause
   // the shared player just after a hover line started on it, so hover explanations stayed quiet.
   if (unlocked) return;

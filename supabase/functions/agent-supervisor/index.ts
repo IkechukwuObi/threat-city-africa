@@ -47,12 +47,12 @@ Deno.serve(async (req) => {
   const runs: Beat[] = await r.json();
   const sup = supervise(runs, now);
   const sources = await readFile("sources.json");
-  // Where the voices come from: whether an ElevenLabs key is set as a Supabase secret (never the key itself).
-  const voice = { elevenlabs_key_set: Boolean(Deno.env.get("ELEVENLABS_API_KEY")), checked_at: at };
+  // Where the voices come from: the open source model in the visitor's browser, so no key is involved.
+  const voice = { engine: "Kokoro 82M in the browser", checked_at: at };
   // Quality, speed and cost per agent over the last 24 hours, for the admin charts. The same runs go to
   // Langfuse as traces when its keys are set (each refresh sends them itself).
   const day = await fetch(`${URL_}/rest/v1/agent_runs?select=agent,refresh,started_at,finished_at,items,errors&finished_at=gte.${new Date(+now - 864e5).toISOString()}&limit=20000`, { headers: H }).then((x) => (x.ok ? x.json() : [])).catch(() => []) as Beat[];
-  const [soc, vj] = await Promise.all([readFile("soc.json"), readFile("voice.json")]);
+  const soc = await readFile("soc.json");
   const byAgent = new Map<string, { runs: number; clean: number; secs: number; items: number }>();
   // Runs logged before the renames count under the agent's current name.
   const RENAMED: Record<string, string> = { Lungisa: "Johan", Qiniso: "Sarah", Tolk: "Pieter" };
@@ -72,14 +72,13 @@ Deno.serve(async (req) => {
   const bz = soc?.false_positives?.this_refresh ?? {};
   const cons = soc?.consistency;
   const urgent = (soc?.cases ?? []).filter((c: { state: string; severity: string }) => c.state !== "Closed" && (c.severity === "critical" || c.severity === "high")).length;
-  const chars = vj?.usage?.today?.chars ?? 0;
   const metrics = {
     window: "last 24 hours",
     at,
     agents: [...byAgent.entries()].map(([agent, m]) => ({
       agent, runs: m.runs, clean_rate: m.runs ? m.clean / m.runs : 0, avg_seconds: m.runs ? m.secs / m.runs : 0, items_per_run: m.runs ? m.items / m.runs : 0,
-      // The only paid model is ElevenLabs (Izwi's voice); the other agents run on code and public feeds, at no model cost.
-      cost_chars_per_case: agent === "Izwi" && urgent ? chars / urgent : 0,
+      // No agent uses a paid model: the agents run on code and public feeds, the voices on an open source model.
+      cost_chars_per_case: 0,
     })).sort((a, b) => a.agent.localeCompare(b.agent)),
     // How long each scheduled job takes from start to finish, averaged over its runs today.
     jobs: [...byRefresh.entries()].map(([refresh, r]) => ({ refresh, runs: r.n, avg_seconds: r.n ? r.secs / r.n : 0 })).sort((a, b) => a.refresh.localeCompare(b.refresh)),
@@ -87,7 +86,7 @@ Deno.serve(async (req) => {
       buza_pass_rate: bz.checks ? (bz.passed ?? 0) / bz.checks : null,
       consistency: cons?.total ? cons.passed / cons.total : null,
     },
-    cost: { elevenlabs_chars_today: chars, urgent_cases: urgent },
+    cost: { paid_chars_today: 0, urgent_cases: urgent },
   };
   // Read back the newest traces from Langfuse, so the admin page shows they really landed.
   const landed = await recentTraces((k) => Deno.env.get(k), 10);
@@ -125,5 +124,5 @@ Deno.serve(async (req) => {
   // Its own heartbeat, and three days of history kept on the free tier.
   await fetch(`${URL_}/rest/v1/agent_runs`, { method: "POST", headers: { ...H, Prefer: "return=minimal" }, body: JSON.stringify([{ agent: "Supervisor", refresh: "agent-supervisor", started_at: at, finished_at: new Date().toISOString(), items: sup.agents.length, errors: sup.agents.filter((a) => a.status !== "on schedule").length, note: sup.summary }]) });
   await fetch(`${URL_}/rest/v1/agent_runs?finished_at=lt.${new Date(+now - 3 * 864e5).toISOString()}`, { method: "DELETE", headers: H });
-  return Response.json({ ok: true, at, langfuse: landed, summary: sup.summary, freshness: fresh.summary, quality_passed: quality.passed, elevenlabs_key_set: voice.elevenlabs_key_set, flagged: sup.agents.filter((a) => a.status !== "on schedule").map((a) => `${a.agent} (${a.refresh}): ${a.status}`) });
+  return Response.json({ ok: true, at, langfuse: landed, summary: sup.summary, freshness: fresh.summary, quality_passed: quality.passed, voice_engine: voice.engine, flagged: sup.agents.filter((a) => a.status !== "on schedule").map((a) => `${a.agent} (${a.refresh}): ${a.status}`) });
 });

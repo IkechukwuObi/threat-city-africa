@@ -99,7 +99,7 @@ export function buildOps(beats: Any[], soc: Any, sources: Any, voice: Any, score
       lines: [
         { item: "Refresh runner", detail: "Supabase Edge Functions on the free plan, run by pg_cron every 15 minutes", usd: 0 },
         { item: "Data warehouse", detail: "Supabase Postgres, free plan", usd: 0 },
-        { item: "Voices", detail: voice?.paused ? "ElevenLabs paused until go live; the free voices (Leah, Luke, Kokoro and the browser's own) speak meanwhile" : `ElevenLabs on Martin's own plan: ${(voice?.usage?.today?.chars ?? 0).toLocaleString("en-ZA")} characters today, capped at ${(voice?.daily_cap ?? 8000).toLocaleString("en-ZA")} a day; already voiced lines come from the cache`, usd: 0 },
+        { item: "Voices", detail: "Kokoro 82M, open source (Apache 2.0), one voice per agent, made in the visitor's browser: no key and no charge per line", usd: 0 },
         { item: "Tracing", detail: "Langfuse Cloud, free Hobby plan", usd: 0 },
         { item: "Website", detail: "Vercel, free Hobby plan", usd: 0 },
       ],

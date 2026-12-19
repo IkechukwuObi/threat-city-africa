@@ -79,7 +79,7 @@ export default function Explained() {
           <li><b>Analyse:</b> a spike detector compares each source against its own recent baseline. A behaviour step profiles the addresses behind each finding, for example how many appear on more than one attack list, which is the pattern of automated tooling. A risk step scores and ranks every finding.</li>
           <li><b>Act:</b> a case manager opens, moves and closes cases, with an owner, a stage and a service level. A response agent attaches a containment playbook. Every closed case is kept, with how long it was open and why it closed.</li>
           <li><b>Check:</b> findings are challenged, lines are verified against sources, and pipeline health is watched by its own agent.</li>
-          <li><b>Brief:</b> the SOC lead agent writes the briefing, and the voice reads it out with South African voices.</li>
+          <li><b>Brief:</b> the SOC lead agent writes the briefing, and each agent reads its own lines in its own open source voice.</li>
         </ol>
       </section>
 
@@ -94,7 +94,7 @@ export default function Explained() {
           <div role="row" className="explain-row"><span>South African story detection and headline ranking</span><span>Rules on the source and the words in the story</span><span>No</span></div>
           <div role="row" className="explain-row"><span>Agent lines on the desk</span><span>Written by the agents&apos; code from the facts, then verified line by line</span><span>No</span></div>
           <div role="row" className="explain-row"><span>Fact checks and the bug hunt</span><span>Deterministic checks against the source records</span><span>No</span></div>
-          <div role="row" className="explain-row"><span>The voice</span><span>ElevenLabs neural text to speech</span><span>Yes, a third party model</span></div>
+          <div role="row" className="explain-row"><span>The voice</span><span>Kokoro 82M, an open source neural text to speech model, one voice per agent, run in the visitor&apos;s browser</span><span>Yes, an open source model</span></div>
         </div>
         <p>
           That is a deliberate choice. In a SOC, a call has to be explainable and repeatable. Rules and statistics give the same answer for the

@@ -13,6 +13,7 @@ import type {
 
 import { colourOf, does, styleOf, titled } from "@/lib/titles";
 import { preloadCues, setCaseReading, speakLines, stopSpeaking, unlockSpeech } from "@/lib/voice";
+import { keyOf } from "@/lib/voices";
 import Guide from "./Guide";
 import { checkDesk, socLead } from "@/lib/consistency";
 import { safeSourceUrl } from "@/lib/events";
@@ -684,35 +685,66 @@ export default function SocDesk({
       return { id: n.id, title: n.title, outlet: n.outlet, url: n.url, sa: n.sa, published: n.published };
     });
 
+  // Hear the case story reads this case, then carries on through the next open cases in the
+  // queue, most urgent first, until the last one or until Stop is pressed.
+  const keepReading = useRef(false);
+  const advancing = useRef<string | null>(null);
+  const openRef = useRef(open);
+  openRef.current = open;
+  const readCase = (c: SocCase, first: boolean) => {
+    const rows = c.thread ?? [];
+    const cues = rows.map((r) => ({ text: r.text, voice: keyOf(r.agent), agent: r.agent }));
+    // Moving on to the next case, Izwi says which case it is.
+    if (!first) cues.unshift({ text: `Next case, ${c.id}: ${c.title}.`, voice: "anchor", agent: "Izwi" });
+    let n = first ? 0 : -1;
+    setPlaying(true);
+    speakLines(
+      cues,
+      () => {
+        const k = n++;
+        setLine(k >= 0 ? k : null);
+      },
+      () => {
+        setLine(null);
+        const list = openRef.current;
+        const at = list.findIndex((x) => x.id === c.id);
+        const next = keepReading.current ? list.slice(at + 1).find((x) => (x.thread ?? []).length) : undefined;
+        if (!next) {
+          keepReading.current = false;
+          setPlaying(false);
+          return;
+        }
+        advancing.current = next.id;
+        setPick(next.id);
+        readCase(next, false);
+      },
+    );
+  };
   const hear = () => {
     if (playing) {
+      keepReading.current = false;
       stopSpeaking();
       setPlaying(false);
       setLine(null);
       return;
     }
+    if (!kase) return;
     unlockSpeech();
-    setPlaying(true);
-    let i = -1;
-    speakLines(
-      thread.map((r) => ({
-        text: r.text,
-        voice: idOf(r.agent),
-        agent: r.agent,
-      })),
-      () => setLine(++i),
-      () => {
-        setPlaying(false);
-        setLine(null);
-      },
-    );
+    keepReading.current = kase.state !== "Closed";
+    readCase(kase, true);
   };
   useEffect(() => {
+    // The reader moved on to this case itself: keep going.
+    if (advancing.current && advancing.current === kase?.id) {
+      advancing.current = null;
+      return;
+    }
+    keepReading.current = false;
     stopSpeaking();
     setPlaying(false);
     setLine(null);
-    // Fetch the first lines' audio as soon as a case opens, so pressing play starts at once.
-    preloadCues(thread.slice(0, 3).map((r) => ({ text: r.text, voice: idOf(r.agent) })));
+    // Make the first lines' audio as soon as a case opens, so pressing play starts at once.
+    preloadCues(thread.slice(0, 3).map((r) => ({ text: r.text, voice: keyOf(r.agent), agent: r.agent })));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [kase?.id]);
   useEffect(() => () => stopSpeaking(), []);
@@ -1181,7 +1213,7 @@ export default function SocDesk({
                   disabled={!thread.length}
                   aria-pressed={playing}
                 >
-                  {playing ? "Stop the case story" : "Hear the case story"}
+                  {playing ? "Stop reading" : "Hear the case story"}
                 </button>
               </div>
               <CaseFile kase={kase} today={today} />

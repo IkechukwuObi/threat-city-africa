@@ -67,7 +67,9 @@ def eleven_voices() -> dict[str, str]:
     return {a: v.strip() for a, v in raw.items() if a in KOKORO and isinstance(v, str) and v.strip()}
 
 
-ELEVEN = eleven_voices()
+# ElevenLabs was removed on 19 Dec 2026: the voices are open source now (Kokoro 82M in the browser).
+# Nothing fills this, so the ElevenLabs engine below never runs; it stays only for the old tests.
+ELEVEN: dict[str, str] = {}
 # The isiZulu voices read English lines; if one cannot read a line, the South African English
 # voice of the same register reads it, so the line is still in a South African voice.
 ZU_STANDIN = {"zu-ZA-ThandoNeural": "en-ZA-LeahNeural", "zu-ZA-ThembaNeural": "en-ZA-LukeNeural"}

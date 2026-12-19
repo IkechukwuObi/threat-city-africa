@@ -1,7 +1,7 @@
 /**
  * Langfuse tracing for the agents. Each refresh becomes one trace (sent as OpenTelemetry spans); each agent's work in it is a span
  * with its items, errors and timing; scores record decision quality (Buza's checks, the consistency
- * check, each agent's clean run); the voice step adds a generation with the ElevenLabs characters it
+ * check, each agent's clean run); the voice step may add a generation with the characters it
  * used. Keys come from Supabase secrets (LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY, LANGFUSE_HOST or
  * LANGFUSE_BASE_URL). With no keys it sends nothing and says so. It never throws: tracing must not
  * stop a refresh. Shared with the Supabase functions (scripts/sync_shared.sh copies it).

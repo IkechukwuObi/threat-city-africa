@@ -4,6 +4,7 @@ import Logo from './Logo';
 import ThemeToggle from './ThemeToggle';
 import { useCallback, useEffect, useState } from 'react';
 import SourcesPanel, { SOURCES_CSS } from './SourcesPanel';
+import VoiceTest from './VoiceTest';
 import type { Sources } from '../lib/types';
 
 const URL_ = 'https://zrzcjwnqibgowgodeimx.supabase.co';
@@ -102,7 +103,6 @@ export default function AdminPanel({ onBack }: { onBack?: () => void } = {}) {
   const [said, setSaid] = useState('');
   const [sources, setSources] = useState<Sources | null>(null);
   const [agents, setAgents] = useState<Agents | null>(null);
-  const [voice, setVoice] = useState<Voice | null>(null);
   const [desk, setDesk] = useState<Helpdesk | null>(null);
 
   const [sentAt, setSentAt] = useState<number | null>(null);
@@ -154,11 +154,6 @@ export default function AdminPanel({ onBack }: { onBack?: () => void } = {}) {
       fetch(`${URL_}/rest/v1/site_files?select=body&name=eq.agents.json`, { headers: { apikey: KEY }, cache: 'no-store' })
         .then((x) => (x.ok ? x.json() : []))
         .then((rows: { body: Agents }[]) => setAgents(rows[0]?.body ?? null))
-        .catch(() => {});
-      // Izwi's voice step (voice.json): ElevenLabs usage per run, today and this month.
-      fetch(`${URL_}/rest/v1/site_files?select=body&name=eq.voice.json`, { headers: { apikey: KEY }, cache: 'no-store' })
-        .then((x) => (x.ok ? x.json() : []))
-        .then((rows: { body: Voice }[]) => setVoice(rows[0]?.body ?? null))
         .catch(() => {});
       // Every source and Lindela's health cases, from the live refresh (sources.json).
       fetch(`${URL_}/rest/v1/site_files?select=body&name=eq.sources.json`, { headers: { apikey: KEY }, cache: 'no-store' })
@@ -344,21 +339,12 @@ export default function AdminPanel({ onBack }: { onBack?: () => void } = {}) {
             {agents.agents.map((a) => (
               <li key={a.agent + a.refresh} className={`adm-agent adm-${a.status.replace(/ /g, '-')}`} title={a.note}>
                 <b>{a.agent}</b>
-                <span>{({ 'desk-refresh': 'news', 'attack-refresh': 'attack', 'voice-render': 'voice', helpdesk: 'help desk' } as Record<string, string>)[a.refresh] ?? a.refresh}</span>
+                <span>{({ 'desk-refresh': 'news', 'attack-refresh': 'attack', 'voice-render': 'voice check', helpdesk: 'help desk' } as Record<string, string>)[a.refresh] ?? a.refresh}</span>
                 <small>{a.status}{a.minutes_ago !== null ? `, ${a.minutes_ago} min ago` : ''}{a.items !== null ? `, ${a.items.toLocaleString('en-ZA')} items` : ''}</small>
               </li>
             ))}
           </ul>
-          <p className="adm-sub">
-            Voices:{' '}
-            {voice?.paused
-              ? `ElevenLabs is paused until go live, so nothing is sent to it. The free voices speak meanwhile: ${voice.fallback}. ${Object.keys(voice.clips).length} ElevenLabs lines stay saved for go live.`
-              : voice?.key_set
-              ? `ElevenLabs (${voice.model}) is the primary voice. ${voice.usage.today.chars.toLocaleString('en-ZA')} characters today and ${voice.usage.month.chars.toLocaleString('en-ZA')} this month (daily cap ${voice.daily_cap.toLocaleString('en-ZA')}); ${Object.keys(voice.clips).length} lines saved. Last run: ${voice.usage.runs[0] ? `${voice.usage.runs[0].voiced} voiced, ${voice.usage.runs[0].cached} from the cache, ${voice.usage.runs[0].chars} characters${voice.usage.runs[0].stopped ? `, ${voice.usage.runs[0].stopped}` : ''}` : 'none yet'}. Fallback: ${voice.fallback}.`
-              : agents?.voice?.elevenlabs_key_set
-                ? 'An ElevenLabs key is set on Supabase; the first voice run has not reported yet.'
-                : "No ElevenLabs key is set on Supabase, so lines play with the last pre-rendered free clips or the browser's South African voice."}
-          </p>
+          <p className="adm-sub">Voices: every agent has its own open source voice (Kokoro 82M), made in the visitor's browser. ElevenLabs is no longer used. Hear and test each voice below.</p>
         </section>
       )}
       {agents?.freshness && (
@@ -387,6 +373,7 @@ export default function AdminPanel({ onBack }: { onBack?: () => void } = {}) {
           </details>
         </section>
       )}
+      <div className="adm-card"><VoiceTest /></div>
       {desk && (
         <section className="adm-card" aria-label="Help desk">
           <h2>Siza, technical help desk</h2>
@@ -438,7 +425,6 @@ export default function AdminPanel({ onBack }: { onBack?: () => void } = {}) {
                 <div className="adm-lf-kpis">
                   <div><b>{pct(m.quality.buza_pass_rate)}</b><span>of Buza&apos;s checks passed in the latest refresh</span></div>
                   <div><b>{pct(m.quality.consistency)}</b><span>of lines matched when Sarah read the site back</span></div>
-                  <div><b>{m.cost.urgent_cases ? Math.round(m.cost.elevenlabs_chars_today / m.cost.urgent_cases).toLocaleString('en-ZA') : '0'}</b><span>ElevenLabs characters per open critical or high case today ({m.cost.elevenlabs_chars_today.toLocaleString('en-ZA')} across {m.cost.urgent_cases})</span></div>
                 </div>
                 <div className="adm-lf-charts">
                   <Chart title="Accuracy: share of runs with no errors" rows={[...m.agents].sort((x, y) => x.clean_rate - y.clean_rate).map((a) => ({ label: a.agent, value: a.clean_rate, text: pct(a.clean_rate) }))} max={1} />
@@ -454,7 +440,7 @@ export default function AdminPanel({ onBack }: { onBack?: () => void } = {}) {
                     ))}
                   </tbody>
                 </table>
-                <p className="adm-sub">Only Izwi&apos;s voice uses a paid model (ElevenLabs). The other agents run on code and public feeds, so they cost nothing per case.</p>
+                <p className="adm-sub">Nothing on the desk is paid per case: the agents run on code and public feeds, and the voices on an open source model in the visitor&apos;s browser.</p>
               </>
             );
           })() : (
@@ -534,7 +520,7 @@ export default function AdminPanel({ onBack }: { onBack?: () => void } = {}) {
   );
 }
 
-const JOB: Record<string, string> = { 'attack-refresh': 'Attack feeds', 'desk-refresh': 'News and desk', 'voice-render': 'Voice lines' };
+const JOB: Record<string, string> = { 'attack-refresh': 'Attack feeds', 'desk-refresh': 'News and desk', 'voice-render': 'Voice check' };
 function sast(iso: string) {
   return new Date(iso).toLocaleTimeString('en-ZA', { timeZone: 'Africa/Johannesburg', hour: '2-digit', minute: '2-digit' });
 }
@@ -563,7 +549,7 @@ function Chart({ title, rows, max, wide }: { title: string; rows: { label: strin
 }
 
 type Agents = {
-  at: string; ok: boolean; summary: string; voice?: { elevenlabs_key_set: boolean };
+  at: string; ok: boolean; summary: string; 
   langfuse?: { configured: boolean; host: string; project?: { id: string; name: string } | null; landed?: { ok: boolean; count?: number; names?: { name: string; at: string }[]; reason?: string } };
   metrics?: {
     window: string;
@@ -571,7 +557,7 @@ type Agents = {
     jobs?: { refresh: string; runs: number; avg_seconds: number }[];
     agents: { agent: string; runs: number; clean_rate: number; avg_seconds: number; items_per_run: number; cost_chars_per_case: number }[];
     quality: { buza_pass_rate: number | null; consistency: number | null };
-    cost: { elevenlabs_chars_today: number; urgent_cases: number };
+    cost: { paid_chars_today?: number; urgent_cases: number };
   };
   agents: { agent: string; refresh: string; status: string; minutes_ago: number | null; items: number | null; note: string }[];
   freshness?: {
@@ -585,11 +571,6 @@ type Helpdesk = {
   last_run: string; summary: string; rules: string; schedule: string; fixed: number; escalated: number;
   recent: { at: string; check_name: string; finding: string; action: string; before_state: string | null; after_state: string | null; result: string; escalated: boolean }[];
   screens?: { taken_at: string; shots: { view: string; path: string; bytes: number; ok: boolean; note: string }[] } | null;
-};
-
-type Voice = {
-  key_set: boolean; paused?: boolean; model: string; daily_cap: number; fallback: string; clips: Record<string, string>;
-  usage: { today: { chars: number }; month: { chars: number }; runs: { voiced: number; cached: number; chars: number; stopped: string | null }[] };
 };
 
 const CSS = `

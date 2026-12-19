@@ -65,11 +65,18 @@ export default function ErrorBeacon() {
       const el = e.target as HTMLElement | null;
       if (el?.closest('.city-alerts-pill')) window.setTimeout(viewCheck, 800);
     };
+    // Voice reports from the narration (a voice that failed, a case read that stopped early).
+    const onReport = (e: Event) => {
+      const m = (e as CustomEvent<string>).detail;
+      if (typeof m === 'string') send(m);
+    };
+    window.addEventListener('tc-report', onReport);
     document.addEventListener('click', onClick);
     window.addEventListener('error', onError);
     window.addEventListener('unhandledrejection', onReject);
     return () => {
       window.clearTimeout(t1);
+      window.removeEventListener('tc-report', onReport);
       document.removeEventListener('click', onClick);
       window.removeEventListener('error', onError);
       window.removeEventListener('unhandledrejection', onReject);
