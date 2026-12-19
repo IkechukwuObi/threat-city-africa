@@ -264,7 +264,7 @@ export function voiceLines(soc: unknown, guide: string[]): { agent: string; text
   const out: { agent: string; text: string }[] = [];
   if (s.lead?.text) out.push({ agent: "Izwi", text: s.lead.text });
   const caseLines = (c: Case) => {
-    out.push({ agent: "Izwi", text: `Next case, ${c.id}.` });
+    out.push({ agent: "Izwi", text: `Next, case ${c.id}.` });
     for (const t of scripts.get(c.id) ?? []) out.push({ agent: t.agent, text: t.text });
   };
   for (const c of open.filter((c) => rank(c) < 2)) caseLines(c);

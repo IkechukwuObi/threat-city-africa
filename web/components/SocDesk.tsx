@@ -700,7 +700,7 @@ export default function SocDesk({
   const readCase = (c: SocCase, first: boolean) => {
     const cues = scriptOf(c);
     // Moving on to the next case, Izwi says which case it is.
-    if (!first) cues.unshift({ text: `Next case, ${c.id}.`, voice: "anchor", agent: "Izwi" });
+    if (!first) cues.unshift({ text: `Next, case ${c.id}.`, voice: "anchor", agent: "Izwi" });
     setPlaying(true);
     speakLines(
       cues,
