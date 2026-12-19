@@ -126,10 +126,10 @@ export default function VoiceTest() {
     <section className="vt" aria-label="Voice test">
       <h2>Agent voices</h2>
       <p className="vt-sub">
-        Each agent has its own voice from {ENGINE.name} ({ENGINE.licence}), made {ENGINE.runs}: no key, no account and no cost per line. No openly licensed South African English voice model exists yet, so the voices are British and American English.
+        Each agent has its own voice from {ENGINE.name} ({ENGINE.licence}), made {ENGINE.runs}: no key, no account and no cost per line. The South African accented voice models we found are licensed for non-commercial use only, so the voices are British and American English, taught to say South African names, places and words the way South Africans say them.
       </p>
       <p className="vt-status" role="status">{status}</p>
-      <p className="vt-status">{premade ? `${premade} lines are pre-made on GitHub's free runners, so phones play them as small files with no download of the model.` : 'No pre-made clips yet, so every line is made on this device.'}</p>
+      <p className="vt-status">{premade ? `${premade} lines are pre-made with Kokoro and the South African word list, so phones play them as small files with no download of the model.` : 'No pre-made clips yet, so every line is made on this device.'}</p>
       <p className="vt-case">{top ? `Reading case ${top.id}: ${top.title} (${top.severity}).` : 'Waiting for the live cases.'}</p>
       <div className="vt-actions">
         <button className="btn btn-primary" onClick={playAll}>Play all</button>
