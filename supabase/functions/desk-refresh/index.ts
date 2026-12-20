@@ -159,6 +159,9 @@ const isIncident = (n: Item) => {
   // "A breach of contract" in the summary is not a data breach (Siza caught one filed as a breach).
   const blob = `${n.title} ${n.summary}`.replace(/\bbreach(?:es)? of (?:contract|duty|trust|promise|the peace)\b/gi, "");
   if (!BREACH.test(blob) || NOT_INCIDENT.test(n.title)) return false;
+  // The headline itself has to name an attack or a leak. A column that only mentions breaches in
+  // its summary is commentary, not an incident (an AI tools column led the city view on 20 Dec).
+  if (!OFFICIAL.has(n.outlet) && !BREACH.test(n.title.replace(/\bbreach(?:es)? of (?:contract|duty|trust|promise|the peace)\b/gi, "")) && !LEAK.test(n.title)) return false;
   // A story about a flaw or a worm is a vulnerability story unless it names stolen or leaked data.
   return !(VULN_ONLY.test(n.title) && !LEAK.test(n.title));
 };
