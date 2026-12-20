@@ -85,7 +85,7 @@ Deno.serve(async (req) => {
   for (const c of week) stories.set(c.title, (stories.get(c.title) ?? 0) + 1);
   const repeat = [...stories].sort((a, b) => b[1] - a[1])[0];
   const repeatLine = repeat && repeat[1] >= 5 ? ` One story was opened as a new case ${n(repeat[1])} times this week: ${repeat[0]}. That is a duplicate problem, not a real pattern.` : "";
-  lines.push({ agent: "Lwazi", item: "Patterns", text: (top.length ? `What keeps coming back this week: ${top.map(([k, c]) => `${k.toLowerCase()} (${n(c)} cases)`).join(", ")}.` : "No kind of case came back three times or more this week.") + repeatLine });
+  lines.push({ agent: "Lwazi", item: "Patterns", text: (top.length ? `What keeps coming back this week: ${top.map(([k, c]) => `${k.toLowerCase()} (${plural(c, "case")})`).join(", ")}.` : "No kind of case came back three times or more this week.") + repeatLine });
 
   // 3. Noisy sources and false alarms (Lindela watches the sources; Buza's closes as noise).
   const noisyKinds = new Map<string, number>();

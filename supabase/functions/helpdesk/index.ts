@@ -365,8 +365,8 @@ Deno.serve(async (req) => {
     const last = runs?.workflow_runs?.[0]?.created_at as string | undefined;
     const days = last ? Math.round((now() - Date.parse(last)) / 864e5) : null;
     log.push(off.length || (days !== null && days > 3)
-      ? { check_name: "github", finding: `GitHub Actions: ${off.length ? `${off.map((f) => `${f.name} is ${f.state}`).join(", ")}; ` : ""}last run ${days === null ? "unknown" : `${days} days ago`}. New voice clips wait until it runs`, action: "None: turning Actions back on is Ike's call", result: "escalated", escalated: true }
-      : { check_name: "github", finding: `GitHub Actions: ${flows.length} workflows active, last run ${days ?? "?"} days ago`, action: "None", result: "ok" });
+      ? { check_name: "github", finding: `GitHub Actions: ${off.length ? `${off.map((f) => `${f.name} is ${f.state}`).join(", ")}; ` : ""}last run ${days === null ? "unknown" : days === 0 ? "today" : days === 1 ? "1 day ago" : `${days} days ago`}. New voice clips wait until it runs`, action: "None: turning Actions back on is Ike's call", result: "escalated", escalated: true }
+      : { check_name: "github", finding: `GitHub Actions: ${flows.length} workflows active, last run ${days === null ? "unknown" : days === 0 ? "today" : days === 1 ? "1 day ago" : `${days} days ago`}`, action: "None", result: "ok" });
   } catch (e) {
     log.push({ check_name: "github", finding: "Could not read GitHub Actions", action: "None", after_state: String(e).slice(0, 160), result: "not fixed" });
   }

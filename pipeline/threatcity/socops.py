@@ -326,6 +326,13 @@ def disagreement(c: dict, e: dict) -> list[dict]:
     return out
 
 
+def _moved_line(first: str, last: str, count: int) -> str:
+    """The summary of earlier severity moves, in plain words: one time or a span, once or a count."""
+    when = f"At {first}" if first == last else f"Between {first} and {last}"
+    times = "once" if count == 1 else "twice" if count == 2 else f"{count} times"
+    return f"{when} the severity moved {times} as the numbers changed. The story picks up from there."
+
+
 def thread(c: dict, e: dict) -> list[dict]:
     """The case told as a story in plain English, oldest first: what happened, how it was triaged,
     who checked it, what was done, and every time the severity moved and why. When the case has
@@ -374,8 +381,7 @@ def thread(c: dict, e: dict) -> list[dict]:
                 changes[start - 1]["at"],
                 "Gcina",
                 "story",
-                f"Between {_hm(changes[0]['at'])} and {_hm(changes[start - 1]['at'])} the severity moved "
-                f"{start} times as the numbers changed. The story picks up from there.",
+                _moved_line(_hm(changes[0]["at"]), _hm(changes[start - 1]["at"]), start),
             )
     shown = set(id(h) for h in changes[start:])
 

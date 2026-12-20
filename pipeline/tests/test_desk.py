@@ -551,3 +551,11 @@ def test_case_story_links_its_raw_feed_item():
     }
     t = socops.thread(c, e)
     assert t[0]["cite"]["url"] == "https://nvd.nist.gov/vuln/detail/CVE-2026-1"
+
+
+def test_moved_line_reads_naturally():
+    from threatcity.socops import _moved_line
+
+    assert _moved_line("22:15", "22:15", 1) == "At 22:15 the severity moved once as the numbers changed. The story picks up from there."
+    assert "Between 20:00 and 22:15 the severity moved twice" in _moved_line("20:00", "22:15", 2)
+    assert "moved 4 times" in _moved_line("20:00", "22:15", 4)
