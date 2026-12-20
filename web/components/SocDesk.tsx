@@ -15,18 +15,16 @@ import { colourOf, does, styleOf, titled } from "@/lib/titles";
 import { preloadCues, setCaseReading, speakLines, stopSpeaking, unlockSpeech } from "@/lib/voice";
 import { AGENT_VOICES, keyOf } from "@/lib/voices";
 import { assignCombos, caseScript } from "@/lib/narrate";
-import { deskBrief, registerScreenBrief } from "@/lib/screen";
+import { registerScreen } from "@/lib/screen";
 import { caseConversation } from "@/lib/conversation";
 import { checkDesk, socLead } from "@/lib/consistency";
 import { safeSourceUrl } from "@/lib/events";
 import DataStream, { type FlowLevel } from "./DataStream";
 import Logo from "./Logo";
-import ThemeToggle from "./ThemeToggle";
 import RunningIncidents, { RI_CSS } from "./RunningIncidents";
 import { getLive } from "@/lib/live";
 import ClosedCases from "./ClosedCases";
 import ContextMap, { isFresh } from "./ContextMap";
-import { SHOW_INTRO_BUTTON } from "@/lib/flags";
 
 const SEV: Record<string, { n: number; label: string }> = {
   critical: { n: 1, label: "Critical" },
@@ -620,19 +618,8 @@ export default function SocDesk({
   // Minutes under an hour, then hours, then days.
   const ago = (m: number) => (m < 60 ? `${m} min` : m < 1440 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} d`);
   const ageText = ago(ageMin);
-  // What Izwi says when you tap her on the desk: today's live numbers.
-  const briefFacts = useRef<Parameters<typeof deskBrief>[0] | null>(null);
-  briefFacts.current = {
-    open: open.length,
-    critical: open.filter((c) => c.severity === "critical").length,
-    high: open.filter((c) => c.severity === "high").length,
-    waiting: waiting.length,
-    ageMin,
-    top: open[0] ? { id: open[0].id, title: open[0].title, state: open[0].state } : null,
-  };
-  const hasSoc = useRef(false);
-  hasSoc.current = !!soc;
-  useEffect(() => registerScreenBrief(() => (hasSoc.current && briefFacts.current ? deskBrief(briefFacts.current) : null)), []);
+  // Izwi plays the desk's own explanation when she is tapped here.
+  useEffect(() => registerScreen("desk"), []);
   const attackText = ago(attackMin);
   const nextText =
     ageMin <= 15
@@ -767,6 +754,13 @@ export default function SocDesk({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [kase?.id]);
   useEffect(() => () => stopSpeaking(), []);
+  // The menu's Watch the intro.
+  useEffect(() => {
+    if (!onReplayIntro) return;
+    const go = () => onReplayIntro();
+    window.addEventListener("tc-replay-intro", go);
+    return () => window.removeEventListener("tc-replay-intro", go);
+  }, [onReplayIntro]);
   // While a case is read aloud, Izwi's hover explanations wait.
   useEffect(() => {
     setCaseReading(playing);
@@ -807,12 +801,6 @@ export default function SocDesk({
           )}
         </p>
         <div className="sd-actions">
-          <ThemeToggle />
-          {SHOW_INTRO_BUTTON && onReplayIntro && (
-            <button className="btn btn-ghost" onClick={onReplayIntro}>
-              Watch the intro
-            </button>
-          )}
           {onCity && (
             <button className="btn btn-primary" onClick={onCity}>
               City view
@@ -827,11 +815,9 @@ export default function SocDesk({
           <a className="btn btn-ghost" href="/standup">
             Standup
           </a>
-          {onAdmin && (
-            <button className="btn btn-ghost" onClick={onAdmin}>
-              Admin
-            </button>
-          )}
+          <a className="btn btn-ghost" href="/admin">
+            Admin
+          </a>
         </div>
       </header>
 

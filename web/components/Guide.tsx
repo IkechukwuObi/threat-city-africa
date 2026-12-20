@@ -2,8 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
-import { GUIDE, WELCOME } from "@/lib/guide";
-import { currentScreenBrief, pageBrief } from "@/lib/screen";
+import { GUIDE, PAGES, WELCOME } from "@/lib/guide";
+import { currentScreen } from "@/lib/screen";
 import { armSpeechUnlock, isCaseReading, isSpeaking, preloadCues, speakLines, speechUnlocked, stopSpeaking, unlockSpeech } from "@/lib/voice";
 
 /**
@@ -366,7 +366,8 @@ export default function Guide() {
     }
     stopSpeaking();
     setHello(false);
-    speak("page", currentScreenBrief() ?? pageBrief(path), true);
+    const id = currentScreen(path);
+    speak("page", (PAGES.find((p) => p.id === id) ?? PAGES[PAGES.length - 1]).text);
   };
 
   return (

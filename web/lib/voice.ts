@@ -314,9 +314,13 @@ function speakOne(cue: Cue, mine: number, begin: () => void, onEnd: () => void) 
   device(line, voice, mine, onStart, finish);
 }
 
-/** The browser's own voice, for a device that cannot run the model. */
+const NEVER_DEVICE_VOICE = true;
+/** The browser's own voice, for a device that cannot run the model. Switched off: see device(). */
 function device(line: string, voice: Voice, mine: number, onStart: () => void, finish: () => void) {
-  if (!speechSupported()) {
+  // Ike's rule: one voice everywhere. The phone's own voice sounds nothing like the recorded
+  // Kokoro voices, so it is never used: a line with no clip and no model is skipped quietly,
+  // after the time it would take to read it, so captions and the queue still move on.
+  if (NEVER_DEVICE_VOICE || !speechSupported()) {
     onStart();
     setTimeout(finish, Math.max(1800, line.split(/\s+/).length * 330));
     return;

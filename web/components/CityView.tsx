@@ -1,6 +1,5 @@
 "use client";
 
-import ThemeToggle from "./ThemeToggle";
 import "maplibre-gl/dist/maplibre-gl.css";
 import * as maplibregl from "maplibre-gl";
 import { MapboxOverlay } from "@deck.gl/mapbox";
@@ -34,7 +33,7 @@ import { getLive } from "@/lib/live";
 import { isBreakingFinding, isBreakingHeadline, rankHeadlines, type NewsItem } from "@/lib/headlines";
 import { businessLine } from "@/lib/business";
 import { LENSES } from "@/lib/lenses";
-import { cityBrief, registerScreenBrief } from "@/lib/screen";
+import { registerScreen } from "@/lib/screen";
 import type { Arc, Desk, Soc, ThreatEvent } from "@/lib/types";
 import AgentRail from "./AgentRail";
 import SocPanel from "./SocPanel";
@@ -279,6 +278,15 @@ const colourOf = (s: Shot): RGB => {
 };
 
 /** Everything the overlay draws at one moment of the volley. */
+/** The pin's words, short enough for a phone: where it is, or that it is shown here for display. */
+function pinShort(label: string): string {
+  if (/pinned in .+ for display only$/.test(label)) return "Shown here for display";
+  const m = label.match(/^(.+?), the story names the province/);
+  if (m) return `${m[1]}, province only`;
+  const cut = label.split(",")[0];
+  return cut.length > 34 ? `${cut.slice(0, 32)}…` : cut;
+}
+
 /** Small line icons for the city view's slim bottom bar. */
 function BarIcon({ name }: { name: "play" | "pause" | "sound" | "mute" | "next" | "up" | "down" }) {
   const d: Record<string, string> = {
@@ -751,12 +759,10 @@ export default function CityView({
       }));
     return [...stories, ...finds];
   }, [events, heads, city.id]);
-  // What Izwi says when you tap her on the city view: this city's live numbers and what is on screen.
-  const cityFacts = useRef<Parameters<typeof cityBrief>[0] | null>(null);
-  cityFacts.current = { city: city.name, alerts: alertList(shots).length, stopped: score.stopped, atRisk: score.through, now: shot?.caption ?? null, breaking: ticker.length };
+  // Izwi plays the city view's own explanation when she is tapped here.
   useEffect(() => {
     if (withDesk) return;
-    return registerScreenBrief(() => (cityFacts.current ? cityBrief(cityFacts.current) : null));
+    return registerScreen("city");
   }, [withDesk]);
 
   const kase = shot?.eventId
@@ -776,6 +782,12 @@ export default function CityView({
     try { pick = localStorage.getItem("tc-motion-v2"); } catch { /* */ }
     setStill(pick === "paused");
   }, []);
+  // The menu's motion switch.
+  useEffect(() => {
+    const go = () => toggleMotion();
+    window.addEventListener("tc-toggle-motion", go);
+    return () => window.removeEventListener("tc-toggle-motion", go);
+  });
   const toggleMotion = () =>
     setStill((s) => {
       try { localStorage.setItem("tc-motion-v2", s ? "on" : "paused"); } catch { /* */ }
@@ -1773,12 +1785,13 @@ export default function CityView({
             id: "pin-label",
             data: focusedShot ? [focusedShot] : [],
             getPosition: (d) => [d.pin.lng, d.pin.lat, 0],
-            getText: (d) => `${d.pin.label}  ·  tap for the briefing`,
-            getSize: 14,
-            getPixelOffset: [0, -44],
-            getColor: [255, 255, 255, 255],
+            // A short label on the map; the full reason the pin sits here is in the bar's details.
+            getText: (d) => (window.innerWidth < 640 ? pinShort(d.pin.label) : `${pinShort(d.pin.label)}  ·  tap for the briefing`),
+            getSize: window.innerWidth < 640 ? 12 : 14,
+            getPixelOffset: [0, -40],
+            getColor: dayTheme() ? [20, 20, 20, 255] : [255, 255, 255, 255],
             background: true,
-            getBackgroundColor: [6, 10, 17, 225],
+            getBackgroundColor: dayTheme() ? [250, 245, 236, 200] : [12, 9, 6, 170],
             backgroundPadding: [8, 5],
             fontFamily: "Inter, system-ui, sans-serif",
             fontWeight: 600,
@@ -1948,6 +1961,7 @@ export default function CityView({
         {barOpen && (
           <div className="city-bar-more">
             <p className="cfo-line"><b>For the business:</b> {businessLine({ kind: shot.kind === "flaw" ? "exploited" : shot.kind, title: shot.caption })}</p>
+            {shot.pin?.label && <p className="city-where"><b>On the map:</b> {shot.pin.label}.</p>}
             {(published || pulled) && (
               <p className="city-times">
                 {published && <span>Published {when(published)}</span>}
@@ -2134,16 +2148,6 @@ export default function CityView({
             ))}
           </div>
         )}
-        <ThemeToggle className="city-theme" />
-        <button
-          className={`icon-btn city-motion ${still ? "is-still" : ""}`}
-          onClick={toggleMotion}
-          aria-pressed={still}
-          aria-label={still ? "Motion is paused. Press to play" : "Pause motion"}
-          title={still ? "Motion is paused. Press to play" : "Pause motion"}
-        >
-          <BarIcon name={still ? "play" : "pause"} />
-        </button>
         <div className="city-score" aria-label="Tonight's score">
           <span className="score-stop">
             <b className="num">{score.stopped}</b> stopped

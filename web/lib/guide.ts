@@ -146,5 +146,18 @@ export const GUIDE: { id: string; label: string; text: string; brief?: string }[
 
 /** What Izwi says once, the first time the desk can play sound (browsers need a tap first). */
 export const WELCOME = {
-  text: "Welcome to Threat City, a live security desk for South Africa. Fifteen AI agents read public threat feeds and the news, score what matters, and a human approves anything that changes the outcome. Tap me in the corner of any page, and I'll tell you what is happening on it right now.",
+  text: "Welcome to Threat City, a live security desk for South Africa. Fifteen AI agents read public threat feeds and the news, score what matters, and a human approves anything that changes the outcome. Tap me in the corner of any page, and I'll tell you what you are looking at.",
 };
+
+/** What Izwi says when you tap her in the corner, one recorded explanation per page, so her voice
+ * is always the same recorded Kokoro voice and never the phone's own. */
+export const PAGES: { id: string; text: string }[] = [
+  { id: "desk", text: "This is the SOC desk. The tiles at the top show the whole desk at a glance: how many serious cases are open, what came in today, what the fact checker passed, and what waits on a human. Below them is the triage queue, most urgent first, and the open case, where you can read the evidence and hear the agents talk it through." },
+  { id: "city", text: "This is the city view. Each alert is pinned on a real map of the city, where the news or the data places it, and the camera glides across the city as new ones come in. Tap the headline at the bottom for the details, or pick another city at the top." },
+  { id: "standup", text: "This is the agents' standup. Every morning at half past seven the agents report the last day's numbers, the patterns they see, the noisy sources, and today's focus. Press Hear the standup to listen to each agent in their own voice." },
+  { id: "alerts", text: "This is where you sign up for free alerts when the desk opens a new critical or high case affecting South Africa. Nothing is sent until you confirm, and every alert tells you how to stop." },
+  { id: "explained", text: "This page explains how Threat City works: where the data comes from, what each agent does, what is machine learning and what is plain rules, and what a human signs off." },
+  { id: "privacy", text: "This is the privacy notice for alerts: what we keep, why, where it is stored, and how to have it deleted." },
+  { id: "voices", text: "This page lists the agents' voices. Each agent has its own open source voice, and no two agents share one." },
+  { id: "home", text: "This is Threat City, South Africa's live cyber desk, run by AI agents with a human making the big calls." },
+];
