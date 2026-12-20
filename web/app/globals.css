@@ -1649,3 +1649,9 @@ html[data-theme="day"] .site-menu-item:hover { background: rgba(0, 0, 0, 0.05); 
   .city.brief-open .maplibregl-ctrl-bottom-right { bottom: 8px; right: 64px; }
 }
 .sd-closed-times { display: inline-block; margin-left: 8px; font-size: 12px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--edge); color: var(--text-2); }
+/* "Mute this part": shows only while Izwi talks about one section, and mutes that section alone. */
+.izwi-mute { position: fixed; right: 16px; bottom: 76px; z-index: 61; min-height: 44px; padding: 0 16px; border-radius: 999px; font: 600 13px/1 var(--sans, system-ui); color: var(--text, #f5ead8); background: rgba(8, 11, 17, 0.72); border: 1px solid rgba(255, 255, 255, 0.16); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); cursor: pointer; }
+.izwi-mute:focus-visible { outline: 2px solid #f4b942; outline-offset: 2px; }
+html[data-theme="day"] .izwi-mute { background: rgba(251, 245, 234, 0.95); color: #3b2a1e; border-color: rgba(110, 70, 38, 0.3); }
+@media (max-width: 640px) { .izwi-mute { right: 8px; bottom: 66px; } }
+body:has(.intro-titles) .izwi-mute { display: none; }

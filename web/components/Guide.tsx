@@ -56,6 +56,43 @@ const BRIEF_PARTS: [string, string][] = [
   [".ticker", "news"],
 ];
 
+/** The section sitting in the middle of the screen: the smallest explained part that covers the
+ * screen's centre line, or failing that the one nearest to it. */
+function sectionInView(): { id: string; host: Element } | null {
+  if (typeof window === "undefined") return null;
+  const mid = window.innerHeight / 2;
+  let best: { id: string; host: Element; dist: number; area: number } | null = null;
+  for (const [sel, key] of EXPLAIN) {
+    for (const el of document.querySelectorAll(sel)) {
+      const r = el.getBoundingClientRect();
+      if (r.width < 40 || r.height < 16 || r.bottom < 0 || r.top > window.innerHeight) continue;
+      if (el.closest(".izwi, .site-menu")) continue;
+      const id = typeof key === "function" ? key(el) : key;
+      if (!GUIDE.find((g) => g.id === id)) continue;
+      const dist = r.top <= mid && r.bottom >= mid ? 0 : Math.min(Math.abs(r.top - mid), Math.abs(r.bottom - mid));
+      const area = r.width * r.height;
+      if (!best || dist < best.dist || (dist === best.dist && area < best.area)) best = { id, host: el, dist, area };
+    }
+  }
+  return best && best.dist < window.innerHeight * 0.35 ? { id: best.id, host: best.host } : null;
+}
+
+/** Sections the visitor has muted this visit. Mute holds for that one section only, and tapping Izwi
+ * or holding that section always plays it again (and unmutes it). */
+const MUTE_KEY = "tc-izwi-muted";
+function mutedSet(): Set<string> {
+  try { return new Set(JSON.parse(sessionStorage.getItem(MUTE_KEY) ?? "[]")); } catch { return new Set(); }
+}
+function setMuted(id: string, on: boolean) {
+  const m = mutedSet();
+  if (on) m.add(id); else m.delete(id);
+  try { sessionStorage.setItem(MUTE_KEY, JSON.stringify([...m])); } catch { /* */ }
+}
+
+/** The first visit tour: a few sections, each with its one line brief, in her recorded voice. */
+const TOUR: string[] = ["tiles", "queue", "lead", "feed"];
+const TOUR_KEY = "tc-izwi-tour";
+
 function explainFor(t: Element | null): { id: string; host: Element } | null {
   if (!t) return null;
   for (const [sel, key] of EXPLAIN) {
@@ -128,6 +165,10 @@ export default function Guide() {
   const [touch, setTouch] = useState(false);
   const [speaking, setSpeaking] = useState<string | null>(null);
   const [hello, setHello] = useState(false);
+  // The section she is talking about right now, for the "Mute this part" button.
+  const [about, setAbout] = useState<{ id: string; label: string } | null>(null);
+  const litRef = useRef<Element | null>(null);
+  const tourRef = useRef(false);
   const speakingRef = useRef<string | null>(null);
   speakingRef.current = speaking;
   const heard = useRef<Record<string, number>>({});
@@ -161,9 +202,35 @@ export default function Guide() {
 
   // quick: a line written from live facts has no recorded clip, so if the voice model is not on
   // this device yet the device's own voice reads it at once rather than making you wait.
-  const speak = (key: string, text: string, quick = false) => {
+  const unlight = () => {
+    litRef.current?.classList.remove("guide-hl");
+    litRef.current = null;
+  };
+  const speak = (key: string, text: string, quick = false, section?: { id: string; host?: Element | null }, done?: () => void) => {
     setSpeaking(key);
-    speakLines([{ text, ...IZWI, quick }], () => undefined, () => setSpeaking((k) => (k === key ? null : k)));
+    unlight();
+    if (section?.host) { section.host.classList.add("guide-hl"); litRef.current = section.host; }
+    const g = section ? GUIDE.find((x) => x.id === section.id) : null;
+    setAbout(section && g ? { id: section.id, label: g.label } : null);
+    speakLines([{ text, ...IZWI, quick }], () => undefined, () => {
+      setSpeaking((k) => {
+        if (k !== key) return k;
+        unlight();
+        setAbout(null);
+        return null;
+      });
+      done?.();
+    });
+  };
+  /** One section, explained in full. Asked for by a tap or a hold, so it plays even if muted. */
+  const explainSection = (sec: { id: string; host: Element | null }) => {
+    const g = GUIDE.find((x) => x.id === sec.id);
+    if (!g) return false;
+    setMuted(sec.id, false);
+    heard.current[sec.id] = Date.now();
+    try { sessionStorage.setItem("tc-guide-heard", JSON.stringify(heard.current)); } catch { /* */ }
+    speak(`sec:${sec.id}`, g.text, false, sec);
+    return true;
   };
 
   // Laptop: rest the pointer on a part of the desk and she explains it, once per part.
@@ -185,14 +252,14 @@ export default function Guide() {
       clear();
       lit = hit.host;
       lit.classList.add("guide-hl");
-      if (Date.now() - (heard.current[hit.id] ?? 0) < REPEAT_MS || isCaseReading() || !speechUnlocked()) return;
+      if (Date.now() - (heard.current[hit.id] ?? 0) < REPEAT_MS || isCaseReading() || !speechUnlocked() || mutedSet().has(hit.id) || tourRef.current) return;
       timer = window.setTimeout(() => {
         if (isCaseReading() || isSpeaking()) return;
         const g = GUIDE.find((x) => x.id === hit.id);
         if (!g) return;
         heard.current[hit.id] = Date.now();
         try { sessionStorage.setItem("tc-guide-heard", JSON.stringify(heard.current)); } catch { /* */ }
-        speak(hit.id, g.text);
+        speak(hit.id, g.text, false, { id: hit.id, host: null });
       }, 250);
     };
     document.addEventListener("pointerover", over);
@@ -202,9 +269,10 @@ export default function Guide() {
     };
   }, [ok, touch]);
 
-  // Phones: press and hold a part for about half a second and she explains it when you lift.
+  // Every device: press and hold a section (its heading or anywhere in it) for about half a second
+  // and she explains just that section when you let go.
   useEffect(() => {
-    if (!ok || !touch) return;
+    if (!ok) return;
     let timer: number | undefined;
     let start: { x: number; y: number } | null = null;
     let lit: Element | null = null;
@@ -215,9 +283,9 @@ export default function Guide() {
       start = null;
     };
     const down = (e: PointerEvent) => {
-      if (e.pointerType === "mouse") return;
+      if (e.pointerType === "mouse" && e.button !== 0) return;
       const t = e.target as Element | null;
-      if (!t || t.closest(".izwi")) return;
+      if (!t || t.closest(".izwi, .izwi-mute, input, textarea, select")) return;
       const hit = explainFor(t);
       if (!hit) return;
       start = { x: e.clientX, y: e.clientY };
@@ -237,11 +305,11 @@ export default function Guide() {
     const lift = () => {
       if (!pending) return;
       const id = pending;
+      const host = lit;
       pending = null;
-      const g = GUIDE.find((x) => x.id === id);
-      if (!g) return;
       unlockSpeech();
-      speak(id, g.text);
+      stopTour();
+      explainSection({ id, host });
     };
     const move = (e: PointerEvent) => {
       if (start && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 12) cancel();
@@ -278,7 +346,12 @@ export default function Guide() {
       window.clearTimeout(timer);
       lit?.classList.remove("guide-hl");
     };
-  }, [ok, touch]);
+  }, [ok]);
+
+  const stopTour = () => {
+    if (!tourRef.current) return;
+    tourRef.current = false;
+  };
 
   // The welcome, once a visit, the moment the desk is on screen and the browser lets sound play
   // (it needs one tap). The welcome goes first: the desk waits for her before it reads anything.
@@ -300,7 +373,60 @@ export default function Guide() {
         return;
       }
       try { sessionStorage.setItem("tc-welcome", "1"); } catch { /* */ }
-      speak("welcome", WELCOME.text);
+      speak("welcome", WELCOME.text, false, undefined, startTour);
+    };
+    // The tour runs once ever, after the welcome on the first visit. Any tap, scroll wheel or key
+    // ends it at once, and it never comes back.
+    const startTour = () => {
+      try { if (localStorage.getItem(TOUR_KEY) === "1") return; } catch { return; }
+      // Only on the desk itself: if the city view is up, wait until the visitor opens the desk,
+      // and never over other speech.
+      if (currentScreen(window.location.pathname) !== "desk" || isSpeaking() || isCaseReading()) {
+        if (++tries < 1200) timer = window.setTimeout(startTour, 1000);
+        return;
+      }
+      try { localStorage.setItem(TOUR_KEY, "1"); } catch { return; }
+      const muted = mutedSet();
+      const stops = TOUR.map((id) => ({ id, host: [...document.querySelectorAll(BRIEF_PARTS.find(([, k]) => k === id)?.[0] ?? "")].find((e) => e.getBoundingClientRect().width > 40) ?? null }))
+        .filter((x) => x.host && !muted.has(x.id) && GUIDE.find((g) => g.id === x.id)?.brief);
+      if (!stops.length) return;
+      tourRef.current = true;
+      const end = () => {
+        tourRef.current = false;
+        window.removeEventListener("pointerdown", cut, true);
+        window.removeEventListener("wheel", cut, true);
+        window.removeEventListener("keydown", cut, true);
+      };
+      const cut = (e: Event) => {
+        if ((e.target as Element | null)?.closest?.(".izwi")) return;
+        if (!tourRef.current) return end();
+        end();
+        stopSpeaking();
+      };
+      window.addEventListener("pointerdown", cut, true);
+      window.addEventListener("wheel", cut, true);
+      window.addEventListener("keydown", cut, true);
+      let said: string[] = [];
+      try { said = JSON.parse(sessionStorage.getItem("tc-brief-said") ?? "[]"); } catch { /* */ }
+      const next = (i: number) => {
+        if (!tourRef.current) return end();
+        if (i >= stops.length) {
+          // Finished: back to the top of the desk, where the visitor started.
+          end();
+          window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+          return;
+        }
+        const st = stops[i];
+        const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        st.host!.scrollIntoView({ block: "center", behavior: reduce ? "auto" : "smooth" });
+        said.push(st.id);
+        try { sessionStorage.setItem("tc-brief-said", JSON.stringify(said)); } catch { /* */ }
+        window.setTimeout(() => {
+          if (!tourRef.current) return end();
+          speak(`tour:${st.id}`, GUIDE.find((g) => g.id === st.id)!.brief!, false, st, () => next(i + 1));
+        }, 600);
+      };
+      next(0);
     };
     go();
     window.addEventListener("tc-voice-unlocked", go);
@@ -321,7 +447,7 @@ export default function Guide() {
       const H = window.innerHeight;
       let best: { id: string; area: number } | null = null;
       for (const [sel, id] of BRIEF_PARTS) {
-        if (said.includes(id) || !GUIDE.find((g) => g.id === id)?.brief) continue;
+        if (said.includes(id) || mutedSet().has(id) || !GUIDE.find((g) => g.id === id)?.brief) continue;
         const el = [...document.querySelectorAll(sel)].find((e) => e.getBoundingClientRect().width > 40);
         if (!el) continue;
         const r = el.getBoundingClientRect();
@@ -338,12 +464,13 @@ export default function Guide() {
       timer = window.setTimeout(() => {
         let welcomed = false;
         try { welcomed = sessionStorage.getItem("tc-welcome") === "1"; } catch { /* */ }
-        if (!welcomed || !speechUnlocked() || isSpeaking() || isCaseReading()) return;
+        if (!welcomed || !speechUnlocked() || isSpeaking() || isCaseReading() || tourRef.current) return;
         const id = pick();
         if (!id) return;
         said.push(id);
         try { sessionStorage.setItem("tc-brief-said", JSON.stringify(said)); } catch { /* */ }
-        speak(`brief:${id}`, GUIDE.find((x) => x.id === id)!.brief!);
+        const host = [...document.querySelectorAll(BRIEF_PARTS.find(([, k]) => k === id)![0])].find((e) => e.getBoundingClientRect().width > 40) ?? null;
+        speak(`brief:${id}`, GUIDE.find((x) => x.id === id)!.brief!, false, { id, host });
       }, 900);
     };
     document.addEventListener("scroll", settle, { capture: true, passive: true });
@@ -357,32 +484,56 @@ export default function Guide() {
 
   const tap = () => {
     unlockSpeech();
-    // Tapped while she explains this page: stop. Tapped during the welcome or a scroll brief:
-    // she moves straight on to this page.
-    if (speakingRef.current === "page") {
+    stopTour();
+    setHello(false);
+    // Tapped while she explains a section or this page: stop. Tapped during the welcome, the tour or
+    // a scroll brief: she moves straight on to the section in the middle of the screen.
+    const k = speakingRef.current;
+    if (k === "page" || k?.startsWith("sec:")) {
       stopSpeaking();
       setSpeaking(null);
+      setAbout(null);
+      unlight();
       return;
     }
     stopSpeaking();
-    setHello(false);
+    const sec = sectionInView();
+    if (sec && explainSection(sec)) return;
     const id = currentScreen(path);
     speak("page", (PAGES.find((p) => p.id === id) ?? PAGES[PAGES.length - 1]).text);
   };
 
+  const mute = () => {
+    if (!about) return;
+    setMuted(about.id, true);
+    stopTour();
+    stopSpeaking();
+    setSpeaking(null);
+    setAbout(null);
+    unlight();
+  };
+
+  const on = speaking === "page" || !!speaking?.startsWith("sec:");
   return (
-    <button
-      type="button"
-      className={`izwi ${speaking ? "izwi-on" : ""} ${hello ? "izwi-hello" : ""}`}
-      onClick={tap}
-      aria-pressed={speaking === "page"}
-      aria-label={speaking === "page" ? "Stop Izwi" : "Izwi: hear what is on this page"}
-      title={speaking === "page" ? "Tap to stop" : "Tap me to hear what is on this page"}
-    >
-      <span className="izwi-face" aria-hidden>
-        <IzwiFace />
-      </span>
-      <span className="izwi-hint" aria-hidden>Tap me for this page</span>
-    </button>
+    <>
+      {about && (
+        <button type="button" className="izwi-mute" onClick={mute} aria-label={`Mute Izwi on ${about.label.toLowerCase()} only`}>
+          Mute this part
+        </button>
+      )}
+      <button
+        type="button"
+        className={`izwi ${speaking ? "izwi-on" : ""} ${hello ? "izwi-hello" : ""}`}
+        onClick={tap}
+        aria-pressed={on}
+        aria-label={on ? "Stop Izwi" : "Izwi: hear about the part in the middle of the screen"}
+        title={on ? "Tap to stop" : "Tap me to hear about this part"}
+      >
+        <span className="izwi-face" aria-hidden>
+          <IzwiFace />
+        </span>
+        <span className="izwi-hint" aria-hidden>Tap me, or hold any part</span>
+      </button>
+    </>
   );
 }
