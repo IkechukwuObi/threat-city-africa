@@ -1648,3 +1648,4 @@ html[data-theme="day"] .site-menu-item:hover { background: rgba(0, 0, 0, 0.05); 
   .city:not(.city-intro) .city-brief { bottom: 64px !important; max-height: calc(100% - 200px); overflow-y: auto; }
   .city.brief-open .maplibregl-ctrl-bottom-right { bottom: 8px; right: 64px; }
 }
+.sd-closed-times { display: inline-block; margin-left: 8px; font-size: 12px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--edge); color: var(--text-2); }

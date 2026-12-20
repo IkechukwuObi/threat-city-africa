@@ -27,9 +27,9 @@ async function loadCountries() {
 
 const UA = "threat-city-pipeline/0.1 (portfolio research project)";
 import { sendTrace } from "./tracing.ts";
-import { archiveClosed } from "./archive.ts";
+import { archiveClosed, cleanCases } from "./archive.ts";
 import { newsIntel, type NewsItem } from "./intel.ts";
-import { finishDesk, healthCases } from "./consistency.ts";
+import { capNoise, finishDesk, healthCases } from "./consistency.ts";
 import { beatsFor, type Beat } from "./agents.ts";
 
 const URL_ = Deno.env.get("SUPABASE_URL")!;
@@ -406,7 +406,7 @@ function analyse(events: Any[], rows: Row[], series: Record<string, number[]>, n
     if (e.kind === "exploited") lines.push("My read: this one is confirmed exploitation, not a theory, so exposure is the only question that matters.");
     else if (a) {
       const p = pct(a.value, a.median);
-      if (a.state === "spike" || a.state === "rising") lines.push(`My anomaly agent has ${w} running about ${Math.abs(Math.round(p / 10) * 10) || Math.abs(p)} percent above its recent baseline, which it scores as ${a.state === "spike" ? "a genuine spike" : "a rising trend"}.`);
+      if (a.state === "spike" || a.state === "rising") lines.push(`My anomaly agent has ${w} running ${Math.abs(Math.round(p))} percent above its recent baseline, which it scores as ${a.state === "spike" ? "a genuine spike" : "a rising trend"}.`);
       else if (a.state === "falling") lines.push(`My anomaly agent shows ${w} easing off its recent baseline, so this is fading, not growing.`);
       else lines.push(`My anomaly agent shows ${w} holding steady against its baseline, so this is persistent pressure, not a burst.`);
     } else lines.push("The baseline is still building, so I'm not calling this a spike yet.");
@@ -807,6 +807,13 @@ async function main(req: Request): Promise<Response> {
   }
   analyse(events, rows, hist.series, now, (newsFile?.items ?? []) as NewsItem[]);
   const breaches = (prevEvents?.events ?? []).filter((e: Any) => e.kind === "breach");
+  // Blocklist and scanning items stay at or under a third of the findings when news and exploited
+  // flaws can fill the list (Ike's rule). The smallest waves drop out first, so their cases close
+  // after the usual missed refreshes; South Africa's own listed addresses always stay.
+  {
+    const keep = new Set(capNoise([...events, ...breaches], events.filter((e) => e.kind === "home").map((e) => e.id)).map((e) => e.id));
+    events.splice(0, events.length, ...events.filter((e) => keep.has(e.id)));
+  }
   const all = [...events, ...breaches].sort((a, b) => b.score - a.score);
   const sevRank: Record<string, number> = { critical: 2, high: 1, medium: 0 };
   const fresh = (e: Any) => { const h = (+now - +new Date(e.observed_at)) / 36e5; return h <= 1 ? 2 : h <= 48 ? 1 : 0; };
@@ -841,6 +848,7 @@ async function main(req: Request): Promise<Response> {
     status: c.approval.status === "waiting" ? "Pre-approved by the SOC Manager, waiting for the human analyst" : c.approval.status === "approved" ? "Approved by Martin" : "Sent back by the human analyst for more evidence",
     since: c.approval.since,
   }));
+  cleanCases(cases);
   const open = cases.filter((c) => c.state !== "Closed");
   const socOut = {
     ...s0, cases: cases.slice(0, 80), seq, approvals, generated_at: at, attack_refreshed_at: at, data_mode: "live",

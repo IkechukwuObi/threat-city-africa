@@ -11,8 +11,8 @@
 
 const UA = "threat-city-pipeline/0.1 (portfolio research project)";
 import { sendTrace } from "./tracing.ts";
-import { archiveClosed } from "./archive.ts";
-import { finishDesk, healthCases } from "./consistency.ts";
+import { archiveClosed, cleanCases } from "./archive.ts";
+import { capNoise, finishDesk, healthCases } from "./consistency.ts";
 import { beatsFor, type Beat } from "./agents.ts";
 import { trackIncidents, type Incident } from "./incidents.ts";
 import { LABELS, LABELLED_BY } from "./labels.ts";
@@ -58,7 +58,7 @@ const FEEDS: Feed[] = [
   ["Have I Been Pwned", "https://feeds.feedburner.com/HaveIBeenPwnedLatestBreaches", "world", false, 24 * 14],
 ];
 const SECURITY = /\b(cyber\w*|hack\w*|ransomware|malware|breach\w*|data leak\w*|leak\w*|phishing|scam\w*|fraud\w*|vulnerab\w*|exploit\w*|zero[- ]day|ddos|spyware|infostealer\w*|botnet\w*|popia|information regulator|csirt|cert|patch\w*|compromis\w*|stolen data|identity theft|sim swap\w*|extortion|hijack\w*|remote access|rat attacks?|banking app|one time pin|otp|privacy|paia|enforcement notice)\b/i;
-const SA = /\b(south afric\w*|mzansi|johannesburg|joburg|cape town|durban|pretoria|tshwane|gauteng|western cape|kwazulu|sars|sassa|eskom|transnet|telkom|vodacom|mtn|cell c|capitec|absa|fnb|standard bank|nedbank|discovery bank|discovery health|popia|information regulator|sabric|sarb|south african reserve bank|home affairs|ekurhuleni|nelson mandela bay)\b/i;
+const SA = /\b(south afric\w*|mzansi|johannesburg|joburg|cape town|durban|pretoria|tshwane|gauteng|western cape|kwazulu|sars|sassa|eskom|transnet|telkom|vodacom|mtn|cell c|capitec|absa|fnb|standard bank|nedbank|discovery bank|discovery health|popia|information regulator|sabric|sarb|south african reserve bank|home affairs|ekurhuleni|nelson mandela bay|old mutual|sanlam|momentum (?:group|metropolitan|health|insure)|liberty (?:group|holdings|life)|santam|hollard|outsurance|rand mutual|mip holdings|african bank|tymebank|investec|shoprite|pick n pay|woolworths sa|takealot|mweb|afrihost|prasa|metrorail|gautrain|sita|csir|sabc|saps|npa|nhls|dirco|sahpra|city of (?:joburg|tshwane|ekurhuleni)|mangaung|buffalo city|polokwane|limpopo|mpumalanga|free state|north west province|eastern cape|northern cape|co\.za)\b/i;
 const MAX_ITEMS = 14;
 
 type Item = {
@@ -69,8 +69,11 @@ type Item = {
 const ENT: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", rsquo: "'", lsquo: "'", ldquo: '"', rdquo: '"', ndash: "-", mdash: "-", hellip: "..." };
 function text(x: string | undefined): string {
   let t = (x ?? "").replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1").replace(/<[^>]+>/g, " ");
-  t = t.replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n)).replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)))
-    .replace(/&([a-z]+);/gi, (m, n) => ENT[n.toLowerCase()] ?? m);
+  // Decoded up to three times, so a double encoded code such as "&amp;nbsp;" ends as a space.
+  for (let i = 0; i < 3 && /&(#\d+|#x[0-9a-f]+|[a-z]+);/i.test(t); i++)
+    t = t.replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n)).replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)))
+      .replace(/&([a-z]+);/gi, (m, n) => ENT[n.toLowerCase()] ?? m);
+  t = t.replace(/\u00a0/g, " ");
   return t.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
 }
 function tag(block: string, name: string): string | undefined {
@@ -105,10 +108,13 @@ async function parse(xml: string, outlet: string, origin: string, filtered: bool
     const age = (+now - +when) / 3600e3;
     if (age > keep || age < -2) continue;
     let summary = text(tag(b, "description") ?? tag(b, "summary") ?? tag(b, "content"));
-    const blob = `${title} ${summary}`;
+    // "A breach of contract" is not a cyber story, and opinion columns are not news (Siza caught a
+    // rail opinion piece filed as cyber because its summary said "breach of contract").
+    const blob = `${title} ${summary}`.replace(/\bbreach(?:es)? of (?:contract|duty|trust|promise|the peace)\b/gi, "");
     if (filtered && !SECURITY.test(blob)) continue;
+    if (/\/(?:opinionista|opinion|opinions|op-ed|columnists?)\//i.test(link)) continue;
     if (summary.length > 280) summary = summary.slice(0, 280).replace(/\s+\S*$/, "") + "...";
-    const conf = saConf(origin, blob);
+    const conf = saConf(origin, `${blob} ${link}`);
     out.push({ id: "news-" + (await sha1(link)).slice(0, 10), title, summary, outlet, url: link, published: when.toISOString(), sa_confidence: conf, sa: conf === "certain" || conf === "high", official: origin === "official", topic: topicOf(blob) });
   }
   return out;
@@ -168,7 +174,7 @@ function orgOf(title: string): string | null {
   if (run.length && !best.length) best = run;
   return best.length ? best.slice(0, 4).join(" ") : null;
 }
-const tokens = (t: string) => new Set((t.toLowerCase().match(/[a-z0-9]+/g) ?? []).filter((w) => !STOP.has(w) && w.length > 2));
+const tokens = (t: string) => new Set((t.toLowerCase().match(/[a-z0-9]+/g) ?? []).filter((w: string) => !STOP.has(w) && w.length > 2));
 const accounts = (n: Item) => +(n.title.match(/([\d,]+) breached accounts/)?.[1].replace(/,/g, "") ?? 0);
 
 async function breachFindings(items: Item[]) {
@@ -266,6 +272,11 @@ function finishCase(c: Case, e: any) {
   if (e) c.verdict = { call: e.single_source ? "Reported breach, one source so far" : "Reported breach, confirmed by more than one source", confidence: e.single_source ? 0.6 : 0.8, factors: [`Reported by ${e.metric} outlet${e.metric === 1 ? "" : "s"}: ${e.outlets.join(", ")}`], evidence: e.reports.map((r: any) => ({ label: r.outlet, url: r.url })), findings: [], steps: c.history, action: e.analysis.action };
 }
 
+/** A headline reduced to its words, so the same story from two outlets matches. */
+function storyHead(t: string): string {
+  return String(t ?? "").toLowerCase().replace(/&[a-z#0-9]+;/g, " ").replace(/[^a-z0-9 ]+/g, " ").split(/\s+/).filter((w) => w.length > 3).slice(0, 8).sort().join(" ");
+}
+
 function breachCases(prev: Case[], seqIn: Record<string, number>, found: any[], decisions: Record<string, any>, now: Date) {
   const at = now.toISOString();
   const seq = { ...seqIn };
@@ -274,29 +285,60 @@ function breachCases(prev: Case[], seqIn: Record<string, number>, found: any[], 
   // One case per story. The map used to keep whichever case came last for a story, so when that one
   // was closed a fresh case opened every refresh beside the open one (29 copies of 3 stories on
   // 19 Dec). Now the earliest open case wins, and any other open copy is closed as a duplicate.
-  const tally = { opened: 0, advanced: 0, closed: 0 };
+  // Ike's rule (20 Dec): one case per story. Every later report or source about the same story goes
+  // on that case's timeline; only a different story opens a new case. A story is matched by its
+  // event id, by the organisation it names, or by a headline that reads the same.
+  const tally = { opened: 0, advanced: 0, closed: 0, reopened: 0, merged: 0 };
   const byEvent = new Map<string, Case>();
+  const byOrg = new Map<string, Case>();
+  const byHead = new Map<string, Case>();
+  const keep1 = (c: Case) => {
+    byEvent.set(c.event_id, c);
+    if (c.organisation) byOrg.set(String(c.organisation).toLowerCase(), c);
+    byHead.set(storyHead(c.title), c);
+  };
   const byOpened = [...cases].sort((a, b) => String(a.opened_at).localeCompare(String(b.opened_at)));
   for (const c of byOpened) {
-    const had = byEvent.get(c.event_id);
-    if (!had) { byEvent.set(c.event_id, c); continue; }
-    if (c.state === "Closed") continue;
-    if (had.state === "Closed") { byEvent.set(c.event_id, c); continue; }
-    c.close_reason = `Duplicate of ${had.id}, the same story`;
-    step(c, "Closed", "Gcina", `Closed: a duplicate of ${had.id}, the same story. The work carries on there.`, at);
-    c.updated_at = at; tally.closed++;
+    const had = byEvent.get(c.event_id) ?? (c.organisation ? byOrg.get(String(c.organisation).toLowerCase()) : undefined) ?? byHead.get(storyHead(c.title));
+    if (!had) { keep1(c); continue; }
+    // A copy of a story that already has a case: its history joins the first case, and the copy
+    // is merged away (closed and kept in the archive under the first case's story).
+    if (c.state !== "Closed") {
+      c.close_reason = `Merged into ${had.id}, the same story`;
+      step(c, "Closed", "Gcina", `Merged into ${had.id}: the same story, so its updates carry on in that case.`, at);
+      c.updated_at = at; tally.merged++;
+    }
+    c.story_of = had.id;
+    c.story = had.story ?? had.event_id;
+    had.returns = (had.returns ?? 0) + (c.returns ?? 0) + 1;
   }
+  const findCase = (e: any) => byEvent.get(e.id) ?? (e.organisation ? byOrg.get(String(e.organisation).toLowerCase()) : undefined) ?? byHead.get(storyHead(e.title));
   const live = new Map(found.map((e) => [e.id, e]));
   for (const e of found) {
-    let c = byEvent.get(e.id);
+    let c = findCase(e);
+    // The story came back into the news after its case closed: it carries on in the same case.
+    // A case Martin closed stays closed unless the story grew (more outlets than before).
+    if (c && c.state === "Closed" && !c.story_of && (c.close_reason?.startsWith("Closed by the human analyst") ? e.metric > (c.metric ?? 1) : true)) {
+      c.returns = (c.returns ?? 0) + 1; c.missed = 0; c.close_reason = undefined;
+      step(c, "Triaged", "Indaba", `Back in the news: ${e.source_name} reports it again. Same story, so it carries on in this case, not a new one.`, at);
+      tally.reopened++;
+    }
+    // Martin closed it and the story has not grown: it stays closed, and no new case opens for it.
+    if (c && c.state === "Closed" && !c.story_of) continue;
+    if (c && c.state === "Closed" && c.story_of) c = undefined;
     if (!c || c.state === "Closed") {
       c = { id: caseId(seq, now), event_id: e.id, title: e.title, severity: e.severity, place: e.country ?? "Global", opened_at: at, missed: 0, rules: "evidence-1", history: [], thread: [] };
       step(c, "New", "Indaba", `${e.source_name} reports a breach: ${e.title}.`, at);
       c.thread[c.thread.length - 1].cite = { label: `Report: ${e.source_name}`, url: e.source_url, at };
       step(c, "Triaged", "Khetha", `Scored ${Math.round(e.score)}, ${e.severity}. ${e.single_source ? "One outlet so far, so it stays capped until a second source confirms it." : `Already confirmed by ${e.metric} outlets.`}`, at);
-      byEvent.set(e.id, c); cases.push(c); tally.opened++;
+      c.organisation = e.organisation ?? null;
+      c.story = e.id;
+      keep1(c); cases.push(c); tally.opened++;
     } else {
       c.missed = 0;
+      // Matched by organisation or headline under a new finding id: follow the new id, so the case
+      // keeps counting as live, and keep the story it started as.
+      if (c.event_id !== e.id) { c.story = c.story ?? c.event_id; c.event_id = e.id; byEvent.set(e.id, c); }
       const rank = ["low", "medium", "high", "critical"];
       const ev: string[] = [];
       if (e.metric > (c.metric ?? 1)) ev.push(`${e.metric} outlets now report it, up from ${c.metric ?? 1}`);
@@ -320,13 +362,16 @@ function breachCases(prev: Case[], seqIn: Record<string, number>, found: any[], 
       if (c.severity !== e.severity) { c.history.push({ at, state: c.state, agent: "Khetha", note: `Severity changed from ${c.severity} to ${e.severity}.` }); c.severity = e.severity; }
     }
     c.title = e.title; c.updated_at = at; c.metric = e.metric; c.score = Math.round(e.score); c.place = e.country ?? "Global";
+    if (e.organisation && !c.organisation) c.organisation = e.organisation;
   }
   for (const c of cases) {
     if (live.has(c.event_id) || c.state === "Closed") continue;
     c.missed = (c.missed ?? 0) + 1;
-    if (c.missed >= 2) { c.close_reason = "No outlet carries it any more, two refreshes in a row"; step(c, "Closed", "Gcina", "Closed: no outlet carries it any more, two refreshes in a row. It reopens as a new case if it returns.", at); c.updated_at = at; tally.closed++; }
+    if (c.missed >= 8) { c.close_reason = "No outlet has carried it for two hours"; step(c, "Closed", "Gcina", "Closed: no outlet has carried it for two hours. If the story comes back, it reopens in this same case.", at); c.updated_at = at; tally.closed++; }
   }
-  const keep = cases.filter((c) => c.state !== "Closed" || +now - +new Date(c.updated_at) <= 24 * 3600e3);
+  // Closed cases stay on the desk for 24 hours, and are remembered for a week so a story that comes
+  // back reopens its own case. Merged copies are dropped once the archive holds them.
+  const keep = cases.filter((c) => c.state !== "Closed" || (!c.story_of && +now - +new Date(c.updated_at) <= 7 * 24 * 3600e3) || (c.story_of && +now - +new Date(c.updated_at) <= 3600e3));
   keep.forEach((c) => finishCase(c, live.get(c.event_id)));
   return { cases: [...keep, ...others], seq, tally };
 }
@@ -457,6 +502,9 @@ async function main(req: Request): Promise<Response> {
 
   const s0 = soc ?? { cases: [], seq: {}, approvals: [], counts: {} };
   const { cases, seq, tally } = breachCases(s0.cases ?? [], s0.seq ?? {}, found, dec, now);
+  cleanCases(cases);
+  // Blocklist and scanning items stay at or under a third of the findings (Ike's rule).
+  ev.events = capNoise(ev.events, [...(ev.headline ?? []), ...cases.filter((c: Case) => c.state !== "Closed").map((c: Case) => c.event_id)]);
   const approvals = [...(s0.approvals ?? []).filter((a: any) => !cases.some((c: Case) => c.id === a.case && (c.event_id ?? "").startsWith("breach-"))),
     ...cases.filter((c: Case) => (c.event_id ?? "").startsWith("breach-") && c.approval && c.state !== "Closed").map((c: Case) => ({ case: c.id, title: c.title, severity: c.severity, agent: "Johan", action: PLAYBOOK.steps[0], pre_approved_by: "Izwi", needs: "human", why_human: c.approval.why, decision: c.approval.status, decided_by: c.approval.by ?? null, decided_at: c.approval.at ?? null, decision_note: c.approval.note ?? null, status: c.approval.status === "waiting" ? "Pre-approved by the SOC Manager, waiting for the human analyst" : c.approval.status === "approved" ? "Approved by Martin" : "Sent back by the human analyst for more evidence", since: c.approval.since }))];
   const order: Record<string, number> = { critical: 0, high: 1, medium: 2 };

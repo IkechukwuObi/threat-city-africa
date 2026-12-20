@@ -217,7 +217,7 @@ def _spoken(e: dict, a: dict | None, b: dict | None) -> list[str]:
         pct = _pct(a["value"], a["median"])
         if a["state"] in ("spike", "rising"):
             lines.append(
-                f"My anomaly agent has {where} running about {abs(round(pct, -1)) or abs(pct)} percent above its "
+                f"My anomaly agent has {where} running {abs(round(pct))} percent above its "
                 f"recent baseline, which it scores as {'a genuine spike' if a['state'] == 'spike' else 'a rising trend'}."
             )
         elif a["state"] == "falling":

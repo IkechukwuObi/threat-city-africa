@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { getLive } from "@/lib/live";
-import { durationText, type Archive } from "@/lib/archive";
+import { byStory, durationText, type Archive } from "@/lib/archive";
 
 const when = (iso: string) =>
   new Date(iso).toLocaleString("en-ZA", { timeZone: "Africa/Johannesburg", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false });
@@ -19,15 +19,17 @@ export default function ClosedCases() {
     return () => clearInterval(id);
   }, []);
   if (!data?.cases?.length) return null;
-  const list = data.cases.slice(0, shown);
+  // One entry per story: a story that came back several times shows once, with its count.
+  const stories = byStory(data.cases);
+  const list = stories.slice(0, shown);
   return (
     <section className="sd-closed" aria-labelledby="sd-closed-h">
       <h2 id="sd-closed-h">
-        Closed cases <span className="num">{data.total} kept</span>
+        Closed cases <span className="num">{stories.length} {stories.length === 1 ? "story" : "stories"}</span>
       </h2>
       <p className="sd-sub">
-        Every case the desk has closed, newest first, with how long it was open and why it closed. Times are the
-        case&apos;s own stored times, in SAST.
+        Every story the desk has closed, newest first, with how long it was open and why it closed. A story that came
+        back is shown once, with how many times it was seen. Times are the case&apos;s own stored times, in SAST.
       </p>
       <ul className="sd-closed-list">
         {list.map((c) => (
@@ -36,6 +38,7 @@ export default function ClosedCases() {
               <summary>
                 <span className="sd-sev">{SEV[c.severity] ?? "Medium"}</span>
                 <b>{c.title}</b>
+                {c.times > 1 && <span className="sd-closed-times">Seen {c.times} times</span>}
                 <small>
                   Open {durationText(c.minutes_open)}, {when(c.opened_at)} to {when(c.closed_at)}. Closed
                   {c.closed_by ? ` by ${c.closed_by}` : ""}: {c.reason.charAt(0).toLowerCase() + c.reason.slice(1)}.
@@ -53,7 +56,7 @@ export default function ClosedCases() {
           </li>
         ))}
       </ul>
-      {data.cases.length > shown && (
+      {stories.length > shown && (
         <button type="button" className="btn btn-ghost sd-closed-more" onClick={() => setShown((n) => n + 20)}>
           Show more closed cases
         </button>

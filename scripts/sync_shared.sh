@@ -21,6 +21,7 @@ cp web/lib/incidents.ts supabase/functions/desk-refresh/incidents.ts
 cp web/lib/labels.ts supabase/functions/desk-refresh/labels.ts
 cp web/lib/archive.ts supabase/functions/desk-refresh/archive.ts
 cp web/lib/archive.ts supabase/functions/attack-refresh/archive.ts
+cp web/lib/archive.ts supabase/functions/helpdesk/archive.ts
 mkdir -p supabase/functions/helpdesk
 cp web/lib/agents.ts supabase/functions/helpdesk/agents.ts
 cp web/lib/opsdata.ts supabase/functions/helpdesk/opsdata.ts

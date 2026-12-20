@@ -23,10 +23,11 @@
 // in helpdesk_log, with the state before and after, and summed up in helpdesk.json.
 
 import { PLAN, RENAMED, LATE_MIN } from "./agents.ts";
-import { WRITER, RETIRED, FRESH_LIMIT_MIN } from "./opsdata.ts";
+import { WRITER, RETIRED, FRESH_LIMIT_MIN, freshLimit } from "./opsdata.ts";
 import { bugHunt } from "./bughunt.ts";
 import { checkVoices } from "./voices.ts";
 import { checkScripts } from "./narrate.ts";
+import { storyOf } from "./archive.ts";
 
 const SITE = "https://threat-city-africa.vercel.app";
 
@@ -208,7 +209,7 @@ Deno.serve(async (req) => {
 
   // 3. Data files over an hour old: re-run the job that writes each one.
   const files: { name: string; updated_at: string }[] = await rest("site_files?select=name,updated_at");
-  const stale = files.filter((f) => !RETIRED.has(f.name) && f.name !== "helpdesk.json" && f.name !== "screens.json" && (minsSince(f.updated_at, now()) ?? 0) > FRESH_LIMIT_MIN);
+  const stale = files.filter((f) => !RETIRED.has(f.name) && f.name !== "helpdesk.json" && f.name !== "screens.json" && (minsSince(f.updated_at, now()) ?? 0) > freshLimit(f.name));
   for (const f of stale) {
     const writer = WRITER[f.name];
     const m = minsSince(f.updated_at, now());
@@ -222,7 +223,44 @@ Deno.serve(async (req) => {
     const ok = am !== null && am <= 5;
     log.push({ check_name: "data", finding: `${f.name} was ${m} min old`, action: `Re-ran ${writer}, which writes it`, before_state: `${m} min old`, after_state: ok ? "rewritten just now" : `still ${am} min old`, result: ok ? "fixed" : "escalated", escalated: !ok });
   }
-  if (!stale.length) log.push({ check_name: "data", finding: `All ${files.filter((f) => !RETIRED.has(f.name)).length} live data files are under an hour old`, action: "None", result: "ok" });
+  if (!stale.length) log.push({ check_name: "data", finding: `All ${files.filter((f) => !RETIRED.has(f.name)).length} live data files are within their limits (an hour, or a day for the standup files)`, action: "None", result: "ok" });
+
+  // 3b. One case per story (Ike's rule): two open cases on the same story, or a story closed more
+  // than once in the last day, is a duplicate. The desk merges copies into the first case on each
+  // refresh, so re-run it and check again; anything left is flagged for a person.
+  try {
+    const dupes = async () => {
+      const soc = (await rest("site_files?select=body&name=eq.soc.json"))[0]?.body;
+      const arch = (await rest("site_files?select=body&name=eq.closed_cases.json"))[0]?.body;
+      const open = (soc?.cases ?? []).filter((c: { state?: string; story_of?: string }) => c.state !== "Closed" && !c.story_of);
+      const seen = new Map<string, string[]>();
+      for (const c of open) { const k = storyOf(c); seen.set(k, [...(seen.get(k) ?? []), c.title ?? c.id]); }
+      const openDupes = [...seen.values()].filter((v) => v.length > 1).map((v) => v[0]);
+      // Closings from before the one-case-per-story rule went live (20 Dec 2026) are history, shown
+      // grouped in the archive; only repeats after it count.
+      const day = Math.max(Date.now() - 24 * 3600e3, +new Date("2026-12-20T10:00:00Z"));
+      const closed = new Map<string, { title: string; n: number }>();
+      for (const c of arch?.cases ?? []) {
+        if (+new Date(c.closed_at) < day || /^Merged into/.test(c.reason ?? "")) continue;
+        const k = storyOf(c); const had = closed.get(k);
+        closed.set(k, { title: had?.title ?? c.title, n: (had?.n ?? 0) + 1 });
+      }
+      const closedDupes = [...closed.values()].filter((v) => v.n > 1).map((v) => `${v.title} (closed ${v.n} times)`);
+      return { openDupes, closedDupes, openN: open.length };
+    };
+    const before = await dupes();
+    const n0 = before.openDupes.length + before.closedDupes.length;
+    if (!n0) log.push({ check_name: "duplicates", finding: `One case per story: ${before.openN} open cases, no story open twice and none closed twice in the last day`, action: "None", result: "ok" });
+    else {
+      if (!reran.has("desk-refresh")) { await rerun("desk-refresh", key).catch(() => null); reran.add("desk-refresh"); }
+      const after = await dupes();
+      const left = after.openDupes.length;
+      const what = [...before.openDupes.map((t) => `${t} is open more than once`), ...before.closedDupes].slice(0, 4).join("; ");
+      log.push({ check_name: "duplicates", finding: `Duplicate cases on the same story: ${what}`, action: "Re-ran the desk, which merges copies into the first case", before_state: `${before.openDupes.length} stories open twice, ${before.closedDupes.length} closed twice today`, after_state: left ? `${left} still open twice` : after.closedDupes.length ? `open cases merged; ${after.closedDupes.length} stories closed more than once today, which the archive shows as one entry each` : "merged into one case each", result: left || after.closedDupes.length ? "escalated" : "fixed", escalated: left > 0 || after.closedDupes.length > 0 });
+    }
+  } catch (e) {
+    log.push({ check_name: "duplicates", finding: "Could not check for duplicate cases", action: "None", after_state: String(e).slice(0, 160), result: "escalated", escalated: true });
+  }
 
   // 4. Feeds Lindela calls failing: one retry through their refresh.
   try {

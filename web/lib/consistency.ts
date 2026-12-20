@@ -277,3 +277,23 @@ export function healthCases(sources: Any, result: Consistency, now: Date) {
     cases: [...openHc, ...cs.filter((c) => c.state !== "Open" && +now - +new Date(c.updated_at) <= 48 * 36e5).slice(0, 10)],
   };
 }
+
+/** Blocklist and scanning findings (waves, busy scanning ranges, South African listed addresses). */
+const NOISE_KINDS = new Set(["wave", "network", "home"]);
+/**
+ * Ike's rule: blocklist and scanning items stay at or under a third of the findings list when there
+ * is enough news and exploited flaws to fill it. Keeps the biggest ones, never drops a finding that a
+ * headline or an open case points at, and keeps at least three so the hum of the internet is still
+ * counted. Returns the list in its original order.
+ */
+export function capNoise(events: Any[], keepIds: Iterable<string> = [], max = 9): Any[] {
+  const keep = new Set(keepIds);
+  const others = events.filter((e) => !NOISE_KINDS.has(e?.kind)).length;
+  const cap = Math.min(max, Math.max(3, Math.floor(others / 2)));
+  const noisy = events.filter((e) => NOISE_KINDS.has(e?.kind));
+  if (noisy.length <= cap) return events;
+  const pinned = noisy.filter((e) => keep.has(e.id));
+  const rest = noisy.filter((e) => !keep.has(e.id)).sort((a, b) => (b.metric ?? b.score ?? 0) - (a.metric ?? a.score ?? 0));
+  const kept = new Set([...pinned, ...rest.slice(0, Math.max(0, cap - pinned.length))].map((e) => e.id));
+  return events.filter((e) => !NOISE_KINDS.has(e?.kind) || kept.has(e.id));
+}

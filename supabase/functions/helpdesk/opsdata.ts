@@ -21,7 +21,13 @@ export const WRITER: Record<string, string> = {
 /** Files only the old laptop pipeline wrote. The site no longer reads them, so they are listed, not flagged. */
 export const RETIRED = new Set(["writeups.json", "feedback.json", "changes.json", "audio_manifest.json", "desk_ai.json"]);
 /** Files written less often than every 15 minutes, with their own limit in minutes. */
-const LIMIT: Record<string, number> = { "helpdesk.json": 40, "screens.json": 140 };
+/** Files written once a day (the agents' standup) are fresh for a day, not an hour. */
+export const LIMIT: Record<string, number> = {
+  "helpdesk.json": 40, "screens.json": 140,
+  "standup.json": 1500, "standup_history.json": 1500, "improvements.json": 1500,
+};
+/** How many minutes old a file may be before it counts as stale. */
+export const freshLimit = (name: string): number => LIMIT[name] ?? FRESH_LIMIT_MIN;
 
 export type FileAge = { name: string; updated_at: string };
 export type AgentLast = { agent: string; refresh: string; last: string };
