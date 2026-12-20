@@ -14,7 +14,7 @@ export { chunks };
 export type Voice = string;
 export type Cue =
   | string
-  | { text: string; voice: Voice; agent?: string; cite?: { label: string; url: string }; notes?: string[]; anyVoice?: boolean };
+  | { text: string; voice: Voice; agent?: string; cite?: { label: string; url: string }; notes?: string[]; anyVoice?: boolean; quick?: boolean };
 
 /** For the device voice fallback: which South African voice suits each agent, and its pitch. */
 const PROFILE: Record<string, { za: 'female' | 'male'; pitch: number; rate: number }> = {
@@ -231,8 +231,9 @@ function speakOne(cue: Cue, mine: number, begin: () => void, onEnd: () => void) 
   // played on the shared player, a sentence at a time.
   const parts = chunks(line);
   const premade = parts.map((p) => clipFor(p, who));
-  if (premade[0] || (useModel() && !(deviceFirst && ttsState().state !== 'ready'))) {
-    const modelOk = useModel() && !(deviceFirst && ttsState().state !== 'ready');
+  const quick = deviceFirst || (typeof cue === 'object' && !!cue.quick);
+  if (premade[0] || (useModel() && !(quick && ttsState().state !== 'ready'))) {
+    const modelOk = useModel() && !(quick && ttsState().state !== 'ready');
     if (modelOk) parts.forEach((p, i) => !premade[i] && synth(p, who).catch(() => undefined));
     let gaveUp = false;
     // Only a line that must be made on the device can keep the listener waiting.
@@ -302,7 +303,7 @@ function speakOne(cue: Cue, mine: number, begin: () => void, onEnd: () => void) 
           if (mine !== run || finished || gaveUp) return;
           // The first sentence failed: the device voice reads the whole line. Later: move on.
           if (i === 0) device(line, voice, mine, onStart, finish);
-          else if (deviceFirst) device(parts.slice(i).join(' '), voice, mine, () => undefined, finish);
+          else if (quick) device(parts.slice(i).join(' '), voice, mine, () => undefined, finish);
           else finish();
         });
     };

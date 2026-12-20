@@ -1593,3 +1593,37 @@ body:has(main.explain) { height: auto; min-height: 100%; overflow: visible; over
 .standup-week { border-collapse: collapse; font-size: 14px; }
 .standup-week th, .standup-week td { padding: 6px 12px; border-bottom: 1px solid var(--edge); text-align: left; }
 .standup-log li { padding: 8px 0; border-bottom: 1px solid var(--edge); }
+
+/* Izwi: one small face in the same corner of every page. Tap her to hear what is on the page.
+   She only speaks: no caption covers the page. A ring pulses while she talks. */
+.izwi { position: fixed; right: 16px; bottom: 16px; z-index: 70; width: 52px; height: 52px; padding: 0; border: 0; background: none; cursor: pointer; display: grid; place-items: center; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+.izwi-face { width: 42px; height: 42px; border-radius: 50%; display: block; overflow: hidden; background: rgba(12, 9, 6, 0.35); border: 1px solid rgba(244, 185, 66, 0.45); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35); opacity: 0.82; transition: opacity .2s, transform .2s, box-shadow .2s; }
+.izwi-face svg { width: 100%; height: 100%; display: block; }
+.izwi:hover .izwi-face, .izwi:focus-visible .izwi-face { opacity: 1; transform: scale(1.06); }
+.izwi:focus-visible { outline: none; }
+.izwi:focus-visible .izwi-face { box-shadow: 0 0 0 3px var(--cyan, #4fd1ff); }
+.izwi-on .izwi-face { opacity: 1; animation: izwiTalk 1.1s ease-out infinite; }
+.izwi .guide-mouth { transform-origin: 28px 31.4px; }
+.izwi-on .guide-mouth { animation: guideTalk .28s ease-in-out infinite alternate; }
+@keyframes guideTalk { from { transform: scaleY(0.4); } to { transform: scaleY(1.4); } }
+@keyframes izwiTalk { 0% { box-shadow: 0 0 0 0 rgba(244, 185, 66, 0.55), 0 4px 14px rgba(0, 0, 0, 0.35); } 100% { box-shadow: 0 0 0 12px rgba(244, 185, 66, 0), 0 4px 14px rgba(0, 0, 0, 0.35); } }
+.izwi-hello .izwi-face { opacity: 1; animation: izwiTalk 1.6s ease-out 2; }
+.izwi-hint { position: absolute; right: 56px; top: 50%; transform: translate(6px, -50%); white-space: nowrap; font: 600 12px/26px var(--sans, system-ui); padding: 0 10px; border-radius: 999px; color: var(--text, #f5ead8); background: rgba(8, 11, 17, 0.6); border: 1px solid rgba(255, 255, 255, 0.12); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; }
+.izwi-hello .izwi-hint, .izwi:hover:not(.izwi-on) .izwi-hint { opacity: 1; transform: translate(0, -50%); }
+@media (hover: none) { .izwi:hover:not(.izwi-on):not(.izwi-hello) .izwi-hint { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .izwi-on .izwi-face, .izwi-hello .izwi-face { animation: none; box-shadow: 0 0 0 3px rgba(244, 185, 66, 0.6); } .izwi-on .guide-mouth { animation: none; } }
+html[data-theme="day"] .izwi-face { background: rgba(255, 255, 255, 0.55); border-color: rgba(110, 70, 38, 0.35); }
+html[data-theme="day"] .izwi-hint { background: rgba(251, 245, 234, 0.92); color: #3b2a1e; border-color: rgba(110, 70, 38, 0.25); }
+.guide-hl { outline: 2px dashed rgba(255, 184, 77, .85); outline-offset: 3px; border-radius: 6px; }
+/* She steps aside while the intro plays, and keeps the city view's own controls clear. */
+body:has(.intro-titles) .izwi { display: none; }
+.city .maplibregl-ctrl-bottom-right { bottom: 60px; }
+@media (max-width: 640px) {
+  .izwi { right: 8px; bottom: 9px; }
+  .city-bar { right: 64px !important; }
+  .city .maplibregl-ctrl-bottom-right { bottom: 66px; }
+}
+@media (min-width: 641px) { .city:not(.city-intro) .city-note { right: 76px; bottom: 132px; } }
+.sd-convo li.sd-chat { background: rgba(255, 255, 255, 0.035); border-radius: 0 10px 10px 0; padding: 6px 10px; max-width: 92%; }
+.sd-convo li.sd-chat.alt { margin-left: 8%; }
+html[data-theme="day"] .sd-convo li.sd-chat { background: rgba(0, 0, 0, 0.035); }

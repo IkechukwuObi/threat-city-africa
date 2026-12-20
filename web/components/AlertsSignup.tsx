@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { alertsBrief, registerScreenBrief } from '@/lib/screen';
 import { alertsCall, hashToken, pushSubscription, type AlertsConfig } from '@/lib/alerts';
 
 const LABEL = { telegram: 'Telegram message', push: 'Browser notification', email: 'Email', sms: 'SMS', call: 'Phone call' } as const;
@@ -27,6 +28,13 @@ export default function AlertsSignup() {
   const [msg, setMsg] = useState<string | null>(null);
   const [done, setDone] = useState<Result | null>(null);
   const [confirmed, setConfirmed] = useState<string | null>(null);
+  // What Izwi says when you tap her here: which channels are live right now.
+  const cfgRef = useRef<AlertsConfig | null>(null);
+  cfgRef.current = cfg;
+  useEffect(
+    () => registerScreenBrief(() => alertsBrief(cfgRef.current ? (Object.keys(cfgRef.current.channels) as Ch[]).filter((c) => cfgRef.current!.channels[c].live).map((c) => ({ push: 'browser notifications', telegram: 'Telegram', email: 'email', sms: 'SMS', call: 'phone calls' })[c]) : [])),
+    [],
+  );
   const started = useRef(0);
   const trap = useRef<HTMLInputElement>(null);
 

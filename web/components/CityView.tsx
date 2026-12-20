@@ -34,6 +34,7 @@ import { getLive } from "@/lib/live";
 import { isBreakingFinding, isBreakingHeadline, rankHeadlines, type NewsItem } from "@/lib/headlines";
 import { businessLine } from "@/lib/business";
 import { LENSES } from "@/lib/lenses";
+import { cityBrief, registerScreenBrief } from "@/lib/screen";
 import type { Arc, Desk, Soc, ThreatEvent } from "@/lib/types";
 import AgentRail from "./AgentRail";
 import SocPanel from "./SocPanel";
@@ -750,6 +751,14 @@ export default function CityView({
       }));
     return [...stories, ...finds];
   }, [events, heads, city.id]);
+  // What Izwi says when you tap her on the city view: this city's live numbers and what is on screen.
+  const cityFacts = useRef<Parameters<typeof cityBrief>[0] | null>(null);
+  cityFacts.current = { city: city.name, alerts: alertList(shots).length, stopped: score.stopped, atRisk: score.through, now: shot?.caption ?? null, breaking: ticker.length };
+  useEffect(() => {
+    if (withDesk) return;
+    return registerScreenBrief(() => (cityFacts.current ? cityBrief(cityFacts.current) : null));
+  }, [withDesk]);
+
   const kase = shot?.eventId
     ? (soc?.cases.find((c) => c.event_id === shot.eventId) ?? null)
     : null;

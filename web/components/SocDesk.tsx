@@ -15,7 +15,8 @@ import { colourOf, does, styleOf, titled } from "@/lib/titles";
 import { preloadCues, setCaseReading, speakLines, stopSpeaking, unlockSpeech } from "@/lib/voice";
 import { AGENT_VOICES, keyOf } from "@/lib/voices";
 import { assignCombos, caseScript } from "@/lib/narrate";
-import Guide from "./Guide";
+import { deskBrief, registerScreenBrief } from "@/lib/screen";
+import { caseConversation } from "@/lib/conversation";
 import { checkDesk, socLead } from "@/lib/consistency";
 import { safeSourceUrl } from "@/lib/events";
 import DataStream, { type FlowLevel } from "./DataStream";
@@ -518,6 +519,8 @@ export default function SocDesk({
   const kase = cases.find((c) => c.id === pick) ?? open[0] ?? closed[0] ?? null;
   const ev = events.find((e) => e.id === kase?.event_id) ?? null;
   const [playing, setPlaying] = useState(false);
+  const playingRef = useRef(false);
+  playingRef.current = playing;
   const [line, setLine] = useState<number | null>(null);
   const caseRef = useRef<HTMLElement>(null);
   const today = dayOf(new Date().toISOString());
@@ -617,6 +620,19 @@ export default function SocDesk({
   // Minutes under an hour, then hours, then days.
   const ago = (m: number) => (m < 60 ? `${m} min` : m < 1440 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} d`);
   const ageText = ago(ageMin);
+  // What Izwi says when you tap her on the desk: today's live numbers.
+  const briefFacts = useRef<Parameters<typeof deskBrief>[0] | null>(null);
+  briefFacts.current = {
+    open: open.length,
+    critical: open.filter((c) => c.severity === "critical").length,
+    high: open.filter((c) => c.severity === "high").length,
+    waiting: waiting.length,
+    ageMin,
+    top: open[0] ? { id: open[0].id, title: open[0].title, state: open[0].state } : null,
+  };
+  const hasSoc = useRef(false);
+  hasSoc.current = !!soc;
+  useEffect(() => registerScreenBrief(() => (hasSoc.current && briefFacts.current ? deskBrief(briefFacts.current) : null)), []);
   const attackText = ago(attackMin);
   const nextText =
     ageMin <= 15
@@ -742,7 +758,8 @@ export default function SocDesk({
       return;
     }
     keepReading.current = false;
-    stopSpeaking();
+    // Only stop a case that is being read: never cut Izwi off while she welcomes you or explains the page.
+    if (playingRef.current) stopSpeaking();
     setPlaying(false);
     setLine(null);
     // Make the first lines' audio as soon as a case opens, so pressing play starts at once.
@@ -1044,7 +1061,6 @@ export default function SocDesk({
           </nav>
         );
       })()}
-      <Guide />
 
       <p className="sd-note">
         A live, AI run SOC on real South African and global threat intelligence.
@@ -1262,18 +1278,20 @@ export default function SocDesk({
                   </li>
                 )}
               </ol>
-              <details className="sd-convo">
-                <summary>The agents on this case, in their own words</summary>
-                <p className="sd-convo-note">Each line is built from what that agent recorded on the case: its score, its evidence, where the case stands and the advice. Press Hear the case story to hear them in their own voices.</p>
-                <ol>
-                  {scriptOf(kase).map((x, i) => (
-                    <li key={i} style={{ borderLeftColor: colourOf(x.agent) }}>
-                      <b>{x.agent}</b> <span className="sd-convo-role">{AGENT_VOICES.find((v) => v.agent === x.agent)?.role ?? ""}</span>
-                      <p>{x.text}</p>
-                    </li>
-                  ))}
-                </ol>
-              </details>
+              {(kase.thread ?? []).length > 0 && (
+                <details className="sd-convo" open>
+                  <summary>The agents talking this case through</summary>
+                  <p className="sd-convo-note">Every line is a real entry from this case&apos;s log, by the agent who wrote it, in order. Technical words are explained in plain English the first time they come up.</p>
+                  <ol>
+                    {caseConversation(kase.thread ?? []).map((t, i) => (
+                      <li key={i} className={`sd-chat ${i % 2 ? "alt" : ""}`} style={{ borderLeftColor: colourOf(t.agent) }}>
+                        <b>{t.agent}</b> <span className="sd-convo-role">{AGENT_VOICES.find((v) => v.agent === t.agent)?.role ?? ""}{t.to ? `, to ${t.to}` : ""}</span>
+                        <p>{t.text}</p>
+                      </li>
+                    ))}
+                  </ol>
+                </details>
+              )}
               {kase.playbook && (
                 <div className="sd-playbook">
                   <h3>{/^Advisory/.test(kase.playbook.name) ? kase.playbook.name : `Playbook ${kase.playbook.name}`}</h3>

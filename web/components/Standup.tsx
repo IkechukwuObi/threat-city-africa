@@ -1,10 +1,11 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { getLive } from '@/lib/live';
 import { setDeviceFirst, speakLines, stopSpeaking, unlockSpeech } from '@/lib/voice';
 import { AGENT_VOICES, keyOf } from '@/lib/voices';
 import { colourOf } from '@/lib/titles';
+import { registerScreenBrief, standupBrief } from '@/lib/screen';
 
 type Line = { agent: string; item: string; text: string };
 type Improvement = { at: string; by: string; kind: string; text: string; why: string; size: string; status: string };
@@ -25,6 +26,13 @@ export default function Standup() {
   const [log, setLog] = useState<Improvement[]>([]);
   const [now, setNow] = useState<number | null>(null);
   const [failed, setFailed] = useState(false);
+  // What Izwi says when you tap her here: when this standup was recorded and who reports.
+  const facts = useRef<StandupFile | null>(null);
+  facts.current = s;
+  useEffect(
+    () => registerScreenBrief(() => (facts.current ? standupBrief({ at: facts.current.at, lines: facts.current.lines, proposals: facts.current.proposals?.length ?? 0, weekly: !!facts.current.weekly }) : null)),
+    [],
+  );
   useEffect(() => {
     getLive<StandupFile>('/data/standup.json', 'standup.json').then(setS).catch(() => setFailed(true));
     getLive<{ log: Improvement[] }>('/data/improvements.json', 'improvements.json').then((x) => setLog(x?.log ?? [])).catch(() => undefined);

@@ -146,5 +146,5 @@ export const GUIDE: { id: string; label: string; text: string; brief?: string }[
 
 /** What Izwi says once, the first time the desk can play sound (browsers need a tap first). */
 export const WELCOME = {
-  text: "Welcome to Threat City, a live security desk for South Africa. Fifteen AI agents read public threat feeds and the news, score what matters, and a human approves anything that changes the outcome. Scroll, and I'll tell you what each part is, or tap my small face on the main parts for more.",
+  text: "Welcome to Threat City, a live security desk for South Africa. Fifteen AI agents read public threat feeds and the news, score what matters, and a human approves anything that changes the outcome. Tap me in the corner of any page, and I'll tell you what is happening on it right now.",
 };

@@ -10,6 +10,7 @@ import '@fontsource/ubuntu/500.css';
 import '@fontsource/ubuntu/700.css';
 import type { Metadata, Viewport } from 'next';
 import './globals.css';
+import Guide from "@/components/Guide";
 import ErrorBeacon from '@/components/ErrorBeacon';
 
 export const metadata: Metadata = {
@@ -44,6 +45,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         <ErrorBeacon />
         {children}
+        <Guide />
       </body>
     </html>
   );
