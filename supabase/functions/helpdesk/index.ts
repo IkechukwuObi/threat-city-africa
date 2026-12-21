@@ -25,7 +25,7 @@
 import { PLAN, RENAMED, LATE_MIN } from "./agents.ts";
 import { WRITER, RETIRED, FRESH_LIMIT_MIN, freshLimit } from "./opsdata.ts";
 import { bugHunt } from "./bughunt.ts";
-import { checkVoices } from "./voices.ts";
+import { caseVoiceCoverage, checkVoices } from "./voices.ts";
 import { checkScripts } from "./narrate.ts";
 import { storyOf } from "./archive.ts";
 
@@ -291,6 +291,19 @@ Deno.serve(async (req) => {
     // The voices: every agent has its own open source voice, and every open case line can be voiced.
     for (const f of checkVoices(PLAN.map((p) => p.agent), files["soc.json"], files["voice.json"]))
       log.push({ check_name: f.check, finding: f.finding, action: f.ok ? "None" : "Flagged for a person: a voice setting needs a fix", result: f.ok ? "ok" : "escalated", escalated: !f.ok });
+    // Every open case plays in recorded voices: name any case with lines that have no clip yet.
+    {
+      const cov = caseVoiceCoverage(files["soc.json"], files["voice.json"]);
+      const dispatch = (files["voice.json"] as { dispatch?: { status?: string } } | null)?.dispatch?.status ?? "";
+      const off = /not connected|off on the account/i.test(dispatch);
+      log.push({
+        check_name: "voices",
+        finding: cov.missing.length ? `${cov.missing.length} of ${cov.cases} open cases have lines with no recorded clip yet: ${cov.missing.slice(0, 5).map((m) => `${m.id} (${m.lines} of ${m.of})`).join(", ")}` : `All ${cov.cases} open cases play fully in recorded voices`,
+        action: cov.missing.length ? (off ? "Needs Ike: the clip maker is off (GitHub Actions), so new case lines stay silent until it runs" : "Waiting for the clip maker's next run") : "None",
+        result: cov.missing.length ? "escalated" : "ok",
+        escalated: cov.missing.length > 0 && off,
+      });
+    }
     // The narration: each case has its own story, and no two read alike.
     for (const f of checkScripts(files["soc.json"]))
       log.push({ check_name: f.check, finding: f.finding, action: f.ok ? "None" : "Flagged for a person: duplicate cases or narration need a fix", result: f.ok ? "ok" : "escalated", escalated: !f.ok });
@@ -450,7 +463,7 @@ Deno.serve(async (req) => {
   const fixed = log.filter((l) => l.result === "fixed").length, esc = log.filter((l) => l.escalated).length;
   const summary = esc ? `${fixed} fixed, ${esc} need${esc === 1 ? "s" : ""} you: ${log.filter((l) => l.escalated).map((l) => l.finding).join("; ")}` : fixed ? `${fixed} fixed, nothing needs you.` : "All checks passed, nothing to fix.";
   const finished = new Date().toISOString();
-  await rest("site_files?on_conflict=name", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify([{ name: "helpdesk.json", body: { agent: "Siza", role: "Technical help desk", schedule: "every 15 minutes, at 3, 18, 33 and 48 past", last_run: runAt, summary, fixed, escalated: esc, checks: log, recent, screens, briefing: { fixed: log.filter((l) => l.result === "fixed").map((l) => `${l.finding}: ${l.action}`), found: log.filter((l) => l.escalated && l.check_name !== "predict").map((l) => l.finding), predicted, needs_yes: log.filter((l) => l.escalated && /yes|Ike/.test(l.action)).map((l) => l.finding) }, registry_size: registry.length, rules: "Fixes only runtime issues: re-runs a late job or a stale pull, puts a job back on its schedule, retries failing feeds. Texts the on-call phone when a pull stays stale. Hunts for real defects every run (empty files, totals that do not add up, raw HTML, mis-filed stories, a city view without headlines, agent lines that name details their record does not hold, pages down, front end errors) and flags them; it does not change code or data to fix them. Never changes code, secrets or billing, never deletes data. Escalates the rest." }, generated_at: finished, updated_at: finished }]) });
+  await rest("site_files?on_conflict=name", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify([{ name: "helpdesk.json", body: { agent: "Siza", role: "Technical help desk", schedule: "every 15 minutes, at 3, 18, 33 and 48 past", last_run: runAt, summary, fixed, escalated: esc, checks: log, recent, screens, briefing: { fixed: log.filter((l) => l.result === "fixed").map((l) => `${l.finding}: ${l.action}`), found: log.filter((l) => l.escalated && l.check_name !== "predict").map((l) => l.finding), predicted, needs_yes: log.filter((l) => l.escalated && /yes|Ike/.test(l.action)).map((l) => l.finding) }, handoff: esc ? { to: "Lindela", at: finished, items: log.filter((l) => l.escalated && l.check_name !== "predict").map((l) => `${l.check_name}: ${l.finding}`.slice(0, 200)), status: "Lindela owns each one as a health case on the desk until it clears." } : null, registry_size: registry.length, rules: "Fixes only runtime issues: re-runs a late job or a stale pull, puts a job back on its schedule, retries failing feeds. Texts the on-call phone when a pull stays stale. Hunts for real defects every run (empty files, totals that do not add up, raw HTML, mis-filed stories, a city view without headlines, agent lines that name details their record does not hold, pages down, front end errors) and flags them; it does not change code or data to fix them. Never changes code, secrets or billing, never deletes data. Escalates the rest." }, generated_at: finished, updated_at: finished }]) });
   await rest("agent_runs", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify([{ agent: "Siza", refresh: "helpdesk", started_at: runAt, finished_at: finished, items: log.length, errors: esc, note: summary.slice(0, 300) }]) });
   // Siza's own place on the agent desk: status and last run, refreshed in soc.json each time. Read
   // fresh right before writing, so a refresh that ran meanwhile is kept.

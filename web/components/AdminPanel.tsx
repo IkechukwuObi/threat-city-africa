@@ -1,7 +1,6 @@
 'use client';
 
 import Logo from './Logo';
-import ThemeToggle from './ThemeToggle';
 import { useCallback, useEffect, useState } from 'react';
 import SourcesPanel, { SOURCES_CSS } from './SourcesPanel';
 import VoiceTest from './VoiceTest';
@@ -290,7 +289,6 @@ export default function AdminPanel({ onBack }: { onBack?: () => void } = {}) {
           </div>
         </div>
         <nav>
-          <ThemeToggle />
           {onBack ? (
             <button className="adm-ghost" onClick={onBack}>
               Back to the SOC desk
@@ -389,8 +387,37 @@ export default function AdminPanel({ onBack }: { onBack?: () => void } = {}) {
           <h2>Siza, technical help desk</h2>
           <p className={desk.escalated ? 'adm-bad' : 'adm-ok'}>Last run {sast(desk.last_run)} SAST: {desk.summary}</p>
           <p className="adm-sub">{desk.rules} Runs {desk.schedule}.</p>
+          {desk.handoff && (
+            <p className="adm-sub">Handed to {desk.handoff.to} at {sast(desk.handoff.at)} SAST: {desk.handoff.items.join('; ')}. {desk.handoff.status}</p>
+          )}
+          <h3>This run, check by check</h3>
+          <table className="adm-table adm-work">
+            <thead><tr><th>Check</th><th>What it covers</th><th>What it found</th><th>What changed</th><th>Result</th></tr></thead>
+            <tbody>
+              {(desk.checks ?? []).map((r, i) => (
+                <tr key={r.check_name + i}>
+                  <td>{r.check_name}</td>
+                  <td>{COVERS[r.check_name] ?? ''}</td>
+                  <td>{r.finding}</td>
+                  <td>{r.action === 'None' ? 'Nothing needed' : `${r.action}${r.before_state ? `. Before: ${r.before_state}` : ''}${r.after_state ? `. After: ${r.after_state}` : ''}`}</td>
+                  <td className={r.escalated ? 'adm-bad' : 'adm-ok'}>{r.escalated ? 'needs you' : r.result}</td>
+                </tr>
+              ))}
+              {!(desk.checks ?? []).length && <tr><td colSpan={5}>No check list in the last run.</td></tr>}
+            </tbody>
+          </table>
+          <h3>Log: every fix and every escalation</h3>
+          <table className="adm-table adm-work">
+            <thead><tr><th>When</th><th>Check</th><th>Found</th><th>Did</th><th>Before</th><th>After</th><th>Result</th></tr></thead>
+            <tbody>
+              {desk.recent.filter((r) => r.result !== 'ok').slice(0, 30).map((r, i) => (
+                <tr key={r.at + i}><td>{sast(r.at)}</td><td>{r.check_name}</td><td>{r.finding}</td><td>{r.action}</td><td>{r.before_state ?? ''}</td><td>{r.after_state ?? ''}</td><td className={r.escalated ? 'adm-bad' : 'adm-ok'}>{r.escalated ? 'needs you' : r.result}</td></tr>
+              ))}
+              {!desk.recent.some((r) => r.result !== 'ok') && <tr><td colSpan={7}>No fixes or escalations yet. Every check passed.</td></tr>}
+            </tbody>
+          </table>
           {desk.screens?.shots?.length ? (
-            <div className="adm-screens">
+            <details className="adm-screens"><summary>Screenshots of the public pages</summary>
               <p className="adm-sub">What a visitor sees, rendered by Microlink at {sast(desk.screens.taken_at)} SAST (every two hours):</p>
               <div className="adm-screens-row">
                 {desk.screens.shots.map((sh) => (
@@ -403,17 +430,8 @@ export default function AdminPanel({ onBack }: { onBack?: () => void } = {}) {
                   </figure>
                 ))}
               </div>
-            </div>
+            </details>
           ) : null}
-          <table className="adm-table adm-work">
-            <thead><tr><th>When</th><th>Check</th><th>Found</th><th>Did</th><th>Before</th><th>After</th><th>Result</th></tr></thead>
-            <tbody>
-              {desk.recent.filter((r) => r.result !== 'ok').slice(0, 15).map((r, i) => (
-                <tr key={r.at + i}><td>{sast(r.at)}</td><td>{r.check_name}</td><td>{r.finding}</td><td>{r.action}</td><td>{r.before_state ?? ''}</td><td>{r.after_state ?? ''}</td><td className={r.escalated ? 'adm-bad' : 'adm-ok'}>{r.escalated ? 'needs you' : r.result}</td></tr>
-              ))}
-              {!desk.recent.some((r) => r.result !== 'ok') && <tr><td colSpan={7}>No fixes or escalations yet. Every check passed.</td></tr>}
-            </tbody>
-          </table>
         </section>
       )}
       {verified && agents && (
@@ -581,6 +599,37 @@ type Helpdesk = {
   last_run: string; summary: string; rules: string; schedule: string; fixed: number; escalated: number;
   recent: { at: string; check_name: string; finding: string; action: string; before_state: string | null; after_state: string | null; result: string; escalated: boolean }[];
   screens?: { taken_at: string; shots: { view: string; path: string; bytes: number; ok: boolean; note: string }[] } | null;
+  checks?: { check_name: string; finding: string; action: string; before_state?: string | null; after_state?: string | null; result: string; escalated?: boolean }[];
+  handoff?: { to: string; at: string; items: string[]; status: string } | null;
+};
+
+/** What each of Siza's checks covers, in plain English. */
+const COVERS: Record<string, string> = {
+  schedule: 'Every job ran on its timetable, and any late job was started again',
+  pull: 'The attack feeds and the news were pulled in the last 30 minutes',
+  access: 'Admin files and tables refuse a visitor who is not signed in',
+  data: 'Every data file the site reads is fresh (an hour, or a day for the standup)',
+  duplicates: 'One case per story: no story open twice',
+  feeds: 'Every outside source answers; a failing one is retried',
+  agents: 'Every agent ran and produced work',
+  errors: 'The functions logged no errors',
+  pages: 'Every public page answers',
+  frontend: 'Pages load without errors in the browser',
+  github: 'The code and its checks on GitHub are healthy',
+  screenshot: 'What a visitor sees, rendered as a picture',
+  shape: 'Every data file has the fields the site needs',
+  numbers: 'Totals add up and counts match the case list',
+  text: 'No raw HTML codes or broken text in what visitors read',
+  headlines: 'The city view leads with security headlines',
+  cityview: 'Each city opens on news and flaws, not blocklist noise',
+  facts: 'Agent lines only state facts their record holds',
+  tagging: 'South African stories are tagged as South African',
+  voices: 'Every agent has its own voice and every case line can be voiced',
+  narration: 'Case scripts read differently from each other',
+  predict: 'What is likely to break next, before it does',
+  retired: 'Old files nobody writes any more are ignored',
+  sms: 'The on-call phone alert works when a pull stays stale',
+  phone: 'Every open case fits a phone screen',
 };
 
 const CSS = `
@@ -653,4 +702,17 @@ const CSS = `
 .adm-btns button { min-height: 44px; }
 .adm-lane summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; }
 @media (max-width: 800px) { .adm-table { display: block; overflow-x: auto; } }
+/* Phones: the admin page never scrolls sideways (Ike, 21 Dec). Wide tables scroll inside their own
+   box; long ids, links and log lines wrap; charts and cards shrink to the screen. */
+.adm { overflow-x: hidden; }
+.adm > *, .adm-lf-charts > *, .adm-lf-kpis > * { min-width: 0; }
+.adm img, .adm svg, .adm canvas, .adm pre, .adm table, .adm iframe { max-width: 100%; }
+.adm pre, .adm code { white-space: pre-wrap; overflow-wrap: anywhere; }
+.adm td, .adm th, .adm p, .adm li, .adm small, .adm span, .adm b { overflow-wrap: anywhere; }
+@media (max-width: 640px) {
+  .adm { padding: 14px 12px 72px; }
+  .adm-lf-charts { grid-template-columns: minmax(0, 1fr); }
+  .adm-strip { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
+  .adm-chart li, .adm-chart-wide li { grid-template-columns: 64px minmax(0, 1fr) 56px; }
+}
 `;

@@ -277,6 +277,12 @@ const colourOf = (s: Shot): RGB => {
   return (s.severity && (d ? SEV_RGB_DAY : SEV_RGB)[s.severity]) || (d ? STOPPED_DAY : STOPPED);
 };
 
+/** How serious an alert is, for the colour of the spot it lands on: through, critical, high, medium, news. */
+const alertRank = (s: Shot) =>
+  s.kind === "headline" ? 0 : s.outcome === "through" ? 5 : s.severity === "critical" ? 4 : s.severity === "high" ? 3 : s.severity === "medium" ? 2 : 1;
+/** Alerts landing within about 100 m of each other share one spot. */
+const spotKey = (s: Shot) => `${s.land.lng.toFixed(3)},${s.land.lat.toFixed(3)}`;
+
 /** Everything the overlay draws at one moment of the volley. */
 /** The pin's words, short enough for a phone: where it is, or that it is shown here for display. */
 function pinShort(label: string): string {
@@ -731,6 +737,27 @@ export default function CityView({
     const out: Record<string, Shot["outcome"]> = {};
     for (const s of shots)
       if (s.outcome === "through") out[s.target.id] = "through";
+    return out;
+  }, [shots]);
+  // Ike's rule (21 Dec): an alert never lands on a dot of another colour. Each tower, and each
+  // landing spot, takes the colour of the most serious alert that reaches it: red for a flaw that
+  // got through, then critical, high, medium; green only where nothing but news lands.
+  const towerTop = useMemo(() => {
+    const out: Record<string, Shot> = {};
+    for (const s of shots) {
+      if (s.kind === "headline" || s.kind === "noise") continue;
+      const had = out[s.target.id];
+      if (!had || alertRank(s) > alertRank(had)) out[s.target.id] = s;
+    }
+    return out;
+  }, [shots]);
+  const spotTop = useMemo(() => {
+    const out: Record<string, Shot> = {};
+    for (const s of shots) {
+      const k = spotKey(s);
+      const had = out[k];
+      if (!had || alertRank(s) > alertRank(had)) out[k] = s;
+    }
     return out;
   }, [shots]);
   // The breaking news strip: only real breaking news. A South African story from the last six hours
@@ -1625,12 +1652,12 @@ export default function CityView({
             highlightColor: [255, 255, 255, 90],
             onClick: pick,
             getFillColor: (d) =>
-              hit[d.id] ? [...THROUGH, 40] : [215, 220, 230, 18],
+              towerTop[d.id] ? [...colourOf(towerTop[d.id]), 40] : [215, 220, 230, 18],
             getLineColor: (d) =>
-              hit[d.id] ? [...THROUGH, 200] : [215, 220, 230, 120],
+              towerTop[d.id] ? [...colourOf(towerTop[d.id]), 200] : [215, 220, 230, 120],
             getLineWidth: 2,
             lineWidthUnits: "pixels",
-            updateTriggers: { getFillColor: [hit], getLineColor: [hit] },
+            updateTriggers: { getFillColor: [towerTop], getLineColor: [towerTop] },
           }),
           new ScatterplotLayer({
             id: "landing-hit",
@@ -1655,8 +1682,8 @@ export default function CityView({
             highlightColor: [255, 255, 255, 90],
             onClick: pick,
             getFillColor: (d: { shot: Shot }) =>
-              [...colourOf(d.shot), 200] as [number, number, number, number],
-            updateTriggers: { getRadius: [pulse] },
+              [...colourOf(spotTop[spotKey(d.shot)] ?? d.shot), 200] as [number, number, number, number],
+            updateTriggers: { getRadius: [pulse], getFillColor: [spotTop] },
           }),
           // The top headlines carry their words on the map, so the news is what you see first.
           new TextLayer({

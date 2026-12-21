@@ -291,3 +291,23 @@ export function clipJobs(lines: { agent: string; text: string }[]): ClipJob[] {
     }
   return out;
 }
+
+/**
+ * Ike's rule: every open case plays in recorded voices (no device voice). For each open case, are
+ * all of its spoken lines in the clip list? A case with missing clips plays partly silent until the
+ * clip maker runs, so Siza checks this on every run and names the cases.
+ */
+export function caseVoiceCoverage(soc: unknown, voiceFile: unknown): { cases: number; complete: number; missing: { id: string; lines: number; of: number }[] } {
+  const s = (soc ?? {}) as { cases?: Case[] };
+  const open = (s.cases ?? []).filter((c) => c.state !== "Closed");
+  const have = new Set(Object.keys(((voiceFile ?? {}) as { clips?: Record<string, string> }).clips ?? {}));
+  const scripts = caseScripts(open as never);
+  const missing: { id: string; lines: number; of: number }[] = [];
+  for (const c of open) {
+    const lines = [{ agent: "Izwi", text: `Next, case ${c.id}.` }, ...(scripts.get(c.id) ?? []).map((t) => ({ agent: t.agent, text: t.text }))];
+    const jobs = clipJobs(lines);
+    const gone = jobs.filter((j) => !have.has(j.key)).length;
+    if (gone) missing.push({ id: c.id, lines: gone, of: jobs.length });
+  }
+  return { cases: open.length, complete: open.length - missing.length, missing };
+}

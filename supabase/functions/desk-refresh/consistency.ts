@@ -310,3 +310,43 @@ export function deskCounts(cases: Any[], events: Any[]) {
   const st = (k: string) => events.filter((e) => e?.analysis?.anomaly?.state === k).length;
   return { open: open.length, critical: sev("critical"), high: sev("high"), medium: sev("medium"), low: sev("low"), rising: st("rising"), spikes: st("spike") };
 }
+
+/**
+ * Siza hands what she cannot fix to Lindela, the pipeline health analyst (Ike asked on 21 Dec why
+ * nobody picked up her escalations: they only went to her log). Each escalation from her latest run
+ * becomes a health case owned by Lindela, with what Siza found and what was already tried, and
+ * Lindela's read of the evidence he holds. It closes by itself once Siza's run no longer flags it.
+ */
+export function sizaHandoff(sources: Any, helpdesk: Any, now: Date) {
+  if (!sources || !helpdesk) return sources;
+  const at = now.toISOString();
+  const cs: Any[] = [...(sources.cases ?? [])];
+  const seq: Record<string, number> = { ...(sources.seq ?? {}) };
+  for (const c of cs) { const m = /^HC-(\d{8})-(\d{3})$/.exec(c.id ?? ""); if (m) seq[m[1]] = Math.max(seq[m[1]] ?? 0, +m[2]); }
+  const norm = (t: string) => String(t ?? "").toLowerCase().replace(/\d+/g, "#").replace(/\s+/g, " ").slice(0, 80);
+  const esc: Any[] = (helpdesk.checks ?? []).filter((c: Any) => c?.escalated);
+  const live = new Set(esc.map((c) => `siza:${c.check_name}:${norm(c.finding)}`));
+  const groups: Record<string, string> = { feeds: "the source status Lindela keeps", pull: "the pull times", data: "the file ages", schedule: "the job timetable", agents: "the agent run log", duplicates: "the case list", numbers: "the case list", access: "the access rules" };
+  for (const c of esc) {
+    const key = `siza:${c.check_name}:${norm(c.finding)}`;
+    const open = cs.find((x) => x.state === "Open" && x.key === key);
+    if (open) { open.updated_at = at; continue; }
+    const d = at.slice(0, 10).replace(/-/g, "");
+    seq[d] = (seq[d] ?? 0) + 1;
+    const tried = c.action && c.action !== "None" ? ` Siza already tried: ${c.action}${c.after_state ? ` (after: ${c.after_state})` : ""}.` : "";
+    const next = groups[c.check_name]
+      ? `Lindela checks it against ${groups[c.check_name]} on every refresh and closes this case when it clears. If it is still open after two refreshes, it needs a code or settings fix from Ike.`
+      : "This needs a code or settings fix, so Lindela has flagged it for Ike.";
+    cs.unshift({ id: `HC-${d}-${String(seq[d]).padStart(3, "0")}`, key, title: `Siza asked for help: ${c.check_name}`, severity: c.check_name === "access" ? "high" : "medium", state: "Open", opened_at: at, updated_at: at, owner: "Lindela",
+      history: [
+        { at, agent: "Siza", state: "Open", note: `Handed to Lindela: ${c.finding}.${tried}` },
+        { at, agent: "Lindela", state: "Open", note: `Picked up. ${next}` },
+      ] });
+  }
+  for (const x of cs) {
+    if (x.state !== "Open" || !String(x.key ?? "").startsWith("siza:") || live.has(x.key)) continue;
+    x.state = "Closed"; x.close_reason = "Siza's latest run no longer flags it"; x.updated_at = at;
+    x.history = [...(x.history ?? []), { at, agent: "Lindela", state: "Closed", note: "Closed: Siza's latest run no longer flags it." }];
+  }
+  return { ...sources, seq, cases: cs };
+}

@@ -1,0 +1,49 @@
+// Phone layout check (Ike, 21 Dec): opens every case on Android, iPhone and a small phone width,
+// with every fold opened, and fails if anything in a case sits past the screen edge. Also checks
+// the admin page does not scroll sideways. Run against a local build:
+//   SITE=http://localhost:3000 FX=path/to/soc.json node scripts/phone-check.cjs
+// FX is optional: a soc.json to test with (for example a copy of the live one); without it the
+// page reads its live data.
+const fs = require('fs');
+const { chromium, devices } = require(process.env.PLAYWRIGHT || 'playwright');
+const soc = process.env.FX ? fs.readFileSync(process.env.FX, 'utf8') : null;
+(async () => {
+  const b = await chromium.launch({ args: ['--no-sandbox','--no-zygote','--use-gl=swiftshader'] });
+  const bad = [];
+  for (const [name, opts] of [['android', devices['Pixel 7']], ['iphone', devices['iPhone 14']], ['small', { ...devices['Pixel 7'], viewport: { width: 360, height: 740 } }]]) {
+    const ctx = await b.newContext(opts);
+  if (soc) await ctx.route(/supabase\.co|huggingface|openfreemap/, r => r.abort());
+      if (soc) await ctx.route(/supabase\.co\/rest\/v1\/site_files.*name=eq\.soc\.json/, r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([{ body: JSON.parse(soc) }]) }));
+    const p = await ctx.newPage();
+    const errs = []; p.on('pageerror', e => errs.push(e.message));
+    await p.addInitScript(() => { try { sessionStorage.setItem('tc-intro', 'seen'); localStorage.setItem('tc-izwi-tour', '1'); } catch {} });
+    await p.goto((process.env.SITE || 'http://localhost:3000') + '/'); await p.waitForTimeout(3500);
+    const s = p.getByRole('button', { name: /skip to the soc desk/i }); if (await s.count()) await s.first().click().catch(() => {});
+    await p.waitForTimeout(1500);
+    // show the whole queue
+    await p.evaluate(() => { document.querySelectorAll('.fold-more').forEach(b => { if (/show more/i.test(b.textContent)) b.click(); }); document.querySelectorAll('.sd-noise-more').forEach(b => b.click()); document.querySelectorAll('.sd-closed').forEach(d => d.open = true); });
+    await p.waitForTimeout(400);
+    const n = await p.locator('.sd-queue .sd-case').count();
+    for (let i = 0; i < n; i++) {
+      await p.locator('.sd-queue .sd-case').nth(i).click();
+      await p.waitForTimeout(900);
+      const r = await p.evaluate(() => {
+        const W = window.innerWidth;
+        const over = document.documentElement.scrollWidth - W;
+        const thread = document.querySelector('.sd-thread');
+        const wide = [...(thread?.querySelectorAll('*') ?? [])].filter(e => { const rr = e.getBoundingClientRect(); return rr.width > 0 && (rr.right > W + 1 || rr.left < -1) && getComputedStyle(e).position !== 'fixed'; }).slice(0, 3).map(e => { const q = e.getBoundingClientRect(); return (e.className || e.tagName) + ':' + Math.round(q.left) + '..' + Math.round(q.right) + '/' + W; });
+        const title = document.querySelector('.sd-thread-head h2, .sd-thread h2')?.textContent?.slice(0, 50);
+        return { over, wide, title, lines: document.querySelectorAll('.sd-thread .sd-chat, .sd-thread li').length };
+      });
+      if (r.over > 1 || r.wide.length) bad.push({ name, i, ...r });
+    }
+    // The admin page (sign-in view for a visitor) must not scroll sideways either.
+    await p.goto((process.env.SITE || 'http://localhost:3000') + '/admin'); await p.waitForTimeout(1500);
+    const adm = await p.evaluate(() => { const a = document.querySelector('.adm') || document.scrollingElement; return a.scrollWidth - a.clientWidth; });
+    if (adm > 1) bad.push({ name, i: 'admin', over: adm, wide: [], title: 'admin page' });
+    console.log(name, 'cases', n, 'errors', errs.length, errs[0] || '');
+    await ctx.close();
+  }
+  console.log('BAD', bad.length, JSON.stringify(bad.map(x => [x.name, x.i, x.over, x.wide[0], x.title]))); process.exitCode = bad.length ? 1 : 0;
+  await b.close();
+})();

@@ -196,6 +196,27 @@ export function checkCityView(files: Files, now = Date.now()): Finding[] {
   return out;
 }
 
+/**
+ * Phone layout, for every open case: the things that pushed cases past a phone screen before (long
+ * unbroken words such as links or ids, very long titles, a case with no lines to read aloud). The
+ * site wraps them now; this names any case that would test that, so a new kind of case is caught
+ * the day it appears. Runs on every new case, every 15 minutes.
+ */
+export function checkPhone(files: Files): Finding[] {
+  const cases = (arr(obj(files["soc.json"])?.cases) as { id?: string; state?: string; title?: string; thread?: { text?: string }[] }[]).filter((c) => c.state !== "Closed");
+  const problems: string[] = [];
+  for (const c of cases) {
+    const words = [c.title ?? "", ...(c.thread ?? []).map((t) => t.text ?? "")].join(" ").split(/\s+/);
+    const long = words.find((w) => w.length > 45 && !/^https?:\/\//.test(w));
+    if (long) problems.push(`${c.id} has a ${long.length} letter word with no break ("${long.slice(0, 30)}...")`);
+    if ((c.title ?? "").length > 160) problems.push(`${c.id} has a ${(c.title ?? "").length} letter title`);
+    if (!(c.thread ?? []).length) problems.push(`${c.id} has no lines to show or read aloud`);
+  }
+  return [problems.length
+    ? { check: "phone", ok: false, finding: `Phone layout risk on ${problems.length} open case${problems.length === 1 ? "" : "s"}: ${problems.slice(0, 4).join("; ")}` }
+    : { check: "phone", ok: true, finding: `All ${cases.length} open cases fit a phone: no unbroken long words, titles a phone can wrap, every case has lines` }];
+}
+
 export function bugHunt(files: Files, now = Date.now()): Finding[] {
-  return [...checkShape(files), ...checkNumbers(files), ...checkText(files), ...checkHeadlines(files, now), ...checkCityView(files, now), ...checkFacts(files)];
+  return [...checkShape(files), ...checkNumbers(files), ...checkText(files), ...checkHeadlines(files, now), ...checkCityView(files, now), ...checkFacts(files), ...checkPhone(files)];
 }

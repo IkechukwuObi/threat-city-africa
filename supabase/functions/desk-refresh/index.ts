@@ -12,7 +12,7 @@
 const UA = "threat-city-pipeline/0.1 (portfolio research project)";
 import { sendTrace } from "./tracing.ts";
 import { archiveClosed, cleanCases } from "./archive.ts";
-import { capNoise, finishDesk, healthCases } from "./consistency.ts";
+import { capNoise, finishDesk, healthCases, sizaHandoff } from "./consistency.ts";
 import { beatsFor, type Beat } from "./agents.ts";
 import { trackIncidents, type Incident } from "./incidents.ts";
 import { LABELS, LABELLED_BY } from "./labels.ts";
@@ -490,7 +490,7 @@ async function main(req: Request): Promise<Response> {
   const za = uniq.filter((x) => x.sa), world = uniq.filter((x) => !x.sa);
   const news = { fetched_at: at, items: [...za.slice(0, Math.max(MAX_ITEMS / 2, MAX_ITEMS - world.length)), ...world].slice(0, MAX_ITEMS), feeds: status, runner: "Supabase Edge Function" };
 
-  const [events, soc, sources, latest, dec, prevInc, prevClosed] = await Promise.all([readFile("events.json"), readFile("soc.json"), readFile("sources.json"), readFile("latest.json"), decisions(), readFile("incidents.json"), readFile("closed_cases.json")]);
+  const [events, soc, sources, latest, dec, prevInc, prevClosed, help] = await Promise.all([readFile("events.json"), readFile("soc.json"), readFile("sources.json"), readFile("latest.json"), decisions(), readFile("incidents.json"), readFile("closed_cases.json"), readFile("helpdesk.json")]);
   // Running incidents: Indaba adds every new report on each open one, and opens one when two outlets
   // report an attack on the same South African organisation.
   const inc = trackIncidents((prevInc?.incidents ?? []) as Incident[], uniq, now);
@@ -519,7 +519,8 @@ async function main(req: Request): Promise<Response> {
   // The same consistency check as the attack refresh: every agent line rebuilt from the cases, then
   // read back against them, and Lindela opens a health case for any line that still disagrees.
   const consistency = finishDesk(socOut, ev, latest, { "Cases and news": at, "Attack data": latest?.generated_at ?? null }, now);
-  const src = healthCases(lindela(prevSources, status, news, now, latest?.generated_at ?? null), consistency, now);
+  // Siza hands Lindela what she could not fix; Lindela owns it as a health case until it clears.
+  const src = sizaHandoff(healthCases(lindela(prevSources, status, news, now, latest?.generated_at ?? null), consistency, now), help, now);
   const files: Record<string, any> = { "news.json": news, "events.json": ev, "soc.json": socOut, "incidents.json": { generated_at: at, by: "Indaba", rule: "Pinned while reports keep coming; closes after 14 days with no new report.", incidents: inc.incidents }, "scoreboard.json": sb };
   if (src.groups.length) files["sources.json"] = src;
   // Every closed case is kept for good in the archive, before the desk drops it after 24 hours.

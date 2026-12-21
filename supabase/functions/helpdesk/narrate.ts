@@ -72,6 +72,8 @@ function behaviourOf(c: ScriptCase): string {
   if (t.startsWith("login brute force")) return "password guessing on login pages";
   if (t.startsWith("web application exploitation")) return "attacks on web applications";
   if (t.includes("scanning")) return "internet scanning";
+  // "South African addresses on public blocklists" is not a behaviour: say what the lists log.
+  if (t.includes("addresses on public blocklists")) return "scanning, password guessing and spam";
   return lc(c.title.split(":")[0]);
 }
 function listOf(c: ScriptCase): string {

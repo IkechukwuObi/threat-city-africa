@@ -1656,3 +1656,12 @@ html[data-theme="day"] .izwi-mute { background: rgba(251, 245, 234, 0.95); color
 @media (max-width: 640px) { .izwi-mute { right: 8px; bottom: 66px; } }
 body:has(.intro-titles) .izwi-mute { display: none; }
 .sd-noise-more { width: 100%; min-height: 44px; margin-top: 8px; }
+/* Phones: nothing in a case may be wider than the screen (a long button label and a long headline
+   pushed the case 250px past the edge once "Show more" was open, 21 Dec). Grid children may shrink,
+   long words wrap, and buttons wrap their label instead of growing. */
+.sd-grid > * { min-width: 0; }
+.sd-thread, .sd-thread * { overflow-wrap: anywhere; }
+@media (max-width: 760px) {
+  .socdesk .btn, .adm .btn, .adm button { white-space: normal; max-width: 100%; height: auto; min-height: 44px; text-align: center; }
+  .sd-thread-head { min-width: 0; }
+}

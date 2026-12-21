@@ -34,3 +34,19 @@ describe("blocklist share of the findings", () => {
     expect(out.length).toBe(4);
   });
 });
+
+import { checkPhone } from "./bughunt";
+describe("phone layout check", () => {
+  it("names a case with a long unbroken word or no lines", () => {
+    const soc = { cases: [
+      { id: "TC-1", state: "Triaged", title: "SuperLongUnbrokenOrganisationNameHoldingsProprietaryLimitedSA breach", thread: [{ text: "ok" }] },
+      { id: "TC-2", state: "Triaged", title: "Fine", thread: [] },
+      { id: "TC-3", state: "Triaged", title: "Fine", thread: [{ text: "See https://example.com/a-very-long-link-that-is-allowed-to-wrap-anywhere-now" }] },
+    ] };
+    const f = checkPhone({ "soc.json": soc } as never)[0];
+    expect(f.ok).toBe(false);
+    expect(f.finding).toContain("TC-1");
+    expect(f.finding).toContain("TC-2 has no lines");
+    expect(f.finding).not.toContain("TC-3");
+  });
+});
