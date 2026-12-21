@@ -1,7 +1,7 @@
 /**
  * The ops side of the desk, built on Supabase every 15 minutes by the agent supervisor, from the live
  * data alone: the freshness guard over every data file and every agent, the pipeline ops panel
- * (ops.json), the data quality checks (quality.json), Buza's skeptic record (skeptic.json) and the
+ * (ops.json), the data quality checks (quality.json), Mandla's skeptic record (skeptic.json) and the
  * desk's running order (desk.json). These used to come from the old laptop pipeline.
  * Pure functions, shared word for word with the supervisor (scripts/sync_shared.sh).
  */
@@ -148,12 +148,12 @@ export function buildQuality(files: Record<string, Any>, fresh: ReturnType<typeo
   return { generated_at: now.toISOString(), passed: results.every((r) => r.passed), stale: fresh.files.filter((x) => !x.ok).map((x) => x.name), results };
 }
 
-/** skeptic.json: Buza's checklist and verdicts, from the latest attack refresh. */
+/** skeptic.json: Mandla's checklist and verdicts, from the latest attack refresh. */
 export function buildSkeptic(soc: Any, now: Date) {
   const fp = soc?.false_positives ?? {};
   const t = fp.this_refresh ?? {};
   return {
-    agent: "Buza", generated_at: now.toISOString(), from_refresh: soc?.attack_refreshed_at ?? soc?.generated_at ?? null,
+    agent: "Mandla", generated_at: now.toISOString(), from_refresh: soc?.attack_refreshed_at ?? soc?.generated_at ?? null,
     checklist: [
       { rule: "source_link", text: "Links its public source over https" },
       { rule: "source_live", text: "The source link answers" },

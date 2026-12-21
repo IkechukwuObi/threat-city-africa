@@ -1,7 +1,7 @@
-// The agent supervisor, owned by Lindela. It runs on its own pg_cron schedule (4, 19, 34 and 49
+// The agent supervisor, owned by Tumelo. It runs on its own pg_cron schedule (4, 19, 34 and 49
 // minutes past each hour), apart from the two refreshes, so it notices a refresh that never ran.
 // It reads every agent's heartbeats from agent_runs, flags any agent that missed its runs,
-// produced nothing or hit errors, opens or closes Lindela's health cases, and writes agents.json
+// produced nothing or hit errors, opens or closes Tumelo's health cases, and writes agents.json
 // for the admin page's status strip and the desk's one line. It keeps three days of heartbeats.
 
 import { agentCases, supervise, PLAN, RENAMED, type Beat } from "./agents.ts";
@@ -113,7 +113,7 @@ Deno.serve(async (req) => {
   const ops = buildOps(day, soc, sources, vj, scoreboard, now);
   const quality = buildQuality({ "events.json": latestEv, "news.json": news, "soc.json": soc }, fresh, now);
   const files: Record<string, unknown> = {
-    "agents.json": { ...sup, voice, metrics, langfuse, freshness: fresh, generated_at: at, by: "Lindela", schedule: "every 15 minutes, apart from the refreshes" },
+    "agents.json": { ...sup, voice, metrics, langfuse, freshness: fresh, generated_at: at, by: "Tumelo", schedule: "every 15 minutes, apart from the refreshes" },
     "ops.json": ops,
     "quality.json": quality,
     "skeptic.json": buildSkeptic(soc, now),

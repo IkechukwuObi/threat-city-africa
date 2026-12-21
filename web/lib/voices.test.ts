@@ -10,8 +10,8 @@ describe('agent voices', () => {
     for (const v of AGENT_VOICES) expect(KOKORO_VOICES).toContain(v.voice);
   });
   it('finds a voice by name, roster key or old name', () => {
-    expect(voiceOf('Khetha').voice).toBe('am_michael');
-    expect(voiceOf('sentinel').agent).toBe('Khetha');
+    expect(voiceOf('Kagiso').voice).toBe('am_michael');
+    expect(voiceOf('sentinel').agent).toBe('Kagiso');
     expect(voiceOf('Lungisa agent').agent).toBe('Johan');
   });
   it('reads the desk shorthand aloud and drops links', () => {
@@ -20,10 +20,10 @@ describe('agent voices', () => {
     expect(spoken('The SOC lead, from CISA KEV.')).toBe('The sock lead, from Sissa K E V.');
   });
   it('flags an open case line whose speaker has no voice', () => {
-    const soc = { cases: [{ id: 'c', state: 'Triaged', thread: [{ agent: 'Izwi' }, { agent: 'Nobody' }] }] };
-    const f = checkVoices(['Izwi'], soc, { engine: 'Kokoro 82M' });
+    const soc = { cases: [{ id: 'c', state: 'Triaged', thread: [{ agent: 'Thandi' }, { agent: 'Nobody' }] }] };
+    const f = checkVoices(['Thandi'], soc, { engine: 'Kokoro 82M' });
     expect(f.find((x) => /no voice of their own/.test(x.finding))?.ok).toBe(false);
-    expect(checkVoices(['Izwi'], { cases: [] }, { engine: 'Kokoro 82M' }).every((x) => x.ok)).toBe(true);
+    expect(checkVoices(['Thandi'], { cases: [] }, { engine: 'Kokoro 82M' }).every((x) => x.ok)).toBe(true);
   });
 });
 
@@ -46,9 +46,9 @@ describe("South African pronunciation", () => {
     expect(f.find((x) => x.finding.startsWith("No two agents share a voice"))?.ok).toBe(true);
   });
   it("respells names, places and words the way South Africans say them", () => {
-    expect(spoken("Lwazi and Siza checked Gqeberha, eThekwini and Gauteng.")).toBe("Lwahzee and Seezah checked Gheh-beh-rha, Eh-teh-kweenee and Howteng.");
+    expect(spoken("Michelle and Palesa checked Gqeberha, eThekwini and Gauteng.")).toBe("Michelle and Pah-leh-sah checked Gheh-beh-rha, Eh-teh-kweenee and Howteng.");
     expect(spoken("An Absa and Capitec lure in KwaZulu-Natal")).toBe("An Absah and Cappitek lure in Kwah-Zooloo Natahl");
-    expect(spoken("Izwi")).toBe("Eezwee");
+    expect(spoken("Thandi")).toBe("Taa-ndee");
   });
   it("gives every agent name a lexicon entry", () => {
     const words = new Set(SA_LEXICON.map((l) => l.word));
@@ -71,6 +71,6 @@ describe("ElevenLabs slot", () => {
     expect(f.find((x) => x.finding.startsWith("ElevenLabs slot ready for all 15"))?.ok).toBe(true);
   });
   it("keys clips by provider so a switch makes fresh clips", () => {
-    expect(clipKey("Izwi", "Hello.", "kokoro")).not.toBe(clipKey("Izwi", "Hello.", "elevenlabs"));
+    expect(clipKey("Thandi", "Hello.", "kokoro")).not.toBe(clipKey("Thandi", "Hello.", "elevenlabs"));
   });
 });

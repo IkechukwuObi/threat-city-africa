@@ -1,11 +1,11 @@
-// Siza, the technical help desk agent. Runs every 15 minutes on pg_cron (3, 18, 33 and 48 past) and
+// Palesa, the technical help desk agent. Runs every 15 minutes on pg_cron (3, 18, 33 and 48 past) and
 // looks after the rest of the system the way an on-call engineer would:
 //   0. the pulls themselves: attack data and news older than 30 minutes get their job re-run, and if
 //      that does not bring them back an SMS goes to the on-call phone (at most one per two hours);
 //   1. the schedule: every expected pg_cron job exists, is active and its last run succeeded;
 //   2. every job's agents: a job whose newest heartbeat is late gets re-run once;
 //   3. every live data file: one over an hour old has its writer re-run;
-//   4. feeds: a source Lindela calls failing gets one retry through its refresh;
+//   4. feeds: a source Tumelo calls failing gets one retry through its refresh;
 //   5. errors: a refresh that reported an error in the last two hours;
 //   6. the bug hunt: real defects in what the site shows. Empty or malformed files, totals that do
 //      not add up, raw HTML in titles, stories filed as breaches that are not about security, too few
@@ -15,7 +15,7 @@
 //      (what the SOC desk and city view actually render in visitors' browsers)
 //      reported in the last two hours (client_errors), grouped by message. Report only;
 //   8. screenshots: every two hours, Microlink's free service (no account, 50 a day) renders the home
-//      page on a desktop and on a phone. Siza keeps the pictures in Supabase storage for the admin
+//      page on a desktop and on a phone. Palesa keeps the pictures in Supabase storage for the admin
 //      page and flags a render that fails or comes back nearly blank. Report only.
 // It fixes only what is safe at runtime (re-run a job, put a job back on its schedule) and checks the
 // result after. It never changes code, secrets or billing and never deletes data. Anything it cannot
@@ -96,7 +96,7 @@ async function sendTwilio(text: string): Promise<string> {
   return r.ok ? "sent" : `Twilio answered ${r.status}`;
 }
 
-// At most two re-runs per run, so Siza stays inside the function's time limit; the rest waits 15 minutes.
+// At most two re-runs per run, so Palesa stays inside the function's time limit; the rest waits 15 minutes.
 let budget = 2;
 async function rerun(job: string, key: string): Promise<{ status: number; body: string }> {
   if (budget <= 0) return { status: 0, body: "re-run budget for this run used; tried again in 15 minutes" };
@@ -146,7 +146,7 @@ Deno.serve(async (req) => {
     const since2h = new Date(now() - 2 * 36e5).toISOString();
     const recentSms = await rest(`helpdesk_log?select=at&check_name=eq.sms&result=eq.fixed&at=gte.${since2h}&limit=1`).catch(() => []);
     if (!recentSms.length) {
-      const status = await sendSms(`Threat City: no fresh pull. ${stalePulls.join("; ")}. Siza re-ran the job and it did not recover. threat-city-africa.vercel.app/admin`).catch((e) => `failed: ${String(e).slice(0, 80)}`);
+      const status = await sendSms(`Threat City: no fresh pull. ${stalePulls.join("; ")}. Palesa re-ran the job and it did not recover. threat-city-africa.vercel.app/admin`).catch((e) => `failed: ${String(e).slice(0, 80)}`);
       log.push({ check_name: "sms", finding: "Pulls are stale after a re-run", action: "Sent an alert to the on-call phone", after_state: status, result: status === "sent" ? "fixed" : "not fixed" });
     }
   }
@@ -251,7 +251,7 @@ Deno.serve(async (req) => {
     log.push({ check_name: "duplicates", finding: "Could not check for duplicate cases", action: "None", after_state: String(e).slice(0, 160), result: "escalated", escalated: true });
   }
 
-  // 4. Feeds Lindela calls failing: one retry through their refresh.
+  // 4. Feeds Tumelo calls failing: one retry through their refresh.
   try {
     const src = (await rest("site_files?select=body&name=eq.sources.json"))[0]?.body;
     const failing = (src?.groups ?? []).flatMap((g: { name: string; items: { name: string; status: string; fails?: number; error?: string }[] }) => g.items.map((i) => ({ ...i, group: g.name }))).filter((i: { status: string }) => i.status === "failing");
@@ -437,7 +437,7 @@ Deno.serve(async (req) => {
     log.push({ check_name: "predict", finding: "Could not read the run history for trends", action: "None", after_state: String(e).slice(0, 160), result: "not fixed" });
   }
 
-  // 11. Learning: every problem Siza finds becomes a permanent entry in her registry. Each run she
+  // 11. Learning: every problem Palesa finds becomes a permanent entry in her registry. Each run she
   // marks whether it came back, so a problem that was fixed once is still watched for good.
   let registry: { key: string; check: string; finding: string; first_seen: string; last_seen: string; times: number; status: string }[] = [];
   try {
@@ -452,26 +452,26 @@ Deno.serve(async (req) => {
     }
     for (const e of registry) if (e.last_seen !== runAt && ran.has(e.check)) e.status = "clear, still watched";
     registry = registry.sort((a, b) => b.last_seen.localeCompare(a.last_seen)).slice(0, 300);
-    await rest("site_files?on_conflict=name", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify([{ name: "siza_registry.json", body: { agent: "Siza", updated_at: runAt, rule: "Every problem found is kept and re-checked on every run, even after it is fixed.", entries: registry }, generated_at: runAt, updated_at: runAt }]) });
+    await rest("site_files?on_conflict=name", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify([{ name: "siza_registry.json", body: { agent: "Palesa", updated_at: runAt, rule: "Every problem found is kept and re-checked on every run, even after it is fixed.", entries: registry }, generated_at: runAt, updated_at: runAt }]) });
   } catch { /* the registry is a record; the checks above already ran */ }
 
-  // The log, a summary file for the admin page, and Siza's own heartbeat.
+  // The log, a summary file for the admin page, and Palesa's own heartbeat.
   await rest("helpdesk_log", { method: "POST", headers: { Prefer: "return=minimal" }, // Every row carries the same keys: PostgREST refuses a batch whose rows differ ("All object keys
-  // must match"), which silently stopped Siza's log from 16:33 to 19:00 on 19 Dec.
+  // must match"), which silently stopped Palesa's log from 16:33 to 19:00 on 19 Dec.
   body: JSON.stringify(log.map((l) => ({ check_name: l.check_name, finding: l.finding, action: l.action, before_state: l.before_state ?? null, after_state: l.after_state ?? null, result: l.result, escalated: l.escalated ?? false, run_at: runAt }))) });
   const recent = await rest("helpdesk_log?select=at,check_name,finding,action,before_state,after_state,result,escalated&order=at.desc&limit=60");
   const fixed = log.filter((l) => l.result === "fixed").length, esc = log.filter((l) => l.escalated).length;
   const summary = esc ? `${fixed} fixed, ${esc} need${esc === 1 ? "s" : ""} you: ${log.filter((l) => l.escalated).map((l) => l.finding).join("; ")}` : fixed ? `${fixed} fixed, nothing needs you.` : "All checks passed, nothing to fix.";
   const finished = new Date().toISOString();
-  await rest("site_files?on_conflict=name", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify([{ name: "helpdesk.json", body: { agent: "Siza", role: "Technical help desk", schedule: "every 15 minutes, at 3, 18, 33 and 48 past", last_run: runAt, summary, fixed, escalated: esc, checks: log, recent, screens, briefing: { fixed: log.filter((l) => l.result === "fixed").map((l) => `${l.finding}: ${l.action}`), found: log.filter((l) => l.escalated && l.check_name !== "predict").map((l) => l.finding), predicted, needs_yes: log.filter((l) => l.escalated && /yes|Ike/.test(l.action)).map((l) => l.finding) }, handoff: esc ? { to: "Lindela", at: finished, items: log.filter((l) => l.escalated && l.check_name !== "predict").map((l) => `${l.check_name}: ${l.finding}`.slice(0, 200)), status: "Lindela owns each one as a health case on the desk until it clears." } : null, registry_size: registry.length, rules: "Fixes only runtime issues: re-runs a late job or a stale pull, puts a job back on its schedule, retries failing feeds. Texts the on-call phone when a pull stays stale. Hunts for real defects every run (empty files, totals that do not add up, raw HTML, mis-filed stories, a city view without headlines, agent lines that name details their record does not hold, pages down, front end errors) and flags them; it does not change code or data to fix them. Never changes code, secrets or billing, never deletes data. Escalates the rest." }, generated_at: finished, updated_at: finished }]) });
-  await rest("agent_runs", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify([{ agent: "Siza", refresh: "helpdesk", started_at: runAt, finished_at: finished, items: log.length, errors: esc, note: summary.slice(0, 300) }]) });
-  // Siza's own place on the agent desk: status and last run, refreshed in soc.json each time. Read
+  await rest("site_files?on_conflict=name", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify([{ name: "helpdesk.json", body: { agent: "Palesa", role: "Technical help desk", schedule: "every 15 minutes, at 3, 18, 33 and 48 past", last_run: runAt, summary, fixed, escalated: esc, checks: log, recent, screens, briefing: { fixed: log.filter((l) => l.result === "fixed").map((l) => `${l.finding}: ${l.action}`), found: log.filter((l) => l.escalated && l.check_name !== "predict").map((l) => l.finding), predicted, needs_yes: log.filter((l) => l.escalated && /yes|Ike/.test(l.action)).map((l) => l.finding) }, handoff: esc ? { to: "Tumelo", at: finished, items: log.filter((l) => l.escalated && l.check_name !== "predict").map((l) => `${l.check_name}: ${l.finding}`.slice(0, 200)), status: "Tumelo owns each one as a health case on the desk until it clears." } : null, registry_size: registry.length, rules: "Fixes only runtime issues: re-runs a late job or a stale pull, puts a job back on its schedule, retries failing feeds. Texts the on-call phone when a pull stays stale. Hunts for real defects every run (empty files, totals that do not add up, raw HTML, mis-filed stories, a city view without headlines, agent lines that name details their record does not hold, pages down, front end errors) and flags them; it does not change code or data to fix them. Never changes code, secrets or billing, never deletes data. Escalates the rest." }, generated_at: finished, updated_at: finished }]) });
+  await rest("agent_runs", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify([{ agent: "Palesa", refresh: "helpdesk", started_at: runAt, finished_at: finished, items: log.length, errors: esc, note: summary.slice(0, 300) }]) });
+  // Palesa's own place on the agent desk: status and last run, refreshed in soc.json each time. Read
   // fresh right before writing, so a refresh that ran meanwhile is kept.
   try {
     const soc = (await rest("site_files?select=body&name=eq.soc.json"))[0]?.body;
     if (soc && Array.isArray(soc.agents)) {
       const siza = {
-        name: "Siza",
+        name: "Palesa",
         role: "Technical help desk",
         action: `Ran ${log.length} checks at ${finished.slice(11, 16)} UTC: ${summary}`.slice(0, 280),
         at: finished,
@@ -479,7 +479,7 @@ Deno.serve(async (req) => {
         status: esc ? "needs you" : "ok",
         autonomy: { rank: 2, level: "act", scope: "Re-runs a late job or a stale pull and puts jobs back on their schedule; never changes code, secrets or billing." },
       };
-      const agents = soc.agents.filter((a: { name: string }) => a.name !== "Siza").concat([siza]);
+      const agents = soc.agents.filter((a: { name: string }) => a.name !== "Palesa").concat([siza]);
       await rest("site_files?name=eq.soc.json", { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ body: { ...soc, agents } }) });
     }
   } catch { /* the desk entry is a nicety; the log and heartbeat above already hold the run */ }

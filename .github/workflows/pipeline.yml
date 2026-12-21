@@ -60,7 +60,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python -m threatcity.feedback ../web/public/data
-      - name: Score Indaba against labelled headlines (once a day)
+      - name: Score Lerato against labelled headlines (once a day)
         working-directory: pipeline
         continue-on-error: true
         run: python -m threatcity.scoreboard ../web/public/data evals/sa_labels.jsonl

@@ -2,7 +2,7 @@
 
 Version: 2026-12-19.1. Every agent reads MISSION.md first, then its own card. Generated from web/lib/agents.ts (PLAN); a test keeps the two in step.
 
-## Vuna: Collects threat intelligence
+## Sipho: Collects threat intelligence
 
 - Does: attack-refresh: pulls the six attack lists, SANS ISC DShield and CISA KEV
 - Feeds: Pieter (raw rows to map)
@@ -11,37 +11,37 @@ Version: 2026-12-19.1. Every agent reads MISSION.md first, then its own card. Ge
 ## Pieter: Maps data to a common schema
 
 - Does: attack-refresh: turns raw list rows into one record per address
-- Feeds: Ndawo, Dumo, Lwazi (one record per address)
+- Feeds: Riaan, Craig, Michelle (one record per address)
 - Reads: MISSION.md, this card, CODEMAP.md and the files it uses
 
-## Ndawo: Adds geolocation and context
+## Riaan: Adds geolocation and context
 
 - Does: attack-refresh: places every address with DB-IP Lite
-- Feeds: Khaya and the map (places)
+- Feeds: Bongani and the map (places)
 - Reads: MISSION.md, this card, CODEMAP.md and the files it uses
 
-## Dumo: Statistical spike detection
+## Craig: Statistical spike detection
 
 - Does: attack-refresh: scores each finding against its baseline
-- Feeds: Khetha (spike scores)
+- Feeds: Kagiso (spike scores)
 - Reads: MISSION.md, this card, CODEMAP.md and the files it uses
 
-## Lwazi: Behavioural analytics
+## Michelle: Behavioural analytics
 
 - Does: attack-refresh: profiles the addresses behind each finding
-- Feeds: Khetha and the case story (behaviour profile)
+- Feeds: Kagiso and the case story (behaviour profile)
 - Reads: MISSION.md, this card, CODEMAP.md and the files it uses
 
-## Khetha: Scores and ranks risk
+## Kagiso: Scores and ranks risk
 
 - Does: attack-refresh: scores and ranks the findings
-- Feeds: Gcina (ranked findings and severity)
+- Feeds: Zanele (ranked findings and severity)
 - Reads: MISSION.md, this card, CODEMAP.md and the files it uses
 
-## Khaya: Hunts South African address space
+## Bongani: Hunts South African address space
 
 - Does: attack-refresh: counts South African addresses and their towns
-- Feeds: Gcina and the South Africa panel (towns and counts)
+- Feeds: Zanele and the South Africa panel (towns and counts)
 - Reads: MISSION.md, this card, CODEMAP.md and the files it uses
 
 ## Johan: Recommends containment
@@ -50,26 +50,26 @@ Version: 2026-12-19.1. Every agent reads MISSION.md first, then its own card. Ge
 - Feeds: the case and the business line (playbook)
 - Reads: MISSION.md, this card, CODEMAP.md and the files it uses
 
-## Indaba: Scouts the news and advisories
+## Lerato: Scouts the news and advisories
 
 - Does: desk-refresh: reads 20 news and advisory feeds
-- Feeds: Gcina, Buza and the headlines (news and advisories)
+- Feeds: Zanele, Mandla and the headlines (news and advisories)
 - Reads: MISSION.md, this card, CODEMAP.md and the files it uses
 
-## Gcina: Opens and tracks cases
+## Zanele: Opens and tracks cases
 
 - Does: attack-refresh: opens, moves and closes attack cases
 - Does: desk-refresh: opens, moves and closes breach cases
-- Feeds: Izwi, the handover and the human lane (cases)
+- Feeds: Thandi, the handover and the human lane (cases)
 - Reads: MISSION.md, this card, CODEMAP.md and the files it uses
 
-## Buza: Challenges every finding before it publishes
+## Mandla: Challenges every finding before it publishes
 
 - Does: attack-refresh: checks each finding against its feed
-- Feeds: Gcina and Izwi (pass, cap or hold on each finding)
+- Feeds: Zanele and Thandi (pass, cap or hold on each finding)
 - Reads: MISSION.md, this card, CODEMAP.md and the files it uses
 
-## Izwi: Presents the briefing
+## Thandi: Presents the briefing
 
 - Does: attack-refresh: writes the case briefs and the SOC Lead line
 - Does: voice-render: checks every agent has its own open source voice and publishes the voice list
@@ -80,17 +80,17 @@ Version: 2026-12-19.1. Every agent reads MISSION.md first, then its own card. Ge
 
 - Does: attack-refresh: runs the consistency check on every agent line
 - Does: desk-refresh: runs the consistency check on every agent line
-- Feeds: Lindela and Siza (lines that disagree with the data)
+- Feeds: Tumelo and Palesa (lines that disagree with the data)
 - Reads: MISSION.md, this card, CODEMAP.md and the files it uses
 
-## Lindela: Pipeline health analyst
+## Tumelo: Pipeline health analyst
 
 - Does: attack-refresh: checks the attack sources and opens health cases
 - Does: desk-refresh: checks the news sources and opens health cases
-- Feeds: Siza and the health strip (health cases)
+- Feeds: Palesa and the health strip (health cases)
 - Reads: MISSION.md, this card, CODEMAP.md and the files it uses
 
-## Siza: Technical help desk
+## Palesa: Technical help desk
 
 - Does: helpdesk: checks pulls, schedules, data and feeds every 15 minutes and fixes what is safe to fix
 - Feeds: Ike (Fixed, Found, Predicted, Needs your yes)
@@ -99,5 +99,5 @@ Version: 2026-12-19.1. Every agent reads MISSION.md first, then its own card. Ge
 ## Bug hunters
 
 - Does: hunts real defects end to end (empty files, totals that do not add up, agent lines that name details their record does not hold, pages down).
-- Feeds: Siza's registry and the standup.
+- Feeds: Palesa's registry and the standup.
 - Reads: full code (technical agent).

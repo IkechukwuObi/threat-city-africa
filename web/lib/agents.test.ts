@@ -11,9 +11,9 @@ const all = (minutes: number, items = 10): Beat[] =>
 
 describe("heartbeats", () => {
   it("writes one row per agent on a refresh, and flags an agent with no count", () => {
-    const b = beatsFor("desk-refresh", ago(1), ago(0), { Indaba: { items: 108 }, Gcina: { items: 4 }, Sarah: { items: 10 } });
-    expect(b.map((x) => x.agent)).toEqual(["Indaba", "Gcina", "Sarah", "Lindela"]);
-    expect(b.find((x) => x.agent === "Lindela")).toMatchObject({ items: 0, errors: 1, note: "no count reported" });
+    const b = beatsFor("desk-refresh", ago(1), ago(0), { Lerato: { items: 108 }, Zanele: { items: 4 }, Sarah: { items: 10 } });
+    expect(b.map((x) => x.agent)).toEqual(["Lerato", "Zanele", "Sarah", "Tumelo"]);
+    expect(b.find((x) => x.agent === "Tumelo")).toMatchObject({ items: 0, errors: 1, note: "no count reported" });
   });
 });
 
@@ -28,21 +28,21 @@ describe("supervisor", () => {
     const runs = all(5).filter((r) => r.refresh !== "attack-refresh").concat(all(50).filter((r) => r.refresh === "attack-refresh"));
     runs.push({ agent: "attack-refresh", refresh: "attack-refresh", started_at: ago(21), finished_at: ago(20), items: 0, errors: 1, note: "no attack list answered" });
     const s = supervise(runs, now);
-    const vuna = s.agents.find((a) => a.agent === "Vuna")!;
+    const vuna = s.agents.find((a) => a.agent === "Sipho")!;
     expect(vuna.status).toBe("late");
     expect(vuna.note).toContain("missed 2 runs");
     expect(vuna.note).toContain("no attack list answered");
-    expect(s.agents.find((a) => a.agent === "Indaba")!.status).toBe("on schedule");
+    expect(s.agents.find((a) => a.agent === "Lerato")!.status).toBe("on schedule");
   });
 
   it("catches an agent that never ran, one that produced nothing, and one with errors", () => {
     const runs = all(5).filter((r) => r.agent !== "Pieter");
-    runs.find((r) => r.agent === "Khetha")!.items = 0;
-    runs.find((r) => r.agent === "Indaba")!.errors = 2;
+    runs.find((r) => r.agent === "Kagiso")!.items = 0;
+    runs.find((r) => r.agent === "Lerato")!.errors = 2;
     const s = supervise(runs, now);
     expect(s.agents.find((a) => a.agent === "Pieter")!.status).toBe("never ran");
-    expect(s.agents.find((a) => a.agent === "Khetha")!.status).toBe("produced nothing");
-    expect(s.agents.find((a) => a.agent === "Indaba")!.status).toBe("errors");
+    expect(s.agents.find((a) => a.agent === "Kagiso")!.status).toBe("produced nothing");
+    expect(s.agents.find((a) => a.agent === "Lerato")!.status).toBe("errors");
     expect(s.ok).toBe(false);
   });
 
@@ -52,7 +52,7 @@ describe("supervisor", () => {
     expect(supervise(runs, now).agents.find((a) => a.agent === "Johan")!.status).toBe("on schedule");
   });
 
-  it("opens a health case for Lindela, then closes it when the agent is back", () => {
+  it("opens a health case for Tumelo, then closes it when the agent is back", () => {
     const bad = supervise(all(5).filter((r) => r.agent !== "Pieter"), now);
     const s1 = agentCases({ groups: [1], cases: [], seq: {} }, bad, now);
     expect(s1.cases[0]).toMatchObject({ key: "agent:Pieter:attack-refresh", state: "Open", severity: "high" });

@@ -8,11 +8,11 @@ no key the step says so and does nothing, so the pipeline runs the same without 
 Each refresh writes:
 - pipeline_runs: one row, with the quality verdict and the commit it ran
 - sources: every feed and outlet, once (upserted by name)
-- events: each finding once by its key, first and last seen kept, with Buza's verdict and checks
+- events: each finding once by its key, first and last seen kept, with Mandla's verdict and checks
 - event_snapshots: each finding's severity, score and count this refresh, for trends
 - country_activity: Africa plus the 30 busiest countries this refresh
 - news_items: each story once by its key
-- quality_results: every data test, every freshness check and Buza's verdict on each finding
+- quality_results: every data test, every freshness check and Mandla's verdict on each finding
 Then prune_history() keeps the free tier small (90 days per refresh, 60 days of checks).
 """
 
@@ -164,7 +164,7 @@ def build_rows(data_dir: Path, now: datetime) -> dict:
         "notes": ("stale: " + ", ".join(quality["stale"])) if quality.get("stale") else None,
     }
     event_rows = [ev_row(e, (e.get("checks") or {}).get("verdict") or "pass") for e in evs]
-    # Held findings are stored with their verdict, so the record shows what Buza stopped.
+    # Held findings are stored with their verdict, so the record shows what Mandla stopped.
     raw = {e["id"] for e in evs}
     for hid, h in held.items():
         if hid not in raw and hid in verdicts:

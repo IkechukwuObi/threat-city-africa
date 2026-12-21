@@ -189,7 +189,7 @@ export default function SocPanel({
       ) : tab === 'fp' ? (
         <div className="soc-approvals">
           <p className="soc-filter">
-            What Buza held back or capped, and cases closed as noise.
+            What Mandla held back or capped, and cases closed as noise.
             {soc.false_positives
               ? ` This refresh: ${soc.false_positives.this_refresh.held_or_capped} of ${soc.false_positives.this_refresh.checked} findings held or capped.`
               : ''}

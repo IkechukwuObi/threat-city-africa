@@ -147,7 +147,7 @@ export default function AdminPanel({ onBack }: { onBack?: () => void } = {}) {
   }, [sentAt, blockedUntil]);
 
   // Nothing on this page loads until the owner's session is verified: the agent record, the source
-  // health and Siza's log are read with the session token, and the database answers only to it.
+  // health and Palesa's log are read with the session token, and the database answers only to it.
   const [verified, setVerified] = useState(false);
   useEffect(() => {
     if (!verified || !token) return;
@@ -384,7 +384,7 @@ export default function AdminPanel({ onBack }: { onBack?: () => void } = {}) {
       {verified && <div className="adm-card"><VoiceTest /></div>}
       {verified && desk && (
         <section className="adm-card" aria-label="Help desk">
-          <h2>Siza, technical help desk</h2>
+          <h2>Palesa, technical help desk</h2>
           <p className={desk.escalated ? 'adm-bad' : 'adm-ok'}>Last run {sast(desk.last_run)} SAST: {desk.summary}</p>
           <p className="adm-sub">{desk.rules} Runs {desk.schedule}.</p>
           {desk.handoff && (
@@ -424,7 +424,7 @@ export default function AdminPanel({ onBack }: { onBack?: () => void } = {}) {
                   <figure key={sh.path}>
                     {sh.bytes > 0 ? (
                       // eslint-disable-next-line @next/next/no-img-element
-                      <img src={`${URL_}/storage/v1/object/public/siza-screens/${sh.path}?t=${encodeURIComponent(desk.screens!.taken_at)}`} alt={`${sh.view}, as Siza saw it`} loading="lazy" />
+                      <img src={`${URL_}/storage/v1/object/public/siza-screens/${sh.path}?t=${encodeURIComponent(desk.screens!.taken_at)}`} alt={`${sh.view}, as Palesa saw it`} loading="lazy" />
                     ) : null}
                     <figcaption className={sh.ok ? 'adm-ok' : 'adm-bad'}>{sh.view}: {sh.note}</figcaption>
                   </figure>
@@ -451,7 +451,7 @@ export default function AdminPanel({ onBack }: { onBack?: () => void } = {}) {
                   Worked out by the supervisor from every run it logged, at {sast(m.at ?? agents.at)} SAST.
                 </p>
                 <div className="adm-lf-kpis">
-                  <div><b>{pct(m.quality.buza_pass_rate)}</b><span>of Buza&apos;s checks passed in the latest refresh</span></div>
+                  <div><b>{pct(m.quality.buza_pass_rate)}</b><span>of Mandla&apos;s checks passed in the latest refresh</span></div>
                   <div><b>{pct(m.quality.consistency)}</b><span>of lines matched when Sarah read the site back</span></div>
                 </div>
                 <div className="adm-lf-charts">
@@ -603,7 +603,7 @@ type Helpdesk = {
   handoff?: { to: string; at: string; items: string[]; status: string } | null;
 };
 
-/** What each of Siza's checks covers, in plain English. */
+/** What each of Palesa's checks covers, in plain English. */
 const COVERS: Record<string, string> = {
   schedule: 'Every job ran on its timetable, and any late job was started again',
   pull: 'The attack feeds and the news were pulled in the last 30 minutes',

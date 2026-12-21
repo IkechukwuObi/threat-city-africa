@@ -3,9 +3,9 @@
 // Runs every 15 minutes from pg_cron through pg_net. While GitHub Actions is unavailable it keeps
 // the desk live from the news side: it reads every news, advisory and breach feed, turns breach
 // headlines into findings (one per incident across outlets), opens and moves their cases on
-// evidence, applies the human analyst's decisions, and lets Lindela, the pipeline health analyst,
+// evidence, applies the human analyst's decisions, and lets Tumelo, the pipeline health analyst,
 // record each source's health. The attack feeds (blocklists, DShield, CISA KEV) still need the
-// Python pipeline; their last snapshot is kept as it is and Lindela says so.
+// Python pipeline; their last snapshot is kept as it is and Tumelo says so.
 //
 // Mirrors pipeline/threatcity/feeds/news.py, breaches.py, soc.py (evidence rules) and lindela.py.
 
@@ -108,7 +108,7 @@ async function parse(xml: string, outlet: string, origin: string, filtered: bool
     const age = (+now - +when) / 3600e3;
     if (age > keep || age < -2) continue;
     let summary = text(tag(b, "description") ?? tag(b, "summary") ?? tag(b, "content"));
-    // "A breach of contract" is not a cyber story, and opinion columns are not news (Siza caught a
+    // "A breach of contract" is not a cyber story, and opinion columns are not news (Palesa caught a
     // rail opinion piece filed as cyber because its summary said "breach of contract").
     const blob = `${title} ${summary}`.replace(/\bbreach(?:es)? of (?:contract|duty|trust|promise|the peace)\b/gi, "");
     if (filtered && !SECURITY.test(blob)) continue;
@@ -156,7 +156,7 @@ const LEAK = /\b(data breach|breach(?:ed|es)?|data leak|leak(?:ed|s)?|ransomware
 const VULN_ONLY = /\b(exploit\w*|vulnerab\w*|flaw|cve-\d+|patch\w*|zero[- ]day|worm|botnet|malware campaign)\b/i;
 const isIncident = (n: Item) => {
   if (n.outlet === "Have I Been Pwned") return true;
-  // "A breach of contract" in the summary is not a data breach (Siza caught one filed as a breach).
+  // "A breach of contract" in the summary is not a data breach (Palesa caught one filed as a breach).
   const blob = `${n.title} ${n.summary}`.replace(/\bbreach(?:es)? of (?:contract|duty|trust|promise|the peace)\b/gi, "");
   if (!BREACH.test(blob) || NOT_INCIDENT.test(n.title)) return false;
   // The headline itself has to name an attack or a leak. A column that only mentions breaches in
@@ -215,12 +215,12 @@ async function breachFindings(items: Item[]) {
       detail: `${lead.outlet} reports: ${lead.summary || lead.title}` + (others.length ? ` Also reported by ${others.join(", ")}.` : ""),
       summary: lead.summary, source_name: lead.outlet, source_url: lead.url, single_source: single,
       evidence: official ? "Official notice" : "News report",
-      // Buza's three checks on a breach: the source link is https, two outlets or an official notice
+      // Mandla's three checks on a breach: the source link is https, two outlets or an official notice
       // confirm it, and an organisation is named only when the headline names one.
-      checks: ((list: boolean[]) => ({ by: "Buza", verdict: list.every(Boolean) ? "pass" : "capped", passed: list.filter(Boolean).length, total: list.length, sources: outlets }))([
+      checks: ((list: boolean[]) => ({ by: "Mandla", verdict: list.every(Boolean) ? "pass" : "capped", passed: list.filter(Boolean).length, total: list.length, sources: outlets }))([
         String(lead.url).startsWith("https://"), !single, !org || lead.title.toLowerCase().includes(String(org).toLowerCase()),
       ]),
-      analysis: { confidence: n >= 2 || official ? "high" : "medium", signals: [{ agent: "Indaba", finding: `Reported by ${n} outlet${n === 1 ? "" : "s"}: ${outlets.join(", ")}.` }], action: "If you are a customer of the organisation named, change your password there and watch for phishing that uses the leak." },
+      analysis: { confidence: n >= 2 || official ? "high" : "medium", signals: [{ agent: "Lerato", finding: `Reported by ${n} outlet${n === 1 ? "" : "s"}: ${outlets.join(", ")}.` }], action: "If you are a customer of the organisation named, change your password there and watch for phishing that uses the leak." },
     });
   }
   return out.sort((a, b) => b.score - a.score);
@@ -228,7 +228,7 @@ async function breachFindings(items: Item[]) {
 
 // ---------- soc.py, the evidence rules for breach cases ----------
 type Case = Record<string, any>;
-const TITLE: Record<string, string> = { Gcina: "Case Manager, Gcina", Khetha: "Tier 1 Triage, Khetha", Khaya: "Tier 2 Hunter, Khaya", Johan: "Response, Johan", Izwi: "SOC Manager, Izwi", Indaba: "Threat Intel, Indaba", Buza: "Verification, Buza", Martin: "Human analyst, Martin" };
+const TITLE: Record<string, string> = { Zanele: "Case Manager, Zanele", Kagiso: "Tier 1 Triage, Kagiso", Bongani: "Tier 2 Hunter, Bongani", Johan: "Response, Johan", Thandi: "SOC Manager, Thandi", Lerato: "Threat Intel, Lerato", Mandla: "Verification, Mandla", Martin: "Human analyst, Martin" };
 const PLAYBOOK = { name: "Advisory: reported breach", steps: [
   "Reset passwords that staff reused on the breached service, turn on multi factor sign-in there, and warn staff that phishing may use the leaked data.",
   "Under POPIA section 22, a confirmed compromise of personal data must be reported to the Information Regulator and to the people affected.",
@@ -241,12 +241,12 @@ function breachAdvisory(e: any) {
   if ((e?.outlets ?? []).includes("Have I Been Pwned")) steps.push("Check your organisation's email domain against the breach at https://haveibeenpwned.com/DomainSearch.");
   return { name: `Advisory: reported breach${org ? ` at ${org}` : ""}`, steps: [...steps, ...PLAYBOOK.steps] };
 }
-const OWNER: Record<string, string> = { New: "Gcina", Triaged: "Khetha", Investigating: "Khaya", "Response recommended": "Johan", Monitoring: "Gcina", Closed: "Gcina" };
+const OWNER: Record<string, string> = { New: "Zanele", Triaged: "Kagiso", Investigating: "Bongani", "Response recommended": "Johan", Monitoring: "Zanele", Closed: "Zanele" };
 const NEXT: Record<string, [string | null, string]> = {
-  Triaged: ["Khaya", "Investigate only when new evidence arrives: a second outlet, an official notice or a higher severity."],
+  Triaged: ["Bongani", "Investigate only when new evidence arrives: a second outlet, an official notice or a higher severity."],
   Investigating: ["Johan", "Recommend a response when it is high, more than one source agrees, and an official notice or several outlets confirm it."],
-  "Response recommended": ["Izwi", "The SOC Manager pre-approves; a human gives the final yes before it moves on."],
-  Monitoring: ["Gcina", "Close once no outlet carries it for two refreshes; a human can also close it with a reason."],
+  "Response recommended": ["Thandi", "The SOC Manager pre-approves; a human gives the final yes before it moves on."],
+  Monitoring: ["Zanele", "Close once no outlet carries it for two refreshes; a human can also close it with a reason."],
   Closed: [null, "No further action."],
 };
 const STAGES = ["New", "Triaged", "Investigating", "Response recommended", "Monitoring", "Closed"];
@@ -266,7 +266,7 @@ function caseId(seq: Record<string, number>, now: Date) {
 }
 function finishCase(c: Case, e: any) {
   const [na, ns] = NEXT[c.state] ?? [null, ""];
-  c.owner = OWNER[c.state] ?? "Gcina"; c.next_agent = na; c.next_step = ns;
+  c.owner = OWNER[c.state] ?? "Zanele"; c.next_agent = na; c.next_step = ns;
   c.stage = Math.max(0, STAGES.indexOf(c.state)); c.queue_state = QUEUE[c.state] ?? c.state;
   c.tier = c.state === "Closed" ? null : TIER[c.state] ?? null; c.playbook = breachAdvisory(e);
   c.history = c.history.slice(-8); c.thread = (c.thread ?? []).slice(-12);
@@ -308,7 +308,7 @@ function breachCases(prev: Case[], seqIn: Record<string, number>, found: any[], 
     // is merged away (closed and kept in the archive under the first case's story).
     if (c.state !== "Closed") {
       c.close_reason = `Merged into ${had.id}, the same story`;
-      step(c, "Closed", "Gcina", `Merged into ${had.id}: the same story, so its updates carry on in that case.`, at);
+      step(c, "Closed", "Zanele", `Merged into ${had.id}: the same story, so its updates carry on in that case.`, at);
       c.updated_at = at; tally.merged++;
     }
     c.story_of = had.id;
@@ -323,7 +323,7 @@ function breachCases(prev: Case[], seqIn: Record<string, number>, found: any[], 
     // A case Martin closed stays closed unless the story grew (more outlets than before).
     if (c && c.state === "Closed" && !c.story_of && (c.close_reason?.startsWith("Closed by the human analyst") ? e.metric > (c.metric ?? 1) : true)) {
       c.returns = (c.returns ?? 0) + 1; c.missed = 0; c.close_reason = undefined;
-      step(c, "Triaged", "Indaba", `Back in the news: ${e.source_name} reports it again. Same story, so it carries on in this case, not a new one.`, at);
+      step(c, "Triaged", "Lerato", `Back in the news: ${e.source_name} reports it again. Same story, so it carries on in this case, not a new one.`, at);
       tally.reopened++;
     }
     // Martin closed it and the story has not grown: it stays closed, and no new case opens for it.
@@ -331,9 +331,9 @@ function breachCases(prev: Case[], seqIn: Record<string, number>, found: any[], 
     if (c && c.state === "Closed" && c.story_of) c = undefined;
     if (!c || c.state === "Closed") {
       c = { id: caseId(seq, now), event_id: e.id, title: e.title, severity: e.severity, place: e.country ?? "Global", opened_at: at, missed: 0, rules: "evidence-1", history: [], thread: [] };
-      step(c, "New", "Indaba", `${e.source_name} reports a breach: ${e.title}.`, at);
+      step(c, "New", "Lerato", `${e.source_name} reports a breach: ${e.title}.`, at);
       c.thread[c.thread.length - 1].cite = { label: `Report: ${e.source_name}`, url: e.source_url, at };
-      step(c, "Triaged", "Khetha", `Scored ${Math.round(e.score)}, ${e.severity}. ${e.single_source ? "One outlet so far, so it stays capped until a second source confirms it." : `Already confirmed by ${e.metric} outlets.`}`, at);
+      step(c, "Triaged", "Kagiso", `Scored ${Math.round(e.score)}, ${e.severity}. ${e.single_source ? "One outlet so far, so it stays capped until a second source confirms it." : `Already confirmed by ${e.metric} outlets.`}`, at);
       c.organisation = e.organisation ?? null;
       c.story = e.id;
       keep1(c); cases.push(c); tally.opened++;
@@ -350,11 +350,11 @@ function breachCases(prev: Case[], seqIn: Record<string, number>, found: any[], 
       const d = decisions[c.id] && decisions[c.id].at > (c.decided_at ?? "") ? decisions[c.id] : null;
       if (d) c.decided_at = d.at;
       if (c.state === "Triaged" && (ev.length || (legs && e.iso2 === "ZA"))) {
-        step(c, "Investigating", "Khaya", `Moved to investigating: ${ev.length ? ev.join("; ") : "more than one source confirms it and it concerns South Africa"}.`, at); tally.advanced++;
+        step(c, "Investigating", "Bongani", `Moved to investigating: ${ev.length ? ev.join("; ") : "more than one source confirms it and it concerns South Africa"}.`, at); tally.advanced++;
       } else if (c.state === "Investigating" && e.severity === "high" && legs) {
         step(c, "Response recommended", "Johan", `I recommended a response because it is high and ${e.evidence === "Official notice" ? "an official notice confirms it" : `${e.metric} outlets report it`}.`, at, "action");
         c.approval = { needs: "human", status: "waiting", why: ["it is containment on a Sev 2 case"], since: at };
-        step(c, "Response recommended", "Izwi", "Pre-approved. A human analyst gives the final yes, because it is containment on a Sev 2 case.", at, "approval");
+        step(c, "Response recommended", "Thandi", "Pre-approved. A human analyst gives the final yes, because it is containment on a Sev 2 case.", at, "approval");
         tally.advanced++;
       } else if (d) {
         const note = (d.note ?? "").trim();
@@ -362,7 +362,7 @@ function breachCases(prev: Case[], seqIn: Record<string, number>, found: any[], 
         else if (d.decision === "send_back" && c.state === "Response recommended") { c.approval = { ...c.approval, status: "sent back", by: "Martin", at: d.at, note }; step(c, "Investigating", "Martin", `Sent back by the human analyst${note ? `: ${note}` : "."} More evidence needed.`, at, "approval"); }
         else if (d.decision === "close") { c.close_reason = `Closed by the human analyst: ${note || "no reason given"}`; step(c, "Closed", "Martin", c.close_reason + ".", at); tally.closed++; }
       }
-      if (c.severity !== e.severity) { c.history.push({ at, state: c.state, agent: "Khetha", note: `Severity changed from ${c.severity} to ${e.severity}.` }); c.severity = e.severity; }
+      if (c.severity !== e.severity) { c.history.push({ at, state: c.state, agent: "Kagiso", note: `Severity changed from ${c.severity} to ${e.severity}.` }); c.severity = e.severity; }
     }
     c.title = e.title; c.updated_at = at; c.metric = e.metric; c.score = Math.round(e.score); c.place = e.country ?? "Global";
     if (e.organisation && !c.organisation) c.organisation = e.organisation;
@@ -370,7 +370,7 @@ function breachCases(prev: Case[], seqIn: Record<string, number>, found: any[], 
   for (const c of cases) {
     if (live.has(c.event_id) || c.state === "Closed") continue;
     c.missed = (c.missed ?? 0) + 1;
-    if (c.missed >= 8) { c.close_reason = "No outlet has carried it for two hours"; step(c, "Closed", "Gcina", "Closed: no outlet has carried it for two hours. If the story comes back, it reopens in this same case.", at); c.updated_at = at; tally.closed++; }
+    if (c.missed >= 8) { c.close_reason = "No outlet has carried it for two hours"; step(c, "Closed", "Zanele", "Closed: no outlet has carried it for two hours. If the story comes back, it reopens in this same case.", at); c.updated_at = at; tally.closed++; }
   }
   // Closed cases stay on the desk for 24 hours, and are remembered for a week so a story that comes
   // back reopens its own case. Merged copies are dropped once the archive holds them.
@@ -400,8 +400,8 @@ function lindela(prev: any, status: any[], news: any, now: Date, attackAt: strin
   const open = new Map<string, any>((prev?.cases ?? []).filter((c: any) => c.state === "Open").map((c: any) => [c.key ?? (c.source ? `source:${c.source}` : `case:${c.id}`), c]));
   const closed = (prev?.cases ?? []).filter((c: any) => c.state === "Closed");
   const newId = () => { const d = at.slice(0, 10).replace(/-/g, ""); seq[d] = (seq[d] ?? 0) + 1; return `HC-${d}-${String(seq[d]).padStart(3, "0")}`; };
-  const openCase = (key: string, title: string, severity: string, note: string) => open.set(key, { id: newId(), key, title, severity, state: "Open", opened_at: at, updated_at: at, owner: "Lindela", history: [{ at, agent: "Lindela", state: "Open", note }] });
-  const closeCase = (key: string, reason: string) => { const c = open.get(key); if (!c) return; c.state = "Closed"; c.close_reason = reason; c.updated_at = at; c.history.push({ at, agent: "Lindela", state: "Closed", note: `Closed: ${reason}.` }); closed.push(c); open.delete(key); };
+  const openCase = (key: string, title: string, severity: string, note: string) => open.set(key, { id: newId(), key, title, severity, state: "Open", opened_at: at, updated_at: at, owner: "Tumelo", history: [{ at, agent: "Tumelo", state: "Open", note }] });
+  const closeCase = (key: string, reason: string) => { const c = open.get(key); if (!c) return; c.state = "Closed"; c.close_reason = reason; c.updated_at = at; c.history.push({ at, agent: "Tumelo", state: "Closed", note: `Closed: ${reason}.` }); closed.push(c); open.delete(key); };
   for (const [name, s] of Object.entries<any>(state)) {
     const key = `source:${name}`;
     if (s.status === "failing" && !open.has(key)) openCase(key, `${name} feed failing`, "medium", `Opened: no answer on ${s.consecutive_failures} refreshes in a row (${s.last_error ?? "no answer"}). The desk carries on without it.`);
@@ -428,7 +428,7 @@ function lindela(prev: any, status: any[], news: any, now: Date, attackAt: strin
   const openList = [...open.values()];
   return {
     generated_at: at, run_at: prev?.run_at ?? at, desk_refreshed_at: at, runner: "Supabase Edge Function",
-    agent: { name: "Lindela", role: "Pipeline health analyst", action: `Checked ${Object.keys(state).length} sources: ${counts.healthy ?? 0} healthy, ${counts.quiet ?? 0} quiet, ${bad.length} failing${bad.length ? ` (${bad.join(", ")})` : ""}; ${openList.length} health case${openList.length === 1 ? "" : "s"} open.` },
+    agent: { name: "Tumelo", role: "Pipeline health analyst", action: `Checked ${Object.keys(state).length} sources: ${counts.healthy ?? 0} healthy, ${counts.quiet ?? 0} quiet, ${bad.length} failing${bad.length ? ` (${bad.join(", ")})` : ""}; ${openList.length} health case${openList.length === 1 ? "" : "s"} open.` },
     groups, counts, refresh: prev?.refresh ?? { previous: null, gap_minutes: null },
     cases: [...openList, ...closed.filter((c: any) => +now - +new Date(c.updated_at) <= 48 * 3600e3).slice(-10).reverse()],
     seq, state: { ...(prev?.state ?? {}), sources: state },
@@ -491,10 +491,10 @@ async function main(req: Request): Promise<Response> {
   const news = { fetched_at: at, items: [...za.slice(0, Math.max(MAX_ITEMS / 2, MAX_ITEMS - world.length)), ...world].slice(0, MAX_ITEMS), feeds: status, runner: "Supabase Edge Function" };
 
   const [events, soc, sources, latest, dec, prevInc, prevClosed, help] = await Promise.all([readFile("events.json"), readFile("soc.json"), readFile("sources.json"), readFile("latest.json"), decisions(), readFile("incidents.json"), readFile("closed_cases.json"), readFile("helpdesk.json")]);
-  // Running incidents: Indaba adds every new report on each open one, and opens one when two outlets
+  // Running incidents: Lerato adds every new report on each open one, and opens one when two outlets
   // report an attack on the same South African organisation.
   const inc = trackIncidents((prevInc?.incidents ?? []) as Incident[], uniq, now);
-  // The accuracy scoreboard: Indaba's South Africa tag against the labelled real headlines.
+  // The accuracy scoreboard: Lerato's South Africa tag against the labelled real headlines.
   const sb = scoreboard(now);
   const found = await breachFindings(uniq);
   const ev = events ?? { events: [], headline: [] };
@@ -509,7 +509,7 @@ async function main(req: Request): Promise<Response> {
   // Blocklist and scanning items stay at or under a third of the findings (Ike's rule).
   ev.events = capNoise(ev.events, [...(ev.headline ?? []), ...cases.filter((c: Case) => c.state !== "Closed").map((c: Case) => c.event_id)]);
   const approvals = [...(s0.approvals ?? []).filter((a: any) => !cases.some((c: Case) => c.id === a.case && (c.event_id ?? "").startsWith("breach-"))),
-    ...cases.filter((c: Case) => (c.event_id ?? "").startsWith("breach-") && c.approval && c.state !== "Closed").map((c: Case) => ({ case: c.id, title: c.title, severity: c.severity, agent: "Johan", action: PLAYBOOK.steps[0], pre_approved_by: "Izwi", needs: "human", why_human: c.approval.why, decision: c.approval.status, decided_by: c.approval.by ?? null, decided_at: c.approval.at ?? null, decision_note: c.approval.note ?? null, status: c.approval.status === "waiting" ? "Pre-approved by the SOC Manager, waiting for the human analyst" : c.approval.status === "approved" ? "Approved by Martin" : "Sent back by the human analyst for more evidence", since: c.approval.since }))];
+    ...cases.filter((c: Case) => (c.event_id ?? "").startsWith("breach-") && c.approval && c.state !== "Closed").map((c: Case) => ({ case: c.id, title: c.title, severity: c.severity, agent: "Johan", action: PLAYBOOK.steps[0], pre_approved_by: "Thandi", needs: "human", why_human: c.approval.why, decision: c.approval.status, decided_by: c.approval.by ?? null, decided_at: c.approval.at ?? null, decision_note: c.approval.note ?? null, status: c.approval.status === "waiting" ? "Pre-approved by the SOC Manager, waiting for the human analyst" : c.approval.status === "approved" ? "Approved by Martin" : "Sent back by the human analyst for more evidence", since: c.approval.since }))];
   const order: Record<string, number> = { critical: 0, high: 1, medium: 2 };
   cases.sort((a: Case, b: Case) => Number(a.state === "Closed") - Number(b.state === "Closed") || (order[a.severity] ?? 3) - (order[b.severity] ?? 3) || a.opened_at.localeCompare(b.opened_at));
   const openN = cases.filter((c: Case) => c.state !== "Closed").length;
@@ -517,31 +517,31 @@ async function main(req: Request): Promise<Response> {
   // Before the first run there is no sources.json in the warehouse: start from the copy built into the site.
   const prevSources = sources ?? await fetch(`${SITE}/data/sources.json`, { headers: { "User-Agent": UA } }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
   // The same consistency check as the attack refresh: every agent line rebuilt from the cases, then
-  // read back against them, and Lindela opens a health case for any line that still disagrees.
+  // read back against them, and Tumelo opens a health case for any line that still disagrees.
   const consistency = finishDesk(socOut, ev, latest, { "Cases and news": at, "Attack data": latest?.generated_at ?? null }, now);
-  // Siza hands Lindela what she could not fix; Lindela owns it as a health case until it clears.
+  // Palesa hands Tumelo what she could not fix; Tumelo owns it as a health case until it clears.
   const src = sizaHandoff(healthCases(lindela(prevSources, status, news, now, latest?.generated_at ?? null), consistency, now), help, now);
-  const files: Record<string, any> = { "news.json": news, "events.json": ev, "soc.json": socOut, "incidents.json": { generated_at: at, by: "Indaba", rule: "Pinned while reports keep coming; closes after 14 days with no new report.", incidents: inc.incidents }, "scoreboard.json": sb };
+  const files: Record<string, any> = { "news.json": news, "events.json": ev, "soc.json": socOut, "incidents.json": { generated_at: at, by: "Lerato", rule: "Pinned while reports keep coming; closes after 14 days with no new report.", incidents: inc.incidents }, "scoreboard.json": sb };
   if (src.groups.length) files["sources.json"] = src;
   // Every closed case is kept for good in the archive, before the desk drops it after 24 hours.
   files["closed_cases.json"] = archiveClosed(prevClosed, cases, at);
   await writeFiles(files, at);
   const beats = beatsFor("desk-refresh", at, new Date().toISOString(), {
-    // A single missed feed is normal; Indaba reports an error only for a feed Lindela calls failing (3 misses in a row).
-    Indaba: { items: uniq.length + inc.added, errors: status.filter((f) => src.state?.sources?.[f.outlet]?.status === "failing").length, note: `${status.filter((f) => f.ok).length} of ${status.length} feeds answered; ${inc.incidents.filter((i) => i.state === "Open").length} running incidents, ${inc.added} new reports` },
-    Gcina: { items: cases.filter((c: Case) => c.state !== "Closed" && (c.event_id ?? "").startsWith("breach-")).length, note: `${tally.opened} opened, ${tally.advanced} moved, ${tally.closed} closed` },
+    // A single missed feed is normal; Lerato reports an error only for a feed Tumelo calls failing (3 misses in a row).
+    Lerato: { items: uniq.length + inc.added, errors: status.filter((f) => src.state?.sources?.[f.outlet]?.status === "failing").length, note: `${status.filter((f) => f.ok).length} of ${status.length} feeds answered; ${inc.incidents.filter((i) => i.state === "Open").length} running incidents, ${inc.added} new reports` },
+    Zanele: { items: cases.filter((c: Case) => c.state !== "Closed" && (c.event_id ?? "").startsWith("breach-")).length, note: `${tally.opened} opened, ${tally.advanced} moved, ${tally.closed} closed` },
     Sarah: { items: consistency.total, errors: consistency.total - consistency.passed, note: consistency.checks.filter((c) => !c.ok).map((c) => c.detail).join(" ").slice(0, 300) || undefined },
-    Lindela: { items: Object.keys(src.state?.sources ?? {}).length },
+    Tumelo: { items: Object.keys(src.state?.sources ?? {}).length },
   });
   await writeBeats(beats);
   const trace = await sendTrace((k) => Deno.env.get(k), "desk-refresh", at, new Date().toISOString(), beats, [
     { name: "consistency", value: consistency.total ? consistency.passed / consistency.total : 1, agent: "Sarah", comment: `${consistency.passed} of ${consistency.total}` },
-    { name: "feeds_answered", value: status.length ? status.filter((f) => f.ok).length / status.length : 0, agent: "Indaba" },
+    { name: "feeds_answered", value: status.length ? status.filter((f) => f.ok).length / status.length : 0, agent: "Lerato" },
   ]);
   return new Response(JSON.stringify({ ok: true, at, langfuse: trace, feeds: status.length, answered: status.filter((f) => f.ok).length, stories: uniq.length, breach_findings: found.length, ...tally, consistency: `${consistency.passed} of ${consistency.total}`, failed: consistency.checks.filter((c) => !c.ok).map((c) => c.detail) }), { headers: { "Content-Type": "application/json" } });
 }
 
-/** Scores Indaba's South Africa tag (certain or high) against the labelled headlines. */
+/** Scores Lerato's South Africa tag (certain or high) against the labelled headlines. */
 function scoreboard(now: Date) {
   let tp = 0, fp = 0, fn = 0, tn = 0;
   const misses: string[] = [], falseAlarms: string[] = [];
@@ -552,7 +552,7 @@ function scoreboard(now: Date) {
   const precision = tp + fp ? tp / (tp + fp) : null, recall = tp + fn ? tp / (tp + fn) : null;
   const f1 = precision && recall ? (2 * precision * recall) / (precision + recall) : null;
   const r3 = (x: number | null) => (x == null ? null : Math.round(x * 1000) / 1000);
-  return { date: now.toISOString().slice(0, 10), scored_at: now.toISOString(), task: "Is this story about South Africa?", method: "Indaba's South Africa tag (certain or high) against labelled real headlines, scored on Supabase every refresh.", labelled_by: LABELLED_BY, n: LABELS.length, positives: tp + fn, tp, fp, fn, tn, precision: r3(precision), recall: r3(recall), f1: r3(f1), misses: misses.slice(0, 8), false_alarms: falseAlarms.slice(0, 8) };
+  return { date: now.toISOString().slice(0, 10), scored_at: now.toISOString(), task: "Is this story about South Africa?", method: "Lerato's South Africa tag (certain or high) against labelled real headlines, scored on Supabase every refresh.", labelled_by: LABELLED_BY, n: LABELS.length, positives: tp + fn, tp, fp, fn, tn, precision: r3(precision), recall: r3(recall), f1: r3(f1), misses: misses.slice(0, 8), false_alarms: falseAlarms.slice(0, 8) };
 }
 
 // The supervisor's heartbeats: one row per agent per run, and a row for the refresh itself when it fails.

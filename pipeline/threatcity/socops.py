@@ -1,8 +1,8 @@
 """How the desk runs day to day, the way a real SOC does: a tiered queue, standard case states,
 SLA clocks, MITRE ATT&CK mapping, and a shift handover note.
 
-The agents work the tiers: Khetha triages at L1, Khaya and Dumo investigate at L2, Johan and
-Indaba hold L3 (response and threat intelligence), Gcina runs the queue and writes the handover.
+The agents work the tiers: Kagiso triages at L1, Bongani and Craig investigate at L2, Johan and
+Lerato hold L3 (response and threat intelligence), Zanele runs the queue and writes the handover.
 Everything here is derived from the case history the desk already keeps; nothing is invented.
 """
 
@@ -24,9 +24,9 @@ QUEUE_STATE = {
 }
 TIER = {"New": "L1", "Triaged": "L1", "Investigating": "L2", "Monitoring": "L2", "Response recommended": "L3"}
 TIER_ROLE = {
-    "L1": "Triage (Khetha)",
-    "L2": "Investigation (Khaya, Dumo)",
-    "L3": "Response and threat intelligence (Johan, Indaba)",
+    "L1": "Triage (Kagiso)",
+    "L2": "Investigation (Bongani, Craig)",
+    "L3": "Response and threat intelligence (Johan, Lerato)",
 }
 # Time to triage, then time to a response decision, by severity.
 SLA = {
@@ -123,7 +123,7 @@ def apply(cases: list[dict], events: list[dict], now: datetime) -> dict:
     ]
     top = sorted(open_, key=lambda c: ({"critical": 0, "high": 1}.get(c["severity"], 2), c["opened_at"]))[:3]
     parts = [
-        f"{name} handover from Gcina. {len(open_)} open: {tiers['L1']} at L1 triage, "
+        f"{name} handover from Zanele. {len(open_)} open: {tiers['L1']} at L1 triage, "
         f"{tiers['L2']} at L2 investigation, {tiers['L3']} at L3 response.",
         f"This shift: {len(since)} opened, {len(closed)} closed.",
     ]
@@ -137,7 +137,7 @@ def apply(cases: list[dict], events: list[dict], now: datetime) -> dict:
         "shift": name,
         "started": start.isoformat(),
         "at": now.isoformat(),
-        "by": "Gcina",
+        "by": "Zanele",
         "tiers": tiers,
         "tier_roles": TIER_ROLE,
         "sla_breached": len(breached),
@@ -283,8 +283,8 @@ DISAGREE_GAP = 0.25
 
 
 def disagreement(c: dict, e: dict) -> list[dict]:
-    """Threat Intel and Triage weigh different evidence. Indaba trusts outside reputation: how many
-    independent sources back the finding, and whether an official body lists it. Khetha weighs the
+    """Threat Intel and Triage weigh different evidence. Lerato trusts outside reputation: how many
+    independent sources back the finding, and whether an official body lists it. Kagiso weighs the
     desk's own score. When their confidence differs by more than DISAGREE_GAP on a Sev 1 or Sev 2,
     the thread shows both views and the SOC Manager's ruling. Rules only, no model call."""
     if c.get("severity") not in ("critical", "high") and e.get("severity") not in ("critical", "high"):
@@ -302,12 +302,12 @@ def disagreement(c: dict, e: dict) -> list[dict]:
     )
     out = [
         {
-            "agent": "Indaba",
+            "agent": "Lerato",
             "kind": "debate",
             "text": f"My confidence is {intel:.0%}: {why_intel}.",
         },
         {
-            "agent": "Khetha",
+            "agent": "Kagiso",
             "kind": "debate",
             "text": f"My confidence is {triage:.0%}, from the desk's own score against the board.",
         },
@@ -322,7 +322,7 @@ def disagreement(c: dict, e: dict) -> list[dict]:
             "Ruling: outside sources agree it is real, but the desk's score sets the priority, so it keeps "
             "its place in the queue and Threat Intel watches for more reports."
         )
-    out.append({"agent": "Izwi", "kind": "ruling", "text": ruling})
+    out.append({"agent": "Thandi", "kind": "ruling", "text": ruling})
     return out
 
 
@@ -361,7 +361,7 @@ def thread(c: dict, e: dict) -> list[dict]:
         raw["at"] = e["observed_at"]
     add(
         opened,
-        "Gcina",
+        "Zanele",
         "story",
         "What happened: " + _what_happened(e) if e else "Case opened from a new finding.",
         raw,
@@ -379,7 +379,7 @@ def thread(c: dict, e: dict) -> list[dict]:
         if start > 0:
             add(
                 changes[start - 1]["at"],
-                "Gcina",
+                "Zanele",
                 "story",
                 _moved_line(_hm(changes[0]["at"]), _hm(changes[start - 1]["at"]), start),
             )
@@ -396,10 +396,10 @@ def thread(c: dict, e: dict) -> list[dict]:
             frm, to = (parts + ["", ""])[:2]
             verb = "raised" if RANK.get(to, 0) > RANK.get(frm, 0) else "lowered"
             why = h.get("why") or "Its score moved with the feed numbers at that refresh."
-            add(at, h.get("agent") or "Khetha", "change", f"I {verb} it from {frm} to {to}. {why}")
+            add(at, h.get("agent") or "Kagiso", "change", f"I {verb} it from {frm} to {to}. {why}")
         elif state == "Triaged" and note.startswith("Scored"):
             bits = note.rstrip(".").replace("Scored ", "").split(", ")
-            add(at, "Khetha", "story", _triage_why(e, bits[0], bits[-1]) if e else note)
+            add(at, "Kagiso", "story", _triage_why(e, bits[0], bits[-1]) if e else note)
             ch = e.get("checks") or {}
             if ch:
                 srcs = " and ".join(ch.get("sources") or []) or "its sources"
@@ -409,14 +409,14 @@ def thread(c: dict, e: dict) -> list[dict]:
                     if e.get("single_source")
                     else " It stands."
                 )
-                add(at, "Buza", "check", f"I checked it against {srcs}. {passed} checks passed.{capped}")
+                add(at, "Mandla", "check", f"I checked it against {srcs}. {passed} checks passed.{capped}")
             for d in disagreement(c, e):
                 add(at, d["agent"], d["kind"], d["text"])
             if e.get("precision") in ("country", "province"):
                 where = e.get("region") or e.get("country")
                 add(
                     at,
-                    "Ndawo",
+                    "Riaan",
                     "story",
                     f"The addresses are registered in {where}, by DB-IP's records at {e['precision']} level. "
                     "That is where they sit, not where anyone was attacked.",
@@ -435,7 +435,7 @@ def thread(c: dict, e: dict) -> list[dict]:
             why = gate(c, (pb or {}).get("steps") or [])
             add(
                 at,
-                "Izwi",
+                "Thandi",
                 "approval",
                 "Pre-approved. A human analyst gives the final yes, because " + " and ".join(why) + "."
                 if why
@@ -444,7 +444,7 @@ def thread(c: dict, e: dict) -> list[dict]:
         elif state == "Investigating":
             add(
                 at,
-                h.get("agent") or "Khaya",
+                h.get("agent") or "Bongani",
                 "approval" if h.get("agent") == "Martin" else "story",
                 note
                 if note.startswith(("Moved to", "Sent back"))
@@ -452,12 +452,12 @@ def thread(c: dict, e: dict) -> list[dict]:
                 "so I widened the search to related sources.",
             )
         elif state == "Triaged" and note.startswith("Re-checked"):
-            add(at, h.get("agent") or "Gcina", "story", note)
+            add(at, h.get("agent") or "Zanele", "story", note)
         elif state == "Monitoring":
             add(
                 at,
-                h.get("agent") or "Gcina",
-                "approval" if h.get("agent") in ("Martin", "Izwi") else "story",
+                h.get("agent") or "Zanele",
+                "approval" if h.get("agent") in ("Martin", "Thandi") else "story",
                 note
                 if note.startswith("Approved")
                 else "The recommendation went out. We are watching each refresh for change.",
@@ -465,19 +465,19 @@ def thread(c: dict, e: dict) -> list[dict]:
         elif state == "Closed":
             add(
                 at,
-                h.get("agent") or "Gcina",
+                h.get("agent") or "Zanele",
                 "story",
                 note if note.startswith("Closed") else f"Closed. {note}",
             )
         elif h.get("agent") == "Sarah":
             add(at, "Sarah", "qa", note)
         else:
-            add(at, h.get("agent") or "Gcina", "story", note)
+            add(at, h.get("agent") or "Zanele", "story", note)
 
     if c.get("updated_at") and c.get("state") != "Closed":
         add(
             c["updated_at"],
-            "Gcina",
+            "Zanele",
             "latest",
             f"Latest at {_hm(c['updated_at'])}: still on the feeds, still {c.get('severity')}.",
         )
@@ -494,7 +494,7 @@ def playbook(e: dict) -> dict | None:
 
 
 def false_positives(prev: list[dict], events: dict, cases: list[dict], now: datetime) -> dict:
-    """The false positive tracker: what Buza held or capped, and cases closed as noise. Kept across
+    """The false positive tracker: what Mandla held or capped, and cases closed as noise. Kept across
     refreshes (newest first, one entry per finding and reason a day)."""
     day = now.date().isoformat()
     new: list[dict] = []
@@ -504,7 +504,7 @@ def false_positives(prev: list[dict], events: dict, cases: list[dict], now: date
                 "at": now.isoformat(),
                 "id": h["id"],
                 "title": h.get("title"),
-                "by": "Buza",
+                "by": "Mandla",
                 "reason": "Held: failed " + ", ".join(h.get("failed", [])),
             }
         )
@@ -515,7 +515,7 @@ def false_positives(prev: list[dict], events: dict, cases: list[dict], now: date
                     "at": now.isoformat(),
                     "id": e["id"],
                     "title": e.get("title"),
-                    "by": "Buza",
+                    "by": "Mandla",
                     "reason": "Single source, capped at high",
                 }
             )
@@ -526,7 +526,7 @@ def false_positives(prev: list[dict], events: dict, cases: list[dict], now: date
                     "at": c.get("updated_at") or now.isoformat(),
                     "id": c["id"],
                     "title": c.get("title"),
-                    "by": "Gcina",
+                    "by": "Zanele",
                     "reason": "Closed as noise: off the lists within two refreshes",
                 }
             )

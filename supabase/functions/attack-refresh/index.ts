@@ -4,7 +4,7 @@
 // lists (blocklist.de, Emerging Threats, abuse.ch Feodo), SANS ISC DShield (at most once an hour,
 // as SANS asks) and CISA KEV, places every address with DB-IP Lite in Postgres (geo_lookup),
 // and rebuilds the attack side of the desk: latest.json, history.json, kev.json, the attack
-// findings in events.json with their analysis, and the attack cases in soc.json. Lindela's
+// findings in events.json with their analysis, and the attack cases in soc.json. Tumelo's
 // record of the attack sources is updated in sources.json.
 //
 // Mirrors pipeline/threatcity: feeds/blocklists.py, feeds/dshield.py, feeds/kev.py, gold.py,
@@ -101,16 +101,16 @@ const MITRE: Record<string, [string, string]> = {
   T1566: ["Phishing", "Initial Access"], T1071: ["Application Layer Protocol", "Command and Control"],
 };
 const SLA_H: Record<string, [number, number]> = { critical: [0.25, 1], high: [0.5, 4], medium: [4, 24] };
-const TITLE: Record<string, string> = { Gcina: "Case Manager, Gcina", Khetha: "Tier 1 Triage, Khetha", Khaya: "Tier 2 Hunter, Khaya", Johan: "Response, Johan", Izwi: "SOC Manager, Izwi", Martin: "Human analyst, Martin", Buza: "Verification, Buza", Ndawo: "Enrichment, Ndawo" };
+const TITLE: Record<string, string> = { Zanele: "Case Manager, Zanele", Kagiso: "Tier 1 Triage, Kagiso", Bongani: "Tier 2 Hunter, Bongani", Johan: "Response, Johan", Thandi: "SOC Manager, Thandi", Martin: "Human analyst, Martin", Mandla: "Verification, Mandla", Riaan: "Enrichment, Riaan" };
 const STAGES = ["New", "Triaged", "Investigating", "Response recommended", "Monitoring", "Closed"];
 const QUEUE: Record<string, string> = { New: "New", Triaged: "Triaged", Investigating: "Investigating", Monitoring: "Investigating", "Response recommended": "Escalated", Closed: "Closed" };
 const TIER: Record<string, string> = { New: "L1", Triaged: "L1", Investigating: "L2", Monitoring: "L2", "Response recommended": "L3" };
-const OWNER: Record<string, string> = { New: "Gcina", Triaged: "Khetha", Investigating: "Khaya", "Response recommended": "Johan", Monitoring: "Gcina", Closed: "Gcina" };
+const OWNER: Record<string, string> = { New: "Zanele", Triaged: "Kagiso", Investigating: "Bongani", "Response recommended": "Johan", Monitoring: "Zanele", Closed: "Zanele" };
 const NEXT: Record<string, [string | null, string]> = {
-  Triaged: ["Khaya", "Widen the hunt to related sources if it is still on the feeds next refresh."],
+  Triaged: ["Bongani", "Widen the hunt to related sources if it is still on the feeds next refresh."],
   Investigating: ["Johan", "Recommend a response when it is high, more than one source agrees, and the evidence stands on more than one leg."],
-  "Response recommended": ["Izwi", "The SOC Manager pre-approves; a human gives the final yes on containment for critical and high cases."],
-  Monitoring: ["Gcina", "Close once it is off the feeds for two refreshes; a human can also close it with a reason."],
+  "Response recommended": ["Thandi", "The SOC Manager pre-approves; a human gives the final yes on containment for critical and high cases."],
+  Monitoring: ["Zanele", "Close once it is off the feeds for two refreshes; a human can also close it with a reason."],
   Closed: [null, "No further action."],
 };
 const HISTORY_POINTS = 2880;
@@ -379,15 +379,15 @@ function analyse(events: Any[], rows: Row[], series: Record<string, number[]>, n
       const here = rows.filter((r) => r.iso2 === iso && (!e.category || e.category === "Scanning" || e.kind === "home" || r.cats[0] === e.category));
       if (here.length) b = { sources: here.length, multi_vector: here.filter((r) => r.cats.length >= 2).length, repeat: here.filter((r) => r.lists.length >= 2).length };
     }
-    const signals: Any[] = [{ agent: "Khetha", finding: triageText(e, rank.get(e.id)!, ranked.length, now) }];
-    if (e.kind !== "exploited") signals.push({ agent: "Dumo", finding: anomalyText(a, e.country ?? "Worldwide") });
+    const signals: Any[] = [{ agent: "Kagiso", finding: triageText(e, rank.get(e.id)!, ranked.length, now) }];
+    if (e.kind !== "exploited") signals.push({ agent: "Craig", finding: anomalyText(a, e.country ?? "Worldwide") });
     if (b) {
       const parts = [`${fmt(b.sources)} source addresses`];
       if (b.multi_vector) parts.push(`${fmt(b.multi_vector)} on more than one attack list`);
       if (b.repeat) parts.push(`${fmt(b.repeat)} reported more than once`);
       let t = parts.join(", ") + ".";
       if (e.precision === "province" && e.region && e.city_share) t += ` ${Math.round(100 * e.city_share)} percent resolve to ${e.region}.`;
-      signals.push({ agent: "Lwazi", finding: t });
+      signals.push({ agent: "Michelle", finding: t });
     }
     const where = e.country ?? "worldwide";
     let assessment: string;
@@ -415,12 +415,12 @@ function analyse(events: Any[], rows: Row[], series: Record<string, number[]>, n
       lines.push(`The behaviour agent found ${share >= 95 ? "nearly all" : `about ${share} percent`} of these addresses on more than one attack list, which is typical of automated tooling.`);
     }
     if (SPOKEN_ACTION[e.category]) lines.push(`My recommendation: ${SPOKEN_ACTION[e.category]}`);
-    const speaker = (l: string) => { const x = l.toLowerCase(); return x.startsWith("my recommendation") ? "Johan" : x.includes("behaviour agent") ? "Lwazi" : x.includes("anomaly agent") || x.includes("baseline") ? "Dumo" : "Khetha"; };
+    const speaker = (l: string) => { const x = l.toLowerCase(); return x.startsWith("my recommendation") ? "Johan" : x.includes("behaviour agent") ? "Michelle" : x.includes("anomaly agent") || x.includes("baseline") ? "Craig" : "Kagiso"; };
     let za: number | null = null;
     if (e.kind !== "exploited") za = new Set(rows.filter((r) => r.iso2 === "ZA" && (!e.category || ["Scanning", "Compromised host"].includes(e.category) || r.cats.includes(e.category))).map((r) => r.ip)).size;
-    // Indaba's news intel, the slow lane: context and a small lift in confidence, never a trigger.
+    // Lerato's news intel, the slow lane: context and a small lift in confidence, never a trigger.
     const intel = newsIntel(e, news, now);
-    if (intel.note) signals.push({ agent: "Indaba", finding: intel.note, cites: intel.matched.map((m) => ({ label: `${m.outlet}: ${m.title}`, url: m.url })) });
+    if (intel.note) signals.push({ agent: "Lerato", finding: intel.note, cites: intel.matched.map((m) => ({ label: `${m.outlet}: ${m.title}`, url: m.url })) });
     e.analysis = { za_sources: za, anomaly: a, behaviour: b, signals, intel, trend: a?.state ?? null, z: a?.z ?? null, assessment, confidence, action: ACTION[e.category] ?? "Review and block the listed sources.", lines, speakers: lines.map(speaker) };
   }
 }
@@ -455,14 +455,14 @@ function ageDown(e: Any, before: Any | undefined, now: Date) {
   if (penalty) { e.score = r1(Math.max(40, e.score - penalty)); e.severity = sev(e.score); e.aged = true; }
 }
 function checks(e: Any, ok: boolean, located: number) {
-  // What Buza actually checked this refresh. Attack findings: the source answered, the count was
+  // What Mandla actually checked this refresh. Attack findings: the source answered, the count was
   // recomputed from the raw list, and DB-IP placed the addresses. Exploited flaws: CISA's catalogue
   // answered, the CVE id is well formed, and CISA's date is not in the future.
   const list = e.kind === "exploited"
     ? [ok, /^CVE-\d{4}-\d{4,}$/.test(String(e.cve ?? "")), String(e.observed_at).slice(0, 10) <= new Date().toISOString().slice(0, 10)]
     : [ok, typeof e.metric === "number" && e.metric > 0, e.global || located >= 0.9];
   const passed = list.filter(Boolean).length;
-  return { by: "Buza", verdict: passed === list.length ? "pass" : "capped", passed, total: list.length, sources: [e.source_name] };
+  return { by: "Mandla", verdict: passed === list.length ? "pass" : "capped", passed, total: list.length, sources: [e.source_name] };
 }
 
 // ---------- cases (soc.py evidence rules, socops.py) ----------
@@ -484,7 +484,7 @@ function evidenceOf(c: Any, e: Any): string[] {
   if (typeof c.score === "number" && s1 - c.score >= 10) out.push(`its score rose from ${c.score} to ${s1}`);
   if (typeof c.metric === "number" && typeof e.metric === "number" && c.metric > 0 && e.metric >= 1.25 * c.metric) out.push(`the count grew from ${fmt(c.metric)} to ${fmt(e.metric)}`);
   const st = e.analysis?.anomaly?.state;
-  if (st === "spike" || st === "rising") out.push(`Dumo sees a ${st} against the baseline`);
+  if (st === "spike" || st === "rising") out.push(`Craig sees a ${st} against the baseline`);
   return out;
 }
 function legsOf(e: Any): string[] {
@@ -511,7 +511,7 @@ function sla(c: Any, now: Date) {
 }
 function finish(c: Any, e: Any | undefined, now: Date) {
   const [na, ns] = NEXT[c.state] ?? [null, ""];
-  c.owner = OWNER[c.state] ?? "Gcina"; c.next_agent = na; c.next_step = ns;
+  c.owner = OWNER[c.state] ?? "Zanele"; c.next_agent = na; c.next_step = ns;
   c.stage = Math.max(0, STAGES.indexOf(c.state)); c.queue_state = QUEUE[c.state] ?? c.state;
   c.tier = c.state === "Closed" ? null : TIER[c.state] ?? null;
   c.sla = c.state === "Closed" ? null : sla(c, now);
@@ -534,9 +534,9 @@ function finish(c: Any, e: Any | undefined, now: Date) {
     confidence: conf,
     factors: [
       `Analyst agents rate this ${an.confidence ?? "medium"} confidence (${Math.round(base * 100)} percent)`,
-      ...(multi !== null ? [`Lwazi, behaviour: ${multi} percent of ${fmt(b.sources)} addresses sit on more than one attack list${multi >= 5 ? ", the pattern of automated tooling" : ""}`] : []),
-      ...(an.anomaly?.state ? [`Dumo, baseline: ${an.anomaly.state === "spike" ? "a spike" : an.anomaly.state === "rising" ? "rising" : an.anomaly.state === "falling" ? "easing" : "steady"} against the recent baseline`] : []),
-      ...(an.intel?.note ? [`Indaba, news intel: ${an.intel.note}${an.intel.boost ? ` Adds ${Math.round(an.intel.boost * 100)} points.` : ""}`] : []),
+      ...(multi !== null ? [`Michelle, behaviour: ${multi} percent of ${fmt(b.sources)} addresses sit on more than one attack list${multi >= 5 ? ", the pattern of automated tooling" : ""}`] : []),
+      ...(an.anomaly?.state ? [`Craig, baseline: ${an.anomaly.state === "spike" ? "a spike" : an.anomaly.state === "rising" ? "rising" : an.anomaly.state === "falling" ? "easing" : "steady"} against the recent baseline`] : []),
+      ...(an.intel?.note ? [`Lerato, news intel: ${an.intel.note}${an.intel.boost ? ` Adds ${Math.round(an.intel.boost * 100)} points.` : ""}`] : []),
     ],
     evidence: [{ label: e.source_name, url: e.source_url }, ...((an.intel?.matched ?? []).map((m: Any) => ({ label: `${m.outlet}: ${m.title}`, url: m.url })))],
     findings: (an.signals ?? []).map((s: Any) => ({ agent: s.agent, text: s.finding, ...(s.cites?.length ? { cites: s.cites } : {}) })),
@@ -580,10 +580,10 @@ function updateCases(prev: Any[], seqIn: Record<string, number>, events: Any[], 
     if (had.state === "Closed" && c.state !== "Closed") { byStory.set(k, c); continue; }
     if (c.state === "Closed") continue;
     c.close_reason = `Merged into ${had.id}, the same story`;
-    step(c, "Closed", "Gcina", `Merged into ${had.id}: the same story, so its updates carry on in that case.`, at);
+    step(c, "Closed", "Zanele", `Merged into ${had.id}: the same story, so its updates carry on in that case.`, at);
     c.story_of = had.id; c.updated_at = at; tally.merged++;
     had.thread = had.thread ?? [];
-    had.thread.push({ at, agent: "Gcina", title: TITLE.Gcina, kind: "story", text: `Merged ${c.id} into this case: ${c.title}. Same story, so it carries on here.` });
+    had.thread.push({ at, agent: "Zanele", title: TITLE.Gcina, kind: "story", text: `Merged ${c.id} into this case: ${c.title}. Same story, so it carries on here.` });
   }
   const hhmm = new Intl.DateTimeFormat("en-ZA", { timeZone: "Africa/Johannesburg", hour: "2-digit", minute: "2-digit", hour12: false }).format(now);
   for (const [k, group] of stories) {
@@ -594,14 +594,14 @@ function updateCases(prev: Any[], seqIn: Record<string, number>, events: Any[], 
     if (c && c.state === "Closed") {
       if (String(c.close_reason ?? "").startsWith("Closed by the human analyst")) continue;
       c.missed = 0; c.close_reason = undefined;
-      step(c, "Triaged", "Gcina", "Back on the feeds. Same story, so it carries on in this case, not a new one.", at);
+      step(c, "Triaged", "Zanele", "Back on the feeds. Same story, so it carries on in this case, not a new one.", at);
       tally.reopened++;
     }
     if (!c) {
       c = { id: caseId(seq, now), event_id: e.id, story: k, title: e.title, severity: e.severity, place: e.country ?? "Global", opened_at: at, missed: 0, rules: "evidence-1", history: [], thread: [] };
-      step(c, "New", "Gcina", "Case opened from a new finding.", at);
+      step(c, "New", "Zanele", "Case opened from a new finding.", at);
       c.thread[c.thread.length - 1].cite = { label: `Raw feed: ${e.source_name}`, url: e.source_url, at };
-      step(c, "Triaged", "Khetha", `Scored ${Math.round(e.score)}, ${e.severity}.`, at);
+      step(c, "Triaged", "Kagiso", `Scored ${Math.round(e.score)}, ${e.severity}.`, at);
       cases.push(c); byStory.set(k, c); tally.opened++;
     } else {
       c.missed = 0;
@@ -613,20 +613,20 @@ function updateCases(prev: Any[], seqIn: Record<string, number>, events: Any[], 
         // A flaw CISA lists as exploited is confirmed by the catalogue itself, so it goes straight
         // on to investigation (the Acronis and Mitel cases sat at triage for three days, 21 Dec).
         const reasons = [...ev, ...(e.kind === "exploited" ? ["CISA confirms it is exploited in the wild"] : []), ...(za && (e.analysis?.behaviour?.repeat ?? 0) > 0 ? ["a second list confirms it and it touches South Africa"] : [])];
-        if (reasons.length) { step(c, "Investigating", "Khaya", `Moved to investigating: ${reasons.join("; ")}.`, at, "story", reasons); tally.advanced++; }
+        if (reasons.length) { step(c, "Investigating", "Bongani", `Moved to investigating: ${reasons.join("; ")}.`, at, "story", reasons); tally.advanced++; }
         else if (d?.decision === "close") { c.close_reason = `Closed by the human analyst: ${(d.note ?? "").trim() || "no reason given"}`; step(c, "Closed", "Martin", c.close_reason + ".", at); tally.closed++; }
       } else if (c.state === "Investigating") {
         const legs = legsOf(e);
         if ((e.severity === "critical" || e.severity === "high") && legs.length) {
           step(c, "Response recommended", "Johan", `Response recommended: it is ${e.severity}, and ${legs.join("; ")}.`, at, "action", legs);
           c.approval = { needs: "human", status: "waiting", why: [`it is containment on a ${e.severity} case`], since: at };
-          step(c, "Response recommended", "Izwi", `Pre-approved. A human analyst gives the final yes, because it is containment on a ${e.severity} case.`, at, "approval");
+          step(c, "Response recommended", "Thandi", `Pre-approved. A human analyst gives the final yes, because it is containment on a ${e.severity} case.`, at, "approval");
           tally.advanced++;
         } else if (d?.decision === "close") { c.close_reason = `Closed by the human analyst: ${(d.note ?? "").trim() || "no reason given"}`; step(c, "Closed", "Martin", c.close_reason + ".", at); tally.closed++; }
       } else if (c.state === "Response recommended") {
         if (!["critical", "high"].includes(c.severity) && !c.approval) {
-          c.approval = { needs: "agents", status: "approved", by: "Izwi", at };
-          step(c, "Monitoring", "Izwi", "Approved by the SOC Manager: no human gate applies at this severity. Watching for change.", at); tally.advanced++;
+          c.approval = { needs: "agents", status: "approved", by: "Thandi", at };
+          step(c, "Monitoring", "Thandi", "Approved by the SOC Manager: no human gate applies at this severity. Watching for change.", at); tally.advanced++;
         } else if (d) {
           const note = (d.note ?? "").trim();
           c.approval = { ...(c.approval ?? {}), by: "Martin", at: d.at, note };
@@ -637,9 +637,9 @@ function updateCases(prev: Any[], seqIn: Record<string, number>, events: Any[], 
       } else if (c.state === "Monitoring" && d?.decision === "close") {
         c.close_reason = `Closed by the human analyst: ${(d.note ?? "").trim() || "no reason given"}`; step(c, "Closed", "Martin", c.close_reason + ".", at); tally.closed++;
       }
-      if (c.severity !== e.severity) { c.history.push({ at, state: c.state, agent: "Khetha", note: `Severity changed from ${c.severity} to ${e.severity}.` }); c.severity = e.severity; }
+      if (c.severity !== e.severity) { c.history.push({ at, state: c.state, agent: "Kagiso", note: `Severity changed from ${c.severity} to ${e.severity}.` }); c.severity = e.severity; }
       c.thread = (c.thread ?? []).filter((t: Any) => t.kind !== "latest");
-      if (c.state !== "Closed") c.thread.push({ at, agent: "Gcina", title: TITLE.Gcina, kind: "latest", text: `Latest at ${hhmm}: still on the feeds, still ${e.severity}.` });
+      if (c.state !== "Closed") c.thread.push({ at, agent: "Zanele", title: TITLE.Gcina, kind: "latest", text: `Latest at ${hhmm}: still on the feeds, still ${e.severity}.` });
     }
     // The case follows its story's leading finding, and lists every flaw in the story.
     c.event_id = e.id;
@@ -647,7 +647,7 @@ function updateCases(prev: Any[], seqIn: Record<string, number>, events: Any[], 
     if (cves.length > 1) {
       const had = new Set(c.cves ?? []);
       const added = cves.filter((x) => !had.has(x));
-      if (had.size && added.length) c.thread.push({ at, agent: "Gcina", title: TITLE.Gcina, kind: "story", text: `CISA added ${added.join(", ")} for the same product on the same day, so it joins this case.` });
+      if (had.size && added.length) c.thread.push({ at, agent: "Zanele", title: TITLE.Gcina, kind: "story", text: `CISA added ${added.join(", ")} for the same product on the same day, so it joins this case.` });
       c.cves = cves;
     }
     c.title = cves.length > 1 ? `${e.title}, ${cves.length} flaws` : e.title;
@@ -656,7 +656,7 @@ function updateCases(prev: Any[], seqIn: Record<string, number>, events: Any[], 
   for (const c of cases) {
     if (c.state === "Closed" || stories.has(c.story ?? keyOf(c))) continue;
     c.missed = (c.missed ?? 0) + 1;
-    if (c.missed >= 2) { c.close_reason = "Off the feeds for two refreshes in a row"; step(c, "Closed", "Gcina", "Closed: off the feeds for two refreshes in a row. If it comes back, it reopens in this same case.", at); c.updated_at = at; tally.closed++; }
+    if (c.missed >= 2) { c.close_reason = "Off the feeds for two refreshes in a row"; step(c, "Closed", "Zanele", "Closed: off the feeds for two refreshes in a row. If it comes back, it reopens in this same case.", at); c.updated_at = at; tally.closed++; }
   }
   // Closed cases stay on the desk for a day and are remembered for a week, so a returning story
   // reopens its own case. Merged copies are dropped once the archive holds them.
@@ -900,7 +900,7 @@ async function main(req: Request): Promise<Response> {
   const sOrder: Record<string, number> = { critical: 0, high: 1, medium: 2 };
   cases.sort((a, b) => Number(a.state === "Closed") - Number(b.state === "Closed") || (sOrder[a.severity] ?? 3) - (sOrder[b.severity] ?? 3) || String(a.opened_at).localeCompare(String(b.opened_at)));
   const approvals = cases.filter((c) => c.approval && c.state !== "Closed" && c.approval.needs === "human").map((c) => ({
-    case: c.id, title: c.title, severity: c.severity, agent: "Johan", action: c.playbook?.steps?.[0] ?? "", pre_approved_by: "Izwi", needs: "human",
+    case: c.id, title: c.title, severity: c.severity, agent: "Johan", action: c.playbook?.steps?.[0] ?? "", pre_approved_by: "Thandi", needs: "human",
     why_human: c.approval.why, decision: c.approval.status, decided_by: c.approval.by ?? null, decided_at: c.approval.at ?? null, decision_note: c.approval.note ?? null,
     status: c.approval.status === "waiting" ? "Pre-approved by the SOC Manager, waiting for the human analyst" : c.approval.status === "approved" ? "Approved by Martin" : "Sent back by the human analyst for more evidence",
     since: c.approval.since,
@@ -911,11 +911,11 @@ async function main(req: Request): Promise<Response> {
     ...s0, cases: cases.slice(0, 80), seq, approvals, generated_at: at, attack_refreshed_at: at, data_mode: "live",
     counts: { ...(s0.counts ?? {}), open: open.length, opened: tally.opened, advanced: tally.advanced, closed: tally.closed },
   };
-  // Every agent line (SOC Lead, handover, case briefs, Buza's tally) is written from the cases and
+  // Every agent line (SOC Lead, handover, case briefs, Mandla's tally) is written from the cases and
   // findings, then read back against them. A line that still disagrees is held back.
   const consistency = finishDesk(socOut, eventsOut, latest, { "Attack data": at, "Cases and news": s0.desk_refreshed_at ?? null }, now);
 
-  // Lindela: the attack sources' health.
+  // Tumelo: the attack sources' health.
   let srcOut: Any | null = null;
   if (prevSources?.groups?.length) {
     const st = prevSources.state?.sources ?? {};
@@ -941,7 +941,7 @@ async function main(req: Request): Promise<Response> {
     const cs: Any[] = prevSources.cases ?? [];
     const hcSeq: Record<string, number> = { ...(prevSources.seq ?? {}) };
     for (const c of cs) { const m = /^HC-(\d{8})-(\d{3})$/.exec(c.id ?? ""); if (m) hcSeq[m[1]] = Math.max(hcSeq[m[1]] ?? 0, +m[2]); }
-    const close = (c: Any, reason: string) => { c.state = "Closed"; c.close_reason = reason; c.updated_at = at; c.history = [...(c.history ?? []), { at, agent: "Lindela", state: "Closed", note: `Closed: ${reason}.` }]; };
+    const close = (c: Any, reason: string) => { c.state = "Closed"; c.close_reason = reason; c.updated_at = at; c.history = [...(c.history ?? []), { at, agent: "Tumelo", state: "Closed", note: `Closed: ${reason}.` }]; };
     for (const c of cs) {
       if (c.state !== "Open") continue;
       if (c.key === "attack:paused") close(c, `the attack feeds refreshed again at ${at.slice(11, 16)} UTC on Supabase`);
@@ -952,7 +952,7 @@ async function main(req: Request): Promise<Response> {
       const s = st[f.outlet];
       if (s?.status === "failing" && !cs.some((c) => c.state === "Open" && c.key === `source:${f.outlet}`)) {
         const d = at.slice(0, 10).replace(/-/g, ""); hcSeq[d] = (hcSeq[d] ?? 0) + 1;
-        cs.unshift({ id: `HC-${d}-${String(hcSeq[d]).padStart(3, "0")}`, key: `source:${f.outlet}`, title: `${f.outlet} feed failing`, severity: "medium", state: "Open", opened_at: at, updated_at: at, owner: "Lindela", history: [{ at, agent: "Lindela", state: "Open", note: `Opened: no answer on ${s.consecutive_failures} refreshes in a row (${s.last_error ?? "no answer"}). The desk carries on without it.` }] });
+        cs.unshift({ id: `HC-${d}-${String(hcSeq[d]).padStart(3, "0")}`, key: `source:${f.outlet}`, title: `${f.outlet} feed failing`, severity: "medium", state: "Open", opened_at: at, updated_at: at, owner: "Tumelo", history: [{ at, agent: "Tumelo", state: "Open", note: `Opened: no answer on ${s.consecutive_failures} refreshes in a row (${s.last_error ?? "no answer"}). The desk carries on without it.` }] });
       }
     }
     const counts: Record<string, number> = {};
@@ -976,27 +976,27 @@ async function main(req: Request): Promise<Response> {
   const openNow = cases.filter((c) => c.state !== "Closed" && !(c.event_id ?? "").startsWith("breach-"));
   const homeEv = events.find((e) => e.id === "home-za");
   const beats = beatsFor("attack-refresh", at, new Date().toISOString(), {
-    Vuna: { items: listRows + (kev?.recs.length ?? 0), errors: status.filter((f) => !f.ok && f.outlet !== "DB-IP Lite").length, note: lists.feeds.length + " lists, KEV " + (kev ? "answered" : "missing") },
+    Sipho: { items: listRows + (kev?.recs.length ?? 0), errors: status.filter((f) => !f.ok && f.outlet !== "DB-IP Lite").length, note: lists.feeds.length + " lists, KEV " + (kev ? "answered" : "missing") },
     Pieter: { items: rows.length, note: `${fmt(listRows)} raw rows into ${fmt(rows.length)} address records` },
-    Ndawo: { items: located, note: `${latest.totals.located_pct} percent located` },
-    Dumo: { items: events.filter((e) => e.analysis?.anomaly).length },
-    Lwazi: { items: events.filter((e) => e.analysis?.behaviour).length },
-    Khetha: { items: events.length },
-    Khaya: { items: zaRows.length, note: `${homeEv?.towns?.length ?? 0} towns with 3 or more addresses` },
+    Riaan: { items: located, note: `${latest.totals.located_pct} percent located` },
+    Craig: { items: events.filter((e) => e.analysis?.anomaly).length },
+    Michelle: { items: events.filter((e) => e.analysis?.behaviour).length },
+    Kagiso: { items: events.length },
+    Bongani: { items: zaRows.length, note: `${homeEv?.towns?.length ?? 0} towns with 3 or more addresses` },
     Johan: { items: openNow.filter((c) => c.playbook).length },
-    Gcina: { items: openNow.length, note: `${tally.opened} opened, ${tally.advanced} moved, ${tally.closed} closed` },
-    Buza: { items: socOut.false_positives?.this_refresh?.checks ?? 0 },
-    Izwi: { items: cases.filter((c) => (c.thread ?? []).some((t: Any) => t.kind === "brief")).length + (socOut.lead ? 1 : 0) },
+    Zanele: { items: openNow.length, note: `${tally.opened} opened, ${tally.advanced} moved, ${tally.closed} closed` },
+    Mandla: { items: socOut.false_positives?.this_refresh?.checks ?? 0 },
+    Thandi: { items: cases.filter((c) => (c.thread ?? []).some((t: Any) => t.kind === "brief")).length + (socOut.lead ? 1 : 0) },
     Sarah: { items: consistency.total, errors: consistency.total - consistency.passed, note: consistency.checks.filter((c) => !c.ok).map((c) => c.detail).join(" ").slice(0, 300) || undefined },
-    Lindela: { items: srcOut ? Object.keys(srcOut.state?.sources ?? {}).length : 0 },
+    Tumelo: { items: srcOut ? Object.keys(srcOut.state?.sources ?? {}).length : 0 },
   });
   await writeBeats(beats);
-  // Langfuse: the same run as a trace, with Buza's pass rate and the consistency check as scores.
+  // Langfuse: the same run as a trace, with Mandla's pass rate and the consistency check as scores.
   const bz = socOut.false_positives?.this_refresh ?? {};
   const trace = await sendTrace((k) => Deno.env.get(k), "attack-refresh", at, new Date().toISOString(), beats, [
-    ...(bz.checks ? [{ name: "buza_pass_rate", value: (bz.passed ?? 0) / bz.checks, agent: "Buza", comment: `${bz.passed} of ${bz.checks} checks passed` }] : []),
+    ...(bz.checks ? [{ name: "buza_pass_rate", value: (bz.passed ?? 0) / bz.checks, agent: "Mandla", comment: `${bz.passed} of ${bz.checks} checks passed` }] : []),
     { name: "consistency", value: consistency.total ? consistency.passed / consistency.total : 1, agent: "Sarah", comment: `${consistency.passed} of ${consistency.total}` },
-    { name: "located_share", value: rows.length ? located / rows.length : 0, agent: "Ndawo" },
+    { name: "located_share", value: rows.length ? located / rows.length : 0, agent: "Riaan" },
   ]);
   return new Response(JSON.stringify({ ok: true, at, langfuse: trace, addresses: rows.length, located_pct: latest.totals.located_pct, countries: countries.length, za: latest.totals.za_sources, events: events.length, ...tally, consistency: `${consistency.passed} of ${consistency.total}`, failed: consistency.checks.filter((c) => !c.ok).map((c) => c.detail), status }), { headers: { "Content-Type": "application/json" } });
 }

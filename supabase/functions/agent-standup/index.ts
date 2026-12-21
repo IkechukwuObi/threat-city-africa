@@ -1,9 +1,9 @@
-// The agents' morning standup, 07:30 SAST every day, before Siza's 07:53 briefing.
+// The agents' morning standup, 07:30 SAST every day, before Palesa's 07:53 briefing.
 //
 // Built only from what the agents recorded: the case file (soc.json), the closed cases, the run
-// history, Siza's log and registry, and the source health. Nothing is scripted. Each agenda item is
+// history, Palesa's log and registry, and the source health. Nothing is scripted. Each agenda item is
 // spoken by the agent that owns that data. Rule changes are proposed, never applied here: a small,
-// reversible one is listed for Siza's briefing, anything bigger is a pitch for Ike's yes.
+// reversible one is listed for Palesa's briefing, anything bigger is a pitch for Ike's yes.
 // On Fridays it adds the weekly review: this week against last week, and what the improvements did.
 // Writes standup.json (latest), standup_history.json (last 30) and improvements.json (the log).
 
@@ -70,13 +70,13 @@ Deno.serve(async (req) => {
   const lines: Line[] = [];
   const proposals: Improvement[] = [];
 
-  // 1. The last 24 hours, in real numbers (Gcina keeps the case file).
+  // 1. The last 24 hours, in real numbers (Zanele keeps the case file).
   const last = weekStats(open, closed, now - day, now + 1);
   const waiting = ((soc?.approvals ?? []) as { needs?: string; decision?: string }[]).filter((a) => a.needs === "human" && (a.decision ?? "waiting") === "waiting").length;
   const bySev = ["critical", "high", "medium"].map((s) => [s, open.filter((c) => c.severity === s).length] as const).filter(([, k]) => k);
-  lines.push({ agent: "Gcina", item: "Last 24 hours", text: `In the last 24 hours we opened ${plural(last.opened, "case")} and closed ${n(last.closed)}${last.noise ? `, ${n(last.noise)} of them as noise` : ""}${last.duplicates ? `${last.noise ? " and" : ","} ${n(last.duplicates)} as duplicates of a story already open` : ""}. ${plural(open.length, "case is", "cases are")} open${bySev.length ? `: ${bySev.map(([s, k]) => `${n(k)} ${s}`).join(", ")}` : ""}. ${waiting ? `${plural(waiting, "case waits", "cases wait")} on Martin.` : "Nothing waits on Martin."}` });
+  lines.push({ agent: "Zanele", item: "Last 24 hours", text: `In the last 24 hours we opened ${plural(last.opened, "case")} and closed ${n(last.closed)}${last.noise ? `, ${n(last.noise)} of them as noise` : ""}${last.duplicates ? `${last.noise ? " and" : ","} ${n(last.duplicates)} as duplicates of a story already open` : ""}. ${plural(open.length, "case is", "cases are")} open${bySev.length ? `: ${bySev.map(([s, k]) => `${n(k)} ${s}`).join(", ")}` : ""}. ${waiting ? `${plural(waiting, "case waits", "cases wait")} on Martin.` : "Nothing waits on Martin."}` });
 
-  // 2. Repeated patterns (Lwazi profiles behaviour): the kinds of case that keep coming back this week.
+  // 2. Repeated patterns (Michelle profiles behaviour): the kinds of case that keep coming back this week.
   const week = [...open, ...closed].filter((c) => Date.parse(c.opened_at) >= now - 7 * day);
   const kinds = new Map<string, number>();
   for (const c of week) kinds.set(kindOf(c.title), (kinds.get(kindOf(c.title)) ?? 0) + 1);
@@ -85,28 +85,28 @@ Deno.serve(async (req) => {
   for (const c of week) stories.set(c.title, (stories.get(c.title) ?? 0) + 1);
   const repeat = [...stories].sort((a, b) => b[1] - a[1])[0];
   const repeatLine = repeat && repeat[1] >= 5 ? ` One story was opened as a new case ${n(repeat[1])} times this week: ${repeat[0]}. That is a duplicate problem, not a real pattern.` : "";
-  lines.push({ agent: "Lwazi", item: "Patterns", text: (top.length ? `What keeps coming back this week: ${top.map(([k, c]) => `${k.toLowerCase()} (${plural(c, "case")})`).join(", ")}.` : "No kind of case came back three times or more this week.") + repeatLine });
+  lines.push({ agent: "Michelle", item: "Patterns", text: (top.length ? `What keeps coming back this week: ${top.map(([k, c]) => `${k.toLowerCase()} (${plural(c, "case")})`).join(", ")}.` : "No kind of case came back three times or more this week.") + repeatLine });
 
-  // 3. Noisy sources and false alarms (Lindela watches the sources; Buza's closes as noise).
+  // 3. Noisy sources and false alarms (Tumelo watches the sources; Mandla's closes as noise).
   const noisyKinds = new Map<string, number>();
   for (const c of closed.filter((c) => Date.parse(c.closed_at) >= now - 7 * day && /noise/i.test(c.reason ?? ""))) noisyKinds.set(kindOf(c.title), (noisyKinds.get(kindOf(c.title)) ?? 0) + 1);
   const noisy = [...noisyKinds].sort((a, b) => b[1] - a[1])[0];
   const items = ((sources?.groups ?? []) as { name: string; items: { name: string; status: string }[] }[]).flatMap((g) => g.items ?? []);
   const down = items.filter((i) => i.status === "failing" || i.status === "degraded");
-  lines.push({ agent: "Lindela", item: "Noisy sources", text: `${down.length ? `${down.map((d) => d.name).join(", ")} ${down.length === 1 ? "is" : "are"} not answering cleanly.` : `All ${n(items.length)} sources answered.`} ${noisy ? `The noisiest kind this week is ${noisy[0].toLowerCase()}: ${plural(noisy[1], "case")} closed as noise.` : "No kind of case was closed as noise more than once this week."}` });
+  lines.push({ agent: "Tumelo", item: "Noisy sources", text: `${down.length ? `${down.map((d) => d.name).join(", ")} ${down.length === 1 ? "is" : "are"} not answering cleanly.` : `All ${n(items.length)} sources answered.`} ${noisy ? `The noisiest kind this week is ${noisy[0].toLowerCase()}: ${plural(noisy[1], "case")} closed as noise.` : "No kind of case was closed as noise more than once this week."}` });
 
-  // 4. Rule tweaks (Khetha owns the scores): proposed only, each small and reversible.
-  if (noisy && noisy[1] >= 3) proposals.push({ at, by: "Khetha", kind: "tweak", text: `Group ${noisy[0].toLowerCase()} into one background row instead of a case each time`, why: `${n(noisy[1])} of these closed as noise this week`, size: "small, reversible", status: "proposed" });
+  // 4. Rule tweaks (Kagiso owns the scores): proposed only, each small and reversible.
+  if (noisy && noisy[1] >= 3) proposals.push({ at, by: "Kagiso", kind: "tweak", text: `Group ${noisy[0].toLowerCase()} into one background row instead of a case each time`, why: `${n(noisy[1])} of these closed as noise this week`, size: "small, reversible", status: "proposed" });
   const stale = open.filter((c) => (c.missed ?? 0) > 0);
-  if (stale.length >= 5) proposals.push({ at, by: "Gcina", kind: "tweak", text: "Close a case after one extra missed refresh, not two, when it is medium and off the feeds", why: `${n(stale.length)} open cases have dropped off the feeds at least once`, size: "small, reversible", status: "proposed" });
-  lines.push({ agent: "Khetha", item: "Rule tweaks", text: proposals.length ? `I propose ${proposals.length === 1 ? "one tweak" : `${n(proposals.length)} tweaks`}: ${proposals.map((p) => `${p.text.toLowerCase()} (${p.why})`).join("; ")}. Each one is small and can be undone.` : "No rule tweak this morning: nothing in the numbers asks for one." });
+  if (stale.length >= 5) proposals.push({ at, by: "Zanele", kind: "tweak", text: "Close a case after one extra missed refresh, not two, when it is medium and off the feeds", why: `${n(stale.length)} open cases have dropped off the feeds at least once`, size: "small, reversible", status: "proposed" });
+  lines.push({ agent: "Kagiso", item: "Rule tweaks", text: proposals.length ? `I propose ${proposals.length === 1 ? "one tweak" : `${n(proposals.length)} tweaks`}: ${proposals.map((p) => `${p.text.toLowerCase()} (${p.why})`).join("; ")}. Each one is small and can be undone.` : "No rule tweak this morning: nothing in the numbers asks for one." });
 
-  // 5. Today's focus (Gcina): cases past their response time, and cases that have not moved in two days.
+  // 5. Today's focus (Zanele): cases past their response time, and cases that have not moved in two days.
   const past = open.filter((c) => (c as unknown as { sla?: { state?: string } }).sla?.state === "breached").map((c) => c.id);
   const stuck = open.filter((c) => Date.parse(c.updated_at ?? c.opened_at) < now - 2 * day || ((c.history ?? []).at(-1) && Date.parse(c.history!.at(-1)!.at) < now - 2 * day)).map((c) => c.id);
-  lines.push({ agent: "Gcina", item: "Today's focus", text: `${past.length ? `Past their response time: ${past.slice(0, 3).join(", ")}${past.length > 3 ? ` and ${n(past.length - 3)} more` : ""}.` : "No case is past its response time."} ${stuck.length ? `${plural(stuck.length, "case has", "cases have")} not moved in two days.` : "Every open case moved in the last two days."}` });
+  lines.push({ agent: "Zanele", item: "Today's focus", text: `${past.length ? `Past their response time: ${past.slice(0, 3).join(", ")}${past.length > 3 ? ` and ${n(past.length - 3)} more` : ""}.` : "No case is past its response time."} ${stuck.length ? `${plural(stuck.length, "case has", "cases have")} not moved in two days.` : "Every open case moved in the last two days."}` });
 
-  // 6. One platform improvement a day (Siza), from what actually went wrong or slowed the agents.
+  // 6. One platform improvement a day (Palesa), from what actually went wrong or slowed the agents.
   const entries = ((registry?.entries ?? []) as { check: string; finding: string; times: number; status: string }[]);
   const recurring = entries.filter((e) => e.status !== "clear, still watched").sort((a, b) => b.times - a.times)[0];
   const bigger = (e: { check: string; finding: string }) => ["access", "github"].includes(e.check) || /policy|Ike|code/i.test(e.finding);
@@ -114,29 +114,29 @@ Deno.serve(async (req) => {
     const secs = runs.filter((r) => r.refresh === job && r.finished_at).map((r) => (Date.parse(r.finished_at!) - Date.parse(r.started_at)) / 1000);
     return { job, secs: median(secs) };
   }).sort((a, b) => b.secs - a.secs)[0];
-  // Errors are counted from the agents' own jobs. Siza's escalations are findings, not errors (on
+  // Errors are counted from the agents' own jobs. Palesa's escalations are findings, not errors (on
   // 21 Dec her old false alarms were counted as 98 agent errors and blamed on a coverage gap).
-  const agentRuns = runs.filter((r) => r.refresh !== "helpdesk" && r.agent !== "Siza");
+  const agentRuns = runs.filter((r) => r.refresh !== "helpdesk" && r.agent !== "Palesa");
   const errs = agentRuns.reduce((k, r) => k + (r.errors ?? 0), 0);
   const errJob = [...new Set(agentRuns.map((r) => r.refresh))].map((job) => ({ job, errs: agentRuns.filter((r) => r.refresh === job).reduce((k, r) => k + (r.errors ?? 0), 0) })).sort((a, b) => b.errs - a.errs)[0];
   // The South African coverage gap is measured, not assumed: outlets that carried a South African
   // security story in the last week.
   const saOutlets = new Set(((news?.items ?? []) as { sa?: boolean; outlet?: string; published?: string }[]).filter((i) => i.sa && Date.parse(i.published ?? "") >= now - 7 * day).map((i) => i.outlet));
   let imp: Improvement | null;
-  if (recurring) imp = { at, by: "Siza", kind: "improvement", text: `Fix the cause of an open problem: ${recurring.finding.slice(0, 160)}`, why: recurring.times > 1 ? `I have seen it ${n(recurring.times)} times` : "I found it on my last run", size: bigger(recurring) ? "needs Ike's yes" : "small, reversible", status: "proposed" };
-  else if (down.length) imp = { at, by: "Siza", kind: "improvement", text: `Add a backup source for ${down[0].name}`, why: "it is not answering cleanly", size: "needs Ike's yes", status: "proposed" };
-  else if (slow && slow.secs > 60) imp = { at, by: "Siza", kind: "improvement", text: `Speed up ${slow.job}`, why: `its runs take about ${Math.round(slow.secs)} s of a 150 s limit`, size: "needs Ike's yes", status: "proposed" };
-  else if (errs > 0 && errJob?.errs) imp = { at, by: "Siza", kind: "improvement", text: `Find the cause of the errors in ${errJob.job}`, why: `it logged ${plural(errJob.errs, "error")} in the last 24 hours`, size: "small, reversible", status: "proposed" };
-  else if (saOutlets.size < 3) imp = { at, by: "Siza", kind: "improvement", text: "Add one more independent news source for South African breaches", why: `only ${plural(saOutlets.size, "outlet")} carried a South African security story this week${saOutlets.size ? ` (${[...saOutlets].slice(0, 3).join(", ")})` : ""}`, size: "needs Ike's yes", status: "proposed" };
+  if (recurring) imp = { at, by: "Palesa", kind: "improvement", text: `Fix the cause of an open problem: ${recurring.finding.slice(0, 160)}`, why: recurring.times > 1 ? `I have seen it ${n(recurring.times)} times` : "I found it on my last run", size: bigger(recurring) ? "needs Ike's yes" : "small, reversible", status: "proposed" };
+  else if (down.length) imp = { at, by: "Palesa", kind: "improvement", text: `Add a backup source for ${down[0].name}`, why: "it is not answering cleanly", size: "needs Ike's yes", status: "proposed" };
+  else if (slow && slow.secs > 60) imp = { at, by: "Palesa", kind: "improvement", text: `Speed up ${slow.job}`, why: `its runs take about ${Math.round(slow.secs)} s of a 150 s limit`, size: "needs Ike's yes", status: "proposed" };
+  else if (errs > 0 && errJob?.errs) imp = { at, by: "Palesa", kind: "improvement", text: `Find the cause of the errors in ${errJob.job}`, why: `it logged ${plural(errJob.errs, "error")} in the last 24 hours`, size: "small, reversible", status: "proposed" };
+  else if (saOutlets.size < 3) imp = { at, by: "Palesa", kind: "improvement", text: "Add one more independent news source for South African breaches", why: `only ${plural(saOutlets.size, "outlet")} carried a South African security story this week${saOutlets.size ? ` (${[...saOutlets].slice(0, 3).join(", ")})` : ""}`, size: "needs Ike's yes", status: "proposed" };
   else imp = null;
   if (imp) proposals.push(imp);
-  lines.push({ agent: "Siza", item: "Today's improvement", text: imp
+  lines.push({ agent: "Palesa", item: "Today's improvement", text: imp
     ? `${imp.text}, because ${imp.why}. ${imp.size === "small, reversible" ? "It is small and can be undone, so it goes on my list for this morning." : "It is bigger than a quick fix, so it goes to Ike as a pitch first."}`
     : `No platform change today: the agents' jobs logged no errors, nothing is slow, and ${n(saOutlets.size)} outlets carried South African stories this week.` });
 
-  // Izwi opens and closes, so the standup reads as one meeting.
-  lines.unshift({ agent: "Izwi", item: "Opening", text: `${(() => { const h = (new Date(now).getUTCHours() + 2) % 24; return h < 12 ? "Morning" : h < 17 ? "Afternoon" : "Evening"; })()}, team. Standup for ${new Date(now).toLocaleDateString("en-ZA", { timeZone: "Africa/Johannesburg", weekday: "long", day: "numeric", month: "long" })}.` });
-  lines.push({ agent: "Izwi", item: "Close", text: `That's the standup: ${plural(proposals.length, "proposal")} for today, and Siza briefs Ike at 07:53.` });
+  // Thandi opens and closes, so the standup reads as one meeting.
+  lines.unshift({ agent: "Thandi", item: "Opening", text: `${(() => { const h = (new Date(now).getUTCHours() + 2) % 24; return h < 12 ? "Morning" : h < 17 ? "Afternoon" : "Evening"; })()}, team. Standup for ${new Date(now).toLocaleDateString("en-ZA", { timeZone: "Africa/Johannesburg", weekday: "long", day: "numeric", month: "long" })}.` });
+  lines.push({ agent: "Thandi", item: "Close", text: `That's the standup: ${plural(proposals.length, "proposal")} for today, and Palesa briefs Ike at 07:53.` });
 
   // Friday: the weekly review, this week against last week, and what the improvements did.
   const friday = new Date(now + 2 * 36e5).getUTCDay() === 5;
@@ -148,12 +148,12 @@ Deno.serve(async (req) => {
     lines.splice(lines.length - 1, 0, { agent: "Sarah", item: "Weekly review", text: `This week we opened ${n(thisW.opened)} cases against ${n(lastW.opened)} last week, closed ${n(thisW.closed)} against ${n(lastW.closed)}, and ${n(thisW.noise)} closed as noise against ${n(lastW.noise)}. A case took about ${thisW.median_hours_to_close} hours to close, against ${lastW.median_hours_to_close}. ${done.length ? `${plural(done.length, "improvement was", "improvements were")} proposed this week; ${done.filter((d) => d.status === "shipped").length} shipped.` : "No improvements were logged this week."}` });
   }
 
-  const standup = { at, mission_version: MISSION_VERSION, by: "Izwi", schedule: "07:30 SAST daily; weekly review on Fridays", lines, proposals, weekly, numbers: { last_24h: last, open: open.length, waiting_on_human: waiting, past_response_time: past.length, not_moved_2_days: stuck.length } };
+  const standup = { at, mission_version: MISSION_VERSION, by: "Thandi", schedule: "07:30 SAST daily; weekly review on Fridays", lines, proposals, weekly, numbers: { last_24h: last, open: open.length, waiting_on_human: waiting, past_response_time: past.length, not_moved_2_days: stuck.length } };
   const log = [...proposals, ...((prevImp?.log ?? []) as Improvement[])].slice(0, 200);
   const hist = [{ at, lines: lines.length, proposals: proposals.length, numbers: standup.numbers }, ...((history?.items ?? []) as unknown[])].slice(0, 30);
   await put("standup.json", standup, at);
   await put("improvements.json", { updated_at: at, rule: "Small, reversible changes ship and are logged with an undo; bigger ones wait for Ike's yes.", log }, at);
   await put("standup_history.json", { items: hist }, at);
-  await rest("agent_runs", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify([{ agent: "Izwi", refresh: "agent-standup", started_at: at, finished_at: new Date().toISOString(), items: lines.length, errors: 0, note: `Standup: ${lines.length} lines, ${proposals.length} proposals` }]) }).catch(() => undefined);
+  await rest("agent_runs", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify([{ agent: "Thandi", refresh: "agent-standup", started_at: at, finished_at: new Date().toISOString(), items: lines.length, errors: 0, note: `Standup: ${lines.length} lines, ${proposals.length} proposals` }]) }).catch(() => undefined);
   return Response.json({ ok: true, at, lines: lines.length, proposals: proposals.length, weekly: !!weekly });
 });

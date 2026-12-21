@@ -157,7 +157,7 @@ function buildQueue(
   }));
 }
 
-/** How sure Indaba is that a story is South African, in plain words. */
+/** How sure Lerato is that a story is South African, in plain words. */
 const SA_TAG: Record<string, string> = {
   certain: "South African authority",
   high: "Names South Africa",
@@ -544,7 +544,7 @@ export default function Broadcast({
     setPlaying(true);
   }, []);
 
-  // When the visitor picks something themselves while the desk is on, Khetha reads its card,
+  // When the visitor picks something themselves while the desk is on, Kagiso reads its card,
   // then the desk carries on from where it was.
   useEffect(() => {
     if (!selected) return;
@@ -558,7 +558,7 @@ export default function Broadcast({
     const cues: DeskCue[] = cardScript(selected, at).map((text) => ({
       text,
       voice: "sentinel",
-      agent: "Khetha",
+      agent: "Kagiso",
       cite: url ? { label: selected.source_name, url } : undefined,
     }));
     say(cues, () => {

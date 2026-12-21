@@ -1,6 +1,6 @@
 'use client';
 /**
- * Tells Siza, the help desk agent, when the page breaks in a visitor's browser: the page path, the
+ * Tells Palesa, the help desk agent, when the page breaks in a visitor's browser: the page path, the
  * error message, the file and the line. No address, no browser details. Each distinct error is sent
  * once per visit, five at most, so a loop cannot flood the table.
  */

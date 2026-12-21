@@ -110,21 +110,21 @@ export default function Explained() {
           produces nothing or fails, and opens a health case. The human analyst is Martin.
         </p>
         <ul className="explain-points cols">
-          <li><b>Vuna:</b> collects the attack feeds</li>
+          <li><b>Sipho:</b> collects the attack feeds</li>
           <li><b>Pieter:</b> maps raw rows to one schema</li>
-          <li><b>Ndawo:</b> adds location and context</li>
-          <li><b>Dumo:</b> statistical spike detection</li>
-          <li><b>Lwazi:</b> behaviour analytics</li>
-          <li><b>Khetha:</b> scores and ranks risk</li>
-          <li><b>Khaya:</b> hunts South African address space</li>
+          <li><b>Riaan:</b> adds location and context</li>
+          <li><b>Craig:</b> statistical spike detection</li>
+          <li><b>Michelle:</b> behaviour analytics</li>
+          <li><b>Kagiso:</b> scores and ranks risk</li>
+          <li><b>Bongani:</b> hunts South African address space</li>
           <li><b>Johan:</b> recommends containment</li>
-          <li><b>Indaba:</b> reads the news and advisories</li>
-          <li><b>Gcina:</b> opens and tracks cases</li>
-          <li><b>Buza:</b> challenges every finding</li>
+          <li><b>Lerato:</b> reads the news and advisories</li>
+          <li><b>Zanele:</b> opens and tracks cases</li>
+          <li><b>Mandla:</b> challenges every finding</li>
           <li><b>Sarah:</b> verifies every line</li>
-          <li><b>Izwi:</b> presents the briefing</li>
-          <li><b>Lindela:</b> watches pipeline health</li>
-          <li><b>Siza:</b> technical help desk and bug hunt</li>
+          <li><b>Thandi:</b> presents the briefing</li>
+          <li><b>Tumelo:</b> watches pipeline health</li>
+          <li><b>Palesa:</b> technical help desk and bug hunt</li>
         </ul>
       </section>
 

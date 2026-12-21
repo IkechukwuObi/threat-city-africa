@@ -1,4 +1,4 @@
-"""Indaba: recent cyber security news and advisories from public RSS and Atom feeds.
+"""Lerato: recent cyber security news and advisories from public RSS and Atom feeds.
 
 Mainstream outlets are included too, so business and industry cyber news (a bank investing in
 defences, a new regulation) sits beside the threats. Organisations are named only as the outlet

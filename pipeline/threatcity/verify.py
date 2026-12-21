@@ -2,7 +2,7 @@
 
 A finding's evidence is its event (the counts, the place, the source list), the analysis numbers
 behind it (baseline, overlap, South African share) and its case. A news story's evidence is the
-headline, summary, outlet and date Indaba fetched. A line passes when:
+headline, summary, outlet and date Lerato fetched. A line passes when:
 
 - every number in it is in the evidence, or is a rounding or a simple calculation of it
   (a percentage, a share, how many days or hours ago);

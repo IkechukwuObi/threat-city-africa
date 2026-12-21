@@ -1,6 +1,6 @@
-// Izwi's voice step. The voices are open source: Kokoro 82M (Apache 2.0), one distinct voice per
+// Thandi's voice step. The voices are open source: Kokoro 82M (Apache 2.0), one distinct voice per
 // agent (voices.ts). Runs on its own pg_cron schedule (10, 25, 40 and 55 past each hour).
-// - Lists every line worth pre-making (the SOC Lead line, every open case, Izwi's explanations),
+// - Lists every line worth pre-making (the SOC Lead line, every open case, Thandi's explanations),
 //   split into the same sentence chunks the site plays.
 // - Reads which clips already exist from the manifest in web/public/clips on main (the site serves them).
 // - voice.json: each agent's voice, the checks, and the clips that exist (key to file, with the
@@ -115,9 +115,9 @@ Deno.serve(async (req) => {
   const problems = checks.filter((c) => !c.ok);
   await writeFile("voice.json", { ...body, checks }, at);
   const done_at = new Date().toISOString();
-  const beats = beatsFor("voice-render", at, done_at, { Izwi: { items: Object.keys(clips).length, errors: problems.length, note: problems.length ? problems.map((p) => p.finding).join("; ").slice(0, 200) : `${Object.keys(clips).length} of ${jobs.length} lines pre-made, ${needed.length} still to make; ${dispatch.status ?? "clip maker not needed"}` } });
+  const beats = beatsFor("voice-render", at, done_at, { Thandi: { items: Object.keys(clips).length, errors: problems.length, note: problems.length ? problems.map((p) => p.finding).join("; ").slice(0, 200) : `${Object.keys(clips).length} of ${jobs.length} lines pre-made, ${needed.length} still to make; ${dispatch.status ?? "clip maker not needed"}` } });
   await fetch(`${URL_}/rest/v1/agent_runs`, { method: "POST", headers: { ...H, Prefer: "return=minimal" }, body: JSON.stringify(beats) });
   const trace = await sendTrace((k) => Deno.env.get(k), "voice-render", at, done_at, beats,
-    [{ name: "voice_checks", value: checks.length ? (checks.length - problems.length) / checks.length : 1, agent: "Izwi", comment: `${checks.length - problems.length} of ${checks.length} voice checks passed` }], []);
+    [{ name: "voice_checks", value: checks.length ? (checks.length - problems.length) / checks.length : 1, agent: "Thandi", comment: `${checks.length - problems.length} of ${checks.length} voice checks passed` }], []);
   return Response.json({ ok: true, at, voices: AGENT_VOICES.length, premade: body.premade, dispatch, checks, langfuse: trace });
 });

@@ -88,7 +88,7 @@ def test_old_counter_moves_are_rechecked_once():
                 "opened_at": T0.isoformat(),
                 "missed": 0,
                 "history": [
-                    {"at": T0.isoformat(), "state": "Monitoring", "agent": "Gcina", "note": "Watching."}
+                    {"at": T0.isoformat(), "state": "Monitoring", "agent": "Zanele", "note": "Watching."}
                 ],
             }
         ],

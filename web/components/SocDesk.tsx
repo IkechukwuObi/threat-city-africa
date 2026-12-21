@@ -350,7 +350,7 @@ function CaseFile({ kase, today }: { kase: SocCase; today: string }) {
           <h3>Human sign off</h3>
           <p>
             {kase.approval.status === "waiting"
-              ? "Pre-approved by Izwi, the SOC Manager. Waiting for Martin, the human analyst, because " +
+              ? "Pre-approved by Thandi, the SOC Manager. Waiting for Martin, the human analyst, because " +
                 (kase.approval.why ?? []).join(" and ") +
                 "."
               : kase.approval.status === "approved"
@@ -631,7 +631,7 @@ export default function SocDesk({
   // Minutes under an hour, then hours, then days.
   const ago = (m: number) => (m < 60 ? `${m} min` : m < 1440 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} d`);
   const ageText = ago(ageMin);
-  // Izwi plays the desk's own explanation when she is tapped here.
+  // Thandi plays the desk's own explanation when she is tapped here.
   useEffect(() => registerScreen("desk"), []);
   const attackText = ago(attackMin);
   const nextText =
@@ -648,7 +648,7 @@ export default function SocDesk({
   const closedToday = cases.filter(
     (c) => c.state === "Closed" && dayOf(c.updated_at) === today,
   ).length;
-  // Buza's tile counts every individual check on the findings now on the desk, from the findings
+  // Mandla's tile counts every individual check on the findings now on the desk, from the findings
   // themselves, so it moves whenever the findings or their checks change.
   const tally = useMemo(() => {
     let checks = 0, passed = 0, held = 0, findings = 0;
@@ -716,8 +716,8 @@ export default function SocDesk({
     caseScript(c as never, combos.get(c.id)).map((x) => ({ text: x.text, voice: keyOf(x.agent), agent: x.agent }));
   const readCase = (c: SocCase, first: boolean) => {
     const cues = scriptOf(c);
-    // Moving on to the next case, Izwi says which case it is.
-    if (!first) cues.unshift({ text: `Next, case ${c.id}.`, voice: "anchor", agent: "Izwi" });
+    // Moving on to the next case, Thandi says which case it is.
+    if (!first) cues.unshift({ text: `Next, case ${c.id}.`, voice: "anchor", agent: "Thandi" });
     setPlaying(true);
     speakLines(
       cues,
@@ -758,7 +758,7 @@ export default function SocDesk({
       return;
     }
     keepReading.current = false;
-    // Only stop a case that is being read: never cut Izwi off while she welcomes you or explains the page.
+    // Only stop a case that is being read: never cut Thandi off while she welcomes you or explains the page.
     if (playingRef.current) stopSpeaking();
     setPlaying(false);
     setLine(null);
@@ -774,7 +774,7 @@ export default function SocDesk({
     window.addEventListener("tc-replay-intro", go);
     return () => window.removeEventListener("tc-replay-intro", go);
   }, [onReplayIntro]);
-  // While a case is read aloud, Izwi's hover explanations wait.
+  // While a case is read aloud, Thandi's hover explanations wait.
   useEffect(() => {
     setCaseReading(playing);
     return () => setCaseReading(false);
@@ -851,7 +851,7 @@ export default function SocDesk({
           },
           {
             id: "buza",
-            label: "Fact-checked by Buza",
+            label: "Fact-checked by Mandla",
             value: `${tally.passed} of ${buzaChecked} checks`,
             note: `${buzaHeld ? `${buzaHeld} of ${tally.findings} findings held or capped` : `all ${tally.findings} findings passed`}${checksToday ? `, ${checksToday.toLocaleString("en-ZA")} checks today` : ""}`,
           },
@@ -944,15 +944,15 @@ export default function SocDesk({
           )}
           {tile === "buza" && (
             <>
-              <h3>Who is Buza?</h3>
+              <h3>Who is Mandla?</h3>
               <p>
-                Buza is the Verification agent, the desk&apos;s fact-checker. Every
+                Mandla is the Verification agent, the desk&apos;s fact-checker. Every
                 refresh he re-checks each finding on the desk against the feed it came
                 from. Right now that is {buzaChecked} checks on {tally.findings} findings:
                 {" "}{tally.passed} passed, and {buzaHeld} finding{buzaHeld === 1 ? " is" : "s are"} held
                 or capped, shown with a caution instead of as confirmed.
               </p>
-              <h4>What Buza checks</h4>
+              <h4>What Mandla checks</h4>
               <ul>
                 <li>Attack findings: the blocklist answered this refresh, the count is re-counted from the raw list, and DB-IP placed the addresses</li>
                 <li>Exploited flaws: CISA&apos;s catalogue answered, the CVE id is well formed, and CISA&apos;s date is not in the future</li>
@@ -960,7 +960,7 @@ export default function SocDesk({
               </ul>
               <h4>And the consistency check</h4>
               <p>
-                Lindela then reads every agent line back against the case data: the SOC
+                Tumelo then reads every agent line back against the case data: the SOC
                 Lead&apos;s line, the counts, the handover, the case briefs, the headlines
                 and this tile. {consistencyN ? `${consistencyOk} of ${consistencyN} passed on the last check.` : ""} A
                 line that disagrees is held back and opens a health case.
@@ -1077,7 +1077,7 @@ export default function SocDesk({
             <b>For the business:</b> {businessLine({ title: urgent.title })}
           </p>
           <p>
-            <Agent name="Izwi" /> {leadLine}
+            <Agent name="Thandi" /> {leadLine}
           </p>
           <button className="btn btn-ghost" onClick={() => openCase(urgent.id)}>
             Open {urgent.id}
@@ -1085,7 +1085,7 @@ export default function SocDesk({
         </section>
       ) : leadBad && urgentOpen.length ? (
         <p className="sd-quiet sd-held" role="status">
-          {urgentOpen.length} critical or high case{urgentOpen.length === 1 ? " is" : "s are"} open. Lindela held
+          {urgentOpen.length} critical or high case{urgentOpen.length === 1 ? " is" : "s are"} open. Tumelo held
           back the SOC Lead&apos;s line because it did not match the case data; open the
           queue for the cases themselves.
         </p>
@@ -1106,7 +1106,7 @@ export default function SocDesk({
               </li>
             ))}
           </ul>
-          <small>Lindela opened a health case and holds the line back until it matches.</small>
+          <small>Tumelo opened a health case and holds the line back until it matches.</small>
         </section>
       )}
 

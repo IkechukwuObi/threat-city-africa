@@ -122,7 +122,7 @@ export type ThreatEvent = {
   /** Not in the previous published run. */
   new?: boolean;
   analysis?: Analysis;
-  /** Buza's verdict: every finding is challenged against a checklist before it publishes. */
+  /** Mandla's verdict: every finding is challenged against a checklist before it publishes. */
   checks?: {
     by: string;
     verdict: "pass" | "capped" | "held";
@@ -271,7 +271,7 @@ export interface SocCase {
 export interface ThreadEntry {
   at: string;
   agent: string;
-  /** "Tier 1 Triage, Khetha" */
+  /** "Tier 1 Triage, Kagiso" */
   title: string;
   kind: 'story' | 'change' | 'check' | 'action' | 'latest' | 'approval' | 'debate' | 'ruling' | 'qa' | 'ticket' | 'note';
   /** The raw feed item behind the case, with when it was pulled. */
@@ -308,7 +308,7 @@ export interface Soc {
   desk_refreshed_at?: string;
   false_positives?: {
     items: FalsePositive[];
-    /** Buza's tally on the findings now on the desk: findings, individual checks, checks passed, findings held or capped. */
+    /** Mandla's tally on the findings now on the desk: findings, individual checks, checks passed, findings held or capped. */
     this_refresh: { checked?: number; findings?: number; checks?: number; passed?: number; held_or_capped: number };
     today?: { day: string; checks: number; refreshes: number };
   };
@@ -345,7 +345,7 @@ export type DeskSegment = {
   url?: string;
   published?: string;
   sa?: boolean;
-  /** How sure Indaba is that a story is South African. */
+  /** How sure Lerato is that a story is South African. */
   sa_confidence?: "certain" | "high" | "low" | "none";
   official?: boolean;
   fresh?: boolean;
@@ -456,7 +456,7 @@ export type Ops = {
   runs: OpsRun[];
 };
 
-/** Lindela, the pipeline health analyst: every source's status and the health cases she opened. */
+/** Tumelo, the pipeline health analyst: every source's status and the health cases she opened. */
 export interface SourceItem {
   name: string;
   status: 'healthy' | 'quiet' | 'degraded' | 'failing' | 'planned';

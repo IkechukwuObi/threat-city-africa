@@ -4,25 +4,25 @@ export const TEAM: Record<
   string,
   { title: string; does: string; colour: string; voice: string }
 > = {
-  Izwi: { title: "SOC Lead", does: "Shift manager. Speaks up only on Sev 1 and Sev 2.", colour: "#f1f5f9", voice: "Calm, brief, sets the stakes." },
-  Indaba: { title: "Threat Intel", does: "Reads the news and official advisories, South Africa first, and always names the source.", colour: "#f9a8d4", voice: "Cites every source." },
-  Vuna: { title: "Feed Engineer", does: "Pulls in the public threat feeds every 15 minutes.", colour: "#86efac", voice: "Counts what came in." },
+  Thandi: { title: "SOC Lead", does: "Shift manager. Speaks up only on Sev 1 and Sev 2.", colour: "#f1f5f9", voice: "Calm, brief, sets the stakes." },
+  Lerato: { title: "Threat Intel", does: "Reads the news and official advisories, South Africa first, and always names the source.", colour: "#f9a8d4", voice: "Cites every source." },
+  Sipho: { title: "Feed Engineer", does: "Pulls in the public threat feeds every 15 minutes.", colour: "#86efac", voice: "Counts what came in." },
   Pieter: { title: "Data Engineer", does: "Maps raw records to the OCSF schema.", colour: "#93c5fd", voice: "Talks schemas only." },
-  Ndawo: { title: "Enrichment", does: "Says where the addresses sit, never finer than the data allows.", colour: "#5eead4", voice: "Places, and how sure." },
-  Dumo: { title: "Detection Engineer", does: "Flags spikes against each country's baseline.", colour: "#a3e635", voice: "Numbers first." },
-  Lwazi: { title: "Behaviour Analyst", does: "Finds the same addresses doing more than one thing.", colour: "#f472b6", voice: "Patterns across lists." },
-  Khetha: { title: "Tier 1 Triage", does: "Scores, ranks and assigns every new finding.", colour: "#60a5fa", voice: "Terse: score, severity, reason." },
-  Gcina: { title: "Case Manager", does: "Owns the queue, the SLA clocks and the shift handover.", colour: "#e2c799", voice: "Orderly status notes." },
-  Khaya: { title: "Tier 2 Hunter", does: "Investigates and hunts, South African address space first.", colour: "#34d399", voice: "Investigative: what else is linked." },
+  Riaan: { title: "Enrichment", does: "Says where the addresses sit, never finer than the data allows.", colour: "#5eead4", voice: "Places, and how sure." },
+  Craig: { title: "Detection Engineer", does: "Flags spikes against each country's baseline.", colour: "#a3e635", voice: "Numbers first." },
+  Michelle: { title: "Behaviour Analyst", does: "Finds the same addresses doing more than one thing.", colour: "#f472b6", voice: "Patterns across lists." },
+  Kagiso: { title: "Tier 1 Triage", does: "Scores, ranks and assigns every new finding.", colour: "#60a5fa", voice: "Terse: score, severity, reason." },
+  Zanele: { title: "Case Manager", does: "Owns the queue, the SLA clocks and the shift handover.", colour: "#e2c799", voice: "Orderly status notes." },
+  Bongani: { title: "Tier 2 Hunter", does: "Investigates and hunts, South African address space first.", colour: "#34d399", voice: "Investigative: what else is linked." },
   Johan: { title: "Tier 3 IR", does: "Makes the containment call and sets the playbook steps.", colour: "#fda4af", voice: "Decisive: the call and the first step." },
-  Buza: { title: "Verification", does: "Challenges every finding before it publishes.", colour: "#d6d3d1", voice: "Sceptical: what passed, what did not." },
-  Siza: { title: "Help desk", does: "Checks the pulls, schedules and feeds every 15 minutes, fixes what is safe and texts on-call when a pull stays stale.", colour: "#fcd34d", voice: "Plain: what broke, what it did." },
+  Mandla: { title: "Verification", does: "Challenges every finding before it publishes.", colour: "#d6d3d1", voice: "Sceptical: what passed, what did not." },
+  Palesa: { title: "Help desk", does: "Checks the pulls, schedules and feeds every 15 minutes, fixes what is safe and texts on-call when a pull stays stale.", colour: "#fcd34d", voice: "Plain: what broke, what it did." },
   Sarah: { title: "QA Review", does: "Checks every line against the sources before it airs.", colour: "#bef264", voice: "Checks, then signs off." },
 };
 
 const bare = (name: string) => name.replace(/ agent$/, "");
 
-/** "Tier 1 Triage, Khetha" */
+/** "Tier 1 Triage, Kagiso" */
 export function titled(name: string): string {
   const t = TEAM[bare(name)];
   return t ? `${t.title}, ${bare(name)}` : bare(name);

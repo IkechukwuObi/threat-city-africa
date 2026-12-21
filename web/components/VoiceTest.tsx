@@ -2,7 +2,7 @@
 /**
  * The voice test: every agent's own open source voice, reading the most urgent live case. Press
  * Play on a row to hear one agent, Play all to hear the whole team, or Test every case to check
- * that every line of every open case can be voiced on this device. Failures are reported to Siza.
+ * that every line of every open case can be voiced on this device. Failures are reported to Palesa.
  */
 import { useEffect, useRef, useState } from 'react';
 import { getLive } from '@/lib/live';
@@ -17,26 +17,26 @@ const rank: Record<string, number> = { critical: 0, high: 1, medium: 2 };
  * its role built from the case's own facts. */
 export function lineFor(a: AgentVoice, c: SocCase | null): string {
   const own = c?.thread?.find((t) => t.agent === a.agent)?.text;
-  if (own && a.agent !== 'Gcina') return `I'm ${a.agent}, ${a.role.toLowerCase()}. ${own}`;
+  if (own && a.agent !== 'Zanele') return `I'm ${a.agent}, ${a.role.toLowerCase()}. ${own}`;
   if (!c) return `I'm ${a.agent}, ${a.role.toLowerCase()} on the Threat City desk.`;
   const t = c.title;
   const sev = c.severity;
   const lines: Record<string, string> = {
-    Izwi: `I'm Izwi, the SOC lead. ${t}. Case ${c.id} is open, rated ${sev}.`,
-    Indaba: `I'm Indaba, threat intel. I watch the news and advisory feeds for any report on ${t}, South Africa first.`,
-    Vuna: `I'm Vuna, the feed engineer. I pulled the public feed behind case ${c.id} on the last refresh.`,
+    Thandi: `I'm Thandi, the SOC lead. ${t}. Case ${c.id} is open, rated ${sev}.`,
+    Lerato: `I'm Lerato, threat intel. I watch the news and advisory feeds for any report on ${t}, South Africa first.`,
+    Sipho: `I'm Sipho, the feed engineer. I pulled the public feed behind case ${c.id} on the last refresh.`,
     Pieter: `I'm Pieter, the data engineer. I mapped the feed entry for this case into one record, so every agent reads the same fields.`,
-    Ndawo: `I'm Ndawo, enrichment. I place what can be placed, and never finer than the data allows. This case is listed as ${c.place}.`,
-    Dumo: `I'm Dumo, detection. I hold each finding against its baseline before I call a spike.`,
-    Lwazi: `I'm Lwazi, behaviour. I look for the same addresses doing more than one thing.`,
-    Khetha: `I'm Khetha, triage. I rated case ${c.id} ${sev}.`,
-    Khaya: `I'm Khaya. I check what this case means for South African organisations first.`,
+    Riaan: `I'm Riaan, enrichment. I place what can be placed, and never finer than the data allows. This case is listed as ${c.place}.`,
+    Craig: `I'm Craig, detection. I hold each finding against its baseline before I call a spike.`,
+    Michelle: `I'm Michelle, behaviour. I look for the same addresses doing more than one thing.`,
+    Kagiso: `I'm Kagiso, triage. I rated case ${c.id} ${sev}.`,
+    Bongani: `I'm Bongani. I check what this case means for South African organisations first.`,
     Johan: `I'm Johan, containment. ${c.playbook?.steps?.[0] ?? 'I attach the first step to contain each open case.'}`,
-    Gcina: `I'm Gcina, case manager. Case ${c.id} is at ${c.queue_state ?? c.state}${c.tier ? `, level ${c.tier.slice(1)}` : ''}.`,
-    Buza: `I'm Buza. I check every finding against its source before anything is built on it.`,
+    Zanele: `I'm Zanele, case manager. Case ${c.id} is at ${c.queue_state ?? c.state}${c.tier ? `, level ${c.tier.slice(1)}` : ''}.`,
+    Mandla: `I'm Mandla. I check every finding against its source before anything is built on it.`,
     Sarah: `I'm Sarah. I read every line on this case back against its source before it goes on air.`,
-    Lindela: `I'm Lindela, pipeline health. If a source behind this case stops answering, I open a health case.`,
-    Siza: `I'm Siza, the help desk. I check the pages and the data every fifteen minutes, and fix what is safe to fix.`,
+    Tumelo: `I'm Tumelo, pipeline health. If a source behind this case stops answering, I open a health case.`,
+    Palesa: `I'm Palesa, the help desk. I check the pages and the data every fifteen minutes, and fix what is safe to fix.`,
   };
   return lines[a.agent] ?? `I'm ${a.agent}.`;
 }

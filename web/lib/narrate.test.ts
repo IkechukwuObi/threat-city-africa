@@ -3,7 +3,7 @@ import { caseScript, caseScripts, checkScripts, nearDuplicates, similarity } fro
 
 const wave = (id: string, place: string, metric: number) => ({
   id, title: `Mail server abuse: listed addresses in ${place}`, severity: 'medium', state: 'Monitoring', score: 40, place, metric, trend: 'steady', event_id: `wave-${place}`,
-  verdict: { action: `Block the addresses on the blocklist.de mail list at your firewall; it held ${metric} addresses from ${place} this refresh.`, factors: ['Analyst agents rate this high confidence (80 percent)', `Lwazi, behaviour: 0 percent of ${metric} addresses sit on more than one attack list`, 'Dumo, baseline: steady against the recent baseline'], evidence: [{ label: 'Raw feed: blocklist.de mail list' }] },
+  verdict: { action: `Block the addresses on the blocklist.de mail list at your firewall; it held ${metric} addresses from ${place} this refresh.`, factors: ['Analyst agents rate this high confidence (80 percent)', `Michelle, behaviour: 0 percent of ${metric} addresses sit on more than one attack list`, 'Craig, baseline: steady against the recent baseline'], evidence: [{ label: 'Raw feed: blocklist.de mail list' }] },
 });
 
 describe('case narration', () => {
@@ -12,9 +12,9 @@ describe('case narration', () => {
     const text = s.map((x) => x.text).join(' ');
     expect(text).toContain('437');
     expect(text).toContain('India');
-    expect(s[0].agent).toBe('Izwi');
+    expect(s[0].agent).toBe('Thandi');
     expect(s.at(-1)!.text).toMatch(/^For the business:/);
-    expect(s.some((x) => x.agent === 'Lwazi' && /None of the 437/.test(x.text))).toBe(true);
+    expect(s.some((x) => x.agent === 'Michelle' && /None of the 437/.test(x.text))).toBe(true);
     expect(text).not.toMatch(/https?:|undefined|null|Case TC-/);
   });
   it('gives same-kind cases different wording, so they never read alike', () => {

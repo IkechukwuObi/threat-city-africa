@@ -1,7 +1,7 @@
 """Pre-render the desk's narration as audio clips, one voice per agent.
 
-Every agent on the desk has its own voice (see roster.py), so a listener can tell Izwi from
-Khetha or Khaya without looking.
+Every agent on the desk has its own voice (see roster.py), so a listener can tell Thandi from
+Kagiso or Bongani without looking.
 
 Engines:
 0. ElevenLabs, only for agents that have a voice id in eleven_voices.json and only while the

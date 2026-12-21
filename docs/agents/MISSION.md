@@ -26,11 +26,11 @@ Built and meant to be hosted in South Africa (the pilot database is in London, d
 
 ## How the work fits together
 
-Feeds in (Vuna) are mapped (Pieter), placed (Ndawo), scored for spikes (Dumo) and behaviour (Lwazi), ranked (Khetha), hunted for South African links (Khaya), and turned into cases (Gcina) with a playbook (Johan). News and advisories come in through Indaba. Buza challenges every finding before it publishes, Sarah reads every line back against its source, Izwi presents the briefing, Lindela watches source health, and Siza keeps the whole system running. See ROLES.md for each role card and CODEMAP.md for where the code lives.
+Feeds in (Sipho) are mapped (Pieter), placed (Riaan), scored for spikes (Craig) and behaviour (Michelle), ranked (Kagiso), hunted for South African links (Bongani), and turned into cases (Zanele) with a playbook (Johan). News and advisories come in through Lerato. Mandla challenges every finding before it publishes, Sarah reads every line back against its source, Thandi presents the briefing, Tumelo watches source health, and Palesa keeps the whole system running. See ROLES.md for each role card and CODEMAP.md for where the code lives.
 
 ## Daily rhythm
 
-- Every 15 minutes: refresh, checks, Siza's help desk run.
+- Every 15 minutes: refresh, checks, Palesa's help desk run.
 - 07:30 SAST: agent standup (numbers, patterns, noisy sources, reversible tweaks, today's focus, one platform improvement).
-- 07:53 SAST: Siza's morning briefing to Ike (Fixed, Found, Predicted, Needs your yes).
+- 07:53 SAST: Palesa's morning briefing to Ike (Fixed, Found, Predicted, Needs your yes).
 - Fridays: weekly review of whether last week's changes helped, with before and after numbers.

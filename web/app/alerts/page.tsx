@@ -16,7 +16,7 @@ export default function Alerts() {
       </header>
       <AlertsSignup />
       <p>
-        Not ready to sign up? The desk itself is always open, and Izwi reads every case aloud there. How your details are
+        Not ready to sign up? The desk itself is always open, and Thandi reads every case aloud there. How your details are
         used is in the <a href="/privacy">privacy notice</a>.
       </p>
     </main>

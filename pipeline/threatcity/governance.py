@@ -14,22 +14,22 @@ from __future__ import annotations
 LEVELS = ["observe", "recommend", "act"]
 
 AUTONOMY = {
-    "Indaba": ("observe", "Reads public news and advisories."),
-    "Vuna": ("observe", "Downloads open threat feeds."),
+    "Lerato": ("observe", "Reads public news and advisories."),
+    "Sipho": ("observe", "Downloads open threat feeds."),
     "Pieter": ("observe", "Maps records to OCSF."),
-    "Ndawo": ("observe", "Adds geolocation."),
-    "Dumo": ("observe", "Flags spikes against a baseline."),
-    "Lwazi": ("observe", "Measures behaviour across lists."),
-    "Khetha": ("recommend", "Proposes a risk score and rank."),
-    "Khaya": ("recommend", "Proposes where to widen the hunt."),
+    "Riaan": ("observe", "Adds geolocation."),
+    "Craig": ("observe", "Flags spikes against a baseline."),
+    "Michelle": ("observe", "Measures behaviour across lists."),
+    "Kagiso": ("recommend", "Proposes a risk score and rank."),
+    "Bongani": ("recommend", "Proposes where to widen the hunt."),
     "Johan": (
         "recommend",
         "Proposes containment; the SOC Manager pre-approves and a human signs off the gated ones.",
     ),
-    "Gcina": ("act", "Opens, moves and closes cases inside the desk."),
-    "Buza": ("act", "Holds any finding it cannot prove from this refresh's records."),
+    "Zanele": ("act", "Opens, moves and closes cases inside the desk."),
+    "Mandla": ("act", "Holds any finding it cannot prove from this refresh's records."),
     "Sarah": ("act", "Strikes any line it cannot trace before it airs."),
-    "Izwi": ("act", "SOC Manager: pre-approves containment and rules when agents disagree."),
+    "Thandi": ("act", "SOC Manager: pre-approves containment and rules when agents disagree."),
 }
 
 BASE_CONFIDENCE = {"high": 0.85, "medium": 0.65, "low": 0.45}
@@ -57,7 +57,7 @@ def verdict(case: dict, event: dict | None) -> dict | None:
         factors.append(f"{round(100 * share)} percent of addresses sit on more than one attack list")
         score += 0.05 if share >= 0.5 else -0.05
     if anomaly.get("state") in ("spike", "rising"):
-        factors.append(f"Dumo sees a {anomaly['state']} against {anomaly.get('points', 0)} refreshes")
+        factors.append(f"Craig sees a {anomaly['state']} against {anomaly.get('points', 0)} refreshes")
         score += 0.05
     elif anomaly.get("points", 0) < 5:
         factors.append("Baseline still short, so trend calls are held back")
@@ -87,7 +87,7 @@ def verdict(case: dict, event: dict | None) -> dict | None:
 
 
 # Human in the loop. The agents do the work; a human analyst gives the final yes on these, and
-# the SOC Manager agent (Izwi) pre-approves everything first. Anything not listed, agents handle alone.
+# the SOC Manager agent (Thandi) pre-approves everything first. Anything not listed, agents handle alone.
 # The human yes is real: the owner records it on the private admin page (case_decisions table, only
 # their signed-in account can write it) and the next refresh applies it to the case.
 GATES = {
@@ -139,7 +139,7 @@ def approvals(cases: list[dict], events: dict[str, dict], at: str) -> list[dict]
                     "severity": c["severity"],
                     "agent": "Johan",
                     "action": action,
-                    "pre_approved_by": "Izwi",
+                    "pre_approved_by": "Thandi",
                     "needs": "human" if why else "agents",
                     "why_human": why,
                     "decision": st,
@@ -160,9 +160,9 @@ def approvals(cases: list[dict], events: dict[str, dict], at: str) -> list[dict]
                     "case": c["id"],
                     "title": c["title"],
                     "severity": c["severity"],
-                    "agent": "Gcina",
+                    "agent": "Zanele",
                     "action": "Label the case a false positive: it left the feeds within two refreshes.",
-                    "pre_approved_by": "Izwi",
+                    "pre_approved_by": "Thandi",
                     "needs": "human",
                     "why_human": gate(c, [], "close_fp"),
                     "status": "Pre-approved by the SOC Manager, waiting for a human analyst",

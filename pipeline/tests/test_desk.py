@@ -458,10 +458,10 @@ def test_case_thread_tells_the_story_in_order_with_why():
         "updated_at": "2026-12-13T08:15:00+00:00",
         "place": "Gauteng",
         "history": [
-            {"at": "2026-12-12T11:00:00+00:00", "agent": "Gcina", "state": "New", "note": "Case opened."},
+            {"at": "2026-12-12T11:00:00+00:00", "agent": "Zanele", "state": "New", "note": "Case opened."},
             {
                 "at": "2026-12-12T11:00:00+00:00",
-                "agent": "Khetha",
+                "agent": "Kagiso",
                 "state": "Triaged",
                 "note": "Scored 86, critical.",
             },
@@ -471,10 +471,10 @@ def test_case_thread_tells_the_story_in_order_with_why():
                 "state": "Response recommended",
                 "note": "Critical, so escalated straight to response.",
             },
-            {"at": "2026-12-12T11:05:00+00:00", "agent": "Gcina", "state": "Monitoring", "note": "Watching."},
+            {"at": "2026-12-12T11:05:00+00:00", "agent": "Zanele", "state": "Monitoring", "note": "Watching."},
             {
                 "at": "2026-12-12T20:15:00+00:00",
-                "agent": "Khetha",
+                "agent": "Kagiso",
                 "state": "Monitoring",
                 "note": "Severity changed from critical to medium.",
                 "why": "The count of listed addresses went from 300 to 107.",
@@ -492,7 +492,7 @@ def test_case_thread_tells_the_story_in_order_with_why():
     t = socops.thread(c, e)
     assert [r["at"] for r in t] == sorted(r["at"] for r in t)
     assert t[0]["text"].startswith("What happened: South African") and "107 this refresh" in t[0]["text"]
-    assert t[0]["title"] == "Case Manager, Gcina"
+    assert t[0]["title"] == "Case Manager, Zanele"
     change = next(r for r in t if r["kind"] == "change")
     assert (
         change["text"].startswith("I lowered it from critical to medium.") and "300 to 107" in change["text"]
@@ -506,13 +506,13 @@ def test_long_case_story_starts_where_it_got_serious():
     from threatcity import socops
 
     flips = ["medium", "low", "medium", "low", "high", "medium"]
-    hist = [{"at": "2026-12-12T10:00:00+00:00", "agent": "Gcina", "state": "New", "note": "Opened."}]
+    hist = [{"at": "2026-12-12T10:00:00+00:00", "agent": "Zanele", "state": "New", "note": "Opened."}]
     prev = "low"
     for i, s in enumerate(flips):
         hist.append(
             {
                 "at": f"2026-12-12T{11 + i:02d}:00:00+00:00",
-                "agent": "Khetha",
+                "agent": "Kagiso",
                 "state": "Monitoring",
                 "note": f"Severity changed from {prev} to {s}.",
             }
@@ -532,7 +532,7 @@ def test_threat_intel_and_triage_disagree_and_the_soc_manager_rules():
     c = {"severity": "high"}
     e = {"severity": "high", "score": 84, "kind": "wave", "checks": {"sources": ["blocklist.de"]}}
     d = socops.disagreement(c, e)
-    assert [x["agent"] for x in d] == ["Indaba", "Khetha", "Izwi"]
+    assert [x["agent"] for x in d] == ["Lerato", "Kagiso", "Thandi"]
     assert d[-1]["text"].startswith("Ruling: we go with the lower view")
     # Close views, or a medium finding, raise no argument.
     assert socops.disagreement(c, {**e, "score": 60}) == []

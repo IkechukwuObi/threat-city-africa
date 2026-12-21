@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { currentScreen, registerScreen } from "./screen";
 import { PAGES } from "./guide";
 
-describe("Izwi's page explanations", () => {
+describe("Thandi's page explanations", () => {
   it("the newest view on screen wins, and the one under it returns when it leaves", () => {
     const a = registerScreen("desk");
     const b = registerScreen("city");

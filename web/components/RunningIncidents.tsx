@@ -6,7 +6,7 @@ import type { Incident } from "@/lib/incidents";
 
 const day = (iso: string) => new Intl.DateTimeFormat("en-ZA", { timeZone: "Africa/Johannesburg", day: "numeric", month: "short" }).format(new Date(iso));
 
-/** Big South African incidents Indaba keeps pinned while reports keep coming, with every update and its source. */
+/** Big South African incidents Lerato keeps pinned while reports keep coming, with every update and its source. */
 export default function RunningIncidents() {
   const [list, setList] = useState<Incident[]>([]);
   useEffect(() => {
@@ -41,7 +41,7 @@ export default function RunningIncidents() {
                 </li>
               ))}
             </ol>
-            <p className="ri-rule">Indaba adds every new report from the news feeds. It stays pinned until 14 days pass with no new report.</p>
+            <p className="ri-rule">Lerato adds every new report from the news feeds. It stays pinned until 14 days pass with no new report.</p>
           </details>
         );
       })}

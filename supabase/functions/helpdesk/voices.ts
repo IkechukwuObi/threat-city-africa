@@ -7,7 +7,7 @@
  * British and American English with SA_LEXICON for South African names and words. When a
  * device cannot run the model, the browser's own voice reads the line instead.
  *
- * Shared word for word with Siza's checks (scripts/sync_shared.sh). No imports.
+ * Shared word for word with Palesa's checks (scripts/sync_shared.sh). No imports.
  */
 
 import { caseScripts } from "./narrate.ts";
@@ -23,7 +23,7 @@ export const ENGINE = {
 
 /** Which service makes the voices. Switching back to ElevenLabs is this one line plus a voice id per
  * agent in ELEVEN_VOICE_IDS (and the ELEVENLABS_API_KEY secret where the clips are made). Every agent
- * keeps the same place in the roster, and Siza checks that no two agents share a voice on either. */
+ * keeps the same place in the roster, and Palesa checks that no two agents share a voice on either. */
 export type VoiceProvider = "kokoro" | "elevenlabs";
 export const VOICE_PROVIDER: VoiceProvider = "kokoro";
 /** ElevenLabs model to use when VOICE_PROVIDER is "elevenlabs". */
@@ -38,26 +38,27 @@ export type AgentVoice = { agent: string; key: string; role: string; voice: stri
 
 /** One distinct Kokoro voice per agent. key is the desk roster id the case threads use. */
 export const AGENT_VOICES: AgentVoice[] = [
-  { agent: "Izwi", key: "anchor", role: "SOC Lead", voice: "af_heart", speed: 1, why: "warm and clear, the voice that sets the scene" },
-  { agent: "Indaba", key: "lookout", role: "Threat intel", voice: "af_bella", speed: 1.04, why: "quick and bright, brings in the news" },
-  { agent: "Vuna", key: "harvester", role: "Feed engineer", voice: "am_echo", speed: 0.98, why: "steady and plain, counts what came in" },
+  { agent: "Thandi", key: "anchor", role: "SOC Lead", voice: "af_heart", speed: 1, why: "warm and clear, the voice that sets the scene" },
+  { agent: "Lerato", key: "lookout", role: "Threat intel", voice: "af_bella", speed: 1.04, why: "quick and bright, brings in the news" },
+  { agent: "Sipho", key: "harvester", role: "Feed engineer", voice: "am_echo", speed: 0.98, why: "steady and plain, counts what came in" },
   { agent: "Pieter", key: "translator", role: "Data engineer", voice: "bm_george", speed: 0.97, why: "precise, talks records and fields" },
-  { agent: "Ndawo", key: "cartographer", role: "Enrichment", voice: "bm_daniel", speed: 0.96, why: "unhurried, says where and how sure" },
-  { agent: "Dumo", key: "seismograph", role: "Detection engineer", voice: "bm_lewis", speed: 0.95, why: "low and dry, numbers first" },
-  { agent: "Lwazi", key: "profiler", role: "Behaviour analyst", voice: "bf_isabella", speed: 0.97, why: "methodical and calm" },
-  { agent: "Khetha", key: "sentinel", role: "Triage", voice: "am_michael", speed: 1, why: "direct, gives the score and the reason" },
-  { agent: "Khaya", key: "tracker", role: "South Africa hunter", voice: "am_puck", speed: 1.02, why: "lively, the home ground voice" },
+  { agent: "Riaan", key: "cartographer", role: "Enrichment", voice: "bm_daniel", speed: 0.96, why: "unhurried, says where and how sure" },
+  { agent: "Craig", key: "seismograph", role: "Detection engineer", voice: "bm_lewis", speed: 0.95, why: "low and dry, numbers first" },
+  { agent: "Michelle", key: "profiler", role: "Behaviour analyst", voice: "bf_isabella", speed: 0.97, why: "methodical and calm" },
+  { agent: "Kagiso", key: "sentinel", role: "Triage", voice: "am_michael", speed: 1, why: "direct, gives the score and the reason" },
+  { agent: "Bongani", key: "tracker", role: "South Africa hunter", voice: "am_puck", speed: 1.02, why: "lively, the home ground voice" },
   { agent: "Johan", key: "marshal", role: "Containment", voice: "am_fenrir", speed: 0.97, why: "firm, says what to do" },
-  { agent: "Gcina", key: "custodian", role: "Case manager", voice: "bf_alice", speed: 0.98, why: "orderly, keeps the case log" },
-  { agent: "Buza", key: "skeptic", role: "Skeptic", voice: "am_onyx", speed: 0.95, why: "deep and doubtful, checks before anything is built on it" },
+  { agent: "Zanele", key: "custodian", role: "Case manager", voice: "bf_alice", speed: 0.98, why: "orderly, keeps the case log" },
+  { agent: "Mandla", key: "skeptic", role: "Skeptic", voice: "am_onyx", speed: 0.95, why: "deep and doubtful, checks before anything is built on it" },
   { agent: "Sarah", key: "auditor", role: "Auditor", voice: "bf_lily", speed: 0.98, why: "careful, reads every line back" },
-  { agent: "Lindela", key: "health", role: "Pipeline health", voice: "am_eric", speed: 0.98, why: "matter of fact, watches the sources" },
-  { agent: "Siza", key: "helpdesk", role: "Help desk", voice: "af_sarah", speed: 1, why: "friendly, checks and fixes" },
+  { agent: "Tumelo", key: "health", role: "Pipeline health", voice: "am_eric", speed: 0.98, why: "matter of fact, watches the sources" },
+  { agent: "Palesa", key: "helpdesk", role: "Help desk", voice: "af_sarah", speed: 1, why: "friendly, checks and fixes" },
 ];
 
-const ALIAS: Record<string, string> = { analyst: "sentinel", Lungisa: "Johan", Qiniso: "Sarah", Tolk: "Pieter" };
+// Old names still in stored case lines play in the agent's own voice (renamed by Ike, 21 Dec).
+const ALIAS: Record<string, string> = { analyst: "sentinel", Lungisa: "Johan", Qiniso: "Sarah", Tolk: "Pieter", Izwi: "Thandi", Indaba: "Lerato", Vuna: "Sipho", Ndawo: "Riaan", Dumo: "Craig", Lwazi: "Michelle", Khetha: "Kagiso", Khaya: "Bongani", Gcina: "Zanele", Buza: "Mandla", Lindela: "Tumelo", Siza: "Palesa" };
 
-/** The voice for an agent name ("Khetha", "Khetha agent") or a roster key ("sentinel"). */
+/** The voice for an agent name ("Kagiso", "Kagiso agent") or a roster key ("sentinel"). */
 export function voiceOf(who: string | undefined | null): AgentVoice {
   const w = ALIAS[(who ?? "").replace(/ agent$/, "")] ?? (who ?? "").replace(/ agent$/, "");
   return AGENT_VOICES.find((v) => v.key === w || v.agent === w) ?? AGENT_VOICES[0];
@@ -98,24 +99,24 @@ const LEXICON: [RegExp, string | ((...m: string[]) => string)][] = [
 /** South African names, places, agent names and isiZulu, Sesotho and Afrikaans words, said the
  * way South Africans say them. `say` is a respelling any voice can read (the in-browser voice and the
  * phone's own voice use it); `ipa` is the exact sound Kokoro makes for the pre-made clips and the
- * in-browser model, so the clips never guess. Kokoro has no click sounds, so the clicks in Gcina and
+ * in-browser model, so the clips never guess. Kokoro has no click sounds, so the clicks in Zanele and
  * Gqeberha are said as a hard g, the way many South Africans say them in English. */
 export const SA_LEXICON: { word: string; say: string; ipa: string }[] = [
-  // Agents
-  { word: "Izwi", say: "Eezwee", ipa: "ˈiːzwi" },
-  { word: "Indaba", say: "Indahbah", ipa: "ɪndˈɑːbɑ" },
-  { word: "Vuna", say: "Voonah", ipa: "vˈuːnɑ" },
+  // Agents. Ike, 21 Dec: Thandi is said the isiZulu way, "Taa-ndee", never the English "Tandy".
+  { word: "Thandi", say: "Taa-ndee", ipa: "tʰˈɑːndi" },
+  { word: "Lerato", say: "Leh-rah-toh", ipa: "lɛɹˈɑːtɔ" },
+  { word: "Sipho", say: "See-poh", ipa: "sˈiːpɔ" },
   { word: "Pieter", say: "Peeter", ipa: "pˈiːtəɹ" },
-  { word: "Ndawo", say: "Ndahwo", ipa: "ndˈɑːwɔ" },
-  { word: "Dumo", say: "Doomo", ipa: "dˈuːmɔ" },
-  { word: "Lwazi", say: "Lwahzee", ipa: "lwˈɑːzi" },
-  { word: "Khetha", say: "Kettah", ipa: "kˈɛtɑ" },
-  { word: "Khaya", say: "Kahyah", ipa: "kˈɑːjɑ" },
+  { word: "Riaan", say: "Ree-ahn", ipa: "ɹiˈɑːn" },
+  { word: "Craig", say: "Craig", ipa: "kɹˈeɪɡ" },
+  { word: "Michelle", say: "Mi-shell", ipa: "mɪʃˈɛl" },
+  { word: "Kagiso", say: "Kah-hee-soh", ipa: "kɑxˈiːsɔ" },
+  { word: "Bongani", say: "Bong-gah-nee", ipa: "bɔŋɡˈɑːni" },
   { word: "Johan", say: "Yohan", ipa: "jˈʊəhɑn" },
-  { word: "Gcina", say: "Gheenah", ipa: "ɡˈiːnɑ" },
-  { word: "Buza", say: "Boozah", ipa: "bˈuːzɑ" },
-  { word: "Lindela", say: "Lindehlah", ipa: "lɪndˈɛːlɑ" },
-  { word: "Siza", say: "Seezah", ipa: "sˈiːzɑ" },
+  { word: "Zanele", say: "Zah-neh-leh", ipa: "zɑnˈɛːlɛ" },
+  { word: "Mandla", say: "Mahn-dlah", ipa: "mˈɑndlɑ" },
+  { word: "Tumelo", say: "Too-meh-loh", ipa: "tuːmˈɛːlɔ" },
+  { word: "Palesa", say: "Pah-leh-sah", ipa: "pɑlˈɛːsɑ" },
   // Places
   { word: "Gqeberha", say: "Gheh-beh-rha", ipa: "ɡɛbˈɛːxɑ" },
   { word: "Mopani", say: "Mopahnee", ipa: "mɔpˈɑːni" },
@@ -174,7 +175,7 @@ export const KOKORO_VOICES = [
 
 export type VoiceFinding = { check: string; ok: boolean; finding: string };
 
-/** Siza's voice checks: every agent has its own real Kokoro voice, every agent that speaks on an
+/** Palesa's voice checks: every agent has its own real Kokoro voice, every agent that speaks on an
  * open case can be voiced, and no paid voice service is in use. */
 export function checkVoices(agents: string[], soc: unknown, voiceFile: unknown): VoiceFinding[] {
   const out: VoiceFinding[] = [];
@@ -254,7 +255,7 @@ export type ClipJob = { key: string; agent: string; voice: string; speed: number
 type Case = { id: string; title: string; state: string; severity?: string; thread?: { agent: string; text: string }[] };
 
 /** Every line worth pre-making, most urgent first: the SOC Lead line, the critical and high
- * cases, Izwi's explanations, then every other open case, each with the "Next case" line the
+ * cases, Thandi's explanations, then every other open case, each with the "Next case" line the
  * reader says when it moves on. */
 export function voiceLines(soc: unknown, guide: string[]): { agent: string; text: string }[] {
   const s = (soc ?? {}) as { lead?: { text?: string }; cases?: Case[] };
@@ -263,13 +264,13 @@ export function voiceLines(soc: unknown, guide: string[]): { agent: string; text
   // The same per-case stories the desk reads aloud (narrate.ts), with the same wording per case.
   const scripts = caseScripts(open as never);
   const out: { agent: string; text: string }[] = [];
-  if (s.lead?.text) out.push({ agent: "Izwi", text: s.lead.text });
+  if (s.lead?.text) out.push({ agent: "Thandi", text: s.lead.text });
   const caseLines = (c: Case) => {
-    out.push({ agent: "Izwi", text: `Next, case ${c.id}.` });
+    out.push({ agent: "Thandi", text: `Next, case ${c.id}.` });
     for (const t of scripts.get(c.id) ?? []) out.push({ agent: t.agent, text: t.text });
   };
   for (const c of open.filter((c) => rank(c) < 2)) caseLines(c);
-  for (const g of guide) out.push({ agent: "Izwi", text: g });
+  for (const g of guide) out.push({ agent: "Thandi", text: g });
   for (const c of open.filter((c) => rank(c) === 2)) caseLines(c);
   return out;
 }
@@ -295,7 +296,7 @@ export function clipJobs(lines: { agent: string; text: string }[]): ClipJob[] {
 /**
  * Ike's rule: every open case plays in recorded voices (no device voice). For each open case, are
  * all of its spoken lines in the clip list? A case with missing clips plays partly silent until the
- * clip maker runs, so Siza checks this on every run and names the cases.
+ * clip maker runs, so Palesa checks this on every run and names the cases.
  */
 export function caseVoiceCoverage(soc: unknown, voiceFile: unknown): { cases: number; complete: number; missing: { id: string; lines: number; of: number }[] } {
   const s = (soc ?? {}) as { cases?: Case[] };
@@ -304,7 +305,7 @@ export function caseVoiceCoverage(soc: unknown, voiceFile: unknown): { cases: nu
   const scripts = caseScripts(open as never);
   const missing: { id: string; lines: number; of: number }[] = [];
   for (const c of open) {
-    const lines = [{ agent: "Izwi", text: `Next, case ${c.id}.` }, ...(scripts.get(c.id) ?? []).map((t) => ({ agent: t.agent, text: t.text }))];
+    const lines = [{ agent: "Thandi", text: `Next, case ${c.id}.` }, ...(scripts.get(c.id) ?? []).map((t) => ({ agent: t.agent, text: t.text }))];
     const jobs = clipJobs(lines);
     const gone = jobs.filter((j) => !have.has(j.key)).length;
     if (gone) missing.push({ id: c.id, lines: gone, of: jobs.length });

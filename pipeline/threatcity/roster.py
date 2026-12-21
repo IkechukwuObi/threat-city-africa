@@ -10,7 +10,7 @@ from __future__ import annotations
 ROSTER = [
     (
         "anchor",
-        "Izwi",
+        "Thandi",
         "SOC Lead: shift manager, speaks only on Sev 1 and Sev 2",
         "Calm and measured. Sets the scene, never speculates.",
         "bf_emma",
@@ -20,7 +20,7 @@ ROSTER = [
     ),
     (
         "lookout",
-        "Indaba",
+        "Lerato",
         "Threat Intel: news and official advisories, South Africa first",
         "Quick and curious. Brings in what the press and the advisories report, and always names the outlet.",
         "af_bella",
@@ -30,7 +30,7 @@ ROSTER = [
     ),
     (
         "harvester",
-        "Vuna",
+        "Sipho",
         "Feed Engineer: pulls in the public threat feeds",
         "Steady and plain spoken. Counts what came in and from where.",
         "am_echo",
@@ -50,7 +50,7 @@ ROSTER = [
     ),
     (
         "cartographer",
-        "Ndawo",
+        "Riaan",
         "Enrichment: where the addresses sit, no finer than the data allows",
         "Thinks in places. Says where, and how sure it is.",
         "bm_daniel",
@@ -60,7 +60,7 @@ ROSTER = [
     ),
     (
         "seismograph",
-        "Dumo",
+        "Craig",
         "Detection Engineer: spikes against each baseline",
         "Dry and numbers first. Only calls a spike when the baseline says so.",
         "bm_lewis",
@@ -70,7 +70,7 @@ ROSTER = [
     ),
     (
         "profiler",
-        "Lwazi",
+        "Michelle",
         "Behaviour Analyst: the same addresses doing more than one thing",
         "Methodical. Looks for the same addresses doing more than one thing.",
         "bf_isabella",
@@ -80,7 +80,7 @@ ROSTER = [
     ),
     (
         "sentinel",
-        "Khetha",
+        "Kagiso",
         "Tier 1 Triage: scores, ranks and assigns",
         "Blunt and decisive. Gives the verdict and the reason in one breath.",
         "am_michael",
@@ -90,7 +90,7 @@ ROSTER = [
     ),
     (
         "custodian",
-        "Gcina",
+        "Zanele",
         "Case Manager: the queue, SLA clocks and handover",
         "Orderly. Knows where every case stands and who holds it.",
         "bf_alice",
@@ -100,7 +100,7 @@ ROSTER = [
     ),
     (
         "tracker",
-        "Khaya",
+        "Bongani",
         "Tier 2 Hunter: investigates South African address space",
         "Local. Always asks what this means at home, for businesses and for ordinary people.",
         "bm_george",
@@ -130,7 +130,7 @@ ROSTER = [
     ),
     (
         "skeptic",
-        "Buza",
+        "Mandla",
         "Verification: challenges every finding before it publishes",
         "Doubts first and asks for the record. Lets a finding through only when the source proves it, and never adds a fact of its own.",
         "am_eric",
@@ -145,30 +145,30 @@ BY_ID = {r[0]: r for r in ROSTER}
 ID_OF = {r[1]: r[0] for r in ROSTER}
 
 RENAMED = {
-    "Ingestion agent": "Vuna",
+    "Ingestion agent": "Sipho",
     "Normalisation agent": "Pieter",
-    "Enrichment agent": "Ndawo",
-    "Anomaly agent": "Dumo",
-    "Detection agent": "Dumo",
-    "Behaviour agent": "Lwazi",
-    "Triage agent": "Khetha",
-    "Case manager": "Gcina",
-    "Hunt agent": "Khaya",
+    "Enrichment agent": "Riaan",
+    "Anomaly agent": "Craig",
+    "Detection agent": "Craig",
+    "Behaviour agent": "Michelle",
+    "Triage agent": "Kagiso",
+    "Case manager": "Zanele",
+    "Hunt agent": "Bongani",
     "Response agent": "Johan",
-    "Briefing agent": "Izwi",
-    "Anchor": "Izwi",
-    "Lookout": "Indaba",
-    "Harvester": "Vuna",
+    "Briefing agent": "Thandi",
+    "Anchor": "Thandi",
+    "Lookout": "Lerato",
+    "Harvester": "Sipho",
     "Translator": "Pieter",
-    "Cartographer": "Ndawo",
-    "Seismograph": "Dumo",
-    "Profiler": "Lwazi",
-    "Sentinel": "Khetha",
-    "Custodian": "Gcina",
-    "Tracker": "Khaya",
+    "Cartographer": "Riaan",
+    "Seismograph": "Craig",
+    "Profiler": "Michelle",
+    "Sentinel": "Kagiso",
+    "Custodian": "Zanele",
+    "Tracker": "Bongani",
     "Marshal": "Johan",
     "Auditor": "Sarah",
-    "Skeptic": "Buza",
+    "Skeptic": "Mandla",
 }
 
 
@@ -178,7 +178,7 @@ def roster() -> list[dict]:
 
 
 def title(call_sign: str) -> str:
-    """ "Tier 1 Triage, Khetha": the job title first, as a SOC names its people."""
+    """ "Tier 1 Triage, Kagiso": the job title first, as a SOC names its people."""
     for _i, n, role, *_ in ROSTER:
         if n == call_sign:
             return f"{role.split(':')[0]}, {n}"

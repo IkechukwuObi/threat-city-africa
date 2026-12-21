@@ -1,15 +1,15 @@
-/** What Izwi says in the on-screen guide. On a laptop she explains a part when the pointer rests
+/** What Thandi says in the on-screen guide. On a laptop she explains a part when the pointer rests
  * on it; on a phone, when it is pressed and held. Each line is voiced on the device in her voice. */
 export const GUIDE: { id: string; label: string; text: string; brief?: string }[] = [
   {
     id: "intro",
     label: "What is this?",
-    text: "I'm Izwi, the SOC lead. This is a live security desk run by fifteen AI agents on real public threat intelligence. Pick a topic and I'll explain it.",
+    text: "I'm Thandi, the SOC lead. This is a live security desk run by fifteen AI agents on real public threat intelligence. Pick a topic and I'll explain it.",
   },
   {
     id: "tiles",
     label: "The five tiles",
-    text: "The five tiles at the top show the desk at a glance: urgent cases, today's cases, how many checks Buza ran on the findings, what waits on a human, and how old the data is. Tap any tile for the detail.",
+    text: "The five tiles at the top show the desk at a glance: urgent cases, today's cases, how many checks Mandla ran on the findings, what waits on a human, and how old the data is. Tap any tile for the detail.",
     brief: "These tiles show the whole desk at a glance.",
   },
   {
@@ -32,8 +32,8 @@ export const GUIDE: { id: string; label: string; text: string; brief?: string }[
   },
   {
     id: "buza",
-    label: "Who is Buza?",
-    text: "Buza is the verification agent. He is rule code, not an AI model, and he checks every finding against nine tests before anything is built on it.",
+    label: "Who is Mandla?",
+    text: "Mandla is the verification agent. He is rule code, not an AI model, and he checks every finding against nine tests before anything is built on it.",
   },
   {
     id: "feed",
@@ -91,7 +91,7 @@ export const GUIDE: { id: string; label: string; text: string; brief?: string }[
   {
     id: "incidents",
     label: "Running incidents",
-    text: "A running incident is a story that keeps developing. Indaba adds each new news report to it, and it stays pinned until fourteen days pass with no new report.",
+    text: "A running incident is a story that keeps developing. Lerato adds each new news report to it, and it stays pinned until fourteen days pass with no new report.",
     brief: "These are running incidents, stories that are still developing.",
   },
   {
@@ -127,7 +127,7 @@ export const GUIDE: { id: string; label: string; text: string; brief?: string }[
   {
     id: "handover",
     label: "Shift handover",
-    text: "The shift handover is Gcina's note for the next shift: how many cases are open at each level, what closed, what is past its deadline, and which cases to watch first.",
+    text: "The shift handover is Zanele's note for the next shift: how many cases are open at each level, what closed, what is past its deadline, and which cases to watch first.",
     brief: "This is the note for the next shift.",
   },
   {
@@ -144,12 +144,12 @@ export const GUIDE: { id: string; label: string; text: string; brief?: string }[
   },
 ];
 
-/** What Izwi says once, the first time the desk can play sound (browsers need a tap first). */
+/** What Thandi says once, the first time the desk can play sound (browsers need a tap first). */
 export const WELCOME = {
   text: "Welcome to Threat City, a live security desk for South Africa. Fifteen AI agents read public threat feeds and the news, score what matters, and a human approves anything that changes the outcome. Tap me in the corner of any page, and I'll tell you what you are looking at.",
 };
 
-/** What Izwi says when you tap her in the corner, one recorded explanation per page, so her voice
+/** What Thandi says when you tap her in the corner, one recorded explanation per page, so her voice
  * is always the same recorded Kokoro voice and never the phone's own. */
 export const PAGES: { id: string; text: string }[] = [
   { id: "desk", text: "This is the SOC desk. The tiles at the top show the whole desk at a glance: how many serious cases are open, what came in today, what the fact checker passed, and what waits on a human. Below them is the triage queue, most urgent first, and the open case, where you can read the evidence and hear the agents talk it through." },

@@ -1,9 +1,9 @@
-"""The public accuracy scoreboard: once a day, score Indaba's South Africa tag against a
+"""The public accuracy scoreboard: once a day, score Lerato's South Africa tag against a
 labelled set of real headlines.
 
 The labelled set (evals/sa_labels.jsonl) holds confirmed South African cyber incidents reported by
 South African outlets, and international stories that are not about South Africa, each with its
-link. A story counts as tagged South African when Indaba rates it certain or high. Labels were
+link. A story counts as tagged South African when Lerato rates it certain or high. Labels were
 first set by Claude from each story's own headline and outlet, and are open for review; the
 scoreboard says so on the site.
 """
@@ -74,7 +74,7 @@ def run(data_dir: Path, labels: Path, now: datetime | None = None) -> dict:
         "scored_at": now.isoformat(timespec="seconds"),
         "labels": digest,
         "task": "Is this story about South Africa?",
-        "method": "Indaba's South Africa tag (certain or high) against labelled real headlines.",
+        "method": "Lerato's South Africa tag (certain or high) against labelled real headlines.",
         "labelled_by": "First labels set by Claude from each story's headline and outlet; open for review.",
         **result,
         "history": history[-KEEP_DAYS:],

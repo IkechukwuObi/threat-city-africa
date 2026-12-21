@@ -6,18 +6,18 @@ const short = (name: string) => name.replace(/ agent$/, '');
 
 // What each call sign means and what the agent does, in plain words.
 export const PLAIN: Record<string, string> = {
-  Izwi: 'the voice: reads the briefing out loud',
-  Indaba: 'the gathering: scouts the news and advisories, South Africa first',
-  Vuna: 'the harvest: pulls in the threat feeds',
+  Thandi: 'the voice: reads the briefing out loud',
+  Lerato: 'the gathering: scouts the news and advisories, South Africa first',
+  Sipho: 'the harvest: pulls in the threat feeds',
   Pieter: 'the translator: turns raw data into one standard format',
-  Ndawo: 'the place: works out where each attack comes from',
-  Dumo: 'the thunder: spots sudden spikes in attacks',
-  Lwazi: 'the knowledge: learns normal behaviour and flags what is odd',
-  Khetha: 'the chooser: scores and ranks the risk',
-  Gcina: 'the keeper: opens and tracks the cases',
-  Khaya: 'home: hunts threats in South African networks',
+  Riaan: 'the place: works out where each attack comes from',
+  Craig: 'the thunder: spots sudden spikes in attacks',
+  Michelle: 'the knowledge: learns normal behaviour and flags what is odd',
+  Kagiso: 'the chooser: scores and ranks the risk',
+  Zanele: 'the keeper: opens and tracks the cases',
+  Bongani: 'home: hunts threats in South African networks',
   Johan: 'the responder: recommends how to contain each threat',
-  Buza: 'the question: challenges every finding before it is published, and never adds a fact',
+  Mandla: 'the question: challenges every finding before it is published, and never adds a fact',
   Sarah: 'the auditor: checks every line against its source before it is spoken',
 };
 

@@ -1,6 +1,6 @@
 /**
  * Running incidents: big South African cyber stories that stay pinned as live cases until they
- * close. Indaba checks every refresh's news for new reports on each open incident and adds them as
+ * close. Lerato checks every refresh's news for new reports on each open incident and adds them as
  * updates, with the outlet and link. A new one opens when two or more outlets report an attack on the
  * same South African organisation within three days. An incident closes after 14 days with no new
  * report, and says so. News alone never opens an attack case or wakes anyone.

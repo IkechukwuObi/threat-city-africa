@@ -60,28 +60,28 @@ export default function IntroOverlay({
       kicker: `${cityName}, live`,
       title: "Threat City Africa",
       line: "A security operations centre run by AI agents, working from real public threat feeds.",
-      stage: "Start", agent: "Izwi", doing: "is opening tonight's briefing",
+      stage: "Start", agent: "Thandi", doing: "is opening tonight's briefing",
     },
     {
       kicker: "What a SOC does",
       title: "Watch, decide, act",
       line: "A SOC watches for attacks, decides which ones matter and says what to do. Here the agents do the watching and the first call, and a person signs off.",
-      stage: "The SOC", agent: "Gcina", doing: "is lining up the case queue",
+      stage: "The SOC", agent: "Zanele", doing: "is lining up the case queue",
     },
     {
       kicker: "Tonight's feeds",
       title: `${n(data.totals.sources)} addresses`,
       line: `Listed for attacks on the public feeds, from ${n(data.totals.countries)} countries. ${n(data.totals.za_sources)} are in South Africa${towns.length ? `, most in ${towns.join(", ")} (approximate, ISP location)` : ""}.`,
-      stage: "Feeds", agent: "Vuna", doing: "has pulled tonight's feeds and Ndawo has placed them",
+      stage: "Feeds", agent: "Sipho", doing: "has pulled tonight's feeds and Riaan has placed them",
     },
     ...(heads.length
-      ? [{ kicker: "Latest headlines", title: "On the desk now", line: "From the news feeds and the case queue, refreshed every 15 minutes.", list: heads, stage: "News", agent: "Indaba", doing: "is reading the latest headlines" }]
+      ? [{ kicker: "Latest headlines", title: "On the desk now", line: "From the news feeds and the case queue, refreshed every 15 minutes.", list: heads, stage: "News", agent: "Lerato", doing: "is reading the latest headlines" }]
       : []),
     {
       kicker: "The desk",
       title: `${n(open.length)} cases open`,
-      line: `${urgent.length ? `${n(urgent.length)} critical or high. ` : ""}Agents triage, Buza checks every line, and Martin signs off.`,
-      stage: "Desk", agent: "Buza", doing: "is checking every line before the desk opens",
+      line: `${urgent.length ? `${n(urgent.length)} critical or high. ` : ""}Agents triage, Mandla checks every line, and Martin signs off.`,
+      stage: "Desk", agent: "Mandla", doing: "is checking every line before the desk opens",
     },
   ];
   const [i, setI] = useState(0);

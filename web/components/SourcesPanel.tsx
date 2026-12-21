@@ -20,7 +20,7 @@ const LABEL: Record<SourceItem["status"], string> = {
   planned: "Planned",
 };
 
-/** The log sources behind the desk and Lindela's health cases on them. */
+/** The log sources behind the desk and Tumelo's health cases on them. */
 export default function SourcesPanel({
   sources,
   stale,
@@ -35,11 +35,11 @@ export default function SourcesPanel({
     <section className="sp" aria-labelledby="sp-h">
       <h3 id="sp-h">Sources and pipeline health</h3>
       <p className="sp-agent">
-        <b>Lindela</b>, pipeline health analyst. {sources.agent.action}
+        <b>Tumelo</b>, pipeline health analyst. {sources.agent.action}
       </p>
       {stale && (
         <p className="sp-case sp-high">
-          <b>The refresh has stopped.</b> Lindela records the gap as a health
+          <b>The refresh has stopped.</b> Tumelo records the gap as a health
           case as soon as the next refresh runs.
         </p>
       )}

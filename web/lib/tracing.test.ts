@@ -8,10 +8,10 @@ const beat = (agent: string, errors = 0) => ({ agent, started_at: "2026-12-16T21
 describe("Langfuse tracing", () => {
   it("does nothing without keys", async () => {
     expect(langfuseConfig(() => undefined)).toBeNull();
-    expect(await sendTrace(() => undefined, "attack-refresh", "a", "b", [beat("Buza")])).toEqual({ sent: false, reason: "no Langfuse keys set" });
+    expect(await sendTrace(() => undefined, "attack-refresh", "a", "b", [beat("Mandla")])).toEqual({ sent: false, reason: "no Langfuse keys set" });
   });
   it("builds one trace, a span and a clean_run score per agent, and extra scores on the agent's span", () => {
-    const { traceId, otel, batch } = traceBatch("attack-refresh", "2026-12-16T21:00:00Z", "2026-12-16T21:00:09Z", [beat("Buza"), beat("Khaya", 1)], [{ name: "buza_pass_rate", value: 0.97, agent: "Buza" }]);
+    const { traceId, otel, batch } = traceBatch("attack-refresh", "2026-12-16T21:00:00Z", "2026-12-16T21:00:09Z", [beat("Mandla"), beat("Bongani", 1)], [{ name: "buza_pass_rate", value: 0.97, agent: "Mandla" }]);
     const spans = otel.resourceSpans[0].scopeSpans[0].spans;
     expect(traceId).toMatch(/^[0-9a-f]{32}$/);
     expect(spans).toHaveLength(3);

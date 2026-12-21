@@ -6,15 +6,15 @@ import { useEffect, useRef } from "react";
 type P = { s: number; lane: number; v: number; ph: number; r: number; sev: number; tag: number; held: boolean; bit: string };
 
 /** The real stages of Threat City's pipeline, the agents that work each one, and the form the data
- * takes when it leaves that stage. Pieter maps every record to OCSF, Ndawo places it, the detection
- * agents score it, Buza holds or caps what does not stand up, and Gcina opens the case. */
+ * takes when it leaves that stage. Pieter maps every record to OCSF, Riaan places it, the detection
+ * agents score it, Mandla holds or caps what does not stand up, and Zanele opens the case. */
 export const PIPELINE = [
-  { stage: "Ingest", agents: "Vuna, Indaba", out: "raw feed lines" },
+  { stage: "Ingest", agents: "Sipho, Lerato", out: "raw feed lines" },
   { stage: "Normalise", agents: "Pieter", out: "OCSF records" },
-  { stage: "Enrich", agents: "Ndawo", out: "placed records" },
-  { stage: "Detect", agents: "Dumo, Lwazi, Khetha", out: "scored findings" },
-  { stage: "Fact check", agents: "Buza", out: "checked findings" },
-  { stage: "Desk", agents: "Gcina, Martin", out: "cases" },
+  { stage: "Enrich", agents: "Riaan", out: "placed records" },
+  { stage: "Detect", agents: "Craig, Michelle, Kagiso", out: "scored findings" },
+  { stage: "Fact check", agents: "Mandla", out: "checked findings" },
+  { stage: "Desk", agents: "Zanele, Martin", out: "cases" },
 ];
 
 /**
@@ -111,7 +111,7 @@ export default function WaterPipe({
         q.s += q.v * dt;
         if (q.s > p) { q.s = Math.random() * 0.03; q.v = rnd(0.1, 0.22); q.held = Math.random() < 0.18; }
         const k = seg(q.s);
-        // Held at the check: a finding that does not stand up stops at Buza.
+        // Held at the check: a finding that does not stand up stops at Mandla.
         if (q.held && q.s > nodeS(4)) continue;
         const x = xAt(q.s);
         const fade = q.held && k === 3 ? Math.max(0.15, 1 - (q.s - nodeS(3)) / (nodeS(4) - nodeS(3))) : 1;

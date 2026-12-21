@@ -71,7 +71,7 @@ def _read_events(path: Path) -> list[dict]:
 
 
 def _news(mode: str, out: Path, now: datetime) -> dict:
-    """Indaba's stories. When no feed answers, keep the last set rather than go blank."""
+    """Lerato's stories. When no feed answers, keep the last set rather than go blank."""
     prev = {"fetched_at": None, "items": [], "feeds": []}
     try:
         prev = json.loads(out.read_text())
@@ -147,7 +147,7 @@ def run(
     # City level only for live data: sample IPs are synthetic, so a city would mean nothing.
     locator = geocity.open_locator() if mode == "live" else None
     events = gold.build_events(net, feed, vulns, real, locator.locate if locator else None, prior=prior)
-    # Buza challenges every finding before anything is built on it: held findings leave the board.
+    # Mandla challenges every finding before anything is built on it: held findings leave the board.
     probe = skeptic.http_probe() if mode == "live" else None
     doubts = skeptic.review(events, net, feed, vulns, real, probe)
     # The SOC desk: analyst agents write an analysis per event, then the agent chain logs its
@@ -163,9 +163,9 @@ def run(
     events["events"].sort(key=lambda e: e["score"], reverse=True)
     lead = [e["id"] for e in found if e.get("iso2") == "ZA"][:2]
     events["headline"] = lead + [i for i in events.get("headline", []) if i not in lead]
-    print(f"Indaba: {len(found)} breach findings from {len(pool)} stories")
+    print(f"Lerato: {len(found)} breach findings from {len(pool)} stories")
     c = doubts["counts"]
-    print(f"Buza: {c['passed']} passed, {c['capped']} capped at high, {c['held']} held")
+    print(f"Mandla: {c['passed']} passed, {c['capped']} capped at high, {c['held']} held")
     soc_out = soc.build(
         out_dir / "soc.json", events, net, vulns, hist, latest, real, stories["items"], soc.load_decisions()
     )
@@ -177,7 +177,7 @@ def run(
     (out_dir / "events.json").write_text(json.dumps(events, separators=(",", ":"), default=str))
     (out_dir / "history.json").write_text(json.dumps(hist, separators=(",", ":")))
     changes.update(out_dir / "changes.json", before_events, events["events"], real.isoformat())
-    # Lindela, the pipeline health analyst: every source and the refresh itself, after the files land.
+    # Tumelo, the pipeline health analyst: every source and the refresh itself, after the files land.
     lindela.run(out_dir, real)
     return latest
 

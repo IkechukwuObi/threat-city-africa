@@ -190,7 +190,7 @@ const TERRAIN =
   "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png";
 const TERRAIN_CREDIT =
   '<a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank" rel="noopener">Terrain Tiles</a> by Mapzen, on AWS Open Data';
-// The headlines move to the next case this often (or when Izwi finishes speaking).
+// The headlines move to the next case this often (or when Thandi finishes speaking).
 const CAPTION_MS = 9000;
 /** Stops for the camera tour over greater Johannesburg: real places, for the camera only. */
 const JHB_TOUR = [
@@ -786,7 +786,7 @@ export default function CityView({
       }));
     return [...stories, ...finds];
   }, [events, heads, city.id]);
-  // Izwi plays the city view's own explanation when she is tapped here.
+  // Thandi plays the city view's own explanation when she is tapped here.
   useEffect(() => {
     if (withDesk) return;
     return registerScreen("city");
@@ -1335,7 +1335,7 @@ export default function CityView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shot?.id, ready]);
 
-  // The briefing walks through tonight's cases; with Izwi on, it waits for her to finish.
+  // The briefing walks through tonight's cases; with Thandi on, it waits for her to finish.
   useEffect(() => {
     if (
       !shots.length ||
@@ -1361,9 +1361,9 @@ export default function CityView({
       {
         text: (shot.severity === "critical" ? "Breaking. " : "") + shot.anchor,
         voice: "anchor",
-        agent: "Izwi",
+        agent: "Thandi",
       },
-      { text: readOf(shot), voice: "sentinel", agent: "Khetha" },
+      { text: readOf(shot), voice: "sentinel", agent: "Kagiso" },
       {
         text: `What to do: ${shot.action}`,
         voice: "marshal",
@@ -1394,7 +1394,7 @@ export default function CityView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [listen, shot?.id]);
   useEffect(() => () => stopSpeaking(run.current ?? -1), []);
-  // While the briefing reads a case aloud, Izwi's hover explanations wait.
+  // While the briefing reads a case aloud, Thandi's hover explanations wait.
   useEffect(() => {
     setCaseReading(listen);
     return () => setCaseReading(false);
@@ -1859,8 +1859,8 @@ export default function CityView({
     const idOfName = (name: string) =>
       desk?.roster.find((r) => r.name === name.replace(/ agent$/, ""))?.id ?? "anchor";
     const cues: { text: string; voice: string; agent?: string }[] = [
-      { text: (s.severity === "critical" ? "Breaking. " : "") + s.anchor, voice: "anchor", agent: "Izwi" },
-      { text: `${s.why} ${readOf(s)}`, voice: "sentinel", agent: "Khetha" },
+      { text: (s.severity === "critical" ? "Breaking. " : "") + s.anchor, voice: "anchor", agent: "Thandi" },
+      { text: `${s.why} ${readOf(s)}`, voice: "sentinel", agent: "Kagiso" },
     ];
     const k = s.eventId ? (soc?.cases.find((c) => c.event_id === s.eventId) ?? null) : null;
     const chk = s.eventId ? (events.find((e) => e.id === s.eventId)?.checks ?? null) : null;
@@ -1872,7 +1872,7 @@ export default function CityView({
       if (k) for (const [agent, text] of caseTeamLines(k, chk)) cues.push({ text, voice: idOfName(agent), agent });
       cues.push({ text: `What to do: ${s.action}`, voice: "marshal", agent: "Johan" });
     }
-    if (s.source) cues.push({ text: `The source is ${s.source.label}. Tap Open source to read it.`, voice: "anchor", agent: "Izwi" });
+    if (s.source) cues.push({ text: `The source is ${s.source.label}. Tap Open source to read it.`, voice: "anchor", agent: "Thandi" });
     const mine = speakLines(cues, () => undefined, () => setBriefDone(true));
     chosenRun.current = mine;
     return () => stopSpeaking(mine);
@@ -1963,8 +1963,8 @@ export default function CityView({
             <button
               type="button"
               className={`icon-btn ${listen ? "on" : ""}`}
-              aria-label={listen ? "Stop Izwi" : "Listen to Izwi"}
-              title={listen ? "Stop Izwi" : "Listen"}
+              aria-label={listen ? "Stop Thandi" : "Listen to Thandi"}
+              title={listen ? "Stop Thandi" : "Listen"}
               aria-pressed={listen}
               onClick={() => {
                 if (!listen) unlockSpeech();
@@ -2098,7 +2098,7 @@ export default function CityView({
                 setListen((v) => !v);
               }}
             >
-              {listen ? "Stop Izwi" : "Listen"}
+              {listen ? "Stop Thandi" : "Listen"}
             </button>
           )}
           {!withDesk && (
@@ -2213,7 +2213,7 @@ export default function CityView({
           <div className="city-desk-body">
             <AgentRail
               soc={soc}
-              speaking={listen ? "Izwi" : null}
+              speaking={listen ? "Thandi" : null}
               owner={kase?.owner ?? null}
               onPick={(a) => setAgentFocus(a)}
             />
@@ -2403,7 +2403,7 @@ export default function CityView({
                 setListen((v) => !v);
               }}
             >
-              {listen ? "Stop Izwi" : "Listen"}
+              {listen ? "Stop Thandi" : "Listen"}
             </button>
             {kase && (
               <button className="btn btn-ghost" onClick={() => hearTeam()}>

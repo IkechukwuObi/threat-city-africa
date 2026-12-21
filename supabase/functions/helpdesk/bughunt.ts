@@ -1,5 +1,5 @@
 /**
- * Siza's bug hunt: checks that look for real defects in what the site shows, not just whether the
+ * Palesa's bug hunt: checks that look for real defects in what the site shows, not just whether the
  * jobs ran. Pure functions over the live data files, so the same checks run in the help desk and in
  * tests. Every check only reports. Fixes stay with the help desk's safe runtime actions or a person.
  *

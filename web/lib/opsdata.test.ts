@@ -10,13 +10,13 @@ describe("freshness guard", () => {
   it("flags live files and agents over an hour old, lists retired files without flagging, folds old names", () => {
     const f = freshness(
       [{ name: "soc.json", updated_at: "2026-12-17T11:50:00Z" }, { name: "desk.json", updated_at: "2026-12-16T13:11:00Z" }, { name: "writeups.json", updated_at: "2026-12-14T00:00:00Z" }],
-      [{ agent: "Tolk", refresh: "attack-refresh", last: "2026-12-16T13:07:00Z" }, { agent: "Pieter", refresh: "attack-refresh", last: "2026-12-17T11:52:00Z" }, { agent: "Buza", refresh: "attack-refresh", last: "2026-12-17T09:00:00Z" }],
+      [{ agent: "Tolk", refresh: "attack-refresh", last: "2026-12-16T13:07:00Z" }, { agent: "Pieter", refresh: "attack-refresh", last: "2026-12-17T11:52:00Z" }, { agent: "Mandla", refresh: "attack-refresh", last: "2026-12-17T09:00:00Z" }],
       { Tolk: "Pieter" }, now);
     expect(f.files.find((x) => x.name === "desk.json")?.ok).toBe(false);
     expect(f.files.find((x) => x.name === "writeups.json")?.retired).toBe(true);
     expect(f.agents.find((a) => a.agent === "Pieter")?.ok).toBe(true);
     expect(f.agents.some((a) => a.agent === "Tolk")).toBe(false);
-    expect(f.agents.find((a) => a.agent === "Buza")?.ok).toBe(false);
+    expect(f.agents.find((a) => a.agent === "Mandla")?.ok).toBe(false);
   });
 });
 

@@ -4,8 +4,8 @@
  * same rules.
  *
  * Every line the agents say about the queue (the SOC Lead's line, the shift handover, the case
- * briefs, Buza's fact-check tally) is built here from the case and finding data. checkDesk then
- * reads each line back against that data, and checks each panel's age. Lindela runs it on every
+ * briefs, Mandla's fact-check tally) is built here from the case and finding data. checkDesk then
+ * reads each line back against that data, and checks each panel's age. Tumelo runs it on every
  * refresh: a failed rule opens a health case, the line is held back, and the site shows a warning.
  *
  * No imports, plain data in and out, so it runs in the browser, in Deno and under vitest.
@@ -91,7 +91,7 @@ export function socLead(cases: Any[], events: Any[], now: Date): { case_id: stri
   return { case_id: c.id, severity: c.severity, count: n, text: `${lead} ${caseBrief(c, e, now)}` };
 }
 
-/** Gcina's shift handover, named by Johannesburg time. */
+/** Zanele's shift handover, named by Johannesburg time. */
 export function handover(cases: Any[], now: Date) {
   const hour = +new Intl.DateTimeFormat("en-ZA", { timeZone: "Africa/Johannesburg", hour: "2-digit", hour12: false }).format(now) % 24;
   // Bands: morning 06 to 12, afternoon 12 to 18, evening 18 to 22, night 22 to 06.
@@ -106,14 +106,14 @@ export function handover(cases: Any[], now: Date) {
   const breached = open.filter((c) => c.sla?.state === "breached");
   const risk = open.filter((c) => c.sla?.state === "at risk");
   const top = [...open].sort((a, b) => (SEV_RANK[a.severity] ?? 9) - (SEV_RANK[b.severity] ?? 9) || String(a.opened_at).localeCompare(String(b.opened_at))).slice(0, 3);
-  const parts = [`${name} handover from Gcina. ${open.length} open: ${tiers.L1} at L1 triage, ${tiers.L2} at L2 investigation, ${tiers.L3} at L3 response.`, `This shift: ${since} opened, ${closed} closed.`];
+  const parts = [`${name} handover from Zanele. ${open.length} open: ${tiers.L1} at L1 triage, ${tiers.L2} at L2 investigation, ${tiers.L3} at L3 response.`, `This shift: ${since} opened, ${closed} closed.`];
   if (breached.length) parts.push(`${breached.length} past their SLA: ${breached.slice(0, 3).map((c) => c.id).join(", ")}.`);
   if (risk.length) parts.push(`${risk.length} close to their SLA.`);
   if (top.length) parts.push("Watch first: " + top.map((c) => `${c.id}, ${c.title}`).join("; ") + ".");
-  return { shift: name, started: start.toISOString(), at: now.toISOString(), by: "Gcina", open: open.length, text: parts.join(" ") };
+  return { shift: name, started: start.toISOString(), at: now.toISOString(), by: "Zanele", open: open.length, text: parts.join(" ") };
 }
 
-/** Buza's tally: every individual check run on the findings now on the desk. */
+/** Mandla's tally: every individual check run on the findings now on the desk. */
 export function buzaTally(events: Any[]) {
   let checks = 0, passed = 0, held = 0, findings = 0;
   for (const e of events) {
@@ -171,7 +171,7 @@ export function checkDesk(input: { soc: Any; events: Any; latest?: Any; ages?: R
   } else add("lead", "SOC Lead", true, "No critical or high case open, and the SOC Lead is quiet.");
 
   // Counts and the handover. Every count is checked against the case list itself, not against
-  // another count (Siza found 0 high counted while 7 high cases were open, 21 Dec).
+  // another count (Palesa found 0 high counted while 7 high cases were open, 21 Dec).
   const want = deskCounts(cases, evs);
   const off = (["critical", "high", "medium", "low"] as const).filter((k) => (soc?.counts?.[k] ?? 0) !== want[k]);
   add("severity-count", "Case queue", !off.length, off.length ? `The desk counts ${off.map((k) => `${soc?.counts?.[k] ?? 0} ${k}`).join(", ")}, the open cases hold ${off.map((k) => `${want[k]} ${k}`).join(", ")}.` : `Severity counts match the ${open.length} open cases.`);
@@ -201,11 +201,11 @@ export function checkDesk(input: { soc: Any; events: Any; latest?: Any; ages?: R
   const sevOff = open.filter((c) => { const e = byId.get(c.event_id); return e && !c.missed && e.severity !== c.severity; });
   add("case-severity", "Case queue", sevOff.length === 0, sevOff.length ? `${sevOff.length} case${sevOff.length === 1 ? "'s" : "s'"} severity differs from its finding: ${sevOff.slice(0, 3).map((c) => c.id).join(", ")}.` : "Every case's severity matches its finding.");
 
-  // Buza's tile: the tally the site shows is the tally of the checks on the desk now.
+  // Mandla's tile: the tally the site shows is the tally of the checks on the desk now.
   const shown = soc?.false_positives?.this_refresh;
   const real = buzaTally(evs);
   const buzaOk = !!shown && shown.checks === real.checks && shown.passed === real.passed && shown.held_or_capped === real.held_or_capped;
-  add("buza", "Fact-checked by Buza", buzaOk, buzaOk ? `${real.passed} of ${real.checks} checks passed on ${real.findings} findings.` : `Buza's tile says ${shown ? `${shown.passed ?? "?"} of ${shown.checks ?? "?"}` : "nothing"}, the findings carry ${real.passed} of ${real.checks}.`);
+  add("buza", "Fact-checked by Mandla", buzaOk, buzaOk ? `${real.passed} of ${real.checks} checks passed on ${real.findings} findings.` : `Mandla's tile says ${shown ? `${shown.passed ?? "?"} of ${shown.checks ?? "?"}` : "nothing"}, the findings carry ${real.passed} of ${real.checks}.`);
 
   // South Africa: the home finding's count is the headline count.
   const home = byId.get("home-za");
@@ -233,7 +233,7 @@ export function finishDesk(soc: Any, events: Any, latest: Any, ages: Record<stri
     if (!isOpen(c)) continue;
     // A vague recommendation is held back, never shown.
     if (c.playbook?.steps) c.playbook = { ...c.playbook, steps: c.playbook.steps.filter((st: string) => !vagueStep(st)) };
-    const brief = { at: now.toISOString(), agent: "Izwi", title: "Anchor", kind: "brief", text: caseBrief(c, byId.get(c.event_id), now) };
+    const brief = { at: now.toISOString(), agent: "Thandi", title: "Anchor", kind: "brief", text: caseBrief(c, byId.get(c.event_id), now) };
     c.thread = [brief, ...(c.thread ?? []).filter((t: Any) => t.kind !== "brief")];
   }
   soc.counts = { ...(soc.counts ?? {}), ...deskCounts(cases, evs) };
@@ -254,7 +254,7 @@ export function finishDesk(soc: Any, events: Any, latest: Any, ages: Record<stri
   return result;
 }
 
-/** Lindela's side: a failed rule opens a health case, a rule that passes again closes it. */
+/** Tumelo's side: a failed rule opens a health case, a rule that passes again closes it. */
 export function healthCases(sources: Any, result: Consistency, now: Date) {
   if (!sources) return sources;
   const at = now.toISOString();
@@ -267,12 +267,12 @@ export function healthCases(sources: Any, result: Consistency, now: Date) {
     if (!chk.ok && !open) {
       const d = at.slice(0, 10).replace(/-/g, "");
       seq[d] = (seq[d] ?? 0) + 1;
-      cs.unshift({ id: `HC-${d}-${String(seq[d]).padStart(3, "0")}`, key, title: `${chk.panel} disagrees with the data`, severity: "medium", state: "Open", opened_at: at, updated_at: at, owner: "Lindela", history: [{ at, agent: "Lindela", state: "Open", note: `Opened by the consistency check: ${chk.detail} The line is held back until it matches.` }] });
+      cs.unshift({ id: `HC-${d}-${String(seq[d]).padStart(3, "0")}`, key, title: `${chk.panel} disagrees with the data`, severity: "medium", state: "Open", opened_at: at, updated_at: at, owner: "Tumelo", history: [{ at, agent: "Tumelo", state: "Open", note: `Opened by the consistency check: ${chk.detail} The line is held back until it matches.` }] });
     } else if (!chk.ok && open) {
       open.updated_at = at;
     } else if (chk.ok && open) {
       open.state = "Closed"; open.close_reason = "the consistency check passes again"; open.updated_at = at;
-      open.history = [...(open.history ?? []), { at, agent: "Lindela", state: "Closed", note: `Closed: ${chk.detail}` }];
+      open.history = [...(open.history ?? []), { at, agent: "Tumelo", state: "Closed", note: `Closed: ${chk.detail}` }];
     }
   }
   const openHc = cs.filter((c) => c.state === "Open");
@@ -312,10 +312,10 @@ export function deskCounts(cases: Any[], events: Any[]) {
 }
 
 /**
- * Siza hands what she cannot fix to Lindela, the pipeline health analyst (Ike asked on 21 Dec why
+ * Palesa hands what she cannot fix to Tumelo, the pipeline health analyst (Ike asked on 21 Dec why
  * nobody picked up her escalations: they only went to her log). Each escalation from her latest run
- * becomes a health case owned by Lindela, with what Siza found and what was already tried, and
- * Lindela's read of the evidence he holds. It closes by itself once Siza's run no longer flags it.
+ * becomes a health case owned by Tumelo, with what Palesa found and what was already tried, and
+ * Tumelo's read of the evidence he holds. It closes by itself once Palesa's run no longer flags it.
  */
 export function sizaHandoff(sources: Any, helpdesk: Any, now: Date) {
   if (!sources || !helpdesk) return sources;
@@ -326,27 +326,27 @@ export function sizaHandoff(sources: Any, helpdesk: Any, now: Date) {
   const norm = (t: string) => String(t ?? "").toLowerCase().replace(/\d+/g, "#").replace(/\s+/g, " ").slice(0, 80);
   const esc: Any[] = (helpdesk.checks ?? []).filter((c: Any) => c?.escalated);
   const live = new Set(esc.map((c) => `siza:${c.check_name}:${norm(c.finding)}`));
-  const groups: Record<string, string> = { feeds: "the source status Lindela keeps", pull: "the pull times", data: "the file ages", schedule: "the job timetable", agents: "the agent run log", duplicates: "the case list", numbers: "the case list", access: "the access rules" };
+  const groups: Record<string, string> = { feeds: "the source status Tumelo keeps", pull: "the pull times", data: "the file ages", schedule: "the job timetable", agents: "the agent run log", duplicates: "the case list", numbers: "the case list", access: "the access rules" };
   for (const c of esc) {
     const key = `siza:${c.check_name}:${norm(c.finding)}`;
     const open = cs.find((x) => x.state === "Open" && x.key === key);
     if (open) { open.updated_at = at; continue; }
     const d = at.slice(0, 10).replace(/-/g, "");
     seq[d] = (seq[d] ?? 0) + 1;
-    const tried = c.action && c.action !== "None" ? ` Siza already tried: ${c.action}${c.after_state ? ` (after: ${c.after_state})` : ""}.` : "";
+    const tried = c.action && c.action !== "None" ? ` Palesa already tried: ${c.action}${c.after_state ? ` (after: ${c.after_state})` : ""}.` : "";
     const next = groups[c.check_name]
-      ? `Lindela checks it against ${groups[c.check_name]} on every refresh and closes this case when it clears. If it is still open after two refreshes, it needs a code or settings fix from Ike.`
-      : "This needs a code or settings fix, so Lindela has flagged it for Ike.";
-    cs.unshift({ id: `HC-${d}-${String(seq[d]).padStart(3, "0")}`, key, title: `Siza asked for help: ${c.check_name}`, severity: c.check_name === "access" ? "high" : "medium", state: "Open", opened_at: at, updated_at: at, owner: "Lindela",
+      ? `Tumelo checks it against ${groups[c.check_name]} on every refresh and closes this case when it clears. If it is still open after two refreshes, it needs a code or settings fix from Ike.`
+      : "This needs a code or settings fix, so Tumelo has flagged it for Ike.";
+    cs.unshift({ id: `HC-${d}-${String(seq[d]).padStart(3, "0")}`, key, title: `Palesa asked for help: ${c.check_name}`, severity: c.check_name === "access" ? "high" : "medium", state: "Open", opened_at: at, updated_at: at, owner: "Tumelo",
       history: [
-        { at, agent: "Siza", state: "Open", note: `Handed to Lindela: ${c.finding}.${tried}` },
-        { at, agent: "Lindela", state: "Open", note: `Picked up. ${next}` },
+        { at, agent: "Palesa", state: "Open", note: `Handed to Tumelo: ${c.finding}.${tried}` },
+        { at, agent: "Tumelo", state: "Open", note: `Picked up. ${next}` },
       ] });
   }
   for (const x of cs) {
     if (x.state !== "Open" || !String(x.key ?? "").startsWith("siza:") || live.has(x.key)) continue;
-    x.state = "Closed"; x.close_reason = "Siza's latest run no longer flags it"; x.updated_at = at;
-    x.history = [...(x.history ?? []), { at, agent: "Lindela", state: "Closed", note: "Closed: Siza's latest run no longer flags it." }];
+    x.state = "Closed"; x.close_reason = "Palesa's latest run no longer flags it"; x.updated_at = at;
+    x.history = [...(x.history ?? []), { at, agent: "Tumelo", state: "Closed", note: "Closed: Palesa's latest run no longer flags it." }];
   }
   return { ...sources, seq, cases: cs };
 }

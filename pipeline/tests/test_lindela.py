@@ -1,4 +1,4 @@
-"""Lindela opens a health case when a source breaks or the refresh stops, and closes it with a reason."""
+"""Tumelo opens a health case when a source breaks or the refresh stops, and closes it with a reason."""
 
 from datetime import UTC, datetime, timedelta
 

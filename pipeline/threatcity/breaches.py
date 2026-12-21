@@ -1,6 +1,6 @@
 """Breach headlines become findings, so a reported breach reaches the case queue, not only the ticker.
 
-Indaba reads the news and advisories. Any story that reports a breach, leak, ransomware attack or
+Lerato reads the news and advisories. Any story that reports a breach, leak, ransomware attack or
 cyber incident is a candidate. The same incident reported by several outlets is one finding: stories
 are grouped by the organisation they name, or by near identical headlines. A finding goes on the
 board when it concerns South Africa, or when it is a major global incident (two or more outlets, an
@@ -161,7 +161,7 @@ def finding(members: list[dict], now: datetime) -> dict | None:
         "single_source": single,
         "evidence": "News report" if not official else "Official notice",
         "checks": {
-            "by": "Buza",
+            "by": "Mandla",
             "verdict": "capped" if single else "pass",
             "passed": len(outlets),
             "total": len(outlets),
@@ -171,7 +171,7 @@ def finding(members: list[dict], now: datetime) -> dict | None:
             "confidence": "high" if len(outlets) >= 2 or official else "medium",
             "signals": [
                 {
-                    "agent": "Indaba",
+                    "agent": "Lerato",
                     "finding": f"Reported by {len(outlets)} outlet{plural}: {told}.",
                 }
             ],

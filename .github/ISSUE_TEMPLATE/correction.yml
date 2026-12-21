@@ -6,7 +6,7 @@ body:
     id: agent
     attributes:
       label: Agent
-      options: [Izwi, Indaba, Vuna, Pieter, Ndawo, Dumo, Lwazi, Khetha, Gcina, Khaya, Johan, Sarah]
+      options: [Thandi, Lerato, Sipho, Pieter, Riaan, Craig, Michelle, Kagiso, Zanele, Bongani, Johan, Sarah]
     validations:
       required: true
   - type: textarea

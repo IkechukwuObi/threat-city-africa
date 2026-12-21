@@ -8,12 +8,12 @@ const kev = {
   id: "kev-cve-2026-142119", kind: "exploited", severity: "high", score: 84, cve: "CVE-2026-142119",
   title: "ONLYOFFICE Workspace under active exploitation",
   detail: "CVE-2026-142119: a flaw. CISA added it on 2026-12-15 and set 2027-01-05 as the remediation deadline for US federal agencies.",
-  checks: { by: "Buza", verdict: "pass", passed: 3, total: 3, sources: [] },
+  checks: { by: "Mandla", verdict: "pass", passed: 3, total: 3, sources: [] },
 };
 const wave = {
   id: "wave-cn-mail-abuse", kind: "wave", severity: "medium", score: 62, metric: 1340, country: "China", category: "Mail abuse",
   title: "Mail server abuse: listed addresses in China", analysis: { za_sources: 4 },
-  checks: { by: "Buza", verdict: "capped", passed: 2, total: 3, sources: [] },
+  checks: { by: "Mandla", verdict: "capped", passed: 2, total: 3, sources: [] },
 };
 const home = { id: "home-za", kind: "home", severity: "medium", score: 70, metric: 107, region: "Gauteng", checks: { verdict: "pass", passed: 3, total: 3 } };
 const kase = (over: Record<string, unknown> = {}) => ({
@@ -80,7 +80,7 @@ describe("consistency check", () => {
 
   it("catches a handover or count that disagrees with the queue", () => {
     const { soc, evs } = deskOf([kase(), mediumCase]);
-    const r = checkDesk({ soc: { ...soc, counts: { open: 5 }, handover: { text: "Day shift handover from Gcina. 9 open: 1 at L1" } }, events: evs, now });
+    const r = checkDesk({ soc: { ...soc, counts: { open: 5 }, handover: { text: "Day shift handover from Zanele. 9 open: 1 at L1" } }, events: evs, now });
     expect(r.checks.find((x) => x.id === "open-count")!.ok).toBe(false);
     expect(r.checks.find((x) => x.id === "handover")!.ok).toBe(false);
   });
@@ -92,7 +92,7 @@ describe("consistency check", () => {
     expect(checkDesk({ soc, events: evs, now }).checks.find((x) => x.id === "briefs")!.ok).toBe(false);
   });
 
-  it("catches Buza's tile stuck on an old tally", () => {
+  it("catches Mandla's tile stuck on an old tally", () => {
     const { soc, evs } = deskOf([kase(), mediumCase]);
     const r = checkDesk({ soc: { ...soc, false_positives: { this_refresh: { checked: 20, held_or_capped: 0 } } }, events: evs, now });
     expect(r.checks.find((x) => x.id === "buza")!.ok).toBe(false);
@@ -106,7 +106,7 @@ describe("consistency check", () => {
     expect(r.checks.find((x) => x.id === "fresh:Attack")!.ok).toBe(true);
   });
 
-  it("holds a failing line back, and Lindela opens then closes a health case", () => {
+  it("holds a failing line back, and Tumelo opens then closes a health case", () => {
     const { soc, evs } = deskOf([kase(), mediumCase]);
     const bad = checkDesk({ soc: { ...soc, lead: null }, events: evs, now });
     const s1 = healthCases({ cases: [], seq: {} }, bad, now);
@@ -136,7 +136,7 @@ describe("advisory verifier", () => {
   });
 });
 
-describe("Buza tally", () => {
+describe("Mandla tally", () => {
   it("counts individual checks, not just findings", () => {
     expect(buzaTally([kev, wave, home])).toEqual({ findings: 3, checks: 9, passed: 8, held_or_capped: 1 });
   });

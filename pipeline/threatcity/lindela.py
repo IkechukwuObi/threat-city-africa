@@ -1,4 +1,4 @@
-"""Lindela, the pipeline health analyst. Every refresh she checks each source and the refresh itself,
+"""Tumelo, the pipeline health analyst. Every refresh she checks each source and the refresh itself,
 and opens a health case when something breaks or goes quiet, the way an analyst would for a dead
 log source. A case moves only on what she sees: it opens on a failure or a long silence and closes,
 with the reason written down, when the source answers or produces something new again.
@@ -19,7 +19,7 @@ from pathlib import Path
 
 from . import health
 
-AGENT = "Lindela"
+AGENT = "Tumelo"
 LATE_AFTER = timedelta(minutes=45)  # a refresh is due every 15 minutes; 45 is three missed
 KEEP_CLOSED = timedelta(hours=48)
 

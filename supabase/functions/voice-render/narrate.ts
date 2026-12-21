@@ -3,7 +3,7 @@
  * desk is, what the agents found, where it stands, what to do, and what it means for a business.
  * The wording is varied per case so two cases never read from the same frame: each case gets its
  * own combination of openings and turns of phrase, and no two open cases of the same kind share one.
- * Siza checks the result: no two case scripts may be near-duplicates.
+ * Palesa checks the result: no two case scripts may be near-duplicates.
  *
  * No imports, so the Supabase functions can use the same file.
  */
@@ -89,10 +89,10 @@ function confidenceOf(c: ScriptCase): number | null {
 function findings(c: ScriptCase): Cue[] {
   const out: Cue[] = [];
   for (const f of c.verdict?.factors ?? []) {
-    const m = f.match(/^(Lwazi|Dumo|Ndawo|Indaba|Buza|Khaya|Pieter), [^:]+:\s*(.+)$/);
+    const m = f.match(/^(Michelle|Craig|Riaan|Lerato|Mandla|Bongani|Pieter), [^:]+:\s*(.+)$/);
     if (!m) continue;
     let text = m[2].trim();
-    if (m[1] === "Indaba" && /^No news report/i.test(text)) text = "No outlet has written about it in the last two weeks, so this rests on the feeds alone";
+    if (m[1] === "Lerato" && /^No news report/i.test(text)) text = "No outlet has written about it in the last two weeks, so this rests on the feeds alone";
     const share = text.match(/^(\d+) percent of ([\d,]+) addresses sit on more than one attack list(.*)$/);
     if (share) {
       const p = Number(share[1]);
@@ -216,14 +216,14 @@ export function caseScript(c: ScriptCase, combo?: number): Cue[] {
   const k = kindOf(c);
   const [o, r, s, a, b, ord] = digits(k, combo ?? h32(c.id) % total(k));
   const parts: Record<string, Cue[]> = {
-    rate: [{ agent: "Khetha", text: RATE[k][r](c) }],
+    rate: [{ agent: "Kagiso", text: RATE[k][r](c) }],
     find: findings(c).slice(0, 2),
-    stand: [{ agent: k === "news" ? "Gcina" : c.state === "Investigating" ? "Khaya" : "Gcina", text: STAND[s](c) }],
+    stand: [{ agent: k === "news" ? "Zanele" : c.state === "Investigating" ? "Bongani" : "Zanele", text: STAND[s](c) }],
     act: c.verdict?.action ? [{ agent: "Johan", text: ACT[a](c) }] : [],
   };
-  const out: Cue[] = [{ agent: "Izwi", text: OPEN[k][o](c) }];
+  const out: Cue[] = [{ agent: "Thandi", text: OPEN[k][o](c) }];
   for (const p of ORDERS[ord]) out.push(...parts[p]);
-  out.push({ agent: "Izwi", text: BIZ[k][b](c) });
+  out.push({ agent: "Thandi", text: BIZ[k][b](c) });
   return out.filter((x) => x.text && !/undefined|null/.test(x.text));
 }
 
@@ -248,7 +248,7 @@ export function similarity(a: string, b: string): number {
   return inter / (A.size + B.size - inter);
 }
 
-/** Siza's check: pairs of open cases whose scripts read almost the same. */
+/** Palesa's check: pairs of open cases whose scripts read almost the same. */
 export function nearDuplicates(cases: ScriptCase[], limit = 0.6): { a: string; b: string; score: number }[] {
   const scripts = caseScripts(cases);
   const ids = [...scripts.keys()];
@@ -262,7 +262,7 @@ export function nearDuplicates(cases: ScriptCase[], limit = 0.6): { a: string; b
   return out.sort((x, y) => y.score - x.score);
 }
 
-/** Siza's narration checks: one open case per story, and no two case scripts that read alike. */
+/** Palesa's narration checks: one open case per story, and no two case scripts that read alike. */
 export function checkScripts(soc: unknown): { check: string; ok: boolean; finding: string }[] {
   const cases = (((soc ?? {}) as { cases?: ScriptCase[] }).cases ?? []).filter((c) => c.state !== "Closed");
   const byStory = new Map<string, string[]>();

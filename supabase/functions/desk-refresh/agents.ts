@@ -4,7 +4,7 @@
  * Each refresh writes one heartbeat row per agent (started, finished, items, errors) into the
  * agent_runs table. The supervisor runs on its own pg_cron schedule, separate from the refreshes,
  * so it also notices a refresh that never ran: it flags any agent that missed its runs, produced
- * nothing, or hit errors, opens a health case for Lindela, and writes agents.json for the admin
+ * nothing, or hit errors, opens a health case for Tumelo, and writes agents.json for the admin
  * page's status strip and the desk's one line.
  *
  * Shared word for word with the Supabase functions (scripts/sync_shared.sh). No imports.
@@ -18,29 +18,29 @@ export type AgentPlan = { agent: string; role: string; refresh: Refresh; job: st
 
 /** What each agent does, on which refresh. Both refreshes run every 15 minutes; the supervisor too. */
 export const PLAN: AgentPlan[] = [
-  { agent: "Vuna", role: "Collects threat intelligence", refresh: "attack-refresh", job: "pulls the six attack lists, SANS ISC DShield and CISA KEV" },
+  { agent: "Sipho", role: "Collects threat intelligence", refresh: "attack-refresh", job: "pulls the six attack lists, SANS ISC DShield and CISA KEV" },
   { agent: "Pieter", role: "Maps data to a common schema", refresh: "attack-refresh", job: "turns raw list rows into one record per address" },
-  { agent: "Ndawo", role: "Adds geolocation and context", refresh: "attack-refresh", job: "places every address with DB-IP Lite" },
-  { agent: "Dumo", role: "Statistical spike detection", refresh: "attack-refresh", job: "scores each finding against its baseline" },
-  { agent: "Lwazi", role: "Behavioural analytics", refresh: "attack-refresh", job: "profiles the addresses behind each finding" },
-  { agent: "Khetha", role: "Scores and ranks risk", refresh: "attack-refresh", job: "scores and ranks the findings" },
-  { agent: "Khaya", role: "Hunts South African address space", refresh: "attack-refresh", job: "counts South African addresses and their towns", mayBeZero: true },
+  { agent: "Riaan", role: "Adds geolocation and context", refresh: "attack-refresh", job: "places every address with DB-IP Lite" },
+  { agent: "Craig", role: "Statistical spike detection", refresh: "attack-refresh", job: "scores each finding against its baseline" },
+  { agent: "Michelle", role: "Behavioural analytics", refresh: "attack-refresh", job: "profiles the addresses behind each finding" },
+  { agent: "Kagiso", role: "Scores and ranks risk", refresh: "attack-refresh", job: "scores and ranks the findings" },
+  { agent: "Bongani", role: "Hunts South African address space", refresh: "attack-refresh", job: "counts South African addresses and their towns", mayBeZero: true },
   { agent: "Johan", role: "Recommends containment", refresh: "attack-refresh", job: "attaches a playbook to each open case", mayBeZero: true },
-  { agent: "Indaba", role: "Scouts the news and advisories", refresh: "desk-refresh", job: "reads 20 news and advisory feeds" },
-  { agent: "Gcina", role: "Opens and tracks cases", refresh: "attack-refresh", job: "opens, moves and closes attack cases" },
-  { agent: "Gcina", role: "Opens and tracks cases", refresh: "desk-refresh", job: "opens, moves and closes breach cases", mayBeZero: true },
-  { agent: "Buza", role: "Challenges every finding before it publishes", refresh: "attack-refresh", job: "checks each finding against its feed" },
-  { agent: "Izwi", role: "Presents the briefing", refresh: "attack-refresh", job: "writes the case briefs and the SOC Lead line" },
+  { agent: "Lerato", role: "Scouts the news and advisories", refresh: "desk-refresh", job: "reads 20 news and advisory feeds" },
+  { agent: "Zanele", role: "Opens and tracks cases", refresh: "attack-refresh", job: "opens, moves and closes attack cases" },
+  { agent: "Zanele", role: "Opens and tracks cases", refresh: "desk-refresh", job: "opens, moves and closes breach cases", mayBeZero: true },
+  { agent: "Mandla", role: "Challenges every finding before it publishes", refresh: "attack-refresh", job: "checks each finding against its feed" },
+  { agent: "Thandi", role: "Presents the briefing", refresh: "attack-refresh", job: "writes the case briefs and the SOC Lead line" },
   { agent: "Sarah", role: "Verifies every line against the sources", refresh: "attack-refresh", job: "runs the consistency check on every agent line" },
   { agent: "Sarah", role: "Verifies every line against the sources", refresh: "desk-refresh", job: "runs the consistency check on every agent line" },
-  { agent: "Lindela", role: "Pipeline health analyst", refresh: "attack-refresh", job: "checks the attack sources and opens health cases" },
-  { agent: "Lindela", role: "Pipeline health analyst", refresh: "desk-refresh", job: "checks the news sources and opens health cases" },
-  { agent: "Izwi", role: "Presents the briefing", refresh: "voice-render", job: "checks every agent has its own open source voice and publishes the voice list", mayBeZero: true },
-  { agent: "Siza", role: "Technical help desk", refresh: "helpdesk", job: "checks pulls, schedules, data and feeds every 15 minutes and fixes what is safe to fix", mayBeZero: true, lateMin: 35 },
+  { agent: "Tumelo", role: "Pipeline health analyst", refresh: "attack-refresh", job: "checks the attack sources and opens health cases" },
+  { agent: "Tumelo", role: "Pipeline health analyst", refresh: "desk-refresh", job: "checks the news sources and opens health cases" },
+  { agent: "Thandi", role: "Presents the briefing", refresh: "voice-render", job: "checks every agent has its own open source voice and publishes the voice list", mayBeZero: true },
+  { agent: "Palesa", role: "Technical help desk", refresh: "helpdesk", job: "checks pulls, schedules, data and feeds every 15 minutes and fixes what is safe to fix", mayBeZero: true, lateMin: 35 },
 ];
 
 /** Runs logged under an agent's old name count under its current one. */
-export const RENAMED: Record<string, string> = { Lungisa: "Johan", Qiniso: "Sarah", Tolk: "Pieter" };
+export const RENAMED: Record<string, string> = { Lungisa: "Johan", Qiniso: "Sarah", Tolk: "Pieter", Izwi: "Thandi", Indaba: "Lerato", Vuna: "Sipho", Ndawo: "Riaan", Dumo: "Craig", Lwazi: "Michelle", Khetha: "Kagiso", Khaya: "Bongani", Gcina: "Zanele", Buza: "Mandla", Lindela: "Tumelo", Siza: "Palesa" };
 
 /** A run is late after two missed 15 minute refreshes and a little slack. */
 export const LATE_MIN = 35;
@@ -89,7 +89,7 @@ export function supervise(runs: Beat[], now: Date) {
   return { at: now.toISOString(), ok: bad.length === 0, agents_total: names.size, agents_ok: names.size - badNames.size, summary, agents: out };
 }
 
-/** Lindela's health cases for the supervisor: one per agent and refresh that needs attention. */
+/** Tumelo's health cases for the supervisor: one per agent and refresh that needs attention. */
 export function agentCases(sources: Any, sup: ReturnType<typeof supervise>, now: Date) {
   if (!sources) return sources;
   const at = now.toISOString();
@@ -102,19 +102,19 @@ export function agentCases(sources: Any, sup: ReturnType<typeof supervise>, now:
     if (a.status !== "on schedule" && !open) {
       const d = at.slice(0, 10).replace(/-/g, "");
       seq[d] = (seq[d] ?? 0) + 1;
-      cs.unshift({ id: `HC-${d}-${String(seq[d]).padStart(3, "0")}`, key, title: `${a.agent} ${a.status} on the ${a.refresh}`, severity: a.status === "late" || a.status === "never ran" ? "high" : "medium", state: "Open", opened_at: at, updated_at: at, owner: "Lindela", history: [{ at, agent: "Lindela", state: "Open", note: `Opened by the agent supervisor: ${a.note}.` }] });
+      cs.unshift({ id: `HC-${d}-${String(seq[d]).padStart(3, "0")}`, key, title: `${a.agent} ${a.status} on the ${a.refresh}`, severity: a.status === "late" || a.status === "never ran" ? "high" : "medium", state: "Open", opened_at: at, updated_at: at, owner: "Tumelo", history: [{ at, agent: "Tumelo", state: "Open", note: `Opened by the agent supervisor: ${a.note}.` }] });
     } else if (a.status !== "on schedule" && open) {
       open.updated_at = at;
     } else if (a.status === "on schedule" && open) {
       open.state = "Closed"; open.close_reason = `${a.agent} ran on schedule again`; open.updated_at = at;
-      open.history = [...(open.history ?? []), { at, agent: "Lindela", state: "Closed", note: `Closed: ${a.note}.` }];
+      open.history = [...(open.history ?? []), { at, agent: "Tumelo", state: "Closed", note: `Closed: ${a.note}.` }];
     }
   }
   const openHc = cs.filter((c) => c.state === "Open");
   return { ...sources, seq, cases: [...openHc, ...cs.filter((c) => c.state !== "Open" && +now - +new Date(c.updated_at) <= 48 * 36e5).slice(0, 10)] };
 }
 
-/** Izwi's guide lines (with the short briefs and the welcome), read from the source of web/lib/guide.ts, so the voice step can record them. */
+/** Thandi's guide lines (with the short briefs and the welcome), read from the source of web/lib/guide.ts, so the voice step can record them. */
 export function guideLines(source: string): string[] {
   const out: string[] = [];
   for (const m of source.matchAll(/\b(?:text|brief):\s*"((?:[^"\\]|\\.)*)"/g)) {

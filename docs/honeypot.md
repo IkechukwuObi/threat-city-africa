@@ -17,11 +17,11 @@ until the owner opens a free tier cloud account. Nothing here signs up for anyth
 
 ## How it joins a case
 
-Khetha matches honeypot hits against the product named in a news report or a CISA KEV entry.
+Kagiso matches honeypot hits against the product named in a news report or a CISA KEV entry.
 A news report alone stays at Low. A news report plus hits on the same product plus a KEV entry
 is corroborated, so the case can move to Investigating and on to a recommended response, which
 still needs the human analyst's sign off.
 
 ## Cost
 
-Zero on a free tier. Lindela, the pipeline health analyst, lists it as planned until it answers.
+Zero on a free tier. Tumelo, the pipeline health analyst, lists it as planned until it answers.

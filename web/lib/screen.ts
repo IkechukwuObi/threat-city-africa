@@ -1,5 +1,5 @@
 /**
- * Which page is on screen, so Izwi knows which recorded explanation to play when you tap her.
+ * Which page is on screen, so Thandi knows which recorded explanation to play when you tap her.
  * Each view registers its id while it is showing; the newest one wins (the city view over the desk).
  */
 const stack: string[] = [];

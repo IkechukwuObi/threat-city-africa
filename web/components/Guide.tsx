@@ -7,7 +7,7 @@ import { currentScreen } from "@/lib/screen";
 import { armSpeechUnlock, isCaseReading, isSpeaking, preloadCues, speakLines, speechUnlocked, stopSpeaking, unlockSpeech } from "@/lib/voice";
 
 /**
- * Izwi, the desk's guide: one small face in the same corner of every page. Tap her and she tells
+ * Thandi, the desk's guide: one small face in the same corner of every page. Tap her and she tells
  * you, out loud, what is on this page right now, from its live facts. She only speaks: no caption
  * or panel ever covers the page. A ring pulses round her while she talks; tap again to stop.
  * On a laptop she also explains the part the pointer rests on; on a phone, the part pressed and held.
@@ -77,7 +77,7 @@ function sectionInView(): { id: string; host: Element } | null {
   return best && best.dist < window.innerHeight * 0.35 ? { id: best.id, host: best.host } : null;
 }
 
-/** Sections the visitor has muted this visit. Mute holds for that one section only, and tapping Izwi
+/** Sections the visitor has muted this visit. Mute holds for that one section only, and tapping Thandi
  * or holding that section always plays it again (and unmutes it). */
 const MUTE_KEY = "tc-izwi-muted";
 function mutedSet(): Set<string> {
@@ -103,7 +103,7 @@ function explainFor(t: Element | null): { id: string; host: Element } | null {
 }
 
 
-/** Izwi as a small character: headset, bright eyes, a mouth that moves while she talks. */
+/** Thandi as a small character: headset, bright eyes, a mouth that moves while she talks. */
 function IzwiFace() {
   return (
     <svg viewBox="0 0 56 56" aria-hidden>
@@ -157,7 +157,7 @@ function IzwiFace() {
 
 /** After this long she may explain the same part again on hover. */
 const REPEAT_MS = 30 * 60 * 1000;
-const IZWI = { voice: "anchor" as const, agent: "Izwi", anyVoice: true };
+const IZWI = { voice: "anchor" as const, agent: "Thandi", anyVoice: true };
 
 export default function Guide() {
   const path = usePathname() ?? "/";
@@ -517,7 +517,7 @@ export default function Guide() {
   return (
     <>
       {about && (
-        <button type="button" className="izwi-mute" onClick={mute} aria-label={`Mute Izwi on ${about.label.toLowerCase()} only`}>
+        <button type="button" className="izwi-mute" onClick={mute} aria-label={`Mute Thandi on ${about.label.toLowerCase()} only`}>
           Mute this part
         </button>
       )}
@@ -526,7 +526,7 @@ export default function Guide() {
         className={`izwi ${speaking ? "izwi-on" : ""} ${hello ? "izwi-hello" : ""}`}
         onClick={tap}
         aria-pressed={on}
-        aria-label={on ? "Stop Izwi" : "Izwi: hear about the part in the middle of the screen"}
+        aria-label={on ? "Stop Thandi" : "Thandi: hear about the part in the middle of the screen"}
         title={on ? "Tap to stop" : "Tap me to hear about this part"}
       >
         <span className="izwi-face" aria-hidden>

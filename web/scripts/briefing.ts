@@ -33,16 +33,16 @@ const add = (xs: string[], voice = "anchor") =>
       x.trim() && lines.set(`${voice}|${x.trim()}`, { text: x.trim(), voice }),
   );
 
-// The on-screen guide: Izwi's explainer lines, recorded first so they always have a clip.
+// The on-screen guide: Thandi's explainer lines, recorded first so they always have a clip.
 add(GUIDE.map((g) => g.text), "anchor");
 
 // No narrator intro or loop joins: the SOC Lead speaks only inside Sev 1 and Sev 2 cases.
 for (const seg of desk?.segments ?? [])
   for (const l of seg.lines) add([l.text], l.agent);
 if (desk?.audit) add([desk.audit.line.text], "auditor");
-// A visitor's pick: Khetha reads the card for any finding on the globe.
+// A visitor's pick: Kagiso reads the card for any finding on the globe.
 events?.events.forEach((e) => add(cardScript(e, at), "sentinel"));
-// The city screen: Izwi reads the anchor line for every case in every city.
+// The city screen: Thandi reads the anchor line for every case in every city.
 if (latest) {
   const tech = Object.fromEntries(
     (latest.categories ?? []).map((c) => [c.category, c.technique]),

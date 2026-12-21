@@ -1,6 +1,6 @@
 /**
- * Indaba's news intel on a finding: the slow lane. Published reporting from the news feeds is matched
- * to each finding and adds context and a small amount of confidence, and gives Buza something to check.
+ * Lerato's news intel on a finding: the slow lane. Published reporting from the news feeds is matched
+ * to each finding and adds context and a small amount of confidence, and gives Mandla something to check.
  * It never opens a case, never raises severity and never moves a case on by itself: only the live
  * feeds can do that. Shared with the attack refresh (scripts/sync_shared.sh copies it).
  */

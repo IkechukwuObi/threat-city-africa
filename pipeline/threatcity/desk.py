@@ -1,6 +1,6 @@
 """The 24/7 desk: a running order of segments that the site plays on a loop.
 
-Each segment is one critical or high finding, or one news story Indaba found, and each line in
+Each segment is one critical or high finding, or one news story Lerato found, and each line in
 it is spoken by one agent and carries the evidence behind it (a link to the source). When there are
 too few critical and high findings, medium ones join the queue. South Africa comes first.
 
@@ -149,7 +149,7 @@ def finding_lines(e: dict, case: dict | None, cycle: int, lead: bool, now: datet
     lines: list[dict] = []
 
     # Three beats, and never more than the source says.
-    # 1. Izwi, the SOC Lead, speaks only on Sev 1 (critical) and Sev 2 (high). Below that the
+    # 1. Thandi, the SOC Lead, speaks only on Sev 1 (critical) and Sev 2 (high). Below that the
     #    Tier 1 analyst opens the case without a lead in, the way a quiet queue works.
     risk = AT_RISK.get(e.get("category") or "", "organisations with systems on the internet")
     if e["kind"] == "exploited":
@@ -169,7 +169,7 @@ def finding_lines(e: dict, case: dict | None, cycle: int, lead: bool, now: datet
         )
         lines.append(_line("anchor", head, src, url))
 
-    # 2. Khetha, the analyst read: technique, confidence and source, in one line.
+    # 2. Kagiso, the analyst read: technique, confidence and source, in one line.
     technique = TECHNIQUE_NAME.get(e.get("technique") or "", "")
     conf = a.get("confidence") or "high"
     if e["kind"] == "exploited":

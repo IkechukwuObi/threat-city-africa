@@ -2,9 +2,9 @@ import type { Soc, ThreatEvent } from "./types";
 
 type Case = Soc["cases"][number];
 
-/** What the team says when a case is read aloud: Izwi's brief first, then the case thread, the
+/** What the team says when a case is read aloud: Thandi's brief first, then the case thread, the
  * same lines the SOC desk shows and the voice job pre-renders, so the audio matches the page.
- * Older cases with no thread fall back to each agent's latest note, then Buza on the checks. */
+ * Older cases with no thread fall back to each agent's latest note, then Mandla on the checks. */
 export function caseTeamLines(
   kase: Case,
   checks?: ThreatEvent["checks"] | null,
@@ -17,10 +17,10 @@ export function caseTeamLines(
   const out: [string, string][] = [...last];
   if (checks)
     out.push([
-      "Buza",
+      "Mandla",
       `I checked this finding against its sources: ${checks.passed} of ${checks.total} checks passed.`,
     ]);
   if (kase.next_step)
-    out.push([name(kase.owner || "Gcina"), `Advisory: ${kase.next_step}`]);
+    out.push([name(kase.owner || "Zanele"), `Advisory: ${kase.next_step}`]);
   return out;
 }

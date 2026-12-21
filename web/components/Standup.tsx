@@ -52,7 +52,7 @@ export default function Standup() {
     <section className="standup">
       <p className="standup-meta">
         Recorded {when(s.at)} SAST. Every line comes from what that agent logged: the case file, the run history, the source
-        health and Siza&apos;s problem list.
+        health and Palesa&apos;s problem list.
       </p>
       <button className="btn btn-primary" onClick={hear} aria-pressed={now !== null}>
         {now !== null ? 'Stop' : 'Hear the standup'}
