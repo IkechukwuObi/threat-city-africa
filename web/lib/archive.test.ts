@@ -28,7 +28,8 @@ describe("closed case archive", () => {
     const again = archiveClosed(later, [{ ...closed, id: "TC-4", opened_at: "2026-12-18T10:00:00Z", history: [{ at: "2026-12-18T11:00:00Z", agent: "Gcina", state: "Closed" }] }], "2026-12-18T12:00:00Z");
     expect(again.cases.map((c) => [c.id, c.times])).toEqual([["TC-4", 2], ["TC-3", 1]]);
     expect(again.stories).toBe(2);
-    expect(again.total).toBe(3);
+    expect(again.total).toBe(2);
+    expect(again.closings).toBe(3);
     expect(durationText(3 * 1440 + 125)).toBe("3 d 2 h");
   });
 });

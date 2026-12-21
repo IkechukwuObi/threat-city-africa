@@ -22,7 +22,7 @@ export type ClosedCase = {
   times?: number;
   first_opened?: string;
 };
-export type Archive = { generated_at: string; rule: string; total: number; cases: ClosedCase[]; stories?: number };
+export type Archive = { generated_at: string; rule: string; total: number; cases: ClosedCase[]; stories?: number; closings?: number };
 
 const ENT: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", rsquo: "'", lsquo: "'", ldquo: '"', rdquo: '"', ndash: "-", mdash: "-", hellip: "..." };
 /** Text with HTML codes turned into the characters they stand for, twice over for codes that came
@@ -109,8 +109,9 @@ export function archiveClosed(prev: Partial<Archive> | null | undefined, cases: 
   return {
     generated_at: at,
     rule: "Every story the desk closes, kept for good, one row each, with its real open and close times and how often it closed.",
-    total: all.reduce((n, c) => n + (c.times ?? 1), 0),
+    total: all.length,
     stories: all.length,
+    closings: all.reduce((n, c) => n + (c.times ?? 1), 0),
     cases: all.slice(0, MAX),
   };
 }
