@@ -85,9 +85,16 @@ export function archiveClosed(prev: Partial<Archive> | null | undefined, cases: 
   // 21 Dec). A story that closes again keeps its row: the newest closing wins, and times counts
   // how often it closed. Copies merged into another case are not closings of their own.
   const byStoryKey = new Map<string, ClosedCase>();
+  // Older rows were keyed by finding id or by headline, so one story could sit under two keys
+  // (Toys R Us did): rows with the same headline words are the same story too.
+  const headKey = (c: ClosedCase) => storyOf({ title: c.title });
+  const byHead = new Map<string, string>();
   const put = (c: ClosedCase, fresh: boolean) => {
     if (/^Merged into /.test(c.reason ?? "")) return;
-    const k = storyOf(c);
+    let k = storyOf(c);
+    const hk = headKey(c);
+    if (!byStoryKey.has(k) && byHead.has(hk)) k = byHead.get(hk)!;
+    byHead.set(hk, k);
     const row = { ...c, title: cleanText(c.title), story: k, times: c.times ?? 1, first_opened: c.first_opened ?? c.opened_at };
     const had = byStoryKey.get(k);
     if (!had) { byStoryKey.set(k, row); return; }
