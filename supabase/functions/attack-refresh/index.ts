@@ -543,23 +543,66 @@ function finish(c: Any, e: Any | undefined, now: Date) {
     steps: c.history, action: c.playbook?.steps?.[0] ?? an.action,
   };
 }
+/**
+ * The story a finding belongs to (Ike's rule: one case per story). CISA often adds several flaws in
+ * one product on the same day: that is one story, so it is one case. Blocklist scanning and the
+ * DShield scanning ranges for the same country are one story too. Anything else is its own story.
+ */
+function storyKey(e: Any): string {
+  if (e.kind === "exploited") return `kev:${String(e.title ?? "").split(/\s+/)[0].toLowerCase()}:${String(e.observed_at ?? e.first_seen ?? "").slice(0, 10)}`;
+  if (e.kind === "network" || (e.kind === "wave" && /scan/i.test(e.category ?? ""))) return `scan:${String(e.iso2 ?? e.id).toLowerCase()}`;
+  return e.id;
+}
+const cveList = (es: Any[]) => [...new Set(es.map((e) => e.cve).filter(Boolean))].sort();
+
 function updateCases(prev: Any[], seqIn: Record<string, number>, events: Any[], dec: Record<string, Any>, now: Date) {
   const at = now.toISOString(), seq = { ...seqIn };
   const isAttack = (c: Any) => !(c.event_id ?? "").startsWith("breach-");
   const cases = prev.filter(isAttack), others = prev.filter((c) => !isAttack(c));
   const live = new Map(events.filter((e) => e.kind !== "breach").map((e) => [e.id, e]));
-  const byEvent = new Map<string, Any>();
-  for (const c of cases) if (c.state !== "Closed") byEvent.set(c.event_id, c);
-  const tally = { opened: 0, advanced: 0, closed: 0 };
+  // Live findings grouped by story; the highest scored one leads its story.
+  const stories = new Map<string, Any[]>();
+  for (const e of live.values()) stories.set(storyKey(e), [...(stories.get(storyKey(e)) ?? []), e]);
+  const leadOf = (k: string) => [...(stories.get(k) ?? [])].sort((a, b) => (b.score ?? 0) - (a.score ?? 0))[0];
+  // A case's story: stored once it is known, else worked out from its finding (or its title and
+  // opening day for a flaw whose finding has gone).
+  const keyOf = (c: Any) => c.story ?? (live.get(c.event_id) ? storyKey(live.get(c.event_id)) : String(c.event_id ?? "").startsWith("kev-") ? storyKey({ kind: "exploited", title: c.title, observed_at: c.observed_at ?? c.opened_at }) : c.event_id);
+  const tally = { opened: 0, advanced: 0, closed: 0, reopened: 0, merged: 0 };
+  // One case per story: the earliest case wins; open copies are merged into it.
+  const byStory = new Map<string, Any>();
+  for (const c of [...cases].sort((a, b) => String(a.opened_at).localeCompare(String(b.opened_at)) || String(a.id).localeCompare(String(b.id)))) {
+    if (c.story_of) continue;
+    const k = keyOf(c);
+    c.story = k;
+    const had = byStory.get(k);
+    if (!had) { byStory.set(k, c); continue; }
+    // Prefer an open case over a closed one as the story's case.
+    if (had.state === "Closed" && c.state !== "Closed") { byStory.set(k, c); continue; }
+    if (c.state === "Closed") continue;
+    c.close_reason = `Merged into ${had.id}, the same story`;
+    step(c, "Closed", "Gcina", `Merged into ${had.id}: the same story, so its updates carry on in that case.`, at);
+    c.story_of = had.id; c.updated_at = at; tally.merged++;
+    had.thread = had.thread ?? [];
+    had.thread.push({ at, agent: "Gcina", title: TITLE.Gcina, kind: "story", text: `Merged ${c.id} into this case: ${c.title}. Same story, so it carries on here.` });
+  }
   const hhmm = new Intl.DateTimeFormat("en-ZA", { timeZone: "Africa/Johannesburg", hour: "2-digit", minute: "2-digit", hour12: false }).format(now);
-  for (const e of live.values()) {
-    let c = byEvent.get(e.id);
+  for (const [k, group] of stories) {
+    const e = leadOf(k);
+    let c = byStory.get(k);
+    // The story came back after its case closed: it carries on in the same case. A case Martin
+    // closed stays closed.
+    if (c && c.state === "Closed") {
+      if (String(c.close_reason ?? "").startsWith("Closed by the human analyst")) continue;
+      c.missed = 0; c.close_reason = undefined;
+      step(c, "Triaged", "Gcina", "Back on the feeds. Same story, so it carries on in this case, not a new one.", at);
+      tally.reopened++;
+    }
     if (!c) {
-      c = { id: caseId(seq, now), event_id: e.id, title: e.title, severity: e.severity, place: e.country ?? "Global", opened_at: at, missed: 0, rules: "evidence-1", history: [], thread: [] };
+      c = { id: caseId(seq, now), event_id: e.id, story: k, title: e.title, severity: e.severity, place: e.country ?? "Global", opened_at: at, missed: 0, rules: "evidence-1", history: [], thread: [] };
       step(c, "New", "Gcina", "Case opened from a new finding.", at);
       c.thread[c.thread.length - 1].cite = { label: `Raw feed: ${e.source_name}`, url: e.source_url, at };
       step(c, "Triaged", "Khetha", `Scored ${Math.round(e.score)}, ${e.severity}.`, at);
-      cases.push(c); byEvent.set(e.id, c); tally.opened++;
+      cases.push(c); byStory.set(k, c); tally.opened++;
     } else {
       c.missed = 0;
       const d = dec[c.id] && dec[c.id].at > (c.decided_at ?? "") ? dec[c.id] : null;
@@ -567,7 +610,9 @@ function updateCases(prev: Any[], seqIn: Record<string, number>, events: Any[], 
       const ev = evidenceOf(c, e);
       const za = e.iso2 === "ZA" || !!e.region;
       if (c.state === "Triaged") {
-        const reasons = [...ev, ...(za && (e.analysis?.behaviour?.repeat ?? 0) > 0 ? ["a second list confirms it and it touches South Africa"] : [])];
+        // A flaw CISA lists as exploited is confirmed by the catalogue itself, so it goes straight
+        // on to investigation (the Acronis and Mitel cases sat at triage for three days, 21 Dec).
+        const reasons = [...ev, ...(e.kind === "exploited" ? ["CISA confirms it is exploited in the wild"] : []), ...(za && (e.analysis?.behaviour?.repeat ?? 0) > 0 ? ["a second list confirms it and it touches South Africa"] : [])];
         if (reasons.length) { step(c, "Investigating", "Khaya", `Moved to investigating: ${reasons.join("; ")}.`, at, "story", reasons); tally.advanced++; }
         else if (d?.decision === "close") { c.close_reason = `Closed by the human analyst: ${(d.note ?? "").trim() || "no reason given"}`; step(c, "Closed", "Martin", c.close_reason + ".", at); tally.closed++; }
       } else if (c.state === "Investigating") {
@@ -596,14 +641,26 @@ function updateCases(prev: Any[], seqIn: Record<string, number>, events: Any[], 
       c.thread = (c.thread ?? []).filter((t: Any) => t.kind !== "latest");
       if (c.state !== "Closed") c.thread.push({ at, agent: "Gcina", title: TITLE.Gcina, kind: "latest", text: `Latest at ${hhmm}: still on the feeds, still ${e.severity}.` });
     }
-    c.title = e.title; c.updated_at = at; c.metric = e.metric; c.score = Math.round(e.score); c.place = e.country ?? "Global";
+    // The case follows its story's leading finding, and lists every flaw in the story.
+    c.event_id = e.id;
+    const cves = cveList(group);
+    if (cves.length > 1) {
+      const had = new Set(c.cves ?? []);
+      const added = cves.filter((x) => !had.has(x));
+      if (had.size && added.length) c.thread.push({ at, agent: "Gcina", title: TITLE.Gcina, kind: "story", text: `CISA added ${added.join(", ")} for the same product on the same day, so it joins this case.` });
+      c.cves = cves;
+    }
+    c.title = cves.length > 1 ? `${e.title}, ${cves.length} flaws` : e.title;
+    c.updated_at = at; c.metric = e.metric; c.score = Math.round(e.score); c.place = e.country ?? "Global";
   }
   for (const c of cases) {
-    if (c.state === "Closed" || live.has(c.event_id)) continue;
+    if (c.state === "Closed" || stories.has(c.story ?? keyOf(c))) continue;
     c.missed = (c.missed ?? 0) + 1;
-    if (c.missed >= 2) { c.close_reason = "Off the feeds for two refreshes in a row"; step(c, "Closed", "Gcina", "Closed: off the feeds for two refreshes in a row. It reopens as a new case if it returns.", at); c.updated_at = at; tally.closed++; }
+    if (c.missed >= 2) { c.close_reason = "Off the feeds for two refreshes in a row"; step(c, "Closed", "Gcina", "Closed: off the feeds for two refreshes in a row. If it comes back, it reopens in this same case.", at); c.updated_at = at; tally.closed++; }
   }
-  const keep = cases.filter((c) => c.state !== "Closed" || +now - +new Date(c.updated_at) <= 24 * 36e5);
+  // Closed cases stay on the desk for a day and are remembered for a week, so a returning story
+  // reopens its own case. Merged copies are dropped once the archive holds them.
+  const keep = cases.filter((c) => c.state !== "Closed" || (!c.story_of && +now - +new Date(c.updated_at) <= 7 * 24 * 36e5) || (c.story_of && +now - +new Date(c.updated_at) <= 36e5));
   keep.forEach((c) => finish(c, live.get(c.event_id), now));
   return { cases: [...keep, ...others], seq, tally };
 }

@@ -225,38 +225,27 @@ Deno.serve(async (req) => {
   }
   if (!stale.length) log.push({ check_name: "data", finding: `All ${files.filter((f) => !RETIRED.has(f.name)).length} live data files are within their limits (an hour, or a day for the standup files)`, action: "None", result: "ok" });
 
-  // 3b. One case per story (Ike's rule): two open cases on the same story, or a story closed more
-  // than once in the last day, is a duplicate. The desk merges copies into the first case on each
+  // 3b. One case per story (Ike's rule): two open cases on the same story is a duplicate. The desk merges copies into the first case on each
   // refresh, so re-run it and check again; anything left is flagged for a person.
   try {
+    // A story is matched by its stored story key (the desk sets one per story: a product's flaws
+    // added the same day, a country's scanning lists, a breach), or by its finding or headline.
     const dupes = async () => {
       const soc = (await rest("site_files?select=body&name=eq.soc.json"))[0]?.body;
-      const arch = (await rest("site_files?select=body&name=eq.closed_cases.json"))[0]?.body;
       const open = (soc?.cases ?? []).filter((c: { state?: string; story_of?: string }) => c.state !== "Closed" && !c.story_of);
       const seen = new Map<string, string[]>();
-      for (const c of open) { const k = storyOf(c); seen.set(k, [...(seen.get(k) ?? []), c.title ?? c.id]); }
-      const openDupes = [...seen.values()].filter((v) => v.length > 1).map((v) => v[0]);
-      // Closings from before the one-case-per-story rule went live (20 Dec 2026) are history, shown
-      // grouped in the archive; only repeats after it count.
-      const day = Math.max(Date.now() - 24 * 3600e3, +new Date("2026-12-20T10:00:00Z"));
-      const closed = new Map<string, { title: string; n: number }>();
-      for (const c of arch?.cases ?? []) {
-        if (+new Date(c.closed_at) < day || /^Merged into/.test(c.reason ?? "")) continue;
-        const k = storyOf(c); const had = closed.get(k);
-        closed.set(k, { title: had?.title ?? c.title, n: (had?.n ?? 0) + 1 });
-      }
-      const closedDupes = [...closed.values()].filter((v) => v.n > 1).map((v) => `${v.title} (closed ${v.n} times)`);
-      return { openDupes, closedDupes, openN: open.length };
+      for (const c of open) { const k = storyOf(c); seen.set(k, [...(seen.get(k) ?? []), `${c.id} ${c.title ?? ""}`.trim()]); }
+      const openDupes = [...seen.values()].filter((v) => v.length > 1).map((v) => `${v.length} open cases on one story (${v.map((x) => x.split(" ")[0]).join(", ")})`);
+      return { openDupes, openN: open.length };
     };
     const before = await dupes();
-    const n0 = before.openDupes.length + before.closedDupes.length;
-    if (!n0) log.push({ check_name: "duplicates", finding: `One case per story: ${before.openN} open cases, no story open twice and none closed twice in the last day`, action: "None", result: "ok" });
+    if (!before.openDupes.length) log.push({ check_name: "duplicates", finding: `One case per story: ${before.openN} open cases, no story open twice`, action: "None", result: "ok" });
     else {
+      if (!reran.has("attack-refresh")) { await rerun("attack-refresh", key).catch(() => null); reran.add("attack-refresh"); }
       if (!reran.has("desk-refresh")) { await rerun("desk-refresh", key).catch(() => null); reran.add("desk-refresh"); }
       const after = await dupes();
       const left = after.openDupes.length;
-      const what = [...before.openDupes.map((t) => `${t} is open more than once`), ...before.closedDupes].slice(0, 4).join("; ");
-      log.push({ check_name: "duplicates", finding: `Duplicate cases on the same story: ${what}`, action: "Re-ran the desk, which merges copies into the first case", before_state: `${before.openDupes.length} stories open twice, ${before.closedDupes.length} closed twice today`, after_state: left ? `${left} still open twice` : after.closedDupes.length ? `open cases merged; ${after.closedDupes.length} stories closed more than once today, which the archive shows as one entry each` : "merged into one case each", result: left || after.closedDupes.length ? "escalated" : "fixed", escalated: left > 0 || after.closedDupes.length > 0 });
+      log.push({ check_name: "duplicates", finding: `Duplicate cases: ${before.openDupes.slice(0, 4).join("; ")}`, action: "Re-ran both desk refreshes, which merge copies into the first case", before_state: `${before.openDupes.length} stories open more than once`, after_state: left ? `${left} still open more than once: ${after.openDupes.slice(0, 2).join("; ")}` : "merged into one case each", result: left ? "escalated" : "fixed", escalated: left > 0 });
     }
   } catch (e) {
     log.push({ check_name: "duplicates", finding: "Could not check for duplicate cases", action: "None", after_state: String(e).slice(0, 160), result: "escalated", escalated: true });

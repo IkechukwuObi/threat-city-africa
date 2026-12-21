@@ -506,10 +506,23 @@ export default function SocDesk({
     () => cases.filter((c) => c.state !== "Closed").sort(byDue),
     [cases],
   );
+  // The desk shows cases closed in the last day; older ones live in the closed case archive.
   const closed = useMemo(
-    () => cases.filter((c) => c.state === "Closed"),
+    () => cases.filter((c) => c.state === "Closed" && !(c as { story_of?: string }).story_of && Date.now() - +new Date(c.updated_at ?? 0) <= 24 * 3600e3),
     [cases],
   );
+  // Ike's rule: blocklist and scanning cases stay at a third of the queue at most. The rest wait
+  // under one "background noise" row, still one tap away.
+  const [shownQueue, noiseHidden] = useMemo(() => {
+    const isNoise = (c: { event_id?: string }) => /^(wave|subnet|home)-/.test(c.event_id ?? "");
+    const news = open.filter((c) => !isNoise(c)).length;
+    const cap = Math.max(3, Math.floor(news / 2));
+    let n = 0;
+    const shown: typeof open = [], hidden: typeof open = [];
+    for (const c of open) (isNoise(c) && ++n > cap ? hidden : shown).push(c);
+    return [shown, hidden];
+  }, [open]);
+  const [showNoise, setShowNoise] = useState(false);
   const [pick, setPick] = useState<string | null>(null);
   const [tile, setTile] = useState<string | null>(null);
   // Phones: long sections show their first screen, with Show more for the rest.
@@ -1340,7 +1353,7 @@ export default function SocDesk({
             still on the feeds.
           </p>
           <ul>
-            {open.map((c) => (
+            {(showNoise ? open : shownQueue).map((c) => (
               <li key={c.id}>
                 <button
                   className={`sd-case ${kase?.id === c.id ? "on" : ""}`}
@@ -1378,6 +1391,11 @@ export default function SocDesk({
               </li>
             ))}
           </ul>
+          {noiseHidden.length > 0 && (
+            <button type="button" className="btn btn-ghost sd-noise-more" aria-expanded={showNoise} onClick={() => setShowNoise((v) => !v)}>
+              {showNoise ? "Hide background noise" : `Background noise: ${noiseHidden.length} more blocklist and scanning ${noiseHidden.length === 1 ? "case" : "cases"}`}
+            </button>
+          )}
           {closed.length > 0 && (
             <details className="sd-closed">
               <summary>Closed ({closed.length})</summary>

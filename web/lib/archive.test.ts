@@ -22,8 +22,13 @@ describe("closed case archive", () => {
   it("ignores open cases and keeps earlier archived ones", () => {
     const first = archiveClosed(null, [closed, { ...closed, id: "TC-2", state: "Triaged" }], "2026-12-16T14:00:00Z");
     expect(first.total).toBe(1);
-    const later = archiveClosed(first, [{ ...closed, id: "TC-3", opened_at: "2026-12-17T10:00:00Z", history: [{ at: "2026-12-17T11:00:00Z", agent: "Martin", state: "Closed" }] }], "2026-12-17T12:00:00Z");
+    const later = archiveClosed(first, [{ ...closed, id: "TC-3", event_id: "other-story", title: "Another story", opened_at: "2026-12-17T10:00:00Z", history: [{ at: "2026-12-17T11:00:00Z", agent: "Martin", state: "Closed" }] }], "2026-12-17T12:00:00Z");
     expect(later.cases.map((c) => c.id)).toEqual(["TC-3", "TC-1"]);
+    // The same story closing again keeps one row and counts the closings.
+    const again = archiveClosed(later, [{ ...closed, id: "TC-4", opened_at: "2026-12-18T10:00:00Z", history: [{ at: "2026-12-18T11:00:00Z", agent: "Gcina", state: "Closed" }] }], "2026-12-18T12:00:00Z");
+    expect(again.cases.map((c) => [c.id, c.times])).toEqual([["TC-4", 2], ["TC-3", 1]]);
+    expect(again.stories).toBe(2);
+    expect(again.total).toBe(3);
     expect(durationText(3 * 1440 + 125)).toBe("3 d 2 h");
   });
 });

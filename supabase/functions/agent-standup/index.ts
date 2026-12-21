@@ -61,8 +61,8 @@ Deno.serve(async (req) => {
   const now = Date.now();
   const at = new Date(now).toISOString();
   const day = 864e5;
-  const [soc, closedFile, sources, registry, prevImp, history] = await Promise.all([
-    file("soc.json"), file("closed_cases.json"), file("sources.json"), file("siza_registry.json"), file("improvements.json"), file("standup_history.json"),
+  const [soc, closedFile, sources, registry, prevImp, history, news] = await Promise.all([
+    file("soc.json"), file("closed_cases.json"), file("sources.json"), file("siza_registry.json"), file("improvements.json"), file("standup_history.json"), file("news.json"),
   ]);
   const open: Case[] = ((soc?.cases ?? []) as Case[]).filter((c) => c.state !== "Closed");
   const closed: Closed[] = (closedFile?.cases ?? []) as Closed[];
@@ -114,14 +114,25 @@ Deno.serve(async (req) => {
     const secs = runs.filter((r) => r.refresh === job && r.finished_at).map((r) => (Date.parse(r.finished_at!) - Date.parse(r.started_at)) / 1000);
     return { job, secs: median(secs) };
   }).sort((a, b) => b.secs - a.secs)[0];
-  const errs = runs.reduce((k, r) => k + (r.errors ?? 0), 0);
-  let imp: Improvement;
+  // Errors are counted from the agents' own jobs. Siza's escalations are findings, not errors (on
+  // 21 Dec her old false alarms were counted as 98 agent errors and blamed on a coverage gap).
+  const agentRuns = runs.filter((r) => r.refresh !== "helpdesk" && r.agent !== "Siza");
+  const errs = agentRuns.reduce((k, r) => k + (r.errors ?? 0), 0);
+  const errJob = [...new Set(agentRuns.map((r) => r.refresh))].map((job) => ({ job, errs: agentRuns.filter((r) => r.refresh === job).reduce((k, r) => k + (r.errors ?? 0), 0) })).sort((a, b) => b.errs - a.errs)[0];
+  // The South African coverage gap is measured, not assumed: outlets that carried a South African
+  // security story in the last week.
+  const saOutlets = new Set(((news?.items ?? []) as { sa?: boolean; outlet?: string; published?: string }[]).filter((i) => i.sa && Date.parse(i.published ?? "") >= now - 7 * day).map((i) => i.outlet));
+  let imp: Improvement | null;
   if (recurring) imp = { at, by: "Siza", kind: "improvement", text: `Fix the cause of an open problem: ${recurring.finding.slice(0, 160)}`, why: recurring.times > 1 ? `I have seen it ${n(recurring.times)} times` : "I found it on my last run", size: bigger(recurring) ? "needs Ike's yes" : "small, reversible", status: "proposed" };
   else if (down.length) imp = { at, by: "Siza", kind: "improvement", text: `Add a backup source for ${down[0].name}`, why: "it is not answering cleanly", size: "needs Ike's yes", status: "proposed" };
   else if (slow && slow.secs > 60) imp = { at, by: "Siza", kind: "improvement", text: `Speed up ${slow.job}`, why: `its runs take about ${Math.round(slow.secs)} s of a 150 s limit`, size: "needs Ike's yes", status: "proposed" };
-  else imp = { at, by: "Siza", kind: "improvement", text: "Add one more independent news source for South African breaches", why: `the agents ran ${plural(runs.length, "job")} with ${plural(errs, "error")} in 24 hours, so the best gain is wider coverage`, size: "needs Ike's yes", status: "proposed" };
-  proposals.push(imp);
-  lines.push({ agent: "Siza", item: "Today's improvement", text: `${imp.text}, because ${imp.why}. ${imp.size === "small, reversible" ? "It is small and can be undone, so it goes on my list for this morning." : "It is bigger than a quick fix, so it goes to Ike as a pitch first."}` });
+  else if (errs > 0 && errJob?.errs) imp = { at, by: "Siza", kind: "improvement", text: `Find the cause of the errors in ${errJob.job}`, why: `it logged ${plural(errJob.errs, "error")} in the last 24 hours`, size: "small, reversible", status: "proposed" };
+  else if (saOutlets.size < 3) imp = { at, by: "Siza", kind: "improvement", text: "Add one more independent news source for South African breaches", why: `only ${plural(saOutlets.size, "outlet")} carried a South African security story this week${saOutlets.size ? ` (${[...saOutlets].slice(0, 3).join(", ")})` : ""}`, size: "needs Ike's yes", status: "proposed" };
+  else imp = null;
+  if (imp) proposals.push(imp);
+  lines.push({ agent: "Siza", item: "Today's improvement", text: imp
+    ? `${imp.text}, because ${imp.why}. ${imp.size === "small, reversible" ? "It is small and can be undone, so it goes on my list for this morning." : "It is bigger than a quick fix, so it goes to Ike as a pitch first."}`
+    : `No platform change today: the agents' jobs logged no errors, nothing is slow, and ${n(saOutlets.size)} outlets carried South African stories this week.` });
 
   // Izwi opens and closes, so the standup reads as one meeting.
   lines.unshift({ agent: "Izwi", item: "Opening", text: `${(() => { const h = (new Date(now).getUTCHours() + 2) % 24; return h < 12 ? "Morning" : h < 17 ? "Afternoon" : "Evening"; })()}, team. Standup for ${new Date(now).toLocaleDateString("en-ZA", { timeZone: "Africa/Johannesburg", weekday: "long", day: "numeric", month: "long" })}.` });

@@ -18,6 +18,9 @@ export type ClosedCase = {
   steps: CaseStep[];
   /** The story this case belongs to: its finding's id, or its headline's words. */
   story?: string;
+  /** How many times this story was closed, and when it was first opened. */
+  times?: number;
+  first_opened?: string;
 };
 export type Archive = { generated_at: string; rule: string; total: number; cases: ClosedCase[]; stories?: number };
 
@@ -78,18 +81,36 @@ export function toClosed(c: AnyCase): ClosedCase | null {
 
 /** Merge tonight's closed cases into the archive, newest closed first, keeping what was there. */
 export function archiveClosed(prev: Partial<Archive> | null | undefined, cases: AnyCase[], at: string): Archive {
-  const byId = new Map<string, ClosedCase>();
-  for (const c of prev?.cases ?? []) if (c?.id) byId.set(c.id, c);
+  // One row per story (Ike's rule, 20 Dec; Siza found the file still held Toys R Us 57 times on
+  // 21 Dec). A story that closes again keeps its row: the newest closing wins, and times counts
+  // how often it closed. Copies merged into another case are not closings of their own.
+  const byStoryKey = new Map<string, ClosedCase>();
+  const put = (c: ClosedCase, fresh: boolean) => {
+    if (/^Merged into /.test(c.reason ?? "")) return;
+    const k = storyOf(c);
+    const row = { ...c, title: cleanText(c.title), story: k, times: c.times ?? 1, first_opened: c.first_opened ?? c.opened_at };
+    const had = byStoryKey.get(k);
+    if (!had) { byStoryKey.set(k, row); return; }
+    // The same case seen again with the same closing is not a new closing.
+    const same = had.id === row.id && had.closed_at === row.closed_at;
+    const newer = row.closed_at > had.closed_at ? row : had;
+    byStoryKey.set(k, {
+      ...newer,
+      times: same ? had.times! : fresh && had.id === row.id ? had.times! + 1 : had.times! + row.times!,
+      first_opened: row.first_opened! < had.first_opened! ? row.first_opened : had.first_opened,
+    });
+  };
+  for (const c of prev?.cases ?? []) if (c?.id) put(c, false);
   for (const c of cases) {
     const k = toClosed(c);
-    if (k) byId.set(k.id, k);
+    if (k) put(k, true);
   }
-  const all = [...byId.values()].map((c) => ({ ...c, title: cleanText(c.title), story: storyOf(c) })).sort((a, b) => b.closed_at.localeCompare(a.closed_at));
+  const all = [...byStoryKey.values()].sort((a, b) => b.closed_at.localeCompare(a.closed_at));
   return {
     generated_at: at,
-    rule: "Every case the desk closes, kept for good, with its real open and close times.",
-    total: all.length,
-    stories: new Set(all.map((c) => c.story)).size,
+    rule: "Every story the desk closes, kept for good, one row each, with its real open and close times and how often it closed.",
+    total: all.reduce((n, c) => n + (c.times ?? 1), 0),
+    stories: all.length,
     cases: all.slice(0, MAX),
   };
 }
@@ -108,10 +129,11 @@ export function byStory(cases: ClosedCase[]): (ClosedCase & { times: number; fir
   for (const c of cases) {
     const k = storyOf(c);
     const had = out.get(k);
-    if (!had) out.set(k, { ...c, title: cleanText(c.title), times: 1, first_opened: c.opened_at });
+    if (!had) out.set(k, { ...c, title: cleanText(c.title), times: c.times ?? 1, first_opened: c.first_opened ?? c.opened_at });
     else {
-      had.times++;
-      if (c.opened_at < had.first_opened) had.first_opened = c.opened_at;
+      had.times += c.times ?? 1;
+      const f = c.first_opened ?? c.opened_at;
+      if (f < had.first_opened) had.first_opened = f;
     }
   }
   return [...out.values()];

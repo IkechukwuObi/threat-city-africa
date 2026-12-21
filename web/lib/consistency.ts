@@ -170,7 +170,11 @@ export function checkDesk(input: { soc: Any; events: Any; latest?: Any; ages?: R
     else add("lead", "SOC Lead", true, `Speaks about ${c.id}, ${c.severity}; ${urgent.length} critical or high open.`);
   } else add("lead", "SOC Lead", true, "No critical or high case open, and the SOC Lead is quiet.");
 
-  // Counts and the handover.
+  // Counts and the handover. Every count is checked against the case list itself, not against
+  // another count (Siza found 0 high counted while 7 high cases were open, 21 Dec).
+  const want = deskCounts(cases, evs);
+  const off = (["critical", "high", "medium", "low"] as const).filter((k) => (soc?.counts?.[k] ?? 0) !== want[k]);
+  add("severity-count", "Case queue", !off.length, off.length ? `The desk counts ${off.map((k) => `${soc?.counts?.[k] ?? 0} ${k}`).join(", ")}, the open cases hold ${off.map((k) => `${want[k]} ${k}`).join(", ")}.` : `Severity counts match the ${open.length} open cases.`);
   const counted = soc?.counts?.open;
   add("open-count", "Case queue", counted === open.length, counted === open.length ? `${open.length} open cases, as counted.` : `The desk counts ${counted ?? "nothing"} open, the queue holds ${open.length}.`);
   const h = soc?.handover?.text ?? "";
@@ -232,7 +236,7 @@ export function finishDesk(soc: Any, events: Any, latest: Any, ages: Record<stri
     const brief = { at: now.toISOString(), agent: "Izwi", title: "Anchor", kind: "brief", text: caseBrief(c, byId.get(c.event_id), now) };
     c.thread = [brief, ...(c.thread ?? []).filter((t: Any) => t.kind !== "brief")];
   }
-  soc.counts = { ...(soc.counts ?? {}), open: cases.filter(isOpen).length };
+  soc.counts = { ...(soc.counts ?? {}), ...deskCounts(cases, evs) };
   soc.handover = handover(cases, now);
   soc.lead = socLead(cases, evs, now);
   const tally = buzaTally(evs);
@@ -296,4 +300,13 @@ export function capNoise(events: Any[], keepIds: Iterable<string> = [], max = 9)
   const rest = noisy.filter((e) => !keep.has(e.id)).sort((a, b) => (b.metric ?? b.score ?? 0) - (a.metric ?? a.score ?? 0));
   const kept = new Set([...pinned, ...rest.slice(0, Math.max(0, cap - pinned.length))].map((e) => e.id));
   return events.filter((e) => !NOISE_KINDS.has(e?.kind) || kept.has(e.id));
+}
+
+/** The desk's counts, worked out from the open cases and the findings every time, never carried
+ * over from an earlier file. */
+export function deskCounts(cases: Any[], events: Any[]) {
+  const open = cases.filter(isOpen);
+  const sev = (k: string) => open.filter((c) => c.severity === k).length;
+  const st = (k: string) => events.filter((e) => e?.analysis?.anomaly?.state === k).length;
+  return { open: open.length, critical: sev("critical"), high: sev("high"), medium: sev("medium"), low: sev("low"), rising: st("rising"), spikes: st("spike") };
 }
