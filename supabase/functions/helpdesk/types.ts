@@ -93,6 +93,8 @@ export type Severity = "critical" | "high" | "medium";
 export type ThreatEvent = {
   id: string;
   kind: "wave" | "home" | "network" | "exploited" | "breach";
+  /** "fraud": a fraud and corruption story, its own lane, not a cyber incident. */
+  lane?: "fraud";
   score: number;
   severity: Severity;
   title: string;
@@ -240,6 +242,8 @@ export interface SocCase {
   id: string;
   event_id: string;
   title: string;
+  /** "fraud": the Fraud and corruption lane, kept out of the cyber counts. */
+  lane?: "fraud";
   severity: Severity;
   place: string;
   state: string;

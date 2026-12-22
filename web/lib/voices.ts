@@ -116,7 +116,7 @@ export const SA_LEXICON: { word: string; say: string; ipa: string }[] = [
   { word: "Zanele", say: "Zah-neh-leh", ipa: "zɑnˈɛːlɛ" },
   { word: "Mandla", say: "Mahn-dlah", ipa: "mˈɑndlɑ" },
   { word: "Tumelo", say: "Too-meh-loh", ipa: "tuːmˈɛːlɔ" },
-  { word: "Palesa", say: "Pah-leh-sah", ipa: "pɑlˈɛːsɑ" },
+  { word: "Palesa", say: "Pah-leh-sah", ipa: "pɑlˈɛːsˌɑː" },
   // Places
   { word: "Gqeberha", say: "Gheh-beh-rha", ipa: "ɡɛbˈɛːxɑ" },
   { word: "Mopani", say: "Mopahnee", ipa: "mɔpˈɑːni" },

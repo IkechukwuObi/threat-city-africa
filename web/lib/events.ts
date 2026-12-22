@@ -25,7 +25,7 @@ export function headlineEvents(ev: Events | null): ThreatEvent[] {
     .filter((e): e is ThreatEvent => !!e);
   // Each story once, and real news (exploited flaws, breaches) ahead of
   // blocklist counts, which belong in the feed rather than the headlines.
-  const story = (e: ThreatEvent) => e.kind === "exploited" || e.kind === "breach";
+  const story = (e: ThreatEvent) => e.kind === "exploited" || (e.kind === "breach" && e.lane !== "fraud");
   const extra = ev.events.filter((e) => story(e) && !picked.includes(e));
   // Two flaws in one vendor's products read as the same story on a tile.
   const key = (e: ThreatEvent) =>

@@ -154,8 +154,15 @@ const OFFICIAL = new Set(["Information Regulator", "SABRIC", "SANReN CSIRT", "SA
 const STOP = new Set(`a an the and or of in on at to for from with by after as into over amid via new news south africa african sa global world report reports reported says said confirms confirmed hit hits hackers hacker breach breaches data leak leaks ransomware attack attacks cyber cyberattack incident security millions million thousands customers users accounts records exposed stolen alleged probe police government department minister city hospital bank banks company group firm us uk eu china russia north korea iran chinese russian microsoft windows google apple linux android ios chrome monday tuesday wednesday thursday friday saturday sunday january february march april may june july august september october november december top big major largest biggest`.split(/\s+/));
 const LEAK = /\b(data breach|breach(?:ed|es)?|data leak|leak(?:ed|s)?|ransomware|stolen data|exposed (?:data|records|customer)|extortion|breached accounts|customer data|personal (?:data|information))\b/i;
 const VULN_ONLY = /\b(exploit\w*|vulnerab\w*|flaw|cve-\d+|patch\w*|zero[- ]day|worm|botnet|malware campaign)\b/i;
+// Fraud and corruption (Ike, 22 Dec): bribery, extortion and graft stories are worth carrying, in
+// their own lane, so the cyber feed stays clean. A story that names a cyber attack stays cyber.
+const FRAUD = /\b(brib\w*|corrupt\w*|fraud\w*|kickbacks?|extort\w*|embezzl\w*|money laundering|graft|state capture|tender irregularit\w*)\b/i;
+const CYBER = /\b(cyber\w*|hack\w*|ransomware|malware|phishing|data breach|data leak|leak(?:ed|s)?|breached accounts|sim[- ]swap|account takeover|online|digital|personal (?:data|information)|customer data|passwords?)\b/i;
+const laneOf = (title: string, summary = ""): "fraud" | undefined => (FRAUD.test(title) && !CYBER.test(`${title} ${summary}`) ? "fraud" : undefined);
 const isIncident = (n: Item) => {
   if (n.outlet === "Have I Been Pwned") return true;
+  // A South African fraud or corruption headline comes in for its own lane.
+  if (n.sa && laneOf(n.title, n.summary) && !NOT_INCIDENT.test(n.title)) return true;
   // "A breach of contract" in the summary is not a data breach (Palesa caught one filed as a breach).
   const blob = `${n.title} ${n.summary}`.replace(/\bbreach(?:es)? of (?:contract|duty|trust|promise|the peace)\b/gi, "");
   if (!BREACH.test(blob) || NOT_INCIDENT.test(n.title)) return false;
@@ -203,12 +210,14 @@ async function breachFindings(items: Item[]) {
     const n = outlets.length;
     const severity = za ? (n >= 2 || official || ransom ? "high" : "medium") : n >= 3 ? "high" : "medium";
     const score = za ? Math.min(95, 70 + 8 * (n - 1) + (official ? 6 : 0) + (ransom ? 4 : 0)) : Math.min(80, 55 + 6 * (n - 1) + (acc >= 1e7 ? 5 : 0));
+    const lane = za ? laneOf(lead.title, lead.summary) : undefined;
     const id = "breach-" + (await sha1((org ?? lead.title).toLowerCase().replace(/\W+/g, " ").trim())).slice(0, 10);
     const first = members.map((m) => m.published).sort()[0];
     const single = n === 1 && !official;
     const others = outlets.filter((o) => o !== lead.outlet);
     out.push({
-      id, kind: "breach", category: "Data breach", technique: null, title: lead.title, organisation: org, severity, score, metric: n,
+      id, kind: "breach", lane, category: lane ? "Fraud and corruption" : "Data breach", technique: null, title: lead.title, organisation: org,
+      severity: lane ? "medium" : severity, score, metric: n,
       outlets, reports: members.slice(0, 8).map((m) => ({ outlet: m.outlet, title: m.title, url: m.url, published: m.published })),
       accounts: acc || null, country: za ? "South Africa" : null, iso2: za ? "ZA" : null, region: null, global: true, lat: null, lng: null,
       precision: "none", observed_at: first, first_seen: first, new: false,
@@ -220,10 +229,12 @@ async function breachFindings(items: Item[]) {
       checks: ((list: boolean[]) => ({ by: "Mandla", verdict: list.every(Boolean) ? "pass" : "capped", passed: list.filter(Boolean).length, total: list.length, sources: outlets }))([
         String(lead.url).startsWith("https://"), !single, !org || lead.title.toLowerCase().includes(String(org).toLowerCase()),
       ]),
-      analysis: { confidence: n >= 2 || official ? "high" : "medium", signals: [{ agent: "Lerato", finding: `Reported by ${n} outlet${n === 1 ? "" : "s"}: ${outlets.join(", ")}.` }], action: "If you are a customer of the organisation named, change your password there and watch for phishing that uses the leak." },
+      analysis: { confidence: n >= 2 || official ? "high" : "medium", signals: [{ agent: "Lerato", finding: `Reported by ${n} outlet${n === 1 ? "" : "s"}: ${outlets.join(", ")}.` }], action: lane ? "Not a cyber incident. If the organisation named is your supplier, ask how it is handling the allegation." : "If you are a customer of the organisation named, change your password there and watch for phishing that uses the leak." },
     });
   }
-  return out.sort((a, b) => b.score - a.score);
+  // The Fraud and corruption lane carries the six newest stories at most, so it never crowds the desk.
+  const fraud = out.filter((e) => e.lane).sort((a, b) => String(b.first_seen).localeCompare(String(a.first_seen))).slice(0, 6);
+  return out.filter((e) => !e.lane || fraud.includes(e)).sort((a, b) => b.score - a.score);
 }
 
 // ---------- soc.py, the evidence rules for breach cases ----------
@@ -331,7 +342,8 @@ function breachCases(prev: Case[], seqIn: Record<string, number>, found: any[], 
     if (c && c.state === "Closed" && c.story_of) c = undefined;
     if (!c || c.state === "Closed") {
       c = { id: caseId(seq, now), event_id: e.id, title: e.title, severity: e.severity, place: e.country ?? "Global", opened_at: at, missed: 0, rules: "evidence-1", history: [], thread: [] };
-      step(c, "New", "Lerato", `${e.source_name} reports a breach: ${e.title}.`, at);
+      c.lane = e.lane;
+      step(c, "New", "Lerato", e.lane ? `${e.source_name} reports a fraud and corruption story: ${e.title}. It goes in the Fraud and corruption lane, not the cyber queue.` : `${e.source_name} reports a breach: ${e.title}.`, at);
       c.thread[c.thread.length - 1].cite = { label: `Report: ${e.source_name}`, url: e.source_url, at };
       step(c, "Triaged", "Kagiso", `Scored ${Math.round(e.score)}, ${e.severity}. ${e.single_source ? "One outlet so far, so it stays capped until a second source confirms it." : `Already confirmed by ${e.metric} outlets.`}`, at);
       c.organisation = e.organisation ?? null;
@@ -339,6 +351,10 @@ function breachCases(prev: Case[], seqIn: Record<string, number>, found: any[], 
       keep1(c); cases.push(c); tally.opened++;
     } else {
       c.missed = 0;
+      if (e.lane && c.lane !== "fraud") {
+        c.lane = "fraud";
+        step(c, c.state, "Zanele", "Moved to the Fraud and corruption lane: this is a bribery, extortion or corruption story, not a cyber attack, so it stays out of the cyber counts and is tracked there instead of closed.", at);
+      } else if (!e.lane && c.lane) delete c.lane;
       // Matched by organisation or headline under a new finding id: follow the new id, so the case
       // keeps counting as live, and keep the story it started as.
       if (c.event_id !== e.id) { c.story = c.story ?? c.event_id; c.event_id = e.id; byEvent.set(e.id, c); }
@@ -349,7 +365,9 @@ function breachCases(prev: Case[], seqIn: Record<string, number>, found: any[], 
       const legs = e.metric >= 2 || e.evidence === "Official notice";
       const d = decisions[c.id] && decisions[c.id].at > (c.decided_at ?? "") ? decisions[c.id] : null;
       if (d) c.decided_at = d.at;
-      if (c.state === "Triaged" && (ev.length || (legs && e.iso2 === "ZA"))) {
+      if (c.lane === "fraud") {
+        // Its own lane: no cyber response, so it never moves to investigating or a recommended response.
+      } else if (c.state === "Triaged" && (ev.length || (legs && e.iso2 === "ZA"))) {
         step(c, "Investigating", "Bongani", `Moved to investigating: ${ev.length ? ev.join("; ") : "more than one source confirms it and it concerns South Africa"}.`, at); tally.advanced++;
       } else if (c.state === "Investigating" && e.severity === "high" && legs) {
         step(c, "Response recommended", "Johan", `I recommended a response because it is high and ${e.evidence === "Official notice" ? "an official notice confirms it" : `${e.metric} outlets report it`}.`, at, "action");
@@ -499,7 +517,7 @@ async function main(req: Request): Promise<Response> {
   const found = await breachFindings(uniq);
   const ev = events ?? { events: [], headline: [] };
   ev.events = [...(ev.events ?? []).filter((e: any) => e.kind !== "breach"), ...found].sort((a: any, b: any) => b.score - a.score);
-  const lead = found.filter((e) => e.iso2 === "ZA").slice(0, 2).map((e) => e.id);
+  const lead = found.filter((e) => e.iso2 === "ZA" && !e.lane).slice(0, 2).map((e) => e.id);
   ev.headline = [...lead, ...(ev.headline ?? []).filter((i: string) => !i.startsWith("breach-") && !lead.includes(i))];
   ev.desk_refreshed_at = at;
 
@@ -512,7 +530,7 @@ async function main(req: Request): Promise<Response> {
     ...cases.filter((c: Case) => (c.event_id ?? "").startsWith("breach-") && c.approval && c.state !== "Closed").map((c: Case) => ({ case: c.id, title: c.title, severity: c.severity, agent: "Johan", action: PLAYBOOK.steps[0], pre_approved_by: "Thandi", needs: "human", why_human: c.approval.why, decision: c.approval.status, decided_by: c.approval.by ?? null, decided_at: c.approval.at ?? null, decision_note: c.approval.note ?? null, status: c.approval.status === "waiting" ? "Pre-approved by the SOC Manager, waiting for the human analyst" : c.approval.status === "approved" ? "Approved by Martin" : "Sent back by the human analyst for more evidence", since: c.approval.since }))];
   const order: Record<string, number> = { critical: 0, high: 1, medium: 2 };
   cases.sort((a: Case, b: Case) => Number(a.state === "Closed") - Number(b.state === "Closed") || (order[a.severity] ?? 3) - (order[b.severity] ?? 3) || a.opened_at.localeCompare(b.opened_at));
-  const openN = cases.filter((c: Case) => c.state !== "Closed").length;
+  const openN = cases.filter((c: Case) => c.state !== "Closed" && c.lane !== "fraud").length;
   const socOut = { ...s0, cases: cases.slice(0, 60), seq, approvals, desk_refreshed_at: at, counts: { ...(s0.counts ?? {}), open: openN, breach_opened: tally.opened, breach_advanced: tally.advanced, breach_closed: tally.closed } };
   // Before the first run there is no sources.json in the warehouse: start from the copy built into the site.
   const prevSources = sources ?? await fetch(`${SITE}/data/sources.json`, { headers: { "User-Agent": UA } }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
@@ -529,7 +547,7 @@ async function main(req: Request): Promise<Response> {
   const beats = beatsFor("desk-refresh", at, new Date().toISOString(), {
     // A single missed feed is normal; Lerato reports an error only for a feed Tumelo calls failing (3 misses in a row).
     Lerato: { items: uniq.length + inc.added, errors: status.filter((f) => src.state?.sources?.[f.outlet]?.status === "failing").length, note: `${status.filter((f) => f.ok).length} of ${status.length} feeds answered; ${inc.incidents.filter((i) => i.state === "Open").length} running incidents, ${inc.added} new reports` },
-    Zanele: { items: cases.filter((c: Case) => c.state !== "Closed" && (c.event_id ?? "").startsWith("breach-")).length, note: `${tally.opened} opened, ${tally.advanced} moved, ${tally.closed} closed` },
+    Zanele: { items: cases.filter((c: Case) => c.state !== "Closed" && c.lane !== "fraud" && (c.event_id ?? "").startsWith("breach-")).length, note: `${tally.opened} opened, ${tally.advanced} moved, ${tally.closed} closed` },
     Sarah: { items: consistency.total, errors: consistency.total - consistency.passed, note: consistency.checks.filter((c) => !c.ok).map((c) => c.detail).join(" ").slice(0, 300) || undefined },
     Tumelo: { items: Object.keys(src.state?.sources ?? {}).length },
   });

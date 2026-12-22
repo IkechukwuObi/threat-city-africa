@@ -19,7 +19,10 @@ export type Consistency = { at: string; ok: boolean; passed: number; total: numb
 
 const SEV_RANK: Record<string, number> = { critical: 0, high: 1, medium: 2, low: 3 };
 const fmt = (n: number) => Math.round(n).toLocaleString("en-ZA").replace(/ /g, " ");
-const isOpen = (c: Any) => c && c.state !== "Closed";
+/** Fraud and corruption stories have their own lane (Ike, 22 Dec): they are not cyber incidents, so
+ * no cyber count, handover or SOC Lead line counts them. */
+export const isFraudLane = (c: Any) => c?.lane === "fraud";
+const isOpen = (c: Any) => c && c.state !== "Closed" && !isFraudLane(c);
 const urgentOf = (cases: Any[]) =>
   cases
     .filter((c) => isOpen(c) && (c.severity === "critical" || c.severity === "high"))
@@ -70,7 +73,7 @@ export function caseBrief(c: Any, e: Any | null | undefined, now: Date): string 
   }
   if (e.kind === "breach") {
     const by = e.source_name ? `, reported by ${e.source_name}` : "";
-    const sa = e.iso2 === "ZA" ? " It is a South African breach." : "";
+    const sa = e.lane === "fraud" ? " It sits in the Fraud and corruption lane: a South African story, not a cyber incident, so it stays out of the cyber counts." : e.iso2 === "ZA" ? " It is a South African breach." : "";
     return `${urgent}${String(e.title).replace(/\.$/, "")}${by}.${sa} ${status}${next}`;
   }
   const za = Number(e.analysis?.za_sources ?? 0);
@@ -230,7 +233,7 @@ export function finishDesk(soc: Any, events: Any, latest: Any, ages: Record<stri
   const byId = new Map(evs.map((e) => [e.id, e]));
   const cases: Any[] = soc.cases ?? [];
   for (const c of cases) {
-    if (!isOpen(c)) continue;
+    if (!c || c.state === "Closed") continue;
     // A vague recommendation is held back, never shown.
     if (c.playbook?.steps) c.playbook = { ...c.playbook, steps: c.playbook.steps.filter((st: string) => !vagueStep(st)) };
     const brief = { at: now.toISOString(), agent: "Thandi", title: "Anchor", kind: "brief", text: caseBrief(c, byId.get(c.event_id), now) };

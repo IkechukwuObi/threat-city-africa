@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { buzaTally, caseBrief, checkDesk, finishDesk, healthCases, socLead, vagueStep } from "./consistency";
+import { buzaTally, caseBrief, deskCounts, checkDesk, finishDesk, healthCases, socLead, vagueStep } from "./consistency";
 
 const now = new Date("2026-12-16T11:52:00Z");
 const kev = {
@@ -148,5 +148,19 @@ describe("shared copy", () => {
     for (const fn of ["attack-refresh", "desk-refresh"]) {
       expect(readFileSync(join(__dirname, "..", "..", "supabase", "functions", fn, "consistency.ts"), "utf8")).toBe(here);
     }
+  });
+});
+
+describe("fraud and corruption lane", () => {
+  it("keeps fraud and corruption cases out of the cyber counts", () => {
+    const cases = [
+      { id: "TC-1", state: "Triaged", severity: "high" },
+      { id: "TC-2", state: "Triaged", severity: "medium", lane: "fraud" },
+      { id: "TC-3", state: "Closed", severity: "medium" },
+    ];
+    const n = deskCounts(cases, []);
+    expect(n.open).toBe(1);
+    expect(n.high).toBe(1);
+    expect(n.medium).toBe(0);
   });
 });

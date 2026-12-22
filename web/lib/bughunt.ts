@@ -48,7 +48,8 @@ export function checkShape(files: Files): Finding[] {
   return out;
 }
 
-const isOpen = (c: { state?: string; stage?: number | string }) => c.state !== "Closed" && Number(c.stage) !== 6;
+// Fraud and corruption cases have their own lane and stay out of the cyber counts (Ike, 22 Dec).
+const isOpen = (c: { state?: string; stage?: number | string; lane?: string }) => c.state !== "Closed" && Number(c.stage) !== 6 && c.lane !== "fraud";
 
 export function checkNumbers(files: Files): Finding[] {
   const out: Finding[] = [];

@@ -11,6 +11,8 @@
 export type ScriptCase = {
   id: string;
   title: string;
+  /** "fraud" for the Fraud and corruption lane. */
+  lane?: string;
   severity?: string;
   state?: string;
   score?: number;
@@ -49,8 +51,8 @@ export function kindOf(c: ScriptCase): Kind {
 }
 
 function outletOf(c: ScriptCase): string {
-  const t = (c.thread ?? []).find((x) => / reports a breach: /.test(x.text));
-  if (t) return t.text.split(" reports a breach: ")[0];
+  const t = (c.thread ?? []).find((x) => / reports a (?:breach|fraud and corruption story): /.test(x.text));
+  if (t) return t.text.split(/ reports a (?:breach|fraud and corruption story): /)[0];
   const f = (c.verdict?.factors ?? []).find((x) => /^Reported by \d+ outlets?:/.test(x));
   return f ? f.replace(/^Reported by \d+ outlets?:\s*/, "").split(",")[0].trim() : "one outlet";
 }
@@ -125,7 +127,7 @@ const OPEN: Record<Kind, Slot[]> = {
     (c) => `${outletOf(c)} is reporting this: ${end(c.title)}`,
     (c) => `From ${outletOf(c)}: ${end(c.title)}`,
     (c) => `${end(c.title)} That's the ${outletOf(c)} story on the board${c.place === "South Africa" ? ", and it's South African" : ""}.`,
-    (c) => `A breach report${c.place === "South Africa" ? " close to home" : ""}. ${outletOf(c)} writes: ${end(c.title)}`,
+    (c) => `${c.lane === "fraud" ? "A fraud and corruption story" : "A breach report"}${c.place === "South Africa" ? " close to home" : ""}. ${outletOf(c)} writes: ${end(c.title)}`,
   ],
   wave: [
     (c) => `${n(c.metric)} addresses in ${c.place} are on public blocklists for ${behaviourOf(c)}.`,

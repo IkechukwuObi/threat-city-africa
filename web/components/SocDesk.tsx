@@ -502,10 +502,14 @@ export default function SocDesk({
   onReplayIntro?: () => void;
 }) {
   const cases = useMemo(() => soc?.cases ?? [], [soc]);
-  const open = useMemo(
+  const allOpen = useMemo(
     () => cases.filter((c) => c.state !== "Closed").sort(byDue),
     [cases],
   );
+  // Fraud and corruption stories have their own lane (Ike, 22 Dec). They are not cyber incidents, so
+  // the triage queue, the tiles and every cyber count leave them out.
+  const open = useMemo(() => allOpen.filter((c) => c.lane !== "fraud"), [allOpen]);
+  const fraud = useMemo(() => allOpen.filter((c) => c.lane === "fraud"), [allOpen]);
   // The desk shows cases closed in the last day; older ones live in the closed case archive.
   const closed = useMemo(
     () => cases.filter((c) => c.state === "Closed" && !(c as { story_of?: string }).story_of && Date.now() - +new Date(c.updated_at ?? 0) <= 24 * 3600e3),
@@ -1395,6 +1399,42 @@ export default function SocDesk({
             <button type="button" className="btn btn-ghost sd-noise-more" aria-expanded={showNoise} onClick={() => setShowNoise((v) => !v)}>
               {showNoise ? "Hide background noise" : `Background noise: ${noiseHidden.length} more blocklist and scanning ${noiseHidden.length === 1 ? "case" : "cases"}`}
             </button>
+          )}
+          {fraud.length > 0 && (
+            <div className="sd-fraud" aria-labelledby="sd-fraud-h">
+              <h3 id="sd-fraud-h">
+                Fraud and corruption <span className="num">{fraud.length} open</span>
+              </h3>
+              <p className="sd-sub">
+                Bribery, extortion and corruption stories from South African news. They are not cyber
+                incidents, so they stay out of the cyber counts and the city map.
+              </p>
+              <ul>
+                {fraud.map((c) => (
+                  <li key={c.id}>
+                    <button
+                      className={`sd-case ${kase?.id === c.id ? "on" : ""}`}
+                      aria-current={kase?.id === c.id ? "true" : undefined}
+                      onClick={() => openCase(c.id)}
+                    >
+                      <span className="sd-bar sev-fraud" aria-hidden />
+                      <span className="sd-case-text">
+                        <b>{c.title}</b>
+                        <small className="num">
+                          <span className="lane-chip">Fraud and corruption</span> {c.id}
+                        </small>
+                        <small className="num">
+                          {dayOf(c.opened_at) === today
+                            ? `New today, ${clock(c.opened_at)}`
+                            : `Opened ${when(c.opened_at, today)}`}
+                          {c.updated_at ? `, seen ${clock(c.updated_at)}` : ""}
+                        </small>
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
           )}
           {closed.length > 0 && (
             <details className="sd-closed">

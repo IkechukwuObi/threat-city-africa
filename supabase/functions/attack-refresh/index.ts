@@ -909,7 +909,7 @@ async function main(req: Request): Promise<Response> {
   const open = cases.filter((c) => c.state !== "Closed");
   const socOut = {
     ...s0, cases: cases.slice(0, 80), seq, approvals, generated_at: at, attack_refreshed_at: at, data_mode: "live",
-    counts: { ...(s0.counts ?? {}), open: open.length, opened: tally.opened, advanced: tally.advanced, closed: tally.closed },
+    counts: { ...(s0.counts ?? {}), open: open.filter((c) => c.lane !== "fraud").length, opened: tally.opened, advanced: tally.advanced, closed: tally.closed },
   };
   // Every agent line (SOC Lead, handover, case briefs, Mandla's tally) is written from the cases and
   // findings, then read back against them. A line that still disagrees is held back.

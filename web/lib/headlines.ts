@@ -136,7 +136,7 @@ export function rankHeadlines(news: NewsItem[], events: ThreatEvent[], now = Dat
     raw.push({ id: `n-${n.id}`, title: n.title, summary, outlet: n.outlet, url, published, sa, place, also: [], score: scoreOf({ title: n.title, summary, sa, place, official: n.official, published }, now) });
   }
   for (const e of events) {
-    if (e.kind !== "breach") continue;
+    if (e.kind !== "breach" || (e as { lane?: string }).lane === "fraud") continue;
     const summary = e.detail ?? "";
     if (!isSecurity(e.title, summary)) continue;
     const sa = e.iso2 === "ZA";
