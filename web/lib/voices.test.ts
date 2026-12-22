@@ -74,3 +74,22 @@ describe("ElevenLabs slot", () => {
     expect(clipKey("Thandi", "Hello.", "kokoro")).not.toBe(clipKey("Thandi", "Hello.", "elevenlabs"));
   });
 });
+
+import { introStory } from "./voices";
+describe("intro story", () => {
+  const now = Date.parse("2026-12-22T16:00:00Z");
+  const news = { items: [
+    { title: "Ramaphosa appoints a new chair", outlet: "TechCentral", published: "2026-12-22T12:00:00Z", sa: true },
+    { title: "Malware baked into Android firmware spreading on cheap devices", outlet: "TechCentral", published: "2026-12-22T10:00:00Z", sa: true },
+    { title: "USPS confirms cyberattack", outlet: "The Record", published: "2026-12-22T15:00:00Z", sa: false },
+  ] };
+  it("leads with an open critical case, in plain words", () => {
+    const soc = { cases: [{ id: "a", title: "Acronis Backup under active exploitation, 2 flaws", state: "Investigating", severity: "critical" }] };
+    expect(introStory(soc, news, now)).toBe("Right now, the biggest story is criminals breaking into Acronis Backup through a weak spot that many organisations have not fixed yet.");
+  });
+  it("otherwise takes today's South African attack story, never a stale one or a fraud lane case", () => {
+    const soc = { cases: [{ id: "f", title: "Bribery claims", state: "New", severity: "critical", lane: "fraud" }] };
+    expect(introStory(soc, news, now)).toBe("Today's top story, from TechCentral: Malware baked into Android firmware spreading on cheap devices.");
+    expect(introStory({ cases: [] }, news, now + 2 * 864e5)).toBe("Right now, the desk is quiet, and that is good news.");
+  });
+});

@@ -12,7 +12,7 @@
 
 import { sendTrace } from "./tracing.ts";
 import { beatsFor, PLAN } from "./agents.ts";
-import { AGENT_VOICES, ELEVEN_MODEL, ELEVEN_VOICE_IDS, ENGINE, LEXICON_IPA, VOICE_PROVIDER, checkVoices, clipJobs, voiceLines } from "./voices.ts";
+import { AGENT_VOICES, ELEVEN_MODEL, ELEVEN_VOICE_IDS, ENGINE, LEXICON_IPA, VOICE_PROVIDER, checkVoices, clipJobs, introStory, voiceLines } from "./voices.ts";
 import { guideLines } from "./agents.ts";
 
 const UA = "threat-city-pipeline/0.1 (portfolio research project)";
@@ -58,14 +58,17 @@ async function writeFile(name: string, body: unknown, at: string) {
 Deno.serve(async (req) => {
   if (!(await keyOk(req))) return new Response("forbidden", { status: 403 });
   const at = new Date().toISOString();
-  const [soc, prev, standup] = await Promise.all([readFile("soc.json"), readFile("voice.json"), readFile("standup.json")]);
+  const [soc, prev, standup, news] = await Promise.all([readFile("soc.json"), readFile("voice.json"), readFile("standup.json"), readFile("news.json")]);
   // Every clip the desk could play, and which exist on the site already.
   const guide = await fetch(GUIDE_URL, { headers: { "User-Agent": UA } }).then((r) => (r.ok ? r.text() : "")).then(guideLines).catch(() => [] as string[]);
   // The morning standup is new each day: its lines are queued too, each in its own agent's voice.
   const standupLines = ((standup?.lines ?? []) as { agent?: string; text?: string }[])
     .filter((l) => typeof l.agent === "string" && typeof l.text === "string" && l.text.trim())
     .map((l) => ({ agent: l.agent as string, text: l.text as string }));
-  const jobs = clipJobs([...voiceLines(soc, guide), ...standupLines]);
+  const jobs = clipJobs([...voiceLines(soc, guide, news ?? {}), ...standupLines]);
+  // Today's top story for Thandi's intro: the site reads it from voice.json, so the words it plays are
+  // exactly the words listed for a clip here.
+  const introLine = introStory(soc, news ?? {});
   const manifest: { ref?: string; files?: string[] } = await fetch(`${MANIFEST_URL}?t=${Date.now()}`, { headers: { "User-Agent": UA } })
     .then((r) => (r.ok ? r.json() : {}))
     .catch(() => ({}));
@@ -107,6 +110,7 @@ Deno.serve(async (req) => {
     audio_ref: ref,
     clips,
     premade: { ready: Object.keys(clips).length, missing: needed.length, total: jobs.length },
+    intro_story: introLine,
     dispatch,
     token_set: Boolean(DISPATCH_TOKEN),
     generated_at: at,

@@ -262,16 +262,51 @@ export type ClipJob = { key: string; agent: string; voice: string; speed: number
 
 type Case = { id: string; title: string; state: string; severity?: string; thread?: { agent: string; text: string }[] };
 
+// An attack, a breach or a scam outranks other cyber news (an appointment, a report) for the intro.
+const INCIDENT = /\b(breach|hack|hacked|hackers?|attack|cyberattack|ransomware|malware|leak|leaked|exploit|scam|fraud|stolen|outage|phishing)\b/i;
+type IntroCase = Case & { lane?: string; opened_at?: string; updated_at?: string };
+type NewsItem = { title?: string; outlet?: string; published?: string; sa?: boolean };
+
+/** Today's top story, for the line in the middle of Thandi's intro (Ike, 22 Dec: "today's top story
+ * is always today's top story"). The most serious open cyber case if one is critical; otherwise the
+ * newest cyber story of the last 24 hours, South African stories first; otherwise the most serious
+ * open case. Said in plain words, from the case title, which already follows the naming rule. */
+export function introStory(soc: unknown, news: unknown, now = Date.now()): string {
+  const s = (soc ?? {}) as { cases?: IntroCase[] };
+  const open = (s.cases ?? []).filter((c) => c.state !== "Closed" && c.lane !== "fraud");
+  const newest = (a: IntroCase, b: IntroCase) => +new Date(b.updated_at ?? b.opened_at ?? 0) - +new Date(a.updated_at ?? a.opened_at ?? 0);
+  const plain = (title: string) => {
+    const t = title.replace(/\s+/g, " ").trim().replace(/[.!]+$/, "");
+    const flaw = t.match(/^(.+?) under active exploitation/i);
+    if (flaw) return `criminals breaking into ${flaw[1]} through a weak spot that many organisations have not fixed yet`;
+    const wave = t.match(/listed addresses in (.+)$/i);
+    if (wave) return `a wave of computer attacks coming from ${wave[1]}`;
+    return t.charAt(0).toLowerCase() + t.slice(1);
+  };
+  const critical = open.filter((c) => c.severity === "critical").sort(newest)[0];
+  if (critical) return `Right now, the biggest story is ${plain(critical.title)}.`;
+  const items = ((news as { items?: NewsItem[] } | null)?.items ?? [])
+    .filter((x) => x.title && x.published && now - +new Date(x.published) < 864e5)
+    .sort((a, b) => Number(!!b.sa) - Number(!!a.sa) || Number(INCIDENT.test(b.title!)) - Number(INCIDENT.test(a.title!)) || +new Date(b.published!) - +new Date(a.published!));
+  const top = items[0];
+  if (top) return `Today's top story, from ${top.outlet ?? "the news"}: ${top.title!.replace(/\s+/g, " ").trim().replace(/[.!]+$/, "")}.`;
+  const high = open.filter((c) => c.severity === "high").sort(newest)[0];
+  if (high) return `Right now, the biggest story is ${plain(high.title)}.`;
+  return "Right now, the desk is quiet, and that is good news.";
+}
+
 /** Every line worth pre-making, most urgent first: the SOC Lead line, the critical and high
  * cases, Thandi's explanations, then every other open case, each with the "Next case" line the
  * reader says when it moves on. */
-export function voiceLines(soc: unknown, guide: string[]): { agent: string; text: string }[] {
+export function voiceLines(soc: unknown, guide: string[], news?: unknown): { agent: string; text: string }[] {
   const s = (soc ?? {}) as { lead?: { text?: string }; cases?: Case[] };
   const open = (s.cases ?? []).filter((c) => c.state !== "Closed");
   const rank = (c: Case) => (c.severity === "critical" ? 0 : c.severity === "high" ? 1 : 2);
   // The same per-case stories the desk reads aloud (narrate.ts), with the same wording per case.
   const scripts = caseScripts(open as never);
   const out: { agent: string; text: string }[] = [];
+  // Today's top story in Thandi's intro comes first, so the newest story is never long without a clip.
+  if (news !== undefined) out.push({ agent: "Thandi", text: introStory(soc, news) });
   if (s.lead?.text) out.push({ agent: "Thandi", text: s.lead.text });
   const caseLines = (c: Case) => {
     out.push({ agent: "Thandi", text: `Next, case ${c.id}.` });

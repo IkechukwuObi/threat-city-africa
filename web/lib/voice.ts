@@ -60,6 +60,7 @@ let player: HTMLAudioElement | null = null;
 let clips: Map<string, string> = new Map();
 let clipRef: string | null = null;
 let clipsLoading: Promise<void> | null = null;
+let introLine = '';
 const CLIP_HOST = 'https://cdn.jsdelivr.net/gh/IkechukwuObi/threat-city-africa@';
 
 /** Fetch the list of pre-made clips once a visit (and again after ten minutes). */
@@ -67,13 +68,25 @@ let clipsAt = 0;
 export function loadClips(): Promise<void> {
   if (clipsLoading && Date.now() - clipsAt < 600000) return clipsLoading;
   clipsAt = Date.now();
-  clipsLoading = getLive<{ clips?: Record<string, string>; audio_ref?: string | null }>('/data/voice.json', 'voice.json')
+  clipsLoading = getLive<{ clips?: Record<string, string>; audio_ref?: string | null; intro_story?: string }>('/data/voice.json', 'voice.json')
     .then((v) => {
+      introLine = typeof v?.intro_story === 'string' ? v.intro_story : '';
       clipRef = v?.audio_ref === 'site' || (v?.audio_ref && /^[a-f0-9]{40}$/.test(v.audio_ref)) ? v.audio_ref : null;
       clips = new Map(Object.entries(v?.clips ?? {}).filter(([, f]) => /^[a-f0-9]{16}\.mp3$/.test(f)));
     })
     .catch(() => undefined);
   return clipsLoading;
+}
+
+/** Today's top story for Thandi's intro, as the voice step wrote it (and listed it for a clip). */
+export function introStoryLine(): string {
+  return introLine;
+}
+
+/** Whether a line can play in its agent's own voice right now: every sentence has a clip, or the
+ * voice model is already loaded on this device. */
+export function playableNow(text: string, who: string): boolean {
+  return chunks(text).every((p) => !!clipFor(p, who)) || (ttsSupported() && ttsState().state === 'ready');
 }
 
 /** The pre-made clip for a sentence in an agent's voice, if there is one. */

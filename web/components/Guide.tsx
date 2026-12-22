@@ -2,9 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
-import { GUIDE, PAGES, TOUR_LINES, WELCOME } from "@/lib/guide";
+import { GUIDE, PAGES, TOUR_LINES, WELCOME, WELCOME_CLOSE } from "@/lib/guide";
 import { currentScreen } from "@/lib/screen";
-import { armSpeechUnlock, isCaseReading, isSpeaking, preloadCues, speakLines, speechUnlocked, stopSpeaking, unlockSpeech } from "@/lib/voice";
+import { armSpeechUnlock, introStoryLine, isCaseReading, isSpeaking, loadClips, playableNow, preloadCues, speakLines, speechUnlocked, stopSpeaking, unlockSpeech } from "@/lib/voice";
+import { loadTts } from "@/lib/tts";
 
 /**
  * Thandi, the desk's guide: one small face in the same corner of every page. Tap her and she tells
@@ -200,7 +201,15 @@ export default function Guide() {
     try { heard.current = JSON.parse(sessionStorage.getItem("tc-guide-heard") ?? "{}"); } catch { /* */ }
     // Get the welcome ready before you reach the desk: the clip list and the welcome's own audio,
     // so she starts the moment you arrive instead of loading first.
-    preloadCues([{ text: WELCOME.text, ...IZWI }]);
+    preloadCues([{ text: WELCOME.text, ...IZWI }, { text: WELCOME_CLOSE.text, ...IZWI }]);
+    // Today's top story: preload its clip, or, if it has none yet, start the voice model early so the
+    // story can still be said in her own voice.
+    loadClips().then(() => {
+      const story = introStoryLine();
+      if (!story) return;
+      preloadCues([{ text: story, ...IZWI }]);
+      if (!playableNow(story, IZWI.agent)) loadTts();
+    });
     // The first time on any page this visit, her face pulses once so you can see she is there.
     try {
       if (sessionStorage.getItem("tc-izwi-hello") !== "1") {
@@ -388,7 +397,16 @@ export default function Guide() {
         return;
       }
       try { sessionStorage.setItem("tc-welcome", "1"); } catch { /* */ }
-      speak("welcome", WELCOME.text, false, undefined, () => startTour());
+      // The intro: the welcome, today's top story, and the hand over to the tour. The story is said only
+      // in her own voice: when it has no clip yet and the voice model is not loaded, she leaves it out
+      // rather than switch to another voice.
+      const story = introStoryLine();
+      const cues = [WELCOME.text, ...(story && playableNow(story, IZWI.agent) ? [story] : []), WELCOME_CLOSE.text];
+      setSpeaking("welcome");
+      speakLines(cues.map((text) => ({ text, ...IZWI })), () => undefined, () => {
+        setSpeaking((k) => (k === "welcome" ? null : k));
+        startTour();
+      });
     };
     // The tour runs once ever, after the welcome on the first visit. Any tap, scroll wheel or key
     // ends it at once, and it never comes back.

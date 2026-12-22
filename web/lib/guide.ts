@@ -153,10 +153,13 @@ export const TOUR_LINES: { id: string; text: string }[] = [
   { id: "health-checks", text: "And the checks: Sarah reads every line on the desk back against its source." },
 ];
 
-/** What Thandi says once, the first time the desk can play sound (browsers need a tap first). */
+/** The intro Thandi says once a visit, the moment the desk is on screen (Ike approved it, 22 Dec).
+ * Between the two fixed lines sits today's top story, written from the live desk by introStory() in
+ * voices.ts, so it changes whenever the top story does. Then she takes the visitor through the desk. */
 export const WELCOME = {
-  text: "Welcome to Threat City, a live security desk for South Africa. Fifteen AI agents read public threat feeds and the news, score what matters, and a human approves anything that changes the outcome. Tap me in the corner of any page, and I'll tell you what you are looking at.",
+  text: "Hey, welcome to Threat City Africa, South Africa's live cyber newsroom. Every day, criminals target businesses, government and ordinary people across the country. Our AI agents catch them live, and we show you what it means for you.",
 };
+export const WELCOME_CLOSE = { text: "Come, let me show you around." };
 
 /** What Thandi says when you tap her in the corner, one recorded explanation per page, so her voice
  * is always the same recorded Kokoro voice and never the phone's own. */
