@@ -537,6 +537,9 @@ export default function SocDesk({
   const playingRef = useRef(false);
   playingRef.current = playing;
   const [line, setLine] = useState<number | null>(null);
+  // The case log shows its newest steps; the earlier ones open on request (Ike, 22 Dec: the log ran
+  // far down the page and pushed everything after it out of proportion).
+  const [logAll, setLogAll] = useState<string | null>(null);
   const caseRef = useRef<HTMLElement>(null);
   const today = dayOf(new Date().toISOString());
 
@@ -674,6 +677,9 @@ export default function SocDesk({
   const idOf = (name: string) =>
     desk?.roster.find((r) => r.name === name)?.id ?? "sentinel";
   const thread = kase?.thread ?? [];
+  const LOG_SHOWN = 6;
+  const logOpen = logAll === kase?.id || playing || thread.length <= LOG_SHOWN + 2;
+  const logFrom = logOpen ? 0 : thread.length - LOG_SHOWN;
 
   // What the agents did, counted from the case logs.
   const newToday = open.filter((c) => dayOf(c.opened_at) === today).length;
@@ -823,18 +829,7 @@ export default function SocDesk({
               City view
             </button>
           )}
-          <a className="btn btn-ghost" href="/explained">
-            Explained
-          </a>
-          <a className="btn btn-ghost" href="/alerts">
-            Get alerts
-          </a>
-          <a className="btn btn-ghost" href="/standup">
-            Standup
-          </a>
-          <a className="btn btn-ghost" href="/admin">
-            Admin
-          </a>
+          {/* Pages live in the menu at the top right on every screen size (Ike, 22 Dec): no second set here. */}
         </div>
       </header>
 
@@ -1048,7 +1043,7 @@ export default function SocDesk({
         const feedLevel: FlowLevel = !down.length ? "ok" : down.length >= 3 || down.length / Math.max(1, items.length) >= 0.2 ? "bad" : "warn";
         const agentLevel: FlowLevel = !agents || !agentsFresh ? "bad" : agents.ok ? "ok" : "warn";
         const stage = (key: string, good: boolean, label: string, detail: string) => (
-          <span key={key} className={`sd-flow-stage ${good ? "" : "bad"}`} title={detail}>
+          <span key={key} data-part={key} className={`sd-flow-stage ${good ? "" : "bad"}`} title={detail}>
             <span className="sd-flow-dot" aria-hidden />
             <b>{label}</b>
             <span>{detail}</span>
@@ -1243,8 +1238,14 @@ export default function SocDesk({
                 </button>
               </div>
               <CaseFile kase={kase} today={today} />
+              {logFrom > 0 && (
+                <button type="button" className="btn btn-ghost sd-log-more" aria-expanded={false} onClick={() => setLogAll(kase.id)}>
+                  Show the {logFrom} earlier {logFrom === 1 ? "step" : "steps"}
+                </button>
+              )}
               <ol className="sd-log">
                 {thread.map((r, i) => {
+                  if (i < logFrom) return null;
                   const prev = thread[i - 1];
                   const handoff =
                     prev && prev.agent !== r.agent && r.kind !== "latest";
@@ -1275,6 +1276,11 @@ export default function SocDesk({
                     </li>
                   );
                 })}
+                {logAll === kase.id && thread.length > LOG_SHOWN + 2 && !playing && (
+                  <li className="sd-log-less">
+                    <button type="button" className="btn btn-ghost" onClick={() => setLogAll(null)}>Show only the newest {LOG_SHOWN} steps</button>
+                  </li>
+                )}
                 {!thread.length && (
                   <li className="log-story">
                     <p>The case story arrives with the next refresh.</p>

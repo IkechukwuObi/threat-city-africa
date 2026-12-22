@@ -144,6 +144,15 @@ export const GUIDE: { id: string; label: string; text: string; brief?: string }[
   },
 ];
 
+/** The guided tour: Thandi scrolls the desk to each part, outlines it, and says one line while it
+ * is on screen. The health strip is walked part by part (feeds, agents, checks), so each line has
+ * its own outline. A step with no line here uses the part's brief above. */
+export const TOUR_LINES: { id: string; text: string }[] = [
+  { id: "health-feeds", text: "This is the health strip. First, the feeds: how many public threat feeds answered on the last pull." },
+  { id: "health-agents", text: "Next, the agents: how many of them ran on schedule." },
+  { id: "health-checks", text: "And the checks: Sarah reads every line on the desk back against its source." },
+];
+
 /** What Thandi says once, the first time the desk can play sound (browsers need a tap first). */
 export const WELCOME = {
   text: "Welcome to Threat City, a live security desk for South Africa. Fifteen AI agents read public threat feeds and the news, score what matters, and a human approves anything that changes the outcome. Tap me in the corner of any page, and I'll tell you what you are looking at.",

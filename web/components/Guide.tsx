@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
-import { GUIDE, PAGES, WELCOME } from "@/lib/guide";
+import { GUIDE, PAGES, TOUR_LINES, WELCOME } from "@/lib/guide";
 import { currentScreen } from "@/lib/screen";
 import { armSpeechUnlock, isCaseReading, isSpeaking, preloadCues, speakLines, speechUnlocked, stopSpeaking, unlockSpeech } from "@/lib/voice";
 
@@ -89,8 +89,23 @@ function setMuted(id: string, on: boolean) {
   try { sessionStorage.setItem(MUTE_KEY, JSON.stringify([...m])); } catch { /* */ }
 }
 
-/** The first visit tour: a few sections, each with its one line brief, in her recorded voice. */
-const TOUR: string[] = ["tiles", "queue", "lead", "feed"];
+/** The guided tour, in the order the parts sit on the desk. She scrolls to each part, outlines it,
+ * and says its line while it is on screen. The health strip goes part by part. Runs once on the
+ * first visit after the welcome, and again whenever the visitor picks Guided tour in the menu. */
+const TOUR: { id: string; sel: string }[] = [
+  { id: "tiles", sel: ".sd-tiles" },
+  { id: "headlines", sel: ".sd-headlines" },
+  { id: "health-feeds", sel: '.sd-flow [data-part="feeds"]' },
+  { id: "health-agents", sel: '.sd-flow [data-part="agents"]' },
+  { id: "health-checks", sel: '.sd-flow [data-part="checks"]' },
+  { id: "lead", sel: ".sd-lead" },
+  { id: "queue", sel: ".sd-queue" },
+  { id: "case", sel: ".sd-thread-head" },
+  { id: "log", sel: ".sd-log" },
+  { id: "feed", sel: ".sd-feed" },
+  { id: "map", sel: ".sd-map" },
+];
+const tourLine = (id: string) => TOUR_LINES.find((t) => t.id === id)?.text ?? GUIDE.find((g) => g.id === id)?.brief;
 const TOUR_KEY = "tc-izwi-tour";
 
 function explainFor(t: Element | null): { id: string; host: Element } | null {
@@ -203,13 +218,13 @@ export default function Guide() {
   // quick: a line written from live facts has no recorded clip, so if the voice model is not on
   // this device yet the device's own voice reads it at once rather than making you wait.
   const unlight = () => {
-    litRef.current?.classList.remove("guide-hl");
+    litRef.current?.classList.remove("guide-hl", "guide-tour");
     litRef.current = null;
   };
   const speak = (key: string, text: string, quick = false, section?: { id: string; host?: Element | null }, done?: () => void) => {
     setSpeaking(key);
     unlight();
-    if (section?.host) { section.host.classList.add("guide-hl"); litRef.current = section.host; }
+    if (section?.host) { section.host.classList.add("guide-hl"); if (key.startsWith("tour:")) section.host.classList.add("guide-tour"); litRef.current = section.host; }
     const g = section ? GUIDE.find((x) => x.id === section.id) : null;
     setAbout(section && g ? { id: section.id, label: g.label } : null);
     speakLines([{ text, ...IZWI, quick }], () => undefined, () => {
@@ -373,22 +388,23 @@ export default function Guide() {
         return;
       }
       try { sessionStorage.setItem("tc-welcome", "1"); } catch { /* */ }
-      speak("welcome", WELCOME.text, false, undefined, startTour);
+      speak("welcome", WELCOME.text, false, undefined, () => startTour());
     };
     // The tour runs once ever, after the welcome on the first visit. Any tap, scroll wheel or key
     // ends it at once, and it never comes back.
-    const startTour = () => {
-      try { if (localStorage.getItem(TOUR_KEY) === "1") return; } catch { return; }
+    const startTour = (force = false) => {
+      if (!force) { try { if (localStorage.getItem(TOUR_KEY) === "1") return; } catch { return; } }
       // Only on the desk itself: if the city view is up, wait until the visitor opens the desk,
       // and never over other speech.
-      if (currentScreen(window.location.pathname) !== "desk" || isSpeaking() || isCaseReading()) {
-        if (++tries < 1200) timer = window.setTimeout(startTour, 1000);
+      if (currentScreen(window.location.pathname) !== "desk" || isCaseReading() || (!force && isSpeaking())) {
+        if (++tries < 1200) timer = window.setTimeout(() => startTour(force), 1000);
         return;
       }
-      try { localStorage.setItem(TOUR_KEY, "1"); } catch { return; }
+      if (force) stopSpeaking();
+      try { localStorage.setItem(TOUR_KEY, "1"); } catch { /* */ }
       const muted = mutedSet();
-      const stops = TOUR.map((id) => ({ id, host: [...document.querySelectorAll(BRIEF_PARTS.find(([, k]) => k === id)?.[0] ?? "")].find((e) => e.getBoundingClientRect().width > 40) ?? null }))
-        .filter((x) => x.host && !muted.has(x.id) && GUIDE.find((g) => g.id === x.id)?.brief);
+      const stops = TOUR.map((t) => ({ id: t.id, host: [...document.querySelectorAll(t.sel)].find((e) => e.getBoundingClientRect().width > 40) ?? null }))
+        .filter((x) => x.host && !muted.has(x.id.replace(/^health-.*/, "health")) && tourLine(x.id));
       if (!stops.length) return;
       tourRef.current = true;
       const end = () => {
@@ -403,9 +419,12 @@ export default function Guide() {
         end();
         stopSpeaking();
       };
-      window.addEventListener("pointerdown", cut, true);
-      window.addEventListener("wheel", cut, true);
-      window.addEventListener("keydown", cut, true);
+      // The click that picked Guided tour must not end it: listen from the next tick.
+      window.setTimeout(() => {
+        window.addEventListener("pointerdown", cut, true);
+        window.addEventListener("wheel", cut, true);
+        window.addEventListener("keydown", cut, true);
+      }, 0);
       let said: string[] = [];
       try { said = JSON.parse(sessionStorage.getItem("tc-brief-said") ?? "[]"); } catch { /* */ }
       const next = (i: number) => {
@@ -418,21 +437,25 @@ export default function Guide() {
         }
         const st = stops[i];
         const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        // Move the screen to the part first, so she is always talking about what you can see.
         st.host!.scrollIntoView({ block: "center", behavior: reduce ? "auto" : "smooth" });
-        said.push(st.id);
+        said.push(st.id.replace(/^health-.*/, "health"));
         try { sessionStorage.setItem("tc-brief-said", JSON.stringify(said)); } catch { /* */ }
         window.setTimeout(() => {
           if (!tourRef.current) return end();
-          speak(`tour:${st.id}`, GUIDE.find((g) => g.id === st.id)!.brief!, false, st, () => next(i + 1));
-        }, 600);
+          speak(`tour:${st.id}`, tourLine(st.id)!, false, st, () => window.setTimeout(() => next(i + 1), 350));
+        }, reduce ? 150 : 700);
       };
       next(0);
     };
+    const replay = () => { tries = 0; startTour(true); };
+    window.addEventListener("tc-tour", replay);
     go();
     window.addEventListener("tc-voice-unlocked", go);
     return () => {
       window.clearTimeout(timer);
       window.removeEventListener("tc-voice-unlocked", go);
+      window.removeEventListener("tc-tour", replay);
     };
   }, [ok]);
 

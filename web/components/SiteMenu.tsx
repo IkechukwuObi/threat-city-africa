@@ -81,6 +81,11 @@ export default function SiteMenu() {
               Watch the intro
             </button>
           )}
+          {onDesk && !onCity && (
+            <button type="button" className="site-menu-item" onClick={() => { setOpen(false); window.dispatchEvent(new Event("tc-tour")); }}>
+              Guided tour
+            </button>
+          )}
           {!installed && (prompt || ios) && (
             <button type="button" className="site-menu-item" onClick={() => { if (prompt) { prompt.prompt().catch(() => {}); setPrompt(null); } else setIosHelp((v) => !v); }}>
               Install the app

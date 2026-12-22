@@ -92,7 +92,7 @@ const LEXICON: [RegExp, string | ((...m: string[]) => string)][] = [
   [/\bSOC\b/g, "sock"],
   [/\bKEV\b/g, "K E V"],
   [/\bSAST\b/g, "South African time"],
-  [/\b(SSH|SLA|ISP|IP|DNS|RDP|VPN|URL|API|AI|ML|UTC|ID|IR)(s?)\b/g, (_m, a, s) => a.split("").join(" ") + (s ? "'s" : "")],
+  [/\b(SSH|SLA|ISP|IP|DNS|RDP|VPN|URL|API|ML|UTC|ID|IR)(s?)\b/g, (_m, a, s) => a.split("").join(" ") + (s ? "'s" : "")],
   [/\bblocklist\.de\b/g, "blocklist dot D E"],
   [/\bSANS ISC\b/g, "Sans I S C"],
 ];
@@ -120,6 +120,8 @@ export const SA_LEXICON: { word: string; say: string; ipa: string }[] = [
   { word: "Tumelo", say: "Too-meh-loh", ipa: "tuːmˈɛːlɔ" },
   { word: "Themba", say: "Tem-bah", ipa: "tˈɛmbɑ" },
   { word: "Palesa", say: "Pah-leh-sah", ipa: "pɑlˈɛːsˌɑː" },
+  // Ike, 22 Dec: AI is the two letters "A, I", never "eye" (the lone letter A was read as "uh").
+  { word: "AI", say: "Ay-eye", ipa: "ˈeɪˈaɪ" },
   // Places
   { word: "Gqeberha", say: "Gheh-beh-rha", ipa: "ɡɛbˈɛːxɑ" },
   { word: "Mopani", say: "Mopahnee", ipa: "mɔpˈɑːni" },

@@ -1693,3 +1693,21 @@ body:has(.intro-titles) .izwi-mute { display: none; }
   .sd-brand h1.sd-title { font-size: 20px; gap: 6px; }
   .sd-brand h1.sd-title svg { width: 32px; height: 32px; }
 }
+
+/* The guided tour's outline (Ike, 22 Dec): a solid, glowing amber edge on the part Thandi is talking about. */
+.guide-tour { outline: 3px solid #ffb84d !important; outline-offset: 4px; border-radius: 8px; box-shadow: 0 0 0 8px rgba(255, 184, 77, .16), 0 0 28px rgba(255, 184, 77, .35); transition: box-shadow .3s ease, outline-color .3s ease; animation: guide-tour-pulse 1.8s ease-in-out infinite; }
+@keyframes guide-tour-pulse { 50% { box-shadow: 0 0 0 12px rgba(255, 184, 77, .08), 0 0 36px rgba(255, 184, 77, .45); } }
+@media (prefers-reduced-motion: reduce) { .guide-tour { animation: none; } }
+html[data-theme="day"] .guide-tour { outline-color: #8a5a1f !important; }
+
+/* SOC desk on a laptop (Ike, 22 Dec): the three columns stay in proportion. The case log shows its newest
+   steps with the earlier ones a press away, the agents' conversation scrolls inside its own panel, and the
+   triage queue keeps to the screen's height with its own scroll, so open, fraud and closed cases sit in
+   one tidy column beside the case instead of running far below it. */
+.sd-log-more { margin: 12px 0 0; min-height: 40px; }
+.sd-log .sd-log-less { border-left: 0; padding-left: 0; }
+@media (min-width: 1181px) {
+  .sd-queue { position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+  .sd-queue > h2 { position: sticky; top: -16px; z-index: 1; background: var(--solid); padding: 16px 0 6px; margin-top: -16px; }
+  .sd-convo > ol { max-height: 460px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding-right: 6px; }
+}
