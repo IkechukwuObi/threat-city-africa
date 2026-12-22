@@ -157,7 +157,7 @@ export const TOUR_LINES: { id: string; text: string }[] = [
  * Between the two fixed lines sits today's top story, written from the live desk by introStory() in
  * voices.ts, so it changes whenever the top story does. Then she takes the visitor through the desk. */
 export const WELCOME = {
-  text: "Hey, welcome to Threat City Africa, South Africa's live cyber newsroom. Every day, criminals target businesses, government and ordinary people across the country. Our AI agents catch them live, and we show you what it means for you.",
+  text: "Hey, welcome to Threat City Africa, South Africa's live cyber newsroom. Our AI agents catch cyber criminals live, and we show you what it means for you.",
 };
 export const WELCOME_CLOSE = { text: "Come, let me show you around." };
 
