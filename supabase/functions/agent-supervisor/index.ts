@@ -55,7 +55,7 @@ Deno.serve(async (req) => {
   const [soc, vj] = await Promise.all([readFile("soc.json"), readFile("voice.json")]);
   const byAgent = new Map<string, { runs: number; clean: number; secs: number; items: number }>();
   // Runs logged before the renames count under the agent's current name.
-  const RENAMED: Record<string, string> = { Lungisa: "Johan", Qiniso: "Sarah", Tolk: "Pieter" };
+  // (The full rename list is imported from agents.ts; a short local copy here kept the 21 Dec names apart.)
   const byRefresh = new Map<string, { runs: Set<string>; secs: number; n: number }>();
   for (const b of day) {
     if (b.agent === "Supervisor" || b.agent.endsWith("-refresh")) continue;
