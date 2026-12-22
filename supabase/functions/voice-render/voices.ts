@@ -47,8 +47,8 @@ export const AGENT_VOICES: AgentVoice[] = [
   { agent: "Michelle", key: "profiler", role: "Behaviour analyst", voice: "bf_isabella", speed: 0.97, why: "methodical and calm" },
   { agent: "Kagiso", key: "sentinel", role: "Triage", voice: "am_michael", speed: 1, why: "direct, gives the score and the reason" },
   { agent: "Bongani", key: "tracker", role: "South Africa hunter", voice: "am_puck", speed: 1.02, why: "lively, the home ground voice" },
-  { agent: "Johan", key: "marshal", role: "Containment", voice: "am_fenrir", speed: 0.97, why: "firm, says what to do" },
-  { agent: "Zanele", key: "custodian", role: "Case manager", voice: "bf_alice", speed: 0.98, why: "orderly, keeps the case log" },
+  { agent: "Johan", key: "marshal", role: "Containment", voice: "bm_fable", speed: 0.97, why: "firm, says what to do" },
+  { agent: "Zanele", key: "custodian", role: "Case manager", voice: "af_kore", speed: 0.98, why: "orderly, keeps the case log" },
   { agent: "Mandla", key: "skeptic", role: "Skeptic", voice: "am_onyx", speed: 0.95, why: "deep and doubtful, checks before anything is built on it" },
   { agent: "Sarah", key: "auditor", role: "Auditor", voice: "bf_lily", speed: 0.98, why: "careful, reads every line back" },
   { agent: "Tumelo", key: "health", role: "Pipeline health", voice: "am_eric", speed: 0.98, why: "matter of fact, watches the sources" },
@@ -103,22 +103,24 @@ const LEXICON: [RegExp, string | ((...m: string[]) => string)][] = [
  * in-browser model, so the clips never guess. Kokoro has no click sounds, so the clicks in Zanele and
  * Gqeberha are said as a hard g, the way many South Africans say them in English. */
 export const SA_LEXICON: { word: string; say: string; ipa: string }[] = [
-  // Agents. Ike, 21 Dec: Thandi is said the isiZulu way, "Taa-ndee", never the English "Tandy".
-  { word: "Thandi", say: "Taa-ndee", ipa: "tʰˈɑːndi" },
+  // Agents. Ike, 22 Dec: Southern African p, t and k are soft (no puff of air), and th and ph are a
+  // plain t and p, never the English "th" or "f": Thandi "Tan-dee", Themba "Tem-ba", Palesa almost
+  // "Balesa", Sipho "Si-po", Kagiso "Ka-gi-so" with a hard g, Bongani "Bon-gani".
+  { word: "Thandi", say: "Tan-dee", ipa: "tˈɑndi" },
   { word: "Lerato", say: "Leh-rah-toh", ipa: "lɛɹˈɑːtɔ" },
-  { word: "Sipho", say: "See-poh", ipa: "sˈiːpɔ" },
+  { word: "Sipho", say: "See-po", ipa: "sˈipɔ" },
   { word: "Pieter", say: "Peeter", ipa: "pˈiːtəɹ" },
   { word: "Riaan", say: "Ree-ahn", ipa: "ɹiˈɑːn" },
   { word: "Craig", say: "Craig", ipa: "kɹˈeɪɡ" },
   { word: "Michelle", say: "Michelle", ipa: "mɪʃˈɛl" },
-  { word: "Kagiso", say: "Kah-hee-soh", ipa: "kɑxˈiːsɔ" },
-  { word: "Bongani", say: "Bong-gah-nee", ipa: "bɔŋɡˈɑːni" },
+  { word: "Kagiso", say: "Ka-gee-so", ipa: "kɑɡˈiːsɔ" },
+  { word: "Bongani", say: "Bon-gah-nee", ipa: "bɔnɡˈɑːni" },
   { word: "Johan", say: "Yohan", ipa: "jˈʊəhɑn" },
   { word: "Zanele", say: "Zah-neh-leh", ipa: "zɑnˈɛːlɛ" },
   { word: "Mandla", say: "Mahn-dlah", ipa: "mˈɑndlɑ" },
   { word: "Tumelo", say: "Too-meh-loh", ipa: "tuːmˈɛːlɔ" },
   { word: "Themba", say: "Tem-bah", ipa: "tˈɛmbɑ" },
-  { word: "Palesa", say: "Pah-leh-sah", ipa: "pɑlˈɛːsˌɑː" },
+  { word: "Palesa", say: "Pa-leh-sa", ipa: "bɑlˈɛːsɑ" },
   // Ike, 22 Dec: AI is the two letters "A, I", never "eye" (the lone letter A was read as "uh").
   { word: "AI", say: "Ay-eye", ipa: "ˈeɪˈaɪ" },
   // Ike, 23 Dec: CISA is the four letters "C, I, S, A", never "Sissa".

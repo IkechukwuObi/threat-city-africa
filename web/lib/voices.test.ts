@@ -48,7 +48,7 @@ describe("South African pronunciation", () => {
   it("respells names, places and words the way South Africans say them", () => {
     expect(spoken("Michelle and Themba checked Gqeberha, eThekwini and Gauteng.")).toBe("Michelle and Tem-bah checked Gheh-beh-rha, Eh-teh-kweenee and Howteng.");
     expect(spoken("An Absa and Capitec lure in KwaZulu-Natal")).toBe("An Absah and Cappitek lure in Kwah-Zooloo Natahl");
-    expect(spoken("Thandi")).toBe("Taa-ndee");
+    expect(spoken("Thandi")).toBe("Tan-dee");
   });
   it("gives every agent name a lexicon entry", () => {
     const words = new Set(SA_LEXICON.map((l) => l.word));
