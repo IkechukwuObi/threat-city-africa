@@ -30,3 +30,11 @@ describe("city view check", () => {
     expect(f.some((x) => !x.ok)).toBe(true);
   });
 });
+
+describe("rounded counts", () => {
+  it("accepts a rounded count close to the record and still flags a wrong one", () => {
+    expect(unsupported("about 5,700 addresses in the United States", '{"metric":5745}')).toEqual([]);
+    expect(unsupported("about 9,700 addresses in the United States", '{"metric":5745}')).toEqual(["9,700"]);
+    expect(unsupported("5,700 addresses in the United States", '{"metric":5745}')).toEqual(["5,700"]);
+  });
+});

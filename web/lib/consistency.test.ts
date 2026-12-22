@@ -38,7 +38,7 @@ describe("case brief", () => {
   });
   it("uses only the finding's own numbers and names the South African angle", () => {
     const b = caseBrief(mediumCase, wave, now);
-    expect(b).toContain("1 340 addresses in China are on public blocklists for mail server abuse");
+    expect(b).toContain("about 1,300 addresses in China are on public blocklists for mail server abuse");
     expect(b).toContain("4 South African addresses show the same behaviour");
   });
   it("marks a critical case as urgent", () => {

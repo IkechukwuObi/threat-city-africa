@@ -80,24 +80,34 @@ Version: 2026-12-19.1. Every agent reads MISSION.md first, then its own card. Ge
 
 - Does: attack-refresh: runs the consistency check on every agent line
 - Does: desk-refresh: runs the consistency check on every agent line
-- Feeds: Tumelo and Palesa (lines that disagree with the data)
+- Feeds: Tumelo and Themba (lines that disagree with the data)
 - Reads: MISSION.md, this card, CODEMAP.md and the files it uses
 
 ## Tumelo: Pipeline health analyst
 
 - Does: attack-refresh: checks the attack sources and opens health cases
 - Does: desk-refresh: checks the news sources and opens health cases
-- Feeds: Palesa and the health strip (health cases)
+- Feeds: Themba and the health strip (health cases)
 - Reads: MISSION.md, this card, CODEMAP.md and the files it uses
 
-## Palesa: Technical help desk
+## Themba: Technical help desk
 
 - Does: helpdesk: checks pulls, schedules, data and feeds every 15 minutes and fixes what is safe to fix
+- Repeat problems (Ike, 22 Dec): any problem in the registry seen 3 or more times is fixed in code on Themba's morning run. The fix is tested, pushed, checked live and rolled back automatically if any check fails, then reported after. Never secrets, access rules, paid services, design decisions or anything Ike decided.
+- Hand off: every escalation becomes a health case that Tumelo owns; repeats are marked as code fixes due.
 - Feeds: Ike (Fixed, Found, Predicted, Needs your yes)
 - Reads: full code (technical agent)
+- Said: Tem-bah, a hard T (never the English th sound).
+
+## Palesa: Newsroom editor
+
+- Does: presents the newsroom and the market section (who is buying, what competitors ship, what to build next), from the morning report.
+- Feeds: the public newsroom and Ike's morning report.
+- Reads: the news, the market check and the cases, not the code.
+- Said: Pah-leh-sah, with an open last syllable.
 
 ## Bug hunters
 
 - Does: hunts real defects end to end (empty files, totals that do not add up, agent lines that name details their record does not hold, pages down).
-- Feeds: Palesa's registry and the standup.
+- Feeds: Themba's registry and the standup.
 - Reads: full code (technical agent).

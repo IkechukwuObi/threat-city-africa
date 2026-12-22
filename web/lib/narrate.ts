@@ -3,7 +3,7 @@
  * desk is, what the agents found, where it stands, what to do, and what it means for a business.
  * The wording is varied per case so two cases never read from the same frame: each case gets its
  * own combination of openings and turns of phrase, and no two open cases of the same kind share one.
- * Palesa checks the result: no two case scripts may be near-duplicates.
+ * Themba checks the result: no two case scripts may be near-duplicates.
  *
  * No imports, so the Supabase functions can use the same file.
  */
@@ -37,7 +37,17 @@ function h32(s: string): number {
   }
   return h >>> 0;
 }
-const n = (x: number | null | undefined) => (x == null ? "" : Number(x).toLocaleString("en-US"));
+// Spoken and written counts are rounded the way a presenter says them (Ike, 22 Dec: the exact count
+// changes every refresh, so exact numbers went stale between refreshes and left clips unrecorded).
+const about = (x: number) => {
+  const v = Math.round(Number(x));
+  if (!Number.isFinite(v)) return "";
+  if (v < 100) return String(v);
+  const step = v < 1000 ? 10 : v < 100000 ? 100 : 1000;
+  const r = Math.round(v / step) * step;
+  return `${r === v ? "" : "about "}${r.toLocaleString("en-US")}`;
+};
+const n = (x: number | null | undefined) => (x == null ? "" : about(Number(x)));
 const lc = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 const uc = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const end = (s: string) => (/[.!?]$/.test(s.trim()) ? s.trim() : `${s.trim()}.`);
@@ -250,7 +260,7 @@ export function similarity(a: string, b: string): number {
   return inter / (A.size + B.size - inter);
 }
 
-/** Palesa's check: pairs of open cases whose scripts read almost the same. */
+/** Themba's check: pairs of open cases whose scripts read almost the same. */
 export function nearDuplicates(cases: ScriptCase[], limit = 0.6): { a: string; b: string; score: number }[] {
   const scripts = caseScripts(cases);
   const ids = [...scripts.keys()];
@@ -264,7 +274,7 @@ export function nearDuplicates(cases: ScriptCase[], limit = 0.6): { a: string; b
   return out.sort((x, y) => y.score - x.score);
 }
 
-/** Palesa's narration checks: one open case per story, and no two case scripts that read alike. */
+/** Themba's narration checks: one open case per story, and no two case scripts that read alike. */
 export function checkScripts(soc: unknown): { check: string; ok: boolean; finding: string }[] {
   const cases = (((soc ?? {}) as { cases?: ScriptCase[] }).cases ?? []).filter((c) => c.state !== "Closed");
   const byStory = new Map<string, string[]>();

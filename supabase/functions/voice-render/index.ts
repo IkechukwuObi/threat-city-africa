@@ -84,7 +84,7 @@ Deno.serve(async (req) => {
   let dispatch = prev?.dispatch ?? { at: null, status: null };
   const since = dispatch.at ? (Date.now() - Date.parse(dispatch.at)) / 60000 : Infinity;
   if (needed.length && since >= 12) {
-    if (!DISPATCH_TOKEN) dispatch = { at: dispatch.at, status: "clip maker not connected yet (GitHub Actions is off on the account and there is no GITHUB_DISPATCH_TOKEN), so new lines are made in the browser until the next batch of clips" };
+    if (!DISPATCH_TOKEN) dispatch = { at: dispatch.at, status: "the Supabase schedule lists new lines every 15 minutes; they stay silent until the next batch of clips is recorded" };
     else {
       const r = await fetch(`https://api.github.com/repos/${REPO}/actions/workflows/voice-clips.yml/dispatches`, {
         method: "POST",

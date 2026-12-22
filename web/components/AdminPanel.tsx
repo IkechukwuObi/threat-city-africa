@@ -147,7 +147,7 @@ export default function AdminPanel({ onBack }: { onBack?: () => void } = {}) {
   }, [sentAt, blockedUntil]);
 
   // Nothing on this page loads until the owner's session is verified: the agent record, the source
-  // health and Palesa's log are read with the session token, and the database answers only to it.
+  // health and Themba's log are read with the session token, and the database answers only to it.
   const [verified, setVerified] = useState(false);
   useEffect(() => {
     if (!verified || !token) return;
@@ -384,7 +384,7 @@ export default function AdminPanel({ onBack }: { onBack?: () => void } = {}) {
       {verified && <div className="adm-card"><VoiceTest /></div>}
       {verified && desk && (
         <section className="adm-card" aria-label="Help desk">
-          <h2>Palesa, technical help desk</h2>
+          <h2>Themba, technical help desk</h2>
           <p className={desk.escalated ? 'adm-bad' : 'adm-ok'}>Last run {sast(desk.last_run)} SAST: {desk.summary}</p>
           <p className="adm-sub">{desk.rules} Runs {desk.schedule}.</p>
           {desk.handoff && (
@@ -424,7 +424,7 @@ export default function AdminPanel({ onBack }: { onBack?: () => void } = {}) {
                   <figure key={sh.path}>
                     {sh.bytes > 0 ? (
                       // eslint-disable-next-line @next/next/no-img-element
-                      <img src={`${URL_}/storage/v1/object/public/siza-screens/${sh.path}?t=${encodeURIComponent(desk.screens!.taken_at)}`} alt={`${sh.view}, as Palesa saw it`} loading="lazy" />
+                      <img src={`${URL_}/storage/v1/object/public/siza-screens/${sh.path}?t=${encodeURIComponent(desk.screens!.taken_at)}`} alt={`${sh.view}, as Themba saw it`} loading="lazy" />
                     ) : null}
                     <figcaption className={sh.ok ? 'adm-ok' : 'adm-bad'}>{sh.view}: {sh.note}</figcaption>
                   </figure>
@@ -603,7 +603,7 @@ type Helpdesk = {
   handoff?: { to: string; at: string; items: string[]; status: string } | null;
 };
 
-/** What each of Palesa's checks covers, in plain English. */
+/** What each of Themba's checks covers, in plain English. */
 const COVERS: Record<string, string> = {
   schedule: 'Every job ran on its timetable, and any late job was started again',
   pull: 'The attack feeds and the news were pulled in the last 30 minutes',

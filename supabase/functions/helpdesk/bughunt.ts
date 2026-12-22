@@ -1,5 +1,5 @@
 /**
- * Palesa's bug hunt: checks that look for real defects in what the site shows, not just whether the
+ * Themba's bug hunt: checks that look for real defects in what the site shows, not just whether the
  * jobs ran. Pure functions over the live data files, so the same checks run in the help desk and in
  * tests. Every check only reports. Fixes stay with the help desk's safe runtime actions or a person.
  *
@@ -132,10 +132,15 @@ export function unsupported(line: string, source: string): string[] {
   const srcNums = new Set((source.replace(IDS, " ").match(BIGNUM) ?? []).map(digits));
   const out: string[] = [];
   for (const c of line.match(CVE) ?? []) if (!src.includes(c.toLowerCase())) out.push(c.toUpperCase());
-  for (const n of line.replace(IDS, " ").match(BIGNUM) ?? []) {
+  const clean = line.replace(IDS, " ");
+  for (const m of clean.matchAll(BIGNUM)) {
+    const n = m[0];
     const d = digits(n);
     if (/^(19|20)\d\d$/.test(d)) continue; // a year
-    if (!srcNums.has(d)) out.push(n);
+    if (srcNums.has(d)) continue;
+    // "about 5,700": a rounded count holds when the record has a number within 5 percent of it.
+    if (/about\s+$/i.test(clean.slice(Math.max(0, (m.index ?? 0) - 8), m.index)) && [...srcNums].some((s) => Math.abs(+s - +d) <= +d * 0.05)) continue;
+    out.push(n);
   }
   const p = placeOf(line);
   if (p && !src.includes(p.name.toLowerCase()) && !placeOf(source)) out.push(p.name);

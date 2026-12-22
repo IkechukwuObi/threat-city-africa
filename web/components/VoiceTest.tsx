@@ -2,7 +2,7 @@
 /**
  * The voice test: every agent's own open source voice, reading the most urgent live case. Press
  * Play on a row to hear one agent, Play all to hear the whole team, or Test every case to check
- * that every line of every open case can be voiced on this device. Failures are reported to Palesa.
+ * that every line of every open case can be voiced on this device. Failures are reported to Themba.
  */
 import { useEffect, useRef, useState } from 'react';
 import { getLive } from '@/lib/live';
@@ -36,7 +36,7 @@ export function lineFor(a: AgentVoice, c: SocCase | null): string {
     Mandla: `I'm Mandla. I check every finding against its source before anything is built on it.`,
     Sarah: `I'm Sarah. I read every line on this case back against its source before it goes on air.`,
     Tumelo: `I'm Tumelo, pipeline health. If a source behind this case stops answering, I open a health case.`,
-    Palesa: `I'm Palesa, the help desk. I check the pages and the data every fifteen minutes, and fix what is safe to fix.`,
+    Themba: `I'm Themba, the help desk. I check the pages and the data every fifteen minutes, and fix what is safe to fix.`,
   };
   return lines[a.agent] ?? `I'm ${a.agent}.`;
 }

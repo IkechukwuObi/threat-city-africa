@@ -7,7 +7,7 @@
  * British and American English with SA_LEXICON for South African names and words. When a
  * device cannot run the model, the browser's own voice reads the line instead.
  *
- * Shared word for word with Palesa's checks (scripts/sync_shared.sh). No imports.
+ * Shared word for word with Themba's checks (scripts/sync_shared.sh). No imports.
  */
 
 import { caseScripts } from "./narrate.ts";
@@ -23,7 +23,7 @@ export const ENGINE = {
 
 /** Which service makes the voices. Switching back to ElevenLabs is this one line plus a voice id per
  * agent in ELEVEN_VOICE_IDS (and the ELEVENLABS_API_KEY secret where the clips are made). Every agent
- * keeps the same place in the roster, and Palesa checks that no two agents share a voice on either. */
+ * keeps the same place in the roster, and Themba checks that no two agents share a voice on either. */
 export type VoiceProvider = "kokoro" | "elevenlabs";
 export const VOICE_PROVIDER: VoiceProvider = "kokoro";
 /** ElevenLabs model to use when VOICE_PROVIDER is "elevenlabs". */
@@ -31,7 +31,7 @@ export const ELEVEN_MODEL = "eleven_multilingual_v2";
 /** ElevenLabs voice id per agent key, empty until the switch back. One distinct id per agent. */
 export const ELEVEN_VOICE_IDS: Record<string, string> = {
   anchor: "", lookout: "", harvester: "", translator: "", cartographer: "", seismograph: "", profiler: "", sentinel: "",
-  tracker: "", marshal: "", custodian: "", skeptic: "", auditor: "", health: "", helpdesk: "",
+  tracker: "", marshal: "", custodian: "", skeptic: "", auditor: "", health: "", helpdesk: "", editor: "",
 };
 
 export type AgentVoice = { agent: string; key: string; role: string; voice: string; speed: number; why: string };
@@ -52,11 +52,13 @@ export const AGENT_VOICES: AgentVoice[] = [
   { agent: "Mandla", key: "skeptic", role: "Skeptic", voice: "am_onyx", speed: 0.95, why: "deep and doubtful, checks before anything is built on it" },
   { agent: "Sarah", key: "auditor", role: "Auditor", voice: "bf_lily", speed: 0.98, why: "careful, reads every line back" },
   { agent: "Tumelo", key: "health", role: "Pipeline health", voice: "am_eric", speed: 0.98, why: "matter of fact, watches the sources" },
-  { agent: "Palesa", key: "helpdesk", role: "Help desk", voice: "af_sarah", speed: 1, why: "friendly, checks and fixes" },
+  { agent: "Themba", key: "helpdesk", role: "Help desk", voice: "am_liam", speed: 1, why: "steady and practical, checks and fixes" },
+  { agent: "Palesa", key: "editor", role: "Newsroom editor", voice: "af_sarah", speed: 1, why: "friendly and clear, presents the newsroom" },
 ];
 
 // Old names still in stored case lines play in the agent's own voice (renamed by Ike, 21 Dec).
-const ALIAS: Record<string, string> = { analyst: "sentinel", Lungisa: "Johan", Qiniso: "Sarah", Tolk: "Pieter", Izwi: "Thandi", Indaba: "Lerato", Vuna: "Sipho", Ndawo: "Riaan", Dumo: "Craig", Lwazi: "Michelle", Khetha: "Kagiso", Khaya: "Bongani", Gcina: "Zanele", Buza: "Mandla", Lindela: "Tumelo", Siza: "Palesa" };
+const ALIAS: Record<string, string> = { analyst: "sentinel", Lungisa: "Johan", Qiniso: "Sarah", Tolk: "Pieter", Izwi: "Thandi", Indaba: "Lerato", Vuna: "Sipho", Ndawo: "Riaan", Dumo: "Craig", Lwazi: "Michelle", Khetha: "Kagiso", Khaya: "Bongani", Gcina: "Zanele", Buza: "Mandla", Lindela: "Tumelo", Siza: "Themba" };
+// Until 22 Dec Palesa was the help desk: his old case lines are Themba's now (Ike renamed the technical agent).
 
 /** The voice for an agent name ("Kagiso", "Kagiso agent") or a roster key ("sentinel"). */
 export function voiceOf(who: string | undefined | null): AgentVoice {
@@ -109,13 +111,14 @@ export const SA_LEXICON: { word: string; say: string; ipa: string }[] = [
   { word: "Pieter", say: "Peeter", ipa: "pˈiːtəɹ" },
   { word: "Riaan", say: "Ree-ahn", ipa: "ɹiˈɑːn" },
   { word: "Craig", say: "Craig", ipa: "kɹˈeɪɡ" },
-  { word: "Michelle", say: "Mi-shell", ipa: "mɪʃˈɛl" },
+  { word: "Michelle", say: "Michelle", ipa: "mɪʃˈɛl" },
   { word: "Kagiso", say: "Kah-hee-soh", ipa: "kɑxˈiːsɔ" },
   { word: "Bongani", say: "Bong-gah-nee", ipa: "bɔŋɡˈɑːni" },
   { word: "Johan", say: "Yohan", ipa: "jˈʊəhɑn" },
   { word: "Zanele", say: "Zah-neh-leh", ipa: "zɑnˈɛːlɛ" },
   { word: "Mandla", say: "Mahn-dlah", ipa: "mˈɑndlɑ" },
   { word: "Tumelo", say: "Too-meh-loh", ipa: "tuːmˈɛːlɔ" },
+  { word: "Themba", say: "Tem-bah", ipa: "tˈɛmbɑ" },
   { word: "Palesa", say: "Pah-leh-sah", ipa: "pɑlˈɛːsˌɑː" },
   // Places
   { word: "Gqeberha", say: "Gheh-beh-rha", ipa: "ɡɛbˈɛːxɑ" },
@@ -175,7 +178,7 @@ export const KOKORO_VOICES = [
 
 export type VoiceFinding = { check: string; ok: boolean; finding: string };
 
-/** Palesa's voice checks: every agent has its own real Kokoro voice, every agent that speaks on an
+/** Themba's voice checks: every agent has its own real Kokoro voice, every agent that speaks on an
  * open case can be voiced, and no paid voice service is in use. */
 export function checkVoices(agents: string[], soc: unknown, voiceFile: unknown): VoiceFinding[] {
   const out: VoiceFinding[] = [];
@@ -296,7 +299,7 @@ export function clipJobs(lines: { agent: string; text: string }[]): ClipJob[] {
 /**
  * Ike's rule: every open case plays in recorded voices (no device voice). For each open case, are
  * all of its spoken lines in the clip list? A case with missing clips plays partly silent until the
- * clip maker runs, so Palesa checks this on every run and names the cases.
+ * clip maker runs, so Themba checks this on every run and names the cases.
  */
 export function caseVoiceCoverage(soc: unknown, voiceFile: unknown): { cases: number; complete: number; missing: { id: string; lines: number; of: number }[] } {
   const s = (soc ?? {}) as { cases?: Case[] };

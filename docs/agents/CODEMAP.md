@@ -14,7 +14,7 @@ Version: 2026-12-19.1. For agents that do not read the whole code: where each pa
   - desk-refresh: Lerato, Zanele, Sarah, Tumelo on news and advisories.
   - agent-supervisor: checks every agent ran on time; writes agents.json, quality.json, skeptic.json.
   - voice-render: the voice list and which clips still need making.
-  - helpdesk: Palesa, every 15 minutes.
+  - helpdesk: Themba, every 15 minutes.
   - alerts: the public alerts sign-up and sending.
 - Data: Supabase table site_files holds the JSON the site reads; private tables hold decisions, alerts subscribers and logs.
 - docs/agents/: this brief, the role cards and this map.

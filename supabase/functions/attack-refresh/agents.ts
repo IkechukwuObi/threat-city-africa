@@ -36,11 +36,12 @@ export const PLAN: AgentPlan[] = [
   { agent: "Tumelo", role: "Pipeline health analyst", refresh: "attack-refresh", job: "checks the attack sources and opens health cases" },
   { agent: "Tumelo", role: "Pipeline health analyst", refresh: "desk-refresh", job: "checks the news sources and opens health cases" },
   { agent: "Thandi", role: "Presents the briefing", refresh: "voice-render", job: "checks every agent has its own open source voice and publishes the voice list", mayBeZero: true },
-  { agent: "Palesa", role: "Technical help desk", refresh: "helpdesk", job: "checks pulls, schedules, data and feeds every 15 minutes and fixes what is safe to fix", mayBeZero: true, lateMin: 35 },
+  { agent: "Themba", role: "Technical help desk", refresh: "helpdesk", job: "checks pulls, schedules, data and feeds every 15 minutes and fixes what is safe to fix", mayBeZero: true, lateMin: 35 },
 ];
 
 /** Runs logged under an agent's old name count under its current one. */
-export const RENAMED: Record<string, string> = { Lungisa: "Johan", Qiniso: "Sarah", Tolk: "Pieter", Izwi: "Thandi", Indaba: "Lerato", Vuna: "Sipho", Ndawo: "Riaan", Dumo: "Craig", Lwazi: "Michelle", Khetha: "Kagiso", Khaya: "Bongani", Gcina: "Zanele", Buza: "Mandla", Lindela: "Tumelo", Siza: "Palesa" };
+export const RENAMED: Record<string, string> = { Lungisa: "Johan", Qiniso: "Sarah", Tolk: "Pieter", Izwi: "Thandi", Indaba: "Lerato", Vuna: "Sipho", Ndawo: "Riaan", Dumo: "Craig", Lwazi: "Michelle", Khetha: "Kagiso", Khaya: "Bongani", Gcina: "Zanele", Buza: "Mandla", Lindela: "Tumelo", Siza: "Themba", Palesa: "Themba" };
+// Palesa was the help desk until 22 Dec; his runs count as Themba's. Drop that mapping once Palesa, now the newsroom editor, logs runs of his own.
 
 /** A run is late after two missed 15 minute refreshes and a little slack. */
 export const LATE_MIN = 35;

@@ -1,9 +1,9 @@
-// The agents' morning standup, 07:30 SAST every day, before Palesa's 07:53 briefing.
+// The agents' morning standup, 07:30 SAST every day, before Themba's 07:53 briefing.
 //
 // Built only from what the agents recorded: the case file (soc.json), the closed cases, the run
-// history, Palesa's log and registry, and the source health. Nothing is scripted. Each agenda item is
+// history, Themba's log and registry, and the source health. Nothing is scripted. Each agenda item is
 // spoken by the agent that owns that data. Rule changes are proposed, never applied here: a small,
-// reversible one is listed for Palesa's briefing, anything bigger is a pitch for Ike's yes.
+// reversible one is listed for Themba's briefing, anything bigger is a pitch for Ike's yes.
 // On Fridays it adds the weekly review: this week against last week, and what the improvements did.
 // Writes standup.json (latest), standup_history.json (last 30) and improvements.json (the log).
 
@@ -106,7 +106,7 @@ Deno.serve(async (req) => {
   const stuck = open.filter((c) => Date.parse(c.updated_at ?? c.opened_at) < now - 2 * day || ((c.history ?? []).at(-1) && Date.parse(c.history!.at(-1)!.at) < now - 2 * day)).map((c) => c.id);
   lines.push({ agent: "Zanele", item: "Today's focus", text: `${past.length ? `Past their response time: ${past.slice(0, 3).join(", ")}${past.length > 3 ? ` and ${n(past.length - 3)} more` : ""}.` : "No case is past its response time."} ${stuck.length ? `${plural(stuck.length, "case has", "cases have")} not moved in two days.` : "Every open case moved in the last two days."}` });
 
-  // 6. One platform improvement a day (Palesa), from what actually went wrong or slowed the agents.
+  // 6. One platform improvement a day (Themba), from what actually went wrong or slowed the agents.
   const entries = ((registry?.entries ?? []) as { check: string; finding: string; times: number; status: string }[]);
   const recurring = entries.filter((e) => e.status !== "clear, still watched").sort((a, b) => b.times - a.times)[0];
   const bigger = (e: { check: string; finding: string }) => ["access", "github"].includes(e.check) || /policy|Ike|code/i.test(e.finding);
@@ -114,29 +114,29 @@ Deno.serve(async (req) => {
     const secs = runs.filter((r) => r.refresh === job && r.finished_at).map((r) => (Date.parse(r.finished_at!) - Date.parse(r.started_at)) / 1000);
     return { job, secs: median(secs) };
   }).sort((a, b) => b.secs - a.secs)[0];
-  // Errors are counted from the agents' own jobs. Palesa's escalations are findings, not errors (on
+  // Errors are counted from the agents' own jobs. Themba's escalations are findings, not errors (on
   // 21 Dec her old false alarms were counted as 98 agent errors and blamed on a coverage gap).
-  const agentRuns = runs.filter((r) => r.refresh !== "helpdesk" && r.agent !== "Palesa");
+  const agentRuns = runs.filter((r) => r.refresh !== "helpdesk" && r.agent !== "Themba");
   const errs = agentRuns.reduce((k, r) => k + (r.errors ?? 0), 0);
   const errJob = [...new Set(agentRuns.map((r) => r.refresh))].map((job) => ({ job, errs: agentRuns.filter((r) => r.refresh === job).reduce((k, r) => k + (r.errors ?? 0), 0) })).sort((a, b) => b.errs - a.errs)[0];
   // The South African coverage gap is measured, not assumed: outlets that carried a South African
   // security story in the last week.
   const saOutlets = new Set(((news?.items ?? []) as { sa?: boolean; outlet?: string; published?: string }[]).filter((i) => i.sa && Date.parse(i.published ?? "") >= now - 7 * day).map((i) => i.outlet));
   let imp: Improvement | null;
-  if (recurring) imp = { at, by: "Palesa", kind: "improvement", text: `Fix the cause of an open problem: ${recurring.finding.slice(0, 160)}`, why: recurring.times > 1 ? `I have seen it ${n(recurring.times)} times` : "I found it on my last run", size: bigger(recurring) ? "needs Ike's yes" : "small, reversible", status: "proposed" };
-  else if (down.length) imp = { at, by: "Palesa", kind: "improvement", text: `Add a backup source for ${down[0].name}`, why: "it is not answering cleanly", size: "needs Ike's yes", status: "proposed" };
-  else if (slow && slow.secs > 60) imp = { at, by: "Palesa", kind: "improvement", text: `Speed up ${slow.job}`, why: `its runs take about ${Math.round(slow.secs)} s of a 150 s limit`, size: "needs Ike's yes", status: "proposed" };
-  else if (errs > 0 && errJob?.errs) imp = { at, by: "Palesa", kind: "improvement", text: `Find the cause of the errors in ${errJob.job}`, why: `it logged ${plural(errJob.errs, "error")} in the last 24 hours`, size: "small, reversible", status: "proposed" };
-  else if (saOutlets.size < 3) imp = { at, by: "Palesa", kind: "improvement", text: "Add one more independent news source for South African breaches", why: `only ${plural(saOutlets.size, "outlet")} carried a South African security story this week${saOutlets.size ? ` (${[...saOutlets].slice(0, 3).join(", ")})` : ""}`, size: "needs Ike's yes", status: "proposed" };
+  if (recurring) imp = { at, by: "Themba", kind: "improvement", text: `Fix the cause of an open problem: ${recurring.finding.slice(0, 160)}`, why: recurring.times > 1 ? `I have seen it ${n(recurring.times)} times` : "I found it on my last run", size: bigger(recurring) ? "needs Ike's yes" : "small, reversible", status: "proposed" };
+  else if (down.length) imp = { at, by: "Themba", kind: "improvement", text: `Add a backup source for ${down[0].name}`, why: "it is not answering cleanly", size: "needs Ike's yes", status: "proposed" };
+  else if (slow && slow.secs > 60) imp = { at, by: "Themba", kind: "improvement", text: `Speed up ${slow.job}`, why: `its runs take about ${Math.round(slow.secs)} s of a 150 s limit`, size: "needs Ike's yes", status: "proposed" };
+  else if (errs > 0 && errJob?.errs) imp = { at, by: "Themba", kind: "improvement", text: `Find the cause of the errors in ${errJob.job}`, why: `it logged ${plural(errJob.errs, "error")} in the last 24 hours`, size: "small, reversible", status: "proposed" };
+  else if (saOutlets.size < 3) imp = { at, by: "Themba", kind: "improvement", text: "Add one more independent news source for South African breaches", why: `only ${plural(saOutlets.size, "outlet")} carried a South African security story this week${saOutlets.size ? ` (${[...saOutlets].slice(0, 3).join(", ")})` : ""}`, size: "needs Ike's yes", status: "proposed" };
   else imp = null;
   if (imp) proposals.push(imp);
-  lines.push({ agent: "Palesa", item: "Today's improvement", text: imp
+  lines.push({ agent: "Themba", item: "Today's improvement", text: imp
     ? `${imp.text}, because ${imp.why}. ${imp.size === "small, reversible" ? "It is small and can be undone, so it goes on my list for this morning." : "It is bigger than a quick fix, so it goes to Ike as a pitch first."}`
     : `No platform change today: the agents' jobs logged no errors, nothing is slow, and ${n(saOutlets.size)} outlets carried South African stories this week.` });
 
   // Thandi opens and closes, so the standup reads as one meeting.
   lines.unshift({ agent: "Thandi", item: "Opening", text: `${(() => { const h = (new Date(now).getUTCHours() + 2) % 24; return h < 12 ? "Morning" : h < 17 ? "Afternoon" : "Evening"; })()}, team. Standup for ${new Date(now).toLocaleDateString("en-ZA", { timeZone: "Africa/Johannesburg", weekday: "long", day: "numeric", month: "long" })}.` });
-  lines.push({ agent: "Thandi", item: "Close", text: `That's the standup: ${plural(proposals.length, "proposal")} for today, and Palesa briefs Ike at 07:53.` });
+  lines.push({ agent: "Thandi", item: "Close", text: `That's the standup: ${plural(proposals.length, "proposal")} for today, and Themba briefs Ike at 07:53.` });
 
   // Friday: the weekly review, this week against last week, and what the improvements did.
   const friday = new Date(now + 2 * 36e5).getUTCDay() === 5;

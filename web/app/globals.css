@@ -923,7 +923,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--cyan); outline-
 .sd-case:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
 .sd-bar { width: 6px; align-self: stretch; min-height: 36px; border-radius: 3px; background: var(--sev); flex: none; }
 .sd-case-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.sd-case-text b { font-size: 14px; font-weight: 600; line-height: 1.3; }
+.sd-case-text b { font-size: 14px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
 .sd-case-text small { color: var(--text-2); font-size: 12.5px; }
 .sd-sla { display: flex; flex-direction: column; align-items: flex-end; font-size: 12.5px; color: var(--text-2); white-space: nowrap; }
 .sd-sla small { color: var(--muted); font-size: 12px; }
@@ -1673,3 +1673,23 @@ body:has(.intro-titles) .izwi-mute { display: none; }
 }
 
 .site-menu-hint { margin: 4px 12px 8px; font-size: 13px; color: var(--muted); max-width: 30ch; }
+
+/* Phones (Ike, 22 Dec): one place for navigation. Explained, Get alerts, Standup and Admin live in the
+   menu at the top right, so the desk header keeps only City view, and the header is centred clear of
+   the menu button. The intro titles are centred too. */
+@media (max-width: 760px) {
+  .sd-actions a.btn-ghost { display: none; }
+  .sd-actions { margin-left: 0; width: 100%; }
+  .sd-actions .btn-primary { flex: 1 1 100%; width: 100%; }
+  .socdesk .sd-head { justify-content: center; text-align: center; padding-right: 0; }
+  .sd-brand { width: 100%; }
+  .sd-brand h1.sd-title, .sd-brand > p:first-of-type { padding: 0 44px; }
+  .sd-brand h1.sd-title { display: flex; justify-content: center; align-items: center; gap: 8px; font-size: 23px; white-space: nowrap; }
+  .sd-live { justify-content: center; }
+  .intro-card { text-align: center; }
+  .intro-list li { border-left: 0; padding-left: 0; }
+}
+@media (max-width: 380px) {
+  .sd-brand h1.sd-title { font-size: 20px; gap: 6px; }
+  .sd-brand h1.sd-title svg { width: 32px; height: 32px; }
+}

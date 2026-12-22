@@ -124,7 +124,7 @@ export default function Explained() {
           <li><b>Sarah:</b> verifies every line</li>
           <li><b>Thandi:</b> presents the briefing</li>
           <li><b>Tumelo:</b> watches pipeline health</li>
-          <li><b>Palesa:</b> technical help desk and bug hunt</li>
+          <li><b>Themba:</b> technical help desk and bug hunt</li>
         </ul>
       </section>
 

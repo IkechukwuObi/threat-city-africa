@@ -46,7 +46,7 @@ describe("South African pronunciation", () => {
     expect(f.find((x) => x.finding.startsWith("No two agents share a voice"))?.ok).toBe(true);
   });
   it("respells names, places and words the way South Africans say them", () => {
-    expect(spoken("Michelle and Palesa checked Gqeberha, eThekwini and Gauteng.")).toBe("Michelle and Pah-leh-sah checked Gheh-beh-rha, Eh-teh-kweenee and Howteng.");
+    expect(spoken("Michelle and Themba checked Gqeberha, eThekwini and Gauteng.")).toBe("Michelle and Tem-bah checked Gheh-beh-rha, Eh-teh-kweenee and Howteng.");
     expect(spoken("An Absa and Capitec lure in KwaZulu-Natal")).toBe("An Absah and Cappitek lure in Kwah-Zooloo Natahl");
     expect(spoken("Thandi")).toBe("Taa-ndee");
   });
@@ -68,7 +68,7 @@ describe("ElevenLabs slot", () => {
     expect(VOICE_PROVIDER).toBe("kokoro");
     for (const v of AGENT_VOICES) expect(ELEVEN_VOICE_IDS[v.key]).toBe("");
     const f = checkVoices(AGENT_VOICES.map((v) => v.agent), { cases: [] }, { engine: "Kokoro 82M" });
-    expect(f.find((x) => x.finding.startsWith("ElevenLabs slot ready for all 15"))?.ok).toBe(true);
+    expect(f.find((x) => x.finding.startsWith("ElevenLabs slot ready for all 16"))?.ok).toBe(true);
   });
   it("keys clips by provider so a switch makes fresh clips", () => {
     expect(clipKey("Thandi", "Hello.", "kokoro")).not.toBe(clipKey("Thandi", "Hello.", "elevenlabs"));

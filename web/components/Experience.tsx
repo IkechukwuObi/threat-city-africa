@@ -143,7 +143,7 @@ export default function Experience() {
     // ?intro=1 plays it on demand, even after it has been seen.
     const q = new URLSearchParams(window.location.search).get("intro");
     const asked = q === "1";
-    // ?intro=0 opens straight on the desk: Palesa's screenshots use it.
+    // ?intro=0 opens straight on the desk: Themba's screenshots use it.
     if (ok && q !== "0" && (asked || (!calm && !seen))) setIntro(true);
   }, []);
   const endIntro = useCallback(() => {

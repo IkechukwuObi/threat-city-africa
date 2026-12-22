@@ -81,7 +81,7 @@ export function toClosed(c: AnyCase): ClosedCase | null {
 
 /** Merge tonight's closed cases into the archive, newest closed first, keeping what was there. */
 export function archiveClosed(prev: Partial<Archive> | null | undefined, cases: AnyCase[], at: string): Archive {
-  // One row per story (Ike's rule, 20 Dec; Palesa found the file still held Toys R Us 57 times on
+  // One row per story (Ike's rule, 20 Dec; Themba found the file still held Toys R Us 57 times on
   // 21 Dec). A story that closes again keeps its row: the newest closing wins, and times counts
   // how often it closed. Copies merged into another case are not closings of their own.
   const byStoryKey = new Map<string, ClosedCase>();

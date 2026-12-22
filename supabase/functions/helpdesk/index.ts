@@ -1,4 +1,4 @@
-// Palesa, the technical help desk agent. Runs every 15 minutes on pg_cron (3, 18, 33 and 48 past) and
+// Themba, the technical help desk agent. Runs every 15 minutes on pg_cron (3, 18, 33 and 48 past) and
 // looks after the rest of the system the way an on-call engineer would:
 //   0. the pulls themselves: attack data and news older than 30 minutes get their job re-run, and if
 //      that does not bring them back an SMS goes to the on-call phone (at most one per two hours);
@@ -15,7 +15,7 @@
 //      (what the SOC desk and city view actually render in visitors' browsers)
 //      reported in the last two hours (client_errors), grouped by message. Report only;
 //   8. screenshots: every two hours, Microlink's free service (no account, 50 a day) renders the home
-//      page on a desktop and on a phone. Palesa keeps the pictures in Supabase storage for the admin
+//      page on a desktop and on a phone. Themba keeps the pictures in Supabase storage for the admin
 //      page and flags a render that fails or comes back nearly blank. Report only.
 // It fixes only what is safe at runtime (re-run a job, put a job back on its schedule) and checks the
 // result after. It never changes code, secrets or billing and never deletes data. Anything it cannot
@@ -96,7 +96,7 @@ async function sendTwilio(text: string): Promise<string> {
   return r.ok ? "sent" : `Twilio answered ${r.status}`;
 }
 
-// At most two re-runs per run, so Palesa stays inside the function's time limit; the rest waits 15 minutes.
+// At most two re-runs per run, so Themba stays inside the function's time limit; the rest waits 15 minutes.
 let budget = 2;
 async function rerun(job: string, key: string): Promise<{ status: number; body: string }> {
   if (budget <= 0) return { status: 0, body: "re-run budget for this run used; tried again in 15 minutes" };
@@ -146,7 +146,7 @@ Deno.serve(async (req) => {
     const since2h = new Date(now() - 2 * 36e5).toISOString();
     const recentSms = await rest(`helpdesk_log?select=at&check_name=eq.sms&result=eq.fixed&at=gte.${since2h}&limit=1`).catch(() => []);
     if (!recentSms.length) {
-      const status = await sendSms(`Threat City: no fresh pull. ${stalePulls.join("; ")}. Palesa re-ran the job and it did not recover. threat-city-africa.vercel.app/admin`).catch((e) => `failed: ${String(e).slice(0, 80)}`);
+      const status = await sendSms(`Threat City: no fresh pull. ${stalePulls.join("; ")}. Themba re-ran the job and it did not recover. threat-city-africa.vercel.app/admin`).catch((e) => `failed: ${String(e).slice(0, 80)}`);
       log.push({ check_name: "sms", finding: "Pulls are stale after a re-run", action: "Sent an alert to the on-call phone", after_state: status, result: status === "sent" ? "fixed" : "not fixed" });
     }
   }
@@ -295,11 +295,11 @@ Deno.serve(async (req) => {
     {
       const cov = caseVoiceCoverage(files["soc.json"], files["voice.json"]);
       const dispatch = (files["voice.json"] as { dispatch?: { status?: string } } | null)?.dispatch?.status ?? "";
-      const off = /not connected|off on the account/i.test(dispatch);
+      const off = /next batch|not connected|off on the account/i.test(dispatch);
       log.push({
         check_name: "voices",
         finding: cov.missing.length ? `${cov.missing.length} of ${cov.cases} open cases have lines with no recorded clip yet: ${cov.missing.slice(0, 5).map((m) => `${m.id} (${m.lines} of ${m.of})`).join(", ")}` : `All ${cov.cases} open cases play fully in recorded voices`,
-        action: cov.missing.length ? (off ? "Needs Ike: the clip maker is off (GitHub Actions), so new case lines stay silent until it runs" : "Waiting for the clip maker's next run") : "None",
+        action: cov.missing.length ? (off ? "Needs a clip batch: the Supabase schedule lists the new lines, and they stay silent until the next batch of clips is recorded" : "Waiting for the next batch of clips") : "None",
         result: cov.missing.length ? "escalated" : "ok",
         escalated: cov.missing.length > 0 && off,
       });
@@ -404,9 +404,9 @@ Deno.serve(async (req) => {
     const off = flows.filter((f) => f.state !== "active");
     const last = runs?.workflow_runs?.[0]?.created_at as string | undefined;
     const days = last ? Math.round((now() - Date.parse(last)) / 864e5) : null;
-    log.push(off.length || (days !== null && days > 3)
-      ? { check_name: "github", finding: `GitHub Actions: ${off.length ? `${off.map((f) => `${f.name} is ${f.state}`).join(", ")}; ` : ""}last run ${days === null ? "unknown" : days === 0 ? "today" : days === 1 ? "1 day ago" : `${days} days ago`}. New voice clips wait until it runs`, action: "None: turning Actions back on is Ike's call", result: "escalated", escalated: true }
-      : { check_name: "github", finding: `GitHub Actions: ${flows.length} workflows active, last run ${days === null ? "unknown" : days === 0 ? "today" : days === 1 ? "1 day ago" : `${days} days ago`}`, action: "None", result: "ok" });
+    // Ike (21 Dec): nothing runs on GitHub Actions any more; the desk, the voices and the refreshes run on
+    // Supabase schedules. This stays a record, never an escalation.
+    log.push({ check_name: "github", finding: `GitHub Actions is not used by the desk (it runs on Supabase schedules): ${flows.length} workflows on record${off.length ? `, ${off.length} switched off` : ""}, last run ${days === null ? "unknown" : days === 0 ? "today" : days === 1 ? "1 day ago" : `${days} days ago`}`, action: "None", result: "ok" });
   } catch (e) {
     log.push({ check_name: "github", finding: "Could not read GitHub Actions", action: "None", after_state: String(e).slice(0, 160), result: "not fixed" });
   }
@@ -437,9 +437,10 @@ Deno.serve(async (req) => {
     log.push({ check_name: "predict", finding: "Could not read the run history for trends", action: "None", after_state: String(e).slice(0, 160), result: "not fixed" });
   }
 
-  // 11. Learning: every problem Palesa finds becomes a permanent entry in her registry. Each run she
+  // 11. Learning: every problem Themba finds becomes a permanent entry in his registry. Each run he
   // marks whether it came back, so a problem that was fixed once is still watched for good.
   let registry: { key: string; check: string; finding: string; first_seen: string; last_seen: string; times: number; status: string }[] = [];
+  let repeats: { check: string; finding: string; times: number; first_seen: string }[] = [];
   try {
     registry = ((await rest("site_files?select=body&name=eq.siza_registry.json"))[0]?.body?.entries ?? []) as typeof registry;
     const norm = (t: string) => t.replace(/\d+([.,]\d+)?/g, "#").slice(0, 160);
@@ -451,27 +452,31 @@ Deno.serve(async (req) => {
       else registry.push({ key, check: l.check_name, finding: l.finding.slice(0, 300), first_seen: runAt, last_seen: runAt, times: 1, status: "new" });
     }
     for (const e of registry) if (e.last_seen !== runAt && ran.has(e.check)) e.status = "clear, still watched";
+    // Ike's rule (22 Dec): a problem seen 3 or more times is a repeat. Tumelo holds it as a health case
+    // and Themba's morning run fixes it in code: tested, pushed, checked live, rolled back if any check
+    // fails, and reported after. Never secrets, access rules, paid services or anything Ike decided.
+    repeats = registry.filter((e) => e.last_seen === runAt && e.times >= 3).map((e) => ({ check: e.check, finding: e.finding, times: e.times, first_seen: e.first_seen }));
     registry = registry.sort((a, b) => b.last_seen.localeCompare(a.last_seen)).slice(0, 300);
-    await rest("site_files?on_conflict=name", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify([{ name: "siza_registry.json", body: { agent: "Palesa", updated_at: runAt, rule: "Every problem found is kept and re-checked on every run, even after it is fixed.", entries: registry }, generated_at: runAt, updated_at: runAt }]) });
+    await rest("site_files?on_conflict=name", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify([{ name: "siza_registry.json", body: { agent: "Themba", updated_at: runAt, rule: "Every problem found is kept and re-checked on every run, even after it is fixed.", entries: registry }, generated_at: runAt, updated_at: runAt }]) });
   } catch { /* the registry is a record; the checks above already ran */ }
 
-  // The log, a summary file for the admin page, and Palesa's own heartbeat.
+  // The log, a summary file for the admin page, and Themba's own heartbeat.
   await rest("helpdesk_log", { method: "POST", headers: { Prefer: "return=minimal" }, // Every row carries the same keys: PostgREST refuses a batch whose rows differ ("All object keys
-  // must match"), which silently stopped Palesa's log from 16:33 to 19:00 on 19 Dec.
+  // must match"), which silently stopped Themba's log from 16:33 to 19:00 on 19 Dec.
   body: JSON.stringify(log.map((l) => ({ check_name: l.check_name, finding: l.finding, action: l.action, before_state: l.before_state ?? null, after_state: l.after_state ?? null, result: l.result, escalated: l.escalated ?? false, run_at: runAt }))) });
   const recent = await rest("helpdesk_log?select=at,check_name,finding,action,before_state,after_state,result,escalated&order=at.desc&limit=60");
   const fixed = log.filter((l) => l.result === "fixed").length, esc = log.filter((l) => l.escalated).length;
   const summary = esc ? `${fixed} fixed, ${esc} need${esc === 1 ? "s" : ""} you: ${log.filter((l) => l.escalated).map((l) => l.finding).join("; ")}` : fixed ? `${fixed} fixed, nothing needs you.` : "All checks passed, nothing to fix.";
   const finished = new Date().toISOString();
-  await rest("site_files?on_conflict=name", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify([{ name: "helpdesk.json", body: { agent: "Palesa", role: "Technical help desk", schedule: "every 15 minutes, at 3, 18, 33 and 48 past", last_run: runAt, summary, fixed, escalated: esc, checks: log, recent, screens, briefing: { fixed: log.filter((l) => l.result === "fixed").map((l) => `${l.finding}: ${l.action}`), found: log.filter((l) => l.escalated && l.check_name !== "predict").map((l) => l.finding), predicted, needs_yes: log.filter((l) => l.escalated && /yes|Ike/.test(l.action)).map((l) => l.finding) }, handoff: esc ? { to: "Tumelo", at: finished, items: log.filter((l) => l.escalated && l.check_name !== "predict").map((l) => `${l.check_name}: ${l.finding}`.slice(0, 200)), status: "Tumelo owns each one as a health case on the desk until it clears." } : null, registry_size: registry.length, rules: "Fixes only runtime issues: re-runs a late job or a stale pull, puts a job back on its schedule, retries failing feeds. Texts the on-call phone when a pull stays stale. Hunts for real defects every run (empty files, totals that do not add up, raw HTML, mis-filed stories, a city view without headlines, agent lines that name details their record does not hold, pages down, front end errors) and flags them; it does not change code or data to fix them. Never changes code, secrets or billing, never deletes data. Escalates the rest." }, generated_at: finished, updated_at: finished }]) });
-  await rest("agent_runs", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify([{ agent: "Palesa", refresh: "helpdesk", started_at: runAt, finished_at: finished, items: log.length, errors: esc, note: summary.slice(0, 300) }]) });
-  // Palesa's own place on the agent desk: status and last run, refreshed in soc.json each time. Read
+  await rest("site_files?on_conflict=name", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify([{ name: "helpdesk.json", body: { agent: "Themba", role: "Technical help desk", schedule: "every 15 minutes, at 3, 18, 33 and 48 past", last_run: runAt, summary, fixed, escalated: esc, checks: log, recent, screens, briefing: { fixed: log.filter((l) => l.result === "fixed").map((l) => `${l.finding}: ${l.action}`), found: log.filter((l) => l.escalated && l.check_name !== "predict").map((l) => l.finding), predicted, needs_yes: log.filter((l) => l.escalated && /yes|Ike/.test(l.action)).map((l) => l.finding) }, handoff: esc ? { to: "Tumelo", at: finished, items: log.filter((l) => l.escalated && l.check_name !== "predict").map((l) => `${l.check_name}: ${l.finding}`.slice(0, 200)), status: "Tumelo owns each one as a health case on the desk until it clears." } : null, registry_size: registry.length, repeats, rules: "Repeat problems (seen 3 or more times) are fixed in code on Themba's morning run: tested, pushed, checked live, rolled back automatically if any check fails, and reported after; never secrets, access rules, paid services, design decisions or anything Ike decided. Each 15 minute run fixes only runtime issues: re-runs a late job or a stale pull, puts a job back on its schedule, retries failing feeds. Texts the on-call phone when a pull stays stale. Hunts for real defects every run (empty files, totals that do not add up, raw HTML, mis-filed stories, a city view without headlines, agent lines that name details their record does not hold, pages down, front end errors) and flags them; the 15 minute run itself does not change code. Never changes secrets or billing, never deletes data. Escalates the rest." }, generated_at: finished, updated_at: finished }]) });
+  await rest("agent_runs", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify([{ agent: "Themba", refresh: "helpdesk", started_at: runAt, finished_at: finished, items: log.length, errors: esc, note: summary.slice(0, 300) }]) });
+  // Themba's own place on the agent desk: status and last run, refreshed in soc.json each time. Read
   // fresh right before writing, so a refresh that ran meanwhile is kept.
   try {
     const soc = (await rest("site_files?select=body&name=eq.soc.json"))[0]?.body;
     if (soc && Array.isArray(soc.agents)) {
       const siza = {
-        name: "Palesa",
+        name: "Themba",
         role: "Technical help desk",
         action: `Ran ${log.length} checks at ${finished.slice(11, 16)} UTC: ${summary}`.slice(0, 280),
         at: finished,
@@ -479,7 +484,7 @@ Deno.serve(async (req) => {
         status: esc ? "needs you" : "ok",
         autonomy: { rank: 2, level: "act", scope: "Re-runs a late job or a stale pull and puts jobs back on their schedule; never changes code, secrets or billing." },
       };
-      const agents = soc.agents.filter((a: { name: string }) => a.name !== "Palesa").concat([siza]);
+      const agents = soc.agents.filter((a: { name: string }) => a.name !== "Themba").concat([siza]);
       await rest("site_files?name=eq.soc.json", { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ body: { ...soc, agents } }) });
     }
   } catch { /* the desk entry is a nicety; the log and heartbeat above already hold the run */ }

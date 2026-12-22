@@ -121,6 +121,17 @@ type Any = Record<string, any>;
 
 // ---------- helpers ----------
 const fmt = (n: number) => n.toLocaleString("en-US");
+// Spoken and written counts are rounded the way a presenter says them (Ike, 22 Dec: the exact count
+// changes every refresh, so exact numbers went stale between refreshes and left clips unrecorded).
+const about = (x: number) => {
+  const v = Math.round(Number(x));
+  if (!Number.isFinite(v)) return "";
+  if (v < 100) return String(v);
+  const step = v < 1000 ? 10 : v < 100000 ? 100 : 1000;
+  const r = Math.round(v / step) * step;
+  return `${r === v ? "" : "about "}${r.toLocaleString("en-US")}`;
+};
+
 const sev = (s: number) => (s >= 85 ? "critical" : s >= 70 ? "high" : "medium");
 const r1 = (x: number) => Math.round(x * 10) / 10;
 function ipNum(ip: string): number | null {
@@ -326,8 +337,8 @@ function advisoryFor(e: Any): { name: string; steps: string[] } | null {
   const [list, url] = e.kind === "network" ? [e.source_name, e.source_url] : (CATEGORY_SOURCE[cat] ?? [e.source_name, e.source_url]);
   const steps = [
     e.kind === "home"
-      ? `${fmt(e.metric ?? 0)} South African addresses are on public blocklists this refresh${e.region ? `, most in ${e.region}` : ""}; check whether any sit in your own address range.`
-      : `Block the addresses on the ${list} (${url}) at your firewall or web application firewall; it held ${fmt(e.metric ?? 0)} addresses from ${e.country ?? "this source"} this refresh.`,
+      ? `${about(e.metric ?? 0)} South African addresses are on public blocklists this refresh${e.region ? `, most in ${e.region}` : ""}; check whether any sit in your own address range.`
+      : `Block the addresses on the ${list} (${url}) at your firewall or web application firewall; it held ${about(e.metric ?? 0)} addresses from ${e.country ?? "this source"} this refresh.`,
   ];
   if (CONFIG_STEP[cat]) steps.push(CONFIG_STEP[cat]);
   if (e.kind !== "home") steps.push(`Search the last 24 hours of logs for successful connections from addresses on the ${list}.`);
@@ -593,6 +604,8 @@ function updateCases(prev: Any[], seqIn: Record<string, number>, events: Any[], 
     // closed stays closed.
     if (c && c.state === "Closed") {
       if (String(c.close_reason ?? "").startsWith("Closed by the human analyst")) continue;
+      // Standing background noise stays closed until it spikes or its severity rises.
+      if (String(c.close_reason ?? "").startsWith("Standing background noise") && !["spike", "rising"].includes(e.analysis?.anomaly?.state) && ["low", "medium", "high", "critical"].indexOf(e.severity) <= ["low", "medium", "high", "critical"].indexOf(c.severity)) continue;
       c.missed = 0; c.close_reason = undefined;
       step(c, "Triaged", "Zanele", "Back on the feeds. Same story, so it carries on in this case, not a new one.", at);
       tally.reopened++;
@@ -640,6 +653,15 @@ function updateCases(prev: Any[], seqIn: Record<string, number>, events: Any[], 
       if (c.severity !== e.severity) { c.history.push({ at, state: c.state, agent: "Kagiso", note: `Severity changed from ${c.severity} to ${e.severity}.` }); c.severity = e.severity; }
       c.thread = (c.thread ?? []).filter((t: Any) => t.kind !== "latest");
       if (c.state !== "Closed") c.thread.push({ at, agent: "Zanele", title: TITLE.Gcina, kind: "latest", text: `Latest at ${hhmm}: still on the feeds, still ${e.severity}.` });
+      // Blocklist and scanning cases that sit in monitoring for a week with no spike are standing
+      // background noise: they close, and come back only on a spike or a higher severity (Ike, 22 Dec:
+      // five cases from 12 Dec were still open on 22 Dec).
+      const noise = /^(wave|subnet|home)-/.test(String(e.id));
+      if (noise && c.state === "Monitoring" && +now - +new Date(c.opened_at) > 7 * 24 * 36e5 && !["spike", "rising"].includes(e.analysis?.anomaly?.state)) {
+        c.close_reason = "Standing background noise: on the lists every day for a week with no spike";
+        step(c, "Closed", "Zanele", "Closed: on the lists every day for a week with no spike, so it is standing background noise. It reopens in this same case if it spikes or its severity rises.", at);
+        tally.closed++;
+      }
     }
     // The case follows its story's leading finding, and lists every flaw in the story.
     c.event_id = e.id;
@@ -656,7 +678,8 @@ function updateCases(prev: Any[], seqIn: Record<string, number>, events: Any[], 
   for (const c of cases) {
     if (c.state === "Closed" || stories.has(c.story ?? keyOf(c))) continue;
     c.missed = (c.missed ?? 0) + 1;
-    if (c.missed >= 2) { c.close_reason = "Off the feeds for two refreshes in a row"; step(c, "Closed", "Zanele", "Closed: off the feeds for two refreshes in a row. If it comes back, it reopens in this same case.", at); c.updated_at = at; tally.closed++; }
+    // Four hours off the feeds before it closes (two refreshes made cases bounce open and closed).
+    if (c.missed >= 16) { c.close_reason = "Off the feeds for four hours"; step(c, "Closed", "Zanele", "Closed: off the feeds for four hours. If it comes back, it reopens in this same case.", at); c.updated_at = at; tally.closed++; }
   }
   // Closed cases stay on the desk for a day and are remembered for a week, so a returning story
   // reopens its own case. Merged copies are dropped once the archive holds them.

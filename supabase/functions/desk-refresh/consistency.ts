@@ -19,6 +19,16 @@ export type Consistency = { at: string; ok: boolean; passed: number; total: numb
 
 const SEV_RANK: Record<string, number> = { critical: 0, high: 1, medium: 2, low: 3 };
 const fmt = (n: number) => Math.round(n).toLocaleString("en-ZA").replace(/ /g, " ");
+// Counts are rounded the way a presenter says them (Ike, 22 Dec: exact counts changed every refresh,
+// went stale in agent lines and left voice clips unrecorded).
+const about = (x: number) => {
+  const v = Math.round(Number(x));
+  if (!Number.isFinite(v)) return "";
+  if (v < 100) return String(v);
+  const step = v < 1000 ? 10 : v < 100000 ? 100 : 1000;
+  const r = Math.round(v / step) * step;
+  return `${r === v ? "" : "about "}${r.toLocaleString("en-US")}`;
+};
 /** Fraud and corruption stories have their own lane (Ike, 22 Dec): they are not cyber incidents, so
  * no cyber count, handover or SOC Lead line counts them. */
 export const isFraudLane = (c: Any) => c?.lane === "fraud";
@@ -66,10 +76,10 @@ export function caseBrief(c: Any, e: Any | null | undefined, now: Date): string 
   }
   if (e.kind === "home") {
     const where = e.region ? `, most of them placed in ${e.region}` : "";
-    return `${urgent}${fmt(e.metric ?? 0)} South African addresses are on public blocklists right now${where}. They are likely compromised local machines, a job for ISPs and the national CSIRT. ${status}${next}`;
+    return `${urgent}${about(e.metric ?? 0)} South African addresses are on public blocklists right now${where}. They are likely compromised local machines, a job for ISPs and the national CSIRT. ${status}${next}`;
   }
   if (e.kind === "network") {
-    return `${urgent}SANS ISC sensors logged ${fmt(e.metric ?? 0)} hostile connections from the busiest scanning ranges in ${place(e.country)}. Scanning like this looks for exposed services, South African ones included. ${status}${next}`;
+    return `${urgent}SANS ISC sensors logged ${about(e.metric ?? 0)} hostile connections from the busiest scanning ranges in ${place(e.country)}. Scanning like this looks for exposed services, South African ones included. ${status}${next}`;
   }
   if (e.kind === "breach") {
     const by = e.source_name ? `, reported by ${e.source_name}` : "";
@@ -78,9 +88,9 @@ export function caseBrief(c: Any, e: Any | null | undefined, now: Date): string 
   }
   const za = Number(e.analysis?.za_sources ?? 0);
   const who = za > 0
-    ? ` ${fmt(za)} South African addresses show the same behaviour this cycle.`
+    ? ` ${about(za)} South African addresses show the same behaviour this cycle.`
     : " No South African addresses show the same behaviour this cycle.";
-  return `${urgent}${fmt(e.metric ?? 0)} addresses in ${place(e.country)} are on public blocklists for ${label(e.category)} this cycle.${who} ${status}${next}`;
+  return `${urgent}${about(e.metric ?? 0)} addresses in ${place(e.country)} are on public blocklists for ${label(e.category)} this cycle.${who} ${status}${next}`;
 }
 
 /** The SOC Lead's line: spoken only when a critical or high case is open, about the first of them. */
@@ -174,7 +184,7 @@ export function checkDesk(input: { soc: Any; events: Any; latest?: Any; ages?: R
   } else add("lead", "SOC Lead", true, "No critical or high case open, and the SOC Lead is quiet.");
 
   // Counts and the handover. Every count is checked against the case list itself, not against
-  // another count (Palesa found 0 high counted while 7 high cases were open, 21 Dec).
+  // another count (Themba found 0 high counted while 7 high cases were open, 21 Dec).
   const want = deskCounts(cases, evs);
   const off = (["critical", "high", "medium", "low"] as const).filter((k) => (soc?.counts?.[k] ?? 0) !== want[k]);
   add("severity-count", "Case queue", !off.length, off.length ? `The desk counts ${off.map((k) => `${soc?.counts?.[k] ?? 0} ${k}`).join(", ")}, the open cases hold ${off.map((k) => `${want[k]} ${k}`).join(", ")}.` : `Severity counts match the ${open.length} open cases.`);
@@ -315,10 +325,10 @@ export function deskCounts(cases: Any[], events: Any[]) {
 }
 
 /**
- * Palesa hands what she cannot fix to Tumelo, the pipeline health analyst (Ike asked on 21 Dec why
+ * Themba hands what he cannot fix to Tumelo, the pipeline health analyst (Ike asked on 21 Dec why
  * nobody picked up her escalations: they only went to her log). Each escalation from her latest run
- * becomes a health case owned by Tumelo, with what Palesa found and what was already tried, and
- * Tumelo's read of the evidence he holds. It closes by itself once Palesa's run no longer flags it.
+ * becomes a health case owned by Tumelo, with what Themba found and what was already tried, and
+ * Tumelo's read of the evidence he holds. It closes by itself once Themba's run no longer flags it.
  */
 export function sizaHandoff(sources: Any, helpdesk: Any, now: Date) {
   if (!sources || !helpdesk) return sources;
@@ -336,20 +346,25 @@ export function sizaHandoff(sources: Any, helpdesk: Any, now: Date) {
     if (open) { open.updated_at = at; continue; }
     const d = at.slice(0, 10).replace(/-/g, "");
     seq[d] = (seq[d] ?? 0) + 1;
-    const tried = c.action && c.action !== "None" ? ` Palesa already tried: ${c.action}${c.after_state ? ` (after: ${c.after_state})` : ""}.` : "";
-    const next = groups[c.check_name]
-      ? `Tumelo checks it against ${groups[c.check_name]} on every refresh and closes this case when it clears. If it is still open after two refreshes, it needs a code or settings fix from Ike.`
-      : "This needs a code or settings fix, so Tumelo has flagged it for Ike.";
-    cs.unshift({ id: `HC-${d}-${String(seq[d]).padStart(3, "0")}`, key, title: `Palesa asked for help: ${c.check_name}`, severity: c.check_name === "access" ? "high" : "medium", state: "Open", opened_at: at, updated_at: at, owner: "Tumelo",
+    const tried = c.action && c.action !== "None" ? ` Themba already tried: ${c.action}${c.after_state ? ` (after: ${c.after_state})` : ""}.` : "";
+    // Ike's rule (22 Dec): a problem seen 3 or more times is a repeat, and Themba fixes it in code on
+    // his morning run (tested, pushed, checked live, rolled back if checks fail, reported after).
+    const rep = (helpdesk.repeats ?? []).find((r: Any) => r.check === c.check_name && norm(r.finding) === norm(c.finding));
+    const next = rep
+      ? `Seen ${rep.times} times, so it is a repeat: Themba fixes it in code on his morning run, tests it, checks it live and rolls it back if any check fails. Tumelo keeps this case open until it clears.`
+      : groups[c.check_name]
+      ? `Tumelo checks it against ${groups[c.check_name]} on every refresh and closes this case when it clears. If it comes back 3 times, Themba fixes it in code.`
+      : "This needs a code fix. If it comes back 3 times, Themba fixes it in code on his morning run.";
+    cs.unshift({ id: `HC-${d}-${String(seq[d]).padStart(3, "0")}`, key, title: `Themba asked for help: ${c.check_name}`, severity: c.check_name === "access" ? "high" : "medium", state: "Open", opened_at: at, updated_at: at, owner: "Tumelo",
       history: [
-        { at, agent: "Palesa", state: "Open", note: `Handed to Tumelo: ${c.finding}.${tried}` },
+        { at, agent: "Themba", state: "Open", note: `Handed to Tumelo: ${c.finding}.${tried}` },
         { at, agent: "Tumelo", state: "Open", note: `Picked up. ${next}` },
       ] });
   }
   for (const x of cs) {
     if (x.state !== "Open" || !String(x.key ?? "").startsWith("siza:") || live.has(x.key)) continue;
-    x.state = "Closed"; x.close_reason = "Palesa's latest run no longer flags it"; x.updated_at = at;
-    x.history = [...(x.history ?? []), { at, agent: "Tumelo", state: "Closed", note: "Closed: Palesa's latest run no longer flags it." }];
+    x.state = "Closed"; x.close_reason = "Themba's latest run no longer flags it"; x.updated_at = at;
+    x.history = [...(x.history ?? []), { at, agent: "Tumelo", state: "Closed", note: "Closed: Themba's latest run no longer flags it." }];
   }
   return { ...sources, seq, cases: cs };
 }

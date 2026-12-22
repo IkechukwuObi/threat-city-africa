@@ -108,7 +108,7 @@ async function parse(xml: string, outlet: string, origin: string, filtered: bool
     const age = (+now - +when) / 3600e3;
     if (age > keep || age < -2) continue;
     let summary = text(tag(b, "description") ?? tag(b, "summary") ?? tag(b, "content"));
-    // "A breach of contract" is not a cyber story, and opinion columns are not news (Palesa caught a
+    // "A breach of contract" is not a cyber story, and opinion columns are not news (Themba caught a
     // rail opinion piece filed as cyber because its summary said "breach of contract").
     const blob = `${title} ${summary}`.replace(/\bbreach(?:es)? of (?:contract|duty|trust|promise|the peace)\b/gi, "");
     if (filtered && !SECURITY.test(blob)) continue;
@@ -163,7 +163,7 @@ const isIncident = (n: Item) => {
   if (n.outlet === "Have I Been Pwned") return true;
   // A South African fraud or corruption headline comes in for its own lane.
   if (n.sa && laneOf(n.title, n.summary) && !NOT_INCIDENT.test(n.title)) return true;
-  // "A breach of contract" in the summary is not a data breach (Palesa caught one filed as a breach).
+  // "A breach of contract" in the summary is not a data breach (Themba caught one filed as a breach).
   const blob = `${n.title} ${n.summary}`.replace(/\bbreach(?:es)? of (?:contract|duty|trust|promise|the peace)\b/gi, "");
   if (!BREACH.test(blob) || NOT_INCIDENT.test(n.title)) return false;
   // The headline itself has to name an attack or a leak. A column that only mentions breaches in
@@ -208,7 +208,9 @@ async function breachFindings(items: Item[]) {
     const org = orgOf(lead.title);
     const ransom = members.some((m) => /ransomware/i.test(`${m.title} ${m.summary}`));
     const n = outlets.length;
-    const severity = za ? (n >= 2 || official || ransom ? "high" : "medium") : n >= 3 ? "high" : "medium";
+    // One outlet keeps a story at medium until a second outlet or an official notice confirms it, even when
+    // it names ransomware (Old Mutual sat at high on one source from 20 Dec; Ike approved the fix 22 Dec).
+    const severity = za ? (n >= 2 || official ? "high" : "medium") : n >= 3 ? "high" : "medium";
     const score = za ? Math.min(95, 70 + 8 * (n - 1) + (official ? 6 : 0) + (ransom ? 4 : 0)) : Math.min(80, 55 + 6 * (n - 1) + (acc >= 1e7 ? 5 : 0));
     const lane = za ? laneOf(lead.title, lead.summary) : undefined;
     const id = "breach-" + (await sha1((org ?? lead.title).toLowerCase().replace(/\W+/g, " ").trim())).slice(0, 10);
@@ -381,6 +383,13 @@ function breachCases(prev: Case[], seqIn: Record<string, number>, found: any[], 
         else if (d.decision === "close") { c.close_reason = `Closed by the human analyst: ${note || "no reason given"}`; step(c, "Closed", "Martin", c.close_reason + ".", at); tally.closed++; }
       }
       if (c.severity !== e.severity) { c.history.push({ at, state: c.state, agent: "Kagiso", note: `Severity changed from ${c.severity} to ${e.severity}.` }); c.severity = e.severity; }
+      // A response is recommended only for a high case. When fewer outlets carry it and it drops below
+      // high before the human decides, the recommendation is withdrawn (Quest Diagnostics, 21 Dec).
+      if (c.state === "Response recommended" && c.severity !== "high" && c.severity !== "critical" && c.approval?.status === "waiting") {
+        c.approval = { ...c.approval, status: "withdrawn" };
+        step(c, "Investigating", "Johan", `Recommendation withdrawn: it dropped to ${c.severity} because fewer outlets carry it now. It goes back to investigating and returns here if it is high again.`, at);
+        tally.advanced++;
+      }
     }
     c.title = e.title; c.updated_at = at; c.metric = e.metric; c.score = Math.round(e.score); c.place = e.country ?? "Global";
     if (e.organisation && !c.organisation) c.organisation = e.organisation;
@@ -388,7 +397,9 @@ function breachCases(prev: Case[], seqIn: Record<string, number>, found: any[], 
   for (const c of cases) {
     if (live.has(c.event_id) || c.state === "Closed") continue;
     c.missed = (c.missed ?? 0) + 1;
-    if (c.missed >= 8) { c.close_reason = "No outlet has carried it for two hours"; step(c, "Closed", "Zanele", "Closed: no outlet has carried it for two hours. If the story comes back, it reopens in this same case.", at); c.updated_at = at; tally.closed++; }
+    // A full day off the feeds before it closes (it was two hours, and stories bounced open and closed:
+    // 302 closings for 40 stories by 22 Dec). A story that comes back still reopens in this same case.
+    if (c.missed >= 96) { c.close_reason = "No outlet has carried it for a day"; step(c, "Closed", "Zanele", "Closed: no outlet has carried it for a day. If the story comes back, it reopens in this same case.", at); c.updated_at = at; tally.closed++; }
   }
   // Closed cases stay on the desk for 24 hours, and are remembered for a week so a story that comes
   // back reopens its own case. Merged copies are dropped once the archive holds them.
@@ -426,7 +437,7 @@ function lindela(prev: any, status: any[], news: any, now: Date, attackAt: strin
     else if (s.status === "healthy" && open.has(key) && status.some((f) => f.outlet === name)) closeCase(key, `${name} answered again at ${at.slice(11, 16)} UTC with fresh data`);
   }
   const ageH = attackAt ? (+now - +new Date(attackAt)) / 3600e3 : null;
-  if (ageH !== null && ageH > 1 && !open.has("attack:paused")) openCase("attack:paused", "Attack feeds paused", "high", `Opened: the blocklists, DShield and CISA KEV last refreshed at ${attackAt!.slice(0, 16).replace("T", " ")} UTC. They need the Python pipeline, which is waiting on GitHub Actions. News, advisories and breach cases keep refreshing every 15 minutes on Supabase.`);
+  if (ageH !== null && ageH > 1 && !open.has("attack:paused")) openCase("attack:paused", "Attack feeds paused", "high", `Opened: the blocklists, DShield and CISA KEV last refreshed at ${attackAt!.slice(0, 16).replace("T", " ")} UTC. The attack-refresh job on Supabase has not finished since then. News, advisories and breach cases keep refreshing every 15 minutes.`);
   if (ageH !== null && ageH <= 1) closeCase("attack:paused", "the attack feeds refreshed again");
   const groups = (prev?.groups ?? []).map((g: any) => ({ ...g, items: g.items.map((i: any) => {
     const s = state[i.name];
@@ -527,7 +538,7 @@ async function main(req: Request): Promise<Response> {
   // Blocklist and scanning items stay at or under a third of the findings (Ike's rule).
   ev.events = capNoise(ev.events, [...(ev.headline ?? []), ...cases.filter((c: Case) => c.state !== "Closed").map((c: Case) => c.event_id)]);
   const approvals = [...(s0.approvals ?? []).filter((a: any) => !cases.some((c: Case) => c.id === a.case && (c.event_id ?? "").startsWith("breach-"))),
-    ...cases.filter((c: Case) => (c.event_id ?? "").startsWith("breach-") && c.approval && c.state !== "Closed").map((c: Case) => ({ case: c.id, title: c.title, severity: c.severity, agent: "Johan", action: PLAYBOOK.steps[0], pre_approved_by: "Thandi", needs: "human", why_human: c.approval.why, decision: c.approval.status, decided_by: c.approval.by ?? null, decided_at: c.approval.at ?? null, decision_note: c.approval.note ?? null, status: c.approval.status === "waiting" ? "Pre-approved by the SOC Manager, waiting for the human analyst" : c.approval.status === "approved" ? "Approved by Martin" : "Sent back by the human analyst for more evidence", since: c.approval.since }))];
+    ...cases.filter((c: Case) => (c.event_id ?? "").startsWith("breach-") && c.approval && c.approval.status !== "withdrawn" && c.state !== "Closed").map((c: Case) => ({ case: c.id, title: c.title, severity: c.severity, agent: "Johan", action: PLAYBOOK.steps[0], pre_approved_by: "Thandi", needs: "human", why_human: c.approval.why, decision: c.approval.status, decided_by: c.approval.by ?? null, decided_at: c.approval.at ?? null, decision_note: c.approval.note ?? null, status: c.approval.status === "waiting" ? "Pre-approved by the SOC Manager, waiting for the human analyst" : c.approval.status === "approved" ? "Approved by Martin" : "Sent back by the human analyst for more evidence", since: c.approval.since }))];
   const order: Record<string, number> = { critical: 0, high: 1, medium: 2 };
   cases.sort((a: Case, b: Case) => Number(a.state === "Closed") - Number(b.state === "Closed") || (order[a.severity] ?? 3) - (order[b.severity] ?? 3) || a.opened_at.localeCompare(b.opened_at));
   const openN = cases.filter((c: Case) => c.state !== "Closed" && c.lane !== "fraud").length;
@@ -537,7 +548,7 @@ async function main(req: Request): Promise<Response> {
   // The same consistency check as the attack refresh: every agent line rebuilt from the cases, then
   // read back against them, and Tumelo opens a health case for any line that still disagrees.
   const consistency = finishDesk(socOut, ev, latest, { "Cases and news": at, "Attack data": latest?.generated_at ?? null }, now);
-  // Palesa hands Tumelo what she could not fix; Tumelo owns it as a health case until it clears.
+  // Themba hands Tumelo what he could not fix; Tumelo owns it as a health case until it clears.
   const src = sizaHandoff(healthCases(lindela(prevSources, status, news, now, latest?.generated_at ?? null), consistency, now), help, now);
   const files: Record<string, any> = { "news.json": news, "events.json": ev, "soc.json": socOut, "incidents.json": { generated_at: at, by: "Lerato", rule: "Pinned while reports keep coming; closes after 14 days with no new report.", incidents: inc.incidents }, "scoreboard.json": sb };
   if (src.groups.length) files["sources.json"] = src;

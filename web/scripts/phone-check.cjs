@@ -8,7 +8,7 @@ const fs = require('fs');
 const { chromium, devices } = require(process.env.PLAYWRIGHT || 'playwright');
 const soc = process.env.FX ? fs.readFileSync(process.env.FX, 'utf8') : null;
 (async () => {
-  const b = await chromium.launch({ args: ['--no-sandbox','--no-zygote','--use-gl=swiftshader'] });
+  const b = await chromium.launch({ executablePath: process.env.CHROMIUM || undefined, args: ['--no-sandbox','--no-zygote','--use-gl=swiftshader'] });
   const bad = [];
   for (const [name, opts] of [['android', devices['Pixel 7']], ['iphone', devices['iPhone 14']], ['small', { ...devices['Pixel 7'], viewport: { width: 360, height: 740 } }]]) {
     const ctx = await b.newContext(opts);
@@ -20,6 +20,20 @@ const soc = process.env.FX ? fs.readFileSync(process.env.FX, 'utf8') : null;
     await p.goto((process.env.SITE || 'http://localhost:3000') + '/'); await p.waitForTimeout(3500);
     const s = p.getByRole('button', { name: /skip to the soc desk/i }); if (await s.count()) await s.first().click().catch(() => {});
     await p.waitForTimeout(1500);
+    // Header (Ike, 22 Dec): pages live in the menu only, never twice, and the title is centred clear of the menu button.
+    const hdr = await p.evaluate(() => {
+      const vis = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+      const dup = [...document.querySelectorAll('.sd-actions a')].filter(vis).map((e) => e.textContent.trim());
+      const t = document.querySelector('.sd-title span, .sd-title')?.getBoundingClientRect();
+      const m = document.querySelector('.site-menu-btn')?.getBoundingClientRect();
+      const title = document.querySelector('.sd-title');
+      const range = document.createRange(); if (title) range.selectNodeContents(title);
+      const tr = title ? range.getBoundingClientRect() : null;
+      const off = tr ? Math.abs((tr.left + tr.right) / 2 - innerWidth / 2) : 0;
+      const hit = tr && m ? tr.right > m.left && tr.top < m.bottom && tr.bottom > m.top : false;
+      return { dup, off: Math.round(off), hit };
+    });
+    if (hdr.dup.length || hdr.off > 24 || hdr.hit) bad.push({ name, header: hdr });
     // show the whole queue
     await p.evaluate(() => { document.querySelectorAll('.fold-more').forEach(b => { if (/show more/i.test(b.textContent)) b.click(); }); document.querySelectorAll('.sd-noise-more').forEach(b => b.click()); document.querySelectorAll('.sd-closed').forEach(d => d.open = true); });
     await p.waitForTimeout(400);
@@ -44,6 +58,6 @@ const soc = process.env.FX ? fs.readFileSync(process.env.FX, 'utf8') : null;
     console.log(name, 'cases', n, 'errors', errs.length, errs[0] || '');
     await ctx.close();
   }
-  console.log('BAD', bad.length, JSON.stringify(bad.map(x => [x.name, x.i, x.over, x.wide[0], x.title]))); process.exitCode = bad.length ? 1 : 0;
+  console.log('BAD', bad.length, JSON.stringify(bad.map(x => x.header ? [x.name, 'header', x.header] : [x.name, x.i, x.over, (x.wide || [])[0], x.title]))); process.exitCode = bad.length ? 1 : 0;
   await b.close();
 })();
