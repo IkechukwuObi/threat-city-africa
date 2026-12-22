@@ -16,6 +16,20 @@ export default function SiteMenu() {
   const [onDesk, setOnDesk] = useState(false);
   const [onCity, setOnCity] = useState(false);
   const box = useRef<HTMLDivElement>(null);
+  // Install the site as an app (Ike, 22 Dec). Chrome and Edge offer a prompt; iPhones add it from Share.
+  const [prompt, setPrompt] = useState<{ prompt: () => Promise<void> } | null>(null);
+  const [installed, setInstalled] = useState(false);
+  const [iosHelp, setIosHelp] = useState(false);
+  useEffect(() => {
+    if ("serviceWorker" in navigator) navigator.serviceWorker.register("/alerts-sw.js", { scope: "/" }).catch(() => {});
+    setInstalled(window.matchMedia("(display-mode: standalone)").matches);
+    const take = (e: Event) => { e.preventDefault(); setPrompt(e as unknown as { prompt: () => Promise<void> }); };
+    const done = () => { setInstalled(true); setPrompt(null); };
+    window.addEventListener("beforeinstallprompt", take);
+    window.addEventListener("appinstalled", done);
+    return () => { window.removeEventListener("beforeinstallprompt", take); window.removeEventListener("appinstalled", done); };
+  }, []);
+  const ios = typeof navigator !== "undefined" && /iphone|ipad|ipod/i.test(navigator.userAgent);
   useEffect(() => {
     const look = () => {
       setOnCity(!!document.querySelector(".city:not(.city-intro)"));
@@ -67,6 +81,12 @@ export default function SiteMenu() {
               Watch the intro
             </button>
           )}
+          {!installed && (prompt || ios) && (
+            <button type="button" className="site-menu-item" onClick={() => { if (prompt) { prompt.prompt().catch(() => {}); setPrompt(null); } else setIosHelp((v) => !v); }}>
+              Install the app
+            </button>
+          )}
+          {iosHelp && <p className="site-menu-hint">On iPhone, tap Share, then Add to Home Screen.</p>}
           <p className="site-menu-label">Pages</p>
           {links.map(([href, label]) => (
             <a key={href} className={`site-menu-item ${href === path ? "on" : ""}`} href={href} role="menuitem">

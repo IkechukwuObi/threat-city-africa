@@ -1671,3 +1671,5 @@ body:has(.intro-titles) .izwi-mute { display: none; }
   .socdesk .btn, .adm .btn, .adm button { white-space: normal; max-width: 100%; height: auto; min-height: 44px; text-align: center; }
   .sd-thread-head { min-width: 0; }
 }
+
+.site-menu-hint { margin: 4px 12px 8px; font-size: 13px; color: var(--muted); max-width: 30ch; }
