@@ -863,6 +863,10 @@ export default function CityView({
         bearing: withDesk ? city.bearing - 70 : city.bearing,
         maxPitch: 78,
         maxZoom: 19,
+        // Africa only (Ike, 23 Dec): the camera can't drift off the continent or into repeated copies
+        // of the world, so every view stays on African ground.
+        maxBounds: [[-26, -40], [64, 40]],
+        renderWorldCopies: false,
         attributionControl: {
           compact: true,
           customAttribution: TERRAIN_CREDIT,
