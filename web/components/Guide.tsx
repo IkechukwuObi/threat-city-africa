@@ -96,15 +96,22 @@ function setMuted(id: string, on: boolean) {
 const TOUR: { id: string; sel: string }[] = [
   { id: "tiles", sel: ".sd-tiles" },
   { id: "headlines", sel: ".sd-headlines" },
+  { id: "incidents", sel: ".ri" },
+  { id: "news", sel: ".ticker" },
   { id: "health-feeds", sel: '.sd-flow [data-part="feeds"]' },
   { id: "health-agents", sel: '.sd-flow [data-part="agents"]' },
   { id: "health-checks", sel: '.sd-flow [data-part="checks"]' },
   { id: "lead", sel: ".sd-lead" },
   { id: "queue", sel: ".sd-queue" },
+  { id: "fraud", sel: ".sd-fraud" },
   { id: "case", sel: ".sd-thread-head" },
   { id: "log", sel: ".sd-log" },
+  { id: "convo", sel: ".sd-convo" },
   { id: "feed", sel: ".sd-feed" },
   { id: "map", sel: ".sd-map" },
+  { id: "province", sel: ".sd-za" },
+  { id: "handover", sel: ".sd-handover" },
+  { id: "closed", sel: "section.sd-closed" },
 ];
 const tourLine = (id: string) => TOUR_LINES.find((t) => t.id === id)?.text ?? GUIDE.find((g) => g.id === id)?.brief;
 const TOUR_KEY = "tc-izwi-tour";
@@ -400,7 +407,7 @@ export default function Guide() {
     const go = () => {
       window.clearTimeout(timer);
       if (done()) return;
-      if (!speechUnlocked() || !document.querySelector(".socdesk")) {
+      if (!speechUnlocked() || !document.querySelector(".socdesk") || document.querySelector(".intro")) {
         // Not on the desk yet (the intro is still on): look again shortly.
         if (++tries < 600) timer = window.setTimeout(go, 250);
         return;
@@ -440,20 +447,21 @@ export default function Guide() {
       tourRef.current = true;
       const end = () => {
         tourRef.current = false;
-        window.removeEventListener("pointerdown", cut, true);
-        window.removeEventListener("wheel", cut, true);
+        window.removeEventListener("click", cut, true);
         window.removeEventListener("keydown", cut, true);
       };
+      // Only a real tap somewhere on the page, or Escape, ends the tour. Scrolling does not: she carries
+      // on to the end (Ike, 23 Dec: she stopped halfway).
       const cut = (e: Event) => {
-        if ((e.target as Element | null)?.closest?.(".izwi")) return;
+        if ((e.target as Element | null)?.closest?.(".izwi, .izwi-mute")) return;
+        if (e.type === "keydown" && (e as KeyboardEvent).key !== "Escape") return;
         if (!tourRef.current) return end();
         end();
         stopSpeaking();
       };
       // The click that picked Guided tour must not end it: listen from the next tick.
       window.setTimeout(() => {
-        window.addEventListener("pointerdown", cut, true);
-        window.addEventListener("wheel", cut, true);
+        window.addEventListener("click", cut, true);
         window.addEventListener("keydown", cut, true);
       }, 0);
       let said: string[] = [];
@@ -461,9 +469,10 @@ export default function Guide() {
       const next = (i: number) => {
         if (!tourRef.current) return end();
         if (i >= stops.length) {
-          // Finished: back to the top of the desk, where the visitor started.
-          end();
-          window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+          // Finished: back to the top of the desk, where the visitor started, and her closing line.
+          const top = document.querySelector(".socdesk");
+          top?.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+          speak("tour:end", tourLine("end")!, false, undefined, end);
           return;
         }
         const st = stops[i];

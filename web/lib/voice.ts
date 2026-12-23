@@ -61,6 +61,10 @@ let clips: Map<string, string> = new Map();
 let clipRef: string | null = null;
 let clipsLoading: Promise<void> | null = null;
 let introLine = '';
+// Whether the line just finished was really heard (a clip or the voice model played), so the next line
+// can follow at once instead of waiting out the reading time of a caption (Ike, 23 Dec: the gaps
+// between sentences and between agents were too long).
+let lastPlayed = false;
 const CLIP_HOST = 'https://cdn.jsdelivr.net/gh/IkechukwuObi/threat-city-africa@';
 
 /** Fetch the list of pre-made clips once a visit (and again after ten minutes). */
@@ -258,7 +262,9 @@ function speakOne(cue: Cue, mine: number, begin: () => void, onEnd: () => void) 
           gaveUp = true;
           report(`Voice check: a ${who} line took too long to make on this device`);
           device(line, voice, mine, onStart, finish);
-        }, loading ? 120000 : 30000);
+        // A line with no recorded clip waits a few seconds for the voice model, then the reader moves on,
+        // instead of sitting silent for two minutes (Ike, 23 Dec: cases seemed not to be narrated).
+        }, loading ? 6000 : 15000);
     // Show the caption while the line is made, if it is not ready at once.
     const early = window.setTimeout(() => mine === run && onStart(), premade[0] || isMade(parts[0], who) ? 1500 : 600);
     let k = 0;
@@ -308,7 +314,7 @@ function speakOne(cue: Cue, mine: number, begin: () => void, onEnd: () => void) 
           onStart();
           clearTimeout(guard);
           guard = window.setTimeout(finish, lineBudgetMs(part) + 30000);
-          a.play().catch(() => (i === 0 ? device(line, voice, mine, onStart, finish) : finish()));
+          a.play().then(() => { lastPlayed = true; }).catch(() => (i === 0 ? device(line, voice, mine, onStart, finish) : finish()));
         })
         .catch(() => {
           clearTimeout(wait);
@@ -400,6 +406,7 @@ export function speakLines(
       let shown = Date.now();
       const words = cueText(cue).split(/\s+/).length;
       const hold = Math.max(1800, words * 330);
+      lastPlayed = false;
       speakOne(
         cue,
         mine,
@@ -407,7 +414,7 @@ export function speakLines(
           shown = Date.now();
           onLine(cueText(cue), cueVoice(cue), cueAgent(cue), cue);
         },
-        () => setTimeout(next, Math.max(260, hold - (Date.now() - shown))),
+        () => setTimeout(next, lastPlayed ? 120 : Math.max(260, hold - (Date.now() - shown))),
       );
     };
     next();

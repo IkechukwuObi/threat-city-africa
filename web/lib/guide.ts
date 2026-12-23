@@ -151,6 +151,10 @@ export const TOUR_LINES: { id: string; text: string }[] = [
   { id: "health-feeds", text: "This is the health strip. First, the feeds: how many public threat feeds answered on the last pull." },
   { id: "health-agents", text: "Next, the agents: how many of them ran on schedule." },
   { id: "health-checks", text: "And the checks: Sarah reads every line on the desk back against its source." },
+  { id: "fraud", text: "This is the fraud and corruption lane: bribery and extortion stories from South African news, kept apart from the cyber cases." },
+  { id: "convo", text: "Here the agents talk the case through, one after another, in plain words." },
+  { id: "closed", text: "Closed cases stay on record here, each with the reason it closed." },
+  { id: "end", text: "That's the whole desk. Tap me any time, or press and hold any part, and I'll explain it." },
 ];
 
 /** The intro Thandi says once a visit, the moment the desk is on screen (Ike approved it, 22 Dec).

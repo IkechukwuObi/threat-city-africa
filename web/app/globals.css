@@ -1717,3 +1717,13 @@ html[data-theme="day"] .guide-tour { outline-color: #8a5a1f !important; }
 html[data-theme="day"] .izwi-start { background: #fff4e2; color: #6e4626; border-color: #8a5a1f; }
 @keyframes izwi-start-pulse { 50% { box-shadow: 0 0 0 8px rgba(244, 185, 66, .15), 0 6px 20px rgba(0, 0, 0, .35); } }
 @media (prefers-reduced-motion: reduce) { .izwi-start { animation: none; } }
+
+/* The intro without the 3D city (reduced motion or no 3D graphics): the titles over a dark wash. */
+.intro-plain { background: radial-gradient(ellipse at 30% 40%, #3a2412 0%, #120b06 70%); }
+
+/* City view alerts in day mode (Ike, 23 Dec: "a dark black tab, I can't see anything"): the list sat on
+   a near black panel while day mode turns the text dark. */
+html[data-theme="day"] .city-alerts { background: rgba(250, 245, 236, 0.97); border-color: rgba(92, 64, 40, 0.22); }
+html[data-theme="day"] .city-alerts button { color: #3b2a1c; }
+html[data-theme="day"] .city-alerts button:hover, html[data-theme="day"] .city-alerts button.on { background: rgba(92, 64, 40, 0.1); color: #1f150c; }
+html[data-theme="day"] .city-lens-note { color: #3b2a1c; }

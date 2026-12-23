@@ -144,7 +144,10 @@ export default function Experience() {
     const q = new URLSearchParams(window.location.search).get("intro");
     const asked = q === "1";
     // ?intro=0 opens straight on the desk: Themba's screenshots use it.
-    if (ok && q !== "0" && (asked || (!calm && !seen))) setIntro(true);
+    // Every first visit gets the intro titles (Ike, 23 Dec: "I still don't get an intro"). A device
+    // with reduced motion or no 3D map gets the titles over the desk, without the flying city behind.
+    void calm;
+    if (q !== "0" && (asked || !seen)) setIntro(true);
   }, []);
   const endIntro = useCallback(() => {
     setIntro(false);
@@ -293,12 +296,12 @@ export default function Experience() {
             sources={sources}
             news={news}
             onCity={gl ? () => setView("city") : undefined}
-            onReplayIntro={gl ? () => setIntro(true) : undefined}
+            onReplayIntro={() => setIntro(true)}
           />
         </SafeBoundary>
-        {intro && gl && (
-          <div className="intro" role="dialog" aria-label="City map intro">
-            <SafeBoundary label="The city map intro">
+        {intro && (
+          <div className={`intro ${gl ? "" : "intro-plain"}`} role="dialog" aria-label="City map intro">
+            {gl && <SafeBoundary label="The city map intro">
               <CityView
                 arcs={data.arcs}
                 events={events?.events ?? []}
@@ -308,7 +311,7 @@ export default function Experience() {
                 desk={desk}
                 withDesk
               />
-            </SafeBoundary>
+            </SafeBoundary>}
             <IntroOverlay data={data} soc={soc} events={events?.events ?? []} news={news} onDone={endIntro} cityName={cityOfTheDay().name} />
           </div>
         )}

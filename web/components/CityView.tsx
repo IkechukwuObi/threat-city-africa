@@ -1,5 +1,6 @@
 "use client";
 
+import { caseScripts } from "../lib/narrate";
 import "maplibre-gl/dist/maplibre-gl.css";
 import * as maplibregl from "maplibre-gl";
 import { MapboxOverlay } from "@deck.gl/mapbox";
@@ -1864,7 +1865,13 @@ export default function CityView({
     ];
     const k = s.eventId ? (soc?.cases.find((c) => c.event_id === s.eventId) ?? null) : null;
     const chk = s.eventId ? (events.find((e) => e.id === s.eventId)?.checks ?? null) : null;
-    if (k?.thread?.length) {
+    // An open case plays exactly the story the SOC desk plays, line for line, so every line has its
+    // recorded clip (Ike, 23 Dec: tapping an alert in the city view played nothing).
+    const script = k && k.state !== "Closed" ? caseScripts((soc?.cases ?? []).filter((c) => c.state !== "Closed") as never).get(k.id) : undefined;
+    if (script?.length) {
+      cues.length = 0;
+      for (const x of script) cues.push({ text: x.text, voice: idOfName(x.agent), agent: x.agent });
+    } else if (k?.thread?.length) {
       // A case with a thread: the current brief leads, then the same lines the SOC desk shows.
       cues.length = 0;
       for (const [agent, text] of caseTeamLines(k, chk)) cues.push({ text, voice: idOfName(agent), agent });
