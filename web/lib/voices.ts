@@ -79,7 +79,6 @@ const LEXICON: [RegExp, string | ((...m: string[]) => string)][] = [
   [/\bDB-IP\b/g, "D B I P"],
   [/\bDShield\b/g, "D Shield"],
   [/\bPAN-OS\b/g, "Pan O S"],
-  [/\bCISA\b/g, "Sissa"],
   [/\bCSIRTs?\b/g, "cyber response team"],
   [/\bMITRE\b/g, "Mitre"],
   [/\bSev ([1-4])\b/g, "Severity $1"],
@@ -122,6 +121,8 @@ export const SA_LEXICON: { word: string; say: string; ipa: string }[] = [
   { word: "Palesa", say: "Pah-leh-sah", ipa: "pɑlˈɛːsˌɑː" },
   // Ike, 22 Dec: AI is the two letters "A, I", never "eye" (the lone letter A was read as "uh").
   { word: "AI", say: "Ay-eye", ipa: "ˈeɪˈaɪ" },
+  // Ike, 23 Dec: CISA is the four letters "C, I, S, A", never "Sissa".
+  { word: "CISA", say: "See-eye-ess-ay", ipa: "sˌiːˌaɪˌɛsˈeɪ" },
   // Places
   { word: "Gqeberha", say: "Gheh-beh-rha", ipa: "ɡɛbˈɛːxɑ" },
   { word: "Mopani", say: "Mopahnee", ipa: "mɔpˈɑːni" },

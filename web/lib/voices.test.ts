@@ -17,7 +17,7 @@ describe('agent voices', () => {
   it('reads the desk shorthand aloud and drops links', () => {
     const s = spoken("Apply the vendor's fix for CVE-2026-152070 as published at https://a.example/x and https://b.example/y. Case TC-20261218-069 is at L2.");
     expect(s).toBe("Apply the vendor's fix for C V E 2026, 152070. Case 69 is at Level 2.");
-    expect(spoken('The SOC lead, from CISA KEV.')).toBe('The sock lead, from Sissa K E V.');
+    expect(spoken('The SOC lead, from CISA KEV.')).toBe('The sock lead, from See-eye-ess-ay K E V.');
   });
   it('flags an open case line whose speaker has no voice', () => {
     const soc = { cases: [{ id: 'c', state: 'Triaged', thread: [{ agent: 'Thandi' }, { agent: 'Nobody' }] }] };
