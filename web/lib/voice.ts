@@ -61,6 +61,7 @@ let clips: Map<string, string> = new Map();
 let clipRef: string | null = null;
 let clipsLoading: Promise<void> | null = null;
 let introLine = '';
+let ikeClips: Map<string, string> = new Map();
 // Whether the line just finished was really heard (a clip or the voice model played), so the next line
 // can follow at once instead of waiting out the reading time of a caption (Ike, 23 Dec: the gaps
 // between sentences and between agents were too long).
@@ -72,6 +73,12 @@ let clipsAt = 0;
 export function loadClips(): Promise<void> {
   if (clipsLoading && Date.now() - clipsAt < 600000) return clipsLoading;
   clipsAt = Date.now();
+  fetch('/clips-ike/map.json')
+    .then((r) => (r.ok ? r.json() : {}))
+    .then((m: Record<string, string>) => fetch('/clips-ike/ready.json').then((r) => (r.ok ? r.json() : [])).then((have: string[]) => {
+      ikeClips = new Map(Object.entries(m).filter(([, f]) => have.includes(f)));
+    }))
+    .catch(() => undefined);
   clipsLoading = getLive<{ clips?: Record<string, string>; audio_ref?: string | null; intro_story?: string }>('/data/voice.json', 'voice.json')
     .then((v) => {
       introLine = typeof v?.intro_story === 'string' ? v.intro_story : '';
@@ -95,6 +102,10 @@ export function playableNow(text: string, who: string): boolean {
 
 /** The pre-made clip for a sentence in an agent's voice, if there is one. */
 export function clipFor(part: string, who: string): string | null {
+  // Private preview only: lines recorded in Ike's own voice (the intro and Themba) play from
+  // /clips-ike when that folder has them; everything else plays as on the live site.
+  const own = ikeClips.get(clipKey(who, part));
+  if (own) return `/clips-ike/${own}`;
   const f = clipRef ? clips.get(clipKey(who, part)) : undefined;
   if (!f) return null;
   // "site": the clips are served by the site itself, from web/public/clips.
