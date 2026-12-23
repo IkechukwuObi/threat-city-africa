@@ -282,6 +282,30 @@ Deno.serve(async (req) => {
   }
   if (!jobErrs.length) log.push({ check_name: "errors", finding: "No refresh reported an error in the last two hours", action: "None", result: "ok" });
 
+  // 5b. The A I written notes. The desk falls back to its checked template wording without a word when
+  // no model has written for a while, so a stopped model looked like a working one (Ike, 23 Dec: the
+  // A I notes had silently stopped on 14 Dec). Flag it once the newest model writing is over 6 hours old.
+  try {
+    const rows: { name: string; body: { generated_at?: string; model?: string; ai?: unknown } }[] =
+      await rest(`site_files?select=name,body&name=in.(writeups.json,desk.json)`);
+    const wu = rows.find((r) => r.name === "writeups.json")?.body;
+    const deskAi = rows.find((r) => r.name === "desk.json")?.body?.ai;
+    const at = wu?.generated_at ? Date.parse(wu.generated_at) : NaN;
+    const hours = Number.isFinite(at) ? Math.round((now() - at) / 36e5) : null;
+    const fresh = hours !== null && hours <= 6;
+    log.push({
+      check_name: "ai-notes",
+      finding: fresh
+        ? `The A I written case notes ran ${hours} h ago (${wu?.model ?? "open model"})`
+        : `The A I written case notes last ran ${hours === null ? "never" : hours >= 48 ? `${Math.round(hours / 24)} days ago` : `${hours} h ago`}${wu?.model ? ` (${wu.model})` : ""}, and the desk has ${deskAi ? "some" : "no"} model lines: every case is on its checked template wording`,
+      action: fresh ? "None" : "Flagged for a person: the model that writes the notes is not running, and a re-run here cannot start it",
+      result: fresh ? "ok" : "escalated",
+      escalated: !fresh,
+    });
+  } catch (e) {
+    log.push({ check_name: "ai-notes", finding: "Could not read when the A I notes last ran", action: "None", after_state: String(e).slice(0, 160), result: "escalated", escalated: true });
+  }
+
   // 6. The bug hunt. Reads every live file once and checks what a visitor would actually see.
   try {
     const rows: { name: string; body: unknown; updated_at: string }[] = await rest("site_files?select=name,body,updated_at");
