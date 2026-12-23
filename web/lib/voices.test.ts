@@ -93,3 +93,10 @@ describe("intro story", () => {
     expect(introStory({ cases: [] }, news, now + 2 * 864e5)).toBe("Right now, the desk is quiet, and that is good news.");
   });
 });
+
+describe("intro story title", () => {
+  it("drops the outlet a news search adds to the end of a title", () => {
+    const news = { items: [{ title: "Absa fraud warning - businesstech.co.za", outlet: "BusinessTech", published: "2026-12-23T05:00:00Z", sa: true }] };
+    expect(introStory({ cases: [] }, news, Date.parse("2026-12-23T09:00:00Z"))).toBe("Today's top story, from BusinessTech: Absa fraud warning.");
+  });
+});

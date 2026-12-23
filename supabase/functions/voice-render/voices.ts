@@ -289,7 +289,8 @@ export function introStory(soc: unknown, news: unknown, now = Date.now()): strin
     .filter((x) => x.title && x.published && now - +new Date(x.published) < 864e5)
     .sort((a, b) => Number(!!b.sa) - Number(!!a.sa) || Number(INCIDENT.test(b.title!)) - Number(INCIDENT.test(a.title!)) || +new Date(b.published!) - +new Date(a.published!));
   const top = items[0];
-  if (top) return `Today's top story, from ${top.outlet ?? "the news"}: ${top.title!.replace(/\s+/g, " ").trim().replace(/[.!]+$/, "")}.`;
+  // News search titles end in " - outlet" or " - outlet.co.za": the outlet is said already.
+  if (top) return `Today's top story, from ${top.outlet ?? "the news"}: ${top.title!.replace(/\s+/g, " ").trim().replace(/\s+-\s+[\w.&' ]+$/, "").replace(/[.!]+$/, "")}.`;
   const high = open.filter((c) => c.severity === "high").sort(newest)[0];
   if (high) return `Right now, the biggest story is ${plain(high.title)}.`;
   return "Right now, the desk is quiet, and that is good news.";
