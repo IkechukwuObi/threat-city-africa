@@ -1740,3 +1740,19 @@ html[data-theme="day"] .city-ask-next { background: rgba(250, 245, 236, .97); co
 .city-ask-next { position: absolute; left: 50%; bottom: 96px; transform: translateX(-50%); z-index: 30; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; padding: 10px 14px; border-radius: 12px; background: rgba(8, 11, 17, .92); color: #f4efe6; font-size: 14px; max-width: calc(100% - 24px); }
 .city-ask-next span { font-weight: 600; }
 html[data-theme="day"] .city-ask-next { background: rgba(250, 245, 236, .97); color: #1f150c; }
+
+/* Breaking news first (Ike, 23 Dec: the headline was cut off behind the speaker, pause and next buttons).
+   The headline gets the bar's full width, up to two lines, and the buttons sit on their own row below it. */
+.city-bar { border-radius: 18px; padding: 8px 8px 6px 12px; }
+.city-bar-row { flex-wrap: wrap; row-gap: 2px; }
+.city-bar-text { flex: 1 1 100%; min-height: 36px; }
+.city-bar-cap { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.3; }
+.city-bar.open .city-bar-cap { -webkit-line-clamp: unset; }
+.city-bar-icons { margin-left: auto; }
+@media (max-width: 760px) { .city-bar { width: calc(100% - 92px); left: 12px; bottom: 12px; } }
+@media (max-width: 760px) {
+  .city-bar-cap { -webkit-line-clamp: 3; }
+  /* The map credit sits above the taller headline bar, not on top of it. */
+  .city:not(.city-intro) .maplibregl-ctrl-bottom-right { bottom: 128px; }
+}
+@media (min-width: 761px) { .city:not(.city-intro) .maplibregl-ctrl-bottom-right { bottom: 104px; } }
