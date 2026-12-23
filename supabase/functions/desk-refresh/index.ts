@@ -259,7 +259,9 @@ export async function breachFindings(items: Item[]) {
   const out = [];
   for (const { members } of groups) {
     const outlets = [...new Set(members.map((m) => m.outlet))].sort();
-    const za = members.some((m) => m.sa || localBreach(m)), official = members.some((m) => OFFICIAL.has(m.outlet));
+    // A local outlet's report counts as South African only when no report in the group names somewhere
+    // abroad (an American arrest story was tagged South African on 23 Dec through a local outlet's copy).
+    const za = members.some((m) => m.sa) || (members.some(localBreach) && !members.some((m) => FOREIGN.test(m.title))), official = members.some((m) => OFFICIAL.has(m.outlet));
     const acc = Math.max(0, ...members.map(accounts));
     if (!(za || outlets.length >= 2 || official || acc >= 1e6)) continue;
     const lead = members.find((m) => OFFICIAL.has(m.outlet)) ?? members[0];
