@@ -263,6 +263,8 @@ export type ClipJob = { key: string; agent: string; voice: string; speed: number
 type Case = { id: string; title: string; state: string; severity?: string; thread?: { agent: string; text: string }[] };
 
 // An attack, a breach or a scam outranks other cyber news (an appointment, a report) for the intro.
+const CYBER_TOP = /\b(fraud\w*|cyber\w*|hack\w*|breach\w*|ransomware|malware|data leak\w*|leak(?:ed|s)?|phishing|exploit\w*|vulnerab\w*|scam\w*|spyware|infostealer|ddos|sim swap\w*|popia|information regulator|inforeg|stolen data|data)\b/i;
+const CRIME = /\b(killer|killed|murder\w*|rape\w*|stabb\w*|shot dead|shooting|life sentence|assault\w*)\b/i;
 const INCIDENT = /\b(breach|hack|hacked|hackers?|attack|cyberattack|ransomware|malware|leak|leaked|exploit|scam|fraud|stolen|outage|phishing)\b/i;
 type IntroCase = Case & { lane?: string; opened_at?: string; updated_at?: string };
 type NewsItem = { title?: string; outlet?: string; published?: string; sa?: boolean };
@@ -286,7 +288,8 @@ export function introStory(soc: unknown, news: unknown, now = Date.now()): strin
   const critical = open.filter((c) => c.severity === "critical").sort(newest)[0];
   if (critical) return `Right now, the biggest story is ${plain(critical.title)}.`;
   const items = ((news as { items?: NewsItem[] } | null)?.items ?? [])
-    .filter((x) => x.title && x.published && now - +new Date(x.published) < 864e5)
+    // Only a cyber story can be the top story: a murder trial that mentions fraud led the intro on 23 Dec.
+    .filter((x) => x.title && x.published && now - +new Date(x.published) < 864e5 && CYBER_TOP.test(x.title) && !CRIME.test(x.title))
     .sort((a, b) => Number(!!b.sa) - Number(!!a.sa) || Number(INCIDENT.test(b.title!)) - Number(INCIDENT.test(a.title!)) || +new Date(b.published!) - +new Date(a.published!));
   const top = items[0];
   // News search titles end in " - outlet" or " - outlet.co.za": the outlet is said already.

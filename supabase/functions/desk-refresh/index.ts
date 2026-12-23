@@ -165,7 +165,9 @@ const VULN_ONLY = /\b(exploit\w*|vulnerab\w*|flaw|cve-\d+|patch\w*|zero[- ]day|w
 // their own lane, so the cyber feed stays clean. A story that names a cyber attack stays cyber.
 const FRAUD = /\b(brib\w*|corrupt\w*|fraud\w*|kickbacks?|extort\w*|embezzl\w*|money laundering|graft|state capture|tender irregularit\w*)\b/i;
 const CYBER = /\b(cyber\w*|hack\w*|ransomware|malware|phishing|data breach|data leak|leak(?:ed|s)?|breached accounts|sim[- ]swap|account takeover|online|digital|personal (?:data|information)|customer data|passwords?)\b/i;
-const laneOf = (title: string, summary = ""): "fraud" | undefined => (FRAUD.test(title) && !CYBER.test(`${title} ${summary}`) ? "fraud" : undefined);
+// Violent crime that only mentions fraud is not a fraud and corruption story (a murder appeal led on 23 Dec).
+const VIOLENT = /\b(killer|killed|murder\w*|rape\w*|stabb\w*|shot dead|shooting|assault\w*)\b/i;
+const laneOf = (title: string, summary = ""): "fraud" | undefined => (FRAUD.test(title) && !VIOLENT.test(title) && !CYBER.test(`${title} ${summary}`) ? "fraud" : undefined);
 const isIncident = (n: Item) => {
   if (n.outlet === "Have I Been Pwned") return true;
   // A South African fraud or corruption headline comes in for its own lane.

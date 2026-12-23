@@ -76,3 +76,15 @@ describe("shared copy", () => {
     }
   });
 });
+
+import { introStory as _introStory } from "./voices";
+describe("the intro's top story is a cyber story", () => {
+  it("skips a murder trial that mentions fraud", () => {
+    const now = Date.parse("2026-12-23T14:00:00Z");
+    const news = { items: [
+      { title: "Killer of secret lover loses bid to appeal life sentence, fraud conviction", outlet: "News24", published: "2026-12-23T13:30:00Z", sa: true },
+      { title: "Ramaphosa appoints Lebogang Stroom to head InfoReg", outlet: "ITWeb", published: "2026-12-23T11:00:00Z", sa: true },
+    ] };
+    expect(_introStory({ cases: [] }, news, now)).toBe("Today's top story, from ITWeb: Ramaphosa appoints Lebogang Stroom to head InfoReg.");
+  });
+});
