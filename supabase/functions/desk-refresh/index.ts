@@ -185,7 +185,59 @@ function orgOf(title: string): string | null {
   return best.length ? best.slice(0, 4).join(" ") : null;
 }
 const tokens = (t: string) => new Set((t.toLowerCase().match(/[a-z0-9]+/g) ?? []).filter((w: string) => !STOP.has(w) && w.length > 2));
-const accounts = (n: Item) => +(n.title.match(/([\d,]+) breached accounts/)?.[1].replace(/,/g, "") ?? 0);
+// How many people a breach reaches, from the headline: "1,234 breached accounts" (Have I Been Pwned)
+// or "27.6 million records" (Ike, 23 Dec: a one-outlet story about millions of people is still a case).
+const accounts = (n: Item) => {
+  const hibp = n.title.match(/([\d,]+) breached accounts/);
+  if (hibp) return +hibp[1].replace(/,/g, "");
+  const m = n.title.match(/([\d.,]+)\s*(million|m|billion|bn)\s+(?:records|people|customers|users|accounts|individuals|patients|members|taxpayers|clients|subscribers)\b/i);
+  if (!m) return 0;
+  const v = parseFloat(m[1].replace(/,/g, ""));
+  return Number.isFinite(v) ? Math.round(v * (/^b/i.test(m[2]) ? 1e9 : 1e6)) : 0;
+};
+
+// Established outlets and official sources only (Ike, 23 Dec: no blogs or content farms). A story that
+// one feed carried can be confirmed by one of these, found by Lerato in a news search.
+const RELIABLE = new Set(["Reuters", "Associated Press", "AP News", "BBC", "BBC News", "The Guardian", "Financial Times", "Bloomberg", "The Record", "The Record from Recorded Future News", "BleepingComputer", "SecurityWeek", "The Hacker News", "TechCrunch", "The Register", "WIRED", "Wired", "CNN", "NBC News", "CBS News", "ABC News", "Nikkei Asia", "The Japan Times", "Japan Today", "DataBreaches.net", "Cybersecurity Dive", "Dark Reading", "SC Media", "Infosecurity Magazine", "Help Net Security", "CyberScoop", "News24", "TimesLIVE", "Moneyweb", "MyBroadband", "BusinessTech", "TechCentral", "Daily Maverick", "IOL", "eNCA", "SABC News", "ITWeb", "Mail & Guardian", "The Straits Times", "South China Morning Post", "Al Jazeera", "Forbes", "The Wall Street Journal", "The New York Times", "The Washington Post", "Sky News", "The Times", "The Independent"]);
+
+/** Lerato looks a one-outlet breach story up in the news: other established outlets that carry the
+ * same story in the last week join it as reports, each with its own link. Searches at most a few
+ * stories a run, so the refresh stays quick. */
+async function corroborate(items: Item[], now: Date): Promise<Item[]> {
+  const single = new Map<string, Item[]>();
+  for (const n of items.filter(isIncident)) {
+    const org = orgOf(n.title);
+    if (!org || n.sa) continue;
+    const k = org.toLowerCase();
+    single.set(k, [...(single.get(k) ?? []), n]);
+  }
+  const extra: Item[] = [];
+  let looked = 0;
+  for (const [k, ms] of single) {
+    if (looked >= 4 || new Set(ms.map((m) => m.outlet)).size >= 2 || !LEAK.test(ms[0].title) && !BREACH.test(ms[0].title)) continue;
+    looked++;
+    try {
+      const q = encodeURIComponent(`"${orgOf(ms[0].title)}" (breach OR hack OR cyberattack OR ransomware OR leak)`);
+      const xml = await get(`https://news.google.com/rss/search?q=${q}&hl=en&gl=US&ceid=US:en`);
+      const lead = tokens(ms[0].title);
+      for (const b of (xml.match(/<item[\s>][\s\S]*?<\/item>/gi) ?? []).slice(0, 15)) {
+        const source = text(tag(b, "source"));
+        const link = text(tag(b, "link"));
+        const raw = tag(b, "pubDate");
+        const title = text(tag(b, "title")).replace(new RegExp(`\\s+-\\s+${source.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`), "");
+        if (!RELIABLE.has(source) || ms.some((m) => m.outlet === source) || !/^https:\/\//.test(link) || !raw) continue;
+        const when = new Date(text(raw));
+        if (isNaN(+when) || +now - +when > 7 * 864e5) continue;
+        const shared = [...tokens(title)].filter((t) => lead.has(t)).length;
+        if (!title.toLowerCase().includes(k) && shared < 2) continue;
+        if (!BREACH.test(title) && !LEAK.test(title)) continue;
+        extra.push({ id: "news-" + (await sha1(link)).slice(0, 10), title, summary: "", outlet: source, url: link, published: when.toISOString(), sa_confidence: "none", sa: false, official: false, topic: "Data breach", via: "Lerato's news search" });
+        if (extra.filter((x) => orgOf(x.title)?.toLowerCase() === k || x.title.toLowerCase().includes(k)).length >= 2) break;
+      }
+    } catch { /* a search that fails leaves the story as it was */ }
+  }
+  return extra;
+}
 
 async function breachFindings(items: Item[]) {
   const groups: { key: string | null; toks: Set<string>; members: Item[] }[] = [];
@@ -525,7 +577,8 @@ async function main(req: Request): Promise<Response> {
   const inc = trackIncidents((prevInc?.incidents ?? []) as Incident[], uniq, now);
   // The accuracy scoreboard: Lerato's South Africa tag against the labelled real headlines.
   const sb = scoreboard(now);
-  const found = await breachFindings(uniq);
+  // Lerato confirms one-outlet breach stories from other established outlets before the desk decides.
+  const found = await breachFindings([...uniq, ...(await corroborate(uniq, now))]);
   const ev = events ?? { events: [], headline: [] };
   ev.events = [...(ev.events ?? []).filter((e: any) => e.kind !== "breach"), ...found].sort((a: any, b: any) => b.score - a.score);
   const lead = found.filter((e) => e.iso2 === "ZA" && !e.lane).slice(0, 2).map((e) => e.id);

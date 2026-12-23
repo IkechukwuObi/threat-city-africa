@@ -91,9 +91,12 @@ Deno.serve(async (req) => {
   const noisyKinds = new Map<string, number>();
   for (const c of closed.filter((c) => Date.parse(c.closed_at) >= now - 7 * day && /noise/i.test(c.reason ?? ""))) noisyKinds.set(kindOf(c.title), (noisyKinds.get(kindOf(c.title)) ?? 0) + 1);
   const noisy = [...noisyKinds].sort((a, b) => b[1] - a[1])[0];
-  const items = ((sources?.groups ?? []) as { name: string; items: { name: string; status: string }[] }[]).flatMap((g) => g.items ?? []);
+  const items = ((sources?.groups ?? []) as { name: string; items: { name: string; status: string }[] }[]).flatMap((g) => g.items ?? [])
+    // Planned sources are not connected yet, so they never count as answering (Ike, 23 Dec: the
+    // standup said 27 answered when 24 are live).
+    .filter((i) => i.status !== "planned");
   const down = items.filter((i) => i.status === "failing" || i.status === "degraded");
-  lines.push({ agent: "Tumelo", item: "Noisy sources", text: `${down.length ? `${down.map((d) => d.name).join(", ")} ${down.length === 1 ? "is" : "are"} not answering cleanly.` : `All ${n(items.length)} sources answered.`} ${noisy ? `The noisiest kind this week is ${noisy[0].toLowerCase()}: ${plural(noisy[1], "case")} closed as noise.` : "No kind of case was closed as noise more than once this week."}` });
+  lines.push({ agent: "Tumelo", item: "Noisy sources", text: `${down.length ? `${down.map((d) => d.name).join(", ")} ${down.length === 1 ? "is" : "are"} not answering cleanly.` : `All ${n(items.length)} live sources answered.`} ${noisy ? `The noisiest kind this week is ${noisy[0].toLowerCase()}: ${plural(noisy[1], "case")} closed as noise.` : "No kind of case was closed as noise more than once this week."}` });
 
   // 4. Rule tweaks (Kagiso owns the scores): proposed only, each small and reversible.
   if (noisy && noisy[1] >= 3) proposals.push({ at, by: "Kagiso", kind: "tweak", text: `Group ${noisy[0].toLowerCase()} into one background row instead of a case each time`, why: `${n(noisy[1])} of these closed as noise this week`, size: "small, reversible", status: "proposed" });

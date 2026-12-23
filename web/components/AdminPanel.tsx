@@ -4,6 +4,7 @@ import Logo from './Logo';
 import { useCallback, useEffect, useState } from 'react';
 import SourcesPanel, { SOURCES_CSS } from './SourcesPanel';
 import VoiceTest from './VoiceTest';
+import CaseVoices from './CaseVoices';
 import type { Sources } from '../lib/types';
 
 const URL_ = 'https://zrzcjwnqibgowgodeimx.supabase.co';
@@ -381,6 +382,7 @@ export default function AdminPanel({ onBack }: { onBack?: () => void } = {}) {
           </details>
         </section>
       )}
+      {verified && <div className="adm-card"><CaseVoices /></div>}
       {verified && <div className="adm-card"><VoiceTest /></div>}
       {verified && desk && (
         <section className="adm-card" aria-label="Help desk">
