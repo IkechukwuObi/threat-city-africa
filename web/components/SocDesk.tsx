@@ -724,29 +724,43 @@ export default function SocDesk({
   const combos = useMemo(() => assignCombos(open as never), [open]);
   const scriptOf = (c: SocCase) =>
     caseScript(c as never, combos.get(c.id)).map((x) => ({ text: x.text, voice: keyOf(x.agent), agent: x.agent }));
+  // Each case is read on its own (Ike, 23 Dec: "only read the case I'm asking to be read ... without
+  // approval, don't read the next case"). At the end Thandi asks, on screen and in one short line,
+  // whether to read the next one, and the reader moves on only when the listener taps yes.
+  const [askNext, setAskNext] = useState<string | null>(null);
+  const nextAfter = (id: string) => {
+    const list = openRef.current;
+    const at = list.findIndex((x) => x.id === id);
+    return list.slice(at + 1).find((x) => (x.thread ?? []).length);
+  };
   const readCase = (c: SocCase, first: boolean) => {
     const cues = scriptOf(c);
     // Moving on to the next case, Thandi says which case it is.
     if (!first) cues.unshift({ text: `Next, case ${c.id}.`, voice: "anchor", agent: "Thandi" });
+    setAskNext(null);
     setPlaying(true);
     speakLines(
       cues,
       () => setLine(null),
       () => {
         setLine(null);
-        const list = openRef.current;
-        const at = list.findIndex((x) => x.id === c.id);
-        const next = keepReading.current ? list.slice(at + 1).find((x) => (x.thread ?? []).length) : undefined;
-        if (!next) {
-          keepReading.current = false;
-          setPlaying(false);
-          return;
-        }
-        advancing.current = next.id;
-        setPick(next.id);
-        readCase(next, false);
+        setPlaying(false);
+        const next = c.state !== "Closed" ? nextAfter(c.id) : undefined;
+        if (!next) return;
+        setAskNext(next.id);
+        speakLines([{ text: "Shall I read the next case?", voice: "anchor", agent: "Thandi" }], () => undefined, () => undefined);
       },
     );
+  };
+  const readNext = () => {
+    const id = askNext;
+    setAskNext(null);
+    const next = openRef.current.find((x) => x.id === id);
+    if (!next) return;
+    unlockSpeech();
+    advancing.current = next.id;
+    setPick(next.id);
+    readCase(next, false);
   };
   const hear = () => {
     if (playing) {
@@ -758,7 +772,6 @@ export default function SocDesk({
     }
     if (!kase) return;
     unlockSpeech();
-    keepReading.current = kase.state !== "Closed";
     readCase(kase, true);
   };
   useEffect(() => {
@@ -768,6 +781,7 @@ export default function SocDesk({
       return;
     }
     keepReading.current = false;
+    setAskNext(null);
     // Only stop a case that is being read: never cut Thandi off while she welcomes you or explains the page.
     if (playingRef.current) stopSpeaking();
     setPlaying(false);
@@ -1236,6 +1250,13 @@ export default function SocDesk({
                 >
                   {playing ? "Stop reading" : "Hear the case story"}
                 </button>
+                {askNext && !playing && (
+                  <p className="sd-ask-next" role="group" aria-label="Read the next case?">
+                    <span>Read the next case?</span>
+                    <button type="button" className="btn btn-primary" onClick={readNext}>Yes, read it</button>
+                    <button type="button" className="btn btn-ghost" onClick={() => { setAskNext(null); stopSpeaking(); }}>No thanks</button>
+                  </p>
+                )}
               </div>
               <CaseFile kase={kase} today={today} />
               {logFrom > 0 && (

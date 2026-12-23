@@ -262,9 +262,10 @@ function speakOne(cue: Cue, mine: number, begin: () => void, onEnd: () => void) 
           gaveUp = true;
           report(`Voice check: a ${who} line took too long to make on this device`);
           device(line, voice, mine, onStart, finish);
-        // A line with no recorded clip waits a few seconds for the voice model, then the reader moves on,
-        // instead of sitting silent for two minutes (Ike, 23 Dec: cases seemed not to be narrated).
-        }, loading ? 6000 : 15000);
+        // A line with no recorded clip waits for the voice model to finish loading on this device (a
+        // phone can take a minute the first time), so the line is spoken late rather than skipped. A
+        // 6 second wait (23 Dec) skipped every unrecorded line on phones, and cases went silent.
+        }, loading ? 90000 : 30000);
     // Show the caption while the line is made, if it is not ready at once.
     const early = window.setTimeout(() => mine === run && onStart(), premade[0] || isMade(parts[0], who) ? 1500 : 600);
     let k = 0;

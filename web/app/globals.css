@@ -1681,12 +1681,15 @@ body:has(.intro-titles) .izwi-mute { display: none; }
   .sd-actions a.btn-ghost { display: none; }
   .sd-actions { margin-left: 0; width: 100%; }
   .sd-actions .btn-primary { flex: 1 1 100%; width: 100%; }
-  .socdesk .sd-head { justify-content: center; text-align: center; padding-right: 0; }
+  /* Left aligned (Ike, 23 Dec: "move it to the left, merge it nicely with the hamburger"): the title
+     sits on the menu button's row, starting at the page edge, and stops short of the button. */
+  .socdesk .sd-head { justify-content: flex-start; text-align: left; padding-right: 0; }
   .sd-brand { width: 100%; }
-  .sd-brand h1.sd-title, .sd-brand > p:first-of-type { padding: 0 44px; }
-  .sd-brand h1.sd-title { display: flex; justify-content: center; align-items: center; gap: 8px; font-size: 23px; white-space: nowrap; }
-  .sd-live { justify-content: center; }
-  .intro-card { text-align: center; }
+  .sd-brand h1.sd-title { padding: 0 56px 0 0; min-height: 44px; margin-top: 0; }
+  .sd-brand > p:first-of-type { padding: 0 56px 0 0; }
+  .sd-brand h1.sd-title { display: flex; justify-content: flex-start; align-items: center; gap: 8px; font-size: 23px; white-space: nowrap; }
+  .sd-live { justify-content: flex-start; }
+  .intro-card { text-align: left; }
   .intro-list li { border-left: 0; padding-left: 0; }
 }
 @media (max-width: 380px) {
@@ -1727,3 +1730,13 @@ html[data-theme="day"] .city-alerts { background: rgba(250, 245, 236, 0.97); bor
 html[data-theme="day"] .city-alerts button { color: #3b2a1c; }
 html[data-theme="day"] .city-alerts button:hover, html[data-theme="day"] .city-alerts button.on { background: rgba(92, 64, 40, 0.1); color: #1f150c; }
 html[data-theme="day"] .city-lens-note { color: #3b2a1c; }
+
+/* After a case is read, Thandi asks before reading the next one (Ike, 23 Dec). */
+.sd-ask-next { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0 0; font-size: 14px; }
+.sd-ask-next span { font-weight: 600; margin-right: 4px; }
+.city-ask-next { position: absolute; left: 50%; bottom: 96px; transform: translateX(-50%); z-index: 30; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; padding: 10px 14px; border-radius: 12px; background: rgba(8, 11, 17, .92); color: #f4efe6; font-size: 14px; max-width: calc(100% - 24px); }
+.city-ask-next span { font-weight: 600; }
+html[data-theme="day"] .city-ask-next { background: rgba(250, 245, 236, .97); color: #1f150c; }
+.city-ask-next { position: absolute; left: 50%; bottom: 96px; transform: translateX(-50%); z-index: 30; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; padding: 10px 14px; border-radius: 12px; background: rgba(8, 11, 17, .92); color: #f4efe6; font-size: 14px; max-width: calc(100% - 24px); }
+.city-ask-next span { font-weight: 600; }
+html[data-theme="day"] .city-ask-next { background: rgba(250, 245, 236, .97); color: #1f150c; }

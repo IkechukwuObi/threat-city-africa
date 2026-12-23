@@ -662,6 +662,7 @@ export default function CityView({
   const [alertsPaused, setAlertsPaused] = useState(false);
 
   const [listen, setListen] = useState(false);
+  const [askCity, setAskCity] = useState(false);
   const [still, setStill] = useState(false);
   // The bottom bar stays one slim line; a tap on the headline opens the details and the rest of the controls.
   const [barOpen, setBarOpen] = useState(false);
@@ -1375,23 +1376,18 @@ export default function CityView({
         agent: "Johan",
       },
     ];
-    const mine = speakLines(
-      beats,
-      () => undefined,
-      () => {
-        if (run.current !== mine) return;
-        if (playing && !focus && !brief)
-          window.setTimeout(
-            () => setFi((i) => (i + 1) % Math.max(1, shots.length)),
-            1200,
-          );
-      },
-    );
+    // One alert at a time (Ike, 23 Dec: "without approval, don't read the next case"): at the end Thandi
+    // asks whether to read the next alert, and the reel moves on only when the listener taps yes.
+    setAskCity(false);
+    const ask = () => {
+      if (run.current !== mine || focus || brief || shots.length < 2) return;
+      setAskCity(true);
+      speakLines([{ text: "Shall I read the next alert?", voice: "anchor", agent: "Thandi" }], () => undefined, () => undefined);
+    };
+    const mine = speakLines(beats, () => undefined, ask);
     run.current = mine;
-    // Some browsers never fire the end of speech; move on anyway so the briefing cannot stall.
-    const guard = window.setTimeout(() => {
-      if (run.current === mine && playing && !focus && !brief) setFi((i) => (i + 1) % Math.max(1, shots.length));
-    }, 45000);
+    // Some browsers never fire the end of speech: ask anyway, so the briefing cannot stall.
+    const guard = window.setTimeout(ask, 45000);
     return () => {
       clearTimeout(guard);
       stopSpeaking(mine);
@@ -2239,6 +2235,13 @@ export default function CityView({
       </div>
       </div>
 
+      {listen && askCity && (
+        <div className="city-ask-next" role="group" aria-label="Read the next alert?">
+          <span>Read the next alert?</span>
+          <button type="button" className="btn btn-primary" onClick={() => { setAskCity(false); setFi((i) => (i + 1) % Math.max(1, shots.length)); }}>Yes, next alert</button>
+          <button type="button" className="btn btn-ghost" onClick={() => { setAskCity(false); setListen(false); stopSpeaking(); }}>No thanks</button>
+        </div>
+      )}
       {(shots.length > 1 || lens) && !brief && (
         <div className={`city-alerts-drawer ${alertsOpen ? "open" : ""}`}>
           {alertsOpen && lens && (
