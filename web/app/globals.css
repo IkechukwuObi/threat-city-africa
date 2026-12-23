@@ -1711,3 +1711,9 @@ html[data-theme="day"] .guide-tour { outline-color: #8a5a1f !important; }
   .sd-queue > h2 { position: sticky; top: -16px; z-index: 1; background: var(--solid); padding: 16px 0 6px; margin-top: -16px; }
   .sd-convo > ol { max-height: 460px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding-right: 6px; }
 }
+
+/* First visit (Ike, 23 Dec): browsers stay silent until a tap, so a clear button invites it. */
+.izwi-start { position: fixed; right: 78px; bottom: 22px; z-index: 70; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 18px; border-radius: 999px; border: 1px solid rgba(244, 185, 66, .7); background: #2a1a0c; color: #ffd27a; font-weight: 600; font-size: 15px; cursor: pointer; box-shadow: 0 6px 20px rgba(0, 0, 0, .35); animation: izwi-start-pulse 1.8s ease-in-out infinite; }
+html[data-theme="day"] .izwi-start { background: #fff4e2; color: #6e4626; border-color: #8a5a1f; }
+@keyframes izwi-start-pulse { 50% { box-shadow: 0 0 0 8px rgba(244, 185, 66, .15), 0 6px 20px rgba(0, 0, 0, .35); } }
+@media (prefers-reduced-motion: reduce) { .izwi-start { animation: none; } }

@@ -188,6 +188,19 @@ export default function Guide() {
   const speakingRef = useRef<string | null>(null);
   speakingRef.current = speaking;
   const heard = useRef<Record<string, number>>({});
+  // Browsers play no sound until the visitor taps once. Until then, a first-time visitor on the desk
+  // sees a clear "Hear the intro" button, so the intro is never missed (Ike, 23 Dec).
+  const [needTap, setNeedTap] = useState(false);
+  useEffect(() => {
+    const look = () => {
+      let done = false;
+      try { done = sessionStorage.getItem("tc-welcome") === "1"; } catch { /* */ }
+      setNeedTap(!done && !speechUnlocked() && !!document.querySelector(".socdesk") && !document.querySelector(".intro-titles"));
+    };
+    look();
+    const id = window.setInterval(look, 700);
+    return () => window.clearInterval(id);
+  }, []);
 
   useEffect(() => {
     const q = window.matchMedia("(min-width: 1000px) and (pointer: fine)");
@@ -560,6 +573,11 @@ export default function Guide() {
       {about && (
         <button type="button" className="izwi-mute" onClick={mute} aria-label={`Mute Thandi on ${about.label.toLowerCase()} only`}>
           Mute this part
+        </button>
+      )}
+      {needTap && (
+        <button type="button" className="izwi-start" onClick={() => { unlockSpeech(); setNeedTap(false); }}>
+          <span aria-hidden>&#9654;</span> Hear the intro
         </button>
       )}
       <button
