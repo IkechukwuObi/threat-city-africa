@@ -58,7 +58,7 @@ const FEEDS: Feed[] = [
   ["Have I Been Pwned", "https://feeds.feedburner.com/HaveIBeenPwnedLatestBreaches", "world", false, 24 * 14],
 ];
 const SECURITY = /\b(cyber\w*|hack\w*|ransomware|malware|breach\w*|data leak\w*|leak\w*|phishing|scam\w*|fraud\w*|vulnerab\w*|exploit\w*|zero[- ]day|ddos|spyware|infostealer\w*|botnet\w*|popia|information regulator|csirt|cert|patch\w*|compromis\w*|stolen data|identity theft|sim swap\w*|extortion|hijack\w*|remote access|rat attacks?|banking app|one time pin|otp|privacy|paia|enforcement notice)\b/i;
-const SA = /\b(south afric\w*|mzansi|johannesburg|joburg|cape town|durban|pretoria|tshwane|gauteng|western cape|kwazulu|sars|sassa|eskom|transnet|telkom|vodacom|mtn|cell c|capitec|absa|fnb|standard bank|nedbank|discovery bank|discovery health|popia|information regulator|sabric|sarb|south african reserve bank|home affairs|ekurhuleni|nelson mandela bay|old mutual|sanlam|momentum (?:group|metropolitan|health|insure)|liberty (?:group|holdings|life)|santam|hollard|outsurance|rand mutual|mip holdings|african bank|tymebank|investec|shoprite|pick n pay|woolworths sa|takealot|mweb|afrihost|prasa|metrorail|gautrain|sita|csir|sabc|saps|npa|nhls|dirco|sahpra|city of (?:joburg|tshwane|ekurhuleni)|mangaung|buffalo city|polokwane|limpopo|mpumalanga|free state|north west province|eastern cape|northern cape|co\.za)\b/i;
+const SA = /\b(south afric\w*|mzansi|johannesburg|joburg|cape town|durban|pretoria|tshwane|gauteng|western cape|kwazulu|sars|sassa|eskom|transnet|telkom|vodacom|mtn|cell c|capitec|absa|fnb|standard bank|nedbank|discovery bank|discovery health|popia|information regulator|sabric|sarb|south african reserve bank|home affairs|ekurhuleni|nelson mandela bay|old mutual|sanlam|momentum (?:group|metropolitan|health|insure)|liberty (?:group|holdings|life)|santam|hollard|outsurance|rand mutual|mip holdings|african bank|tymebank|investec|shoprite|pick n pay|woolworths sa|takealot|mweb|afrihost|prasa|metrorail|gautrain|sita|csir|sabc|saps|npa|nhls|dirco|sahpra|city of (?:joburg|tshwane|ekurhuleni)|mangaung|buffalo city|polokwane|limpopo|mpumalanga|free state|north west province|eastern cape|northern cape|sasol|mr price|curro|dis-chem|clicks|multichoice|dstv|showmax|city power|rand water|joburg water|johannesburg water|netcare|life healthcare|mediclinic|stats sa|statistics south africa|iitpsa|nsfas|gems|government employees medical|dept of|department of (?:health|home affairs|justice|education|labour|employment)|co\.za)\b/i;
 const MAX_ITEMS = 14;
 
 type Item = {
@@ -84,7 +84,13 @@ async function sha1(s: string): Promise<string> {
   const b = await crypto.subtle.digest("SHA-1", new TextEncoder().encode(s));
   return [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
 }
-function saConf(origin: string, blob: string): string {
+// A story from a South African outlet is about South Africa unless its headline names somewhere or
+// someone abroad (Ike, 23 Dec: Sasol, Mr Price, Curro and a managing agents breach were all held back as
+// "foreign" because their names were not on the fixed list above, so they waited for a second outlet).
+const FOREIGN = /\b(united states|u\.s\.|us|usa|america\w*|uk|britain|british|england|english|europe\w*|eu|china|chinese|russia\w*|india\w*|australia\w*|canada|canadian|japan\w*|korea\w*|iran\w*|israel\w*|ukrain\w*|poland|polish|german\w*|france|french|swiss|switzerland|nigeria\w*|kenya\w*|ghana\w*|egypt\w*|zimbabwe\w*|namibia\w*|botswana\w*|worldwide|microsoft|google|apple|meta|amazon|nvidia|ivanti|oracle|cisco|fortinet|openai|tesla|x\.com|whatsapp|facebook|instagram|tiktok|telegram|crypto exchange|coinbase|binance|singapore|android|iphone|ios|samsung|chrome|windows|linux|kaspersky|global|international)\b/i;
+// A breach headline from a South African outlet that names no place or company abroad.
+const localBreach = (m: Item) => m.sa_confidence === "medium" && !FOREIGN.test(m.title);
+export function saConf(origin: string, blob: string): string {
   if (origin === "official") return "certain";
   if (SA.test(blob)) return origin === "local" ? "certain" : "high";
   return origin === "local" ? "medium" : "low";
@@ -148,7 +154,7 @@ async function sanren(now: Date): Promise<Item[]> {
 }
 
 // ---------- breaches.py ----------
-const BREACH = /\b(data breach|breach(?:ed|es)?|data leak|leak(?:ed|s)?|ransomware|cyber ?-?attack(?:s|ed)?|hacked|compromised|exposed (?:data|records|customer)|stolen data|extortion|cyber incident|security incident|breached accounts|systems? (?:down|offline))\b/i;
+const BREACH = /\b(hackers?|steal(?:s|ing)?|stole|data breach|breach(?:ed|es)?|data leak|leak(?:ed|s)?|ransomware|cyber ?-?attack(?:s|ed)?|hacked|compromised|exposed (?:data|records|customer)|stolen data|extortion|cyber incident|security incident|breached accounts|systems? (?:down|offline))\b/i;
 const NOT_INCIDENT = /\b(how to|tips|what is|explained|webinar|podcast|breach of contract|opinion|guide to|lessons from|sponsored|partner content|is your)\b|\?$/i;
 const OFFICIAL = new Set(["Information Regulator", "SABRIC", "SANReN CSIRT", "SA Government"]);
 const STOP = new Set(`a an the and or of in on at to for from with by after as into over amid via new news south africa african sa global world report reports reported says said confirms confirmed hit hits hackers hacker breach breaches data leak leaks ransomware attack attacks cyber cyberattack incident security millions million thousands customers users accounts records exposed stolen alleged probe police government department minister city hospital bank banks company group firm us uk eu china russia north korea iran chinese russian microsoft windows google apple linux android ios chrome monday tuesday wednesday thursday friday saturday sunday january february march april may june july august september october november december top big major largest biggest`.split(/\s+/));
@@ -239,7 +245,7 @@ async function corroborate(items: Item[], now: Date): Promise<Item[]> {
   return extra;
 }
 
-async function breachFindings(items: Item[]) {
+export async function breachFindings(items: Item[]) {
   const groups: { key: string | null; toks: Set<string>; members: Item[] }[] = [];
   for (const n of [...items].filter(isIncident).sort((a, b) => a.published.localeCompare(b.published))) {
     const org = orgOf(n.title), key = org ? org.toLowerCase() : null, toks = tokens(n.title);
@@ -253,7 +259,7 @@ async function breachFindings(items: Item[]) {
   const out = [];
   for (const { members } of groups) {
     const outlets = [...new Set(members.map((m) => m.outlet))].sort();
-    const za = members.some((m) => m.sa), official = members.some((m) => OFFICIAL.has(m.outlet));
+    const za = members.some((m) => m.sa || localBreach(m)), official = members.some((m) => OFFICIAL.has(m.outlet));
     const acc = Math.max(0, ...members.map(accounts));
     if (!(za || outlets.length >= 2 || official || acc >= 1e6)) continue;
     const lead = members.find((m) => OFFICIAL.has(m.outlet)) ?? members[0];
