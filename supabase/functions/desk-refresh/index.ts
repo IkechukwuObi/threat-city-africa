@@ -84,16 +84,17 @@ async function sha1(s: string): Promise<string> {
   const b = await crypto.subtle.digest("SHA-1", new TextEncoder().encode(s));
   return [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
 }
-// A story from a South African outlet is about South Africa unless its headline names somewhere or
-// someone abroad (Ike, 23 Dec: Sasol, Mr Price, Curro and a managing agents breach were all held back as
-// "foreign" because their names were not on the fixed list above, so they waited for a second outlet).
+// A story from a South African outlet is about South Africa unless its headline or summary names
+// somewhere or someone abroad. The story's own link is never read for this: every local outlet's link
+// ends in co.za, which tagged Poland, Nvidia and HMRC stories as South African (Ike, 23 Dec), while
+// Sasol, Mr Price and Curro stories only counted when a fixed list happened to name them.
 const FOREIGN = /\b(united states|u\.s\.|us|usa|america\w*|uk|britain|british|england|english|europe\w*|eu|china|chinese|russia\w*|india\w*|australia\w*|canada|canadian|japan\w*|korea\w*|iran\w*|israel\w*|ukrain\w*|poland|polish|german\w*|france|french|swiss|switzerland|nigeria\w*|kenya\w*|ghana\w*|egypt\w*|zimbabwe\w*|namibia\w*|botswana\w*|worldwide|microsoft|google|apple|meta|amazon|nvidia|ivanti|oracle|cisco|fortinet|openai|tesla|x\.com|whatsapp|facebook|instagram|tiktok|telegram|crypto exchange|coinbase|binance|singapore|android|iphone|ios|samsung|chrome|windows|linux|kaspersky|global|international)\b/i;
-// A breach headline from a South African outlet that names no place or company abroad.
-const localBreach = (m: Item) => m.sa_confidence === "medium" && !FOREIGN.test(m.title);
 export function saConf(origin: string, blob: string): string {
+  const text = blob.replace(/https?:\/\/\S+/g, " ");
   if (origin === "official") return "certain";
-  if (SA.test(blob)) return origin === "local" ? "certain" : "high";
-  return origin === "local" ? "medium" : "low";
+  if (SA.test(text)) return origin === "local" ? "certain" : "high";
+  if (origin === "local") return FOREIGN.test(text) ? "low" : "high";
+  return "low";
 }
 function topicOf(blob: string): string {
   const T: [string, RegExp][] = [["Ransomware", /ransomware|extortion/i], ["Data breach", /breach|leak|stolen data|exposed/i], ["Scam and fraud", /scam|fraud|phishing|sim swap|identity theft/i], ["Vulnerability", /vulnerab|exploit|zero[- ]day|patch|cve-/i], ["Malware", /malware|spyware|infostealer|botnet|trojan/i]];
@@ -259,9 +260,10 @@ export async function breachFindings(items: Item[]) {
   const out = [];
   for (const { members } of groups) {
     const outlets = [...new Set(members.map((m) => m.outlet))].sort();
-    // A local outlet's report counts as South African only when no report in the group names somewhere
-    // abroad (an American arrest story was tagged South African on 23 Dec through a local outlet's copy).
-    const za = members.some((m) => m.sa) || (members.some(localBreach) && !members.some((m) => FOREIGN.test(m.title))), official = members.some((m) => OFFICIAL.has(m.outlet));
+    // A group is South African when a report in it is, unless no report names South Africa outright and
+    // one names somewhere abroad (an American arrest story was tagged South African on 23 Dec through a
+    // local outlet's copy).
+    const za = members.some((m) => m.sa) && (members.some((m) => SA.test(`${m.title} ${m.summary}`)) || !members.some((m) => FOREIGN.test(`${m.title} ${m.summary}`))), official = members.some((m) => OFFICIAL.has(m.outlet));
     const acc = Math.max(0, ...members.map(accounts));
     if (!(za || outlets.length >= 2 || official || acc >= 1e6)) continue;
     const lead = members.find((m) => OFFICIAL.has(m.outlet)) ?? members[0];

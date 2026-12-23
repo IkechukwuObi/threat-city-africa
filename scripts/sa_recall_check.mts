@@ -1,4 +1,4 @@
-// SA recall check (23 Dec): real South African cyber headlines from Dec 2026 must each open a South African case on the first report, and world stories must stay world. Run: MOD=supabase/functions/desk-refresh/index.ts npx tsx scripts/sa_recall_check.mts
+// SA recall check (23 Dec): real South African cyber headlines from Dec 2026 must each open a South African case on the first report, and world stories carried by SA outlets must stay world. Run: MOD=supabase/functions/desk-refresh/index.ts npx tsx scripts/sa_recall_check.mts
 (globalThis as any).Deno = { env: { get: (k: string) => (k === "SUPABASE_SECRET_KEYS" ? "{}" : "x") }, serve: () => {} };
 const mod = await import(process.env.MOD!);
 const truth: [string, string][] = [
@@ -25,8 +25,9 @@ const world: [string, string][] = [
 ];
 const mk = ([outlet, title]: [string, string], i: number) => {
   const local = !["BleepingComputer"].includes(outlet);
-  const conf = mod.saConf(local ? "local" : "world", title);
-  return { id: "t" + i, title, summary: "", outlet, url: "https://example.org/" + i, published: new Date(Date.now() - i * 6e5).toISOString(), sa_confidence: conf, sa: conf === "certain" || conf === "high", official: false, topic: "Cyber" };
+  const url = (local ? "https://" + outlet.toLowerCase().replace(/ /g, "") + ".co.za/news/" : "https://example.org/") + i;
+  const conf = mod.saConf(local ? "local" : "world", `${title} ${url}`);
+  return { id: "t" + i, title, summary: "", outlet, url, published: new Date(Date.now() - i * 6e5).toISOString(), sa_confidence: conf, sa: conf === "certain" || conf === "high", official: false, topic: "Cyber" };
 };
 let hit = 0;
 for (const [i, t] of truth.entries()) {
