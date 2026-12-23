@@ -236,7 +236,28 @@ export function caseScript(c: ScriptCase, combo?: number): Cue[] {
   const out: Cue[] = [{ agent: "Thandi", text: OPEN[k][o](c) }];
   for (const p of ORDERS[ord]) out.push(...parts[p]);
   out.push({ agent: "Thandi", text: BIZ[k][b](c) });
-  return out.filter((x) => x.text && !/undefined|null/.test(x.text));
+  return handOffs(out.filter((x) => x.text && !/undefined|null/.test(x.text)), c.id);
+}
+
+// The agents talk to each other (Ike, 23 Dec: "they should name each other, like 'Hey, Thandi, thank you
+// for that'"). Natural, not on every line: at most two hand-offs a case, never on two lines in a row, and
+// never one agent naming itself. Which lines get one, and the words, follow from the case id.
+const THANKS = [(p: string) => `Thanks, ${p}.`, (p: string) => `Good, ${p}.`, (p: string) => `Right, ${p}.`, (p: string) => `Thank you, ${p}.`];
+const OVER = [(n: string) => `${n}, over to you.`, (n: string) => `${n}, what do you make of it?`, (n: string) => `${n}, your read?`];
+export function handOffs(cues: Cue[], id: string): Cue[] {
+  const out = cues.map((x) => ({ ...x }));
+  let made = 0, last = -2;
+  for (let i = 1; i < out.length && made < 2; i++) {
+    const prev = out[i - 1], cur = out[i];
+    if (prev.agent === cur.agent || i - last < 2) continue;
+    const r = h32(`${id}:${i}`);
+    if (r % 3 !== 0) continue;
+    if (r % 2 === 0) cur.text = `${THANKS[r % THANKS.length](prev.agent)} ${cur.text}`;
+    else prev.text = `${prev.text.replace(/\s*$/, "")} ${OVER[r % OVER.length](cur.agent)}`;
+    made++;
+    last = i;
+  }
+  return out;
 }
 
 /** Scripts for all open cases, each with its own wording. */

@@ -104,27 +104,27 @@ const LEXICON: [RegExp, string | ((...m: string[]) => string)][] = [
  * Gqeberha are said as a hard g, the way many South Africans say them in English. */
 export const SA_LEXICON: { word: string; say: string; ipa: string }[] = [
   // Agents. Ike, 22 Dec: Southern African p, t and k are soft (no puff of air), and th and ph are a
-  // plain t and p, never the English "th" or "f": Thandi "Tan-dee", Themba "Tem-ba", Palesa almost
+  // plain t and p, never the English "th" or "f": Thandi "Tahn-dee", Themba "Tem-ba", Palesa almost
   // "Balesa", Sipho "Si-po", Kagiso "Ka-gi-so" with a hard g, Bongani "Bon-gani".
-  { word: "Thandi", say: "Tan-dee", ipa: "tˈɑndi" },
+  { word: "Thandi", say: "Tahn-dee", ipa: "tˈɑndi" },
   { word: "Lerato", say: "Leh-rah-toh", ipa: "lɛɹˈɑːtɔ" },
   { word: "Sipho", say: "See-po", ipa: "sˈipɔ" },
   { word: "Pieter", say: "Peeter", ipa: "pˈiːtəɹ" },
   { word: "Riaan", say: "Ree-ahn", ipa: "ɹiˈɑːn" },
   { word: "Craig", say: "Craig", ipa: "kɹˈeɪɡ" },
   { word: "Michelle", say: "Michelle", ipa: "mɪʃˈɛl" },
-  { word: "Kagiso", say: "Ka-gee-so", ipa: "kɑɡˈiːsɔ" },
-  { word: "Bongani", say: "Bon-gah-nee", ipa: "bɔnɡˈɑːni" },
-  { word: "Johan", say: "Yohan", ipa: "jˈʊəhɑn" },
+  { word: "Kagiso", say: "Ka-ghee-so", ipa: "kɑɡˈiːsɔ" },
+  { word: "Bongani", say: "Bawn-gah-nee", ipa: "bɔnɡˈɑːni" },
+  { word: "Johan", say: "Yo-hahn", ipa: "jˈʊəhɑn" },
   { word: "Zanele", say: "Zah-neh-leh", ipa: "zɑnˈɛːlɛ" },
-  { word: "Mandla", say: "Mahn-dlah", ipa: "mˈɑndlɑ" },
+  { word: "Mandla", say: "Mahnd-lah", ipa: "mˈɑndlɑ" },
   { word: "Tumelo", say: "Too-meh-loh", ipa: "tuːmˈɛːlɔ" },
   { word: "Themba", say: "Tem-bah", ipa: "tˈɛmbɑ" },
-  { word: "Palesa", say: "Pa-leh-sa", ipa: "bɑlˈɛːsɑ" },
+  { word: "Palesa", say: "Bah-leh-sah", ipa: "bɑlˈɛːsɑ" },
   // Ike, 22 Dec: AI is the two letters "A, I", never "eye" (the lone letter A was read as "uh").
-  { word: "AI", say: "Ay-eye", ipa: "ˈeɪˈaɪ" },
+  { word: "AI", say: "Eh-eye", ipa: "ˈeɪˈaɪ" },
   // Ike, 23 Dec: CISA is the four letters "C, I, S, A", never "Sissa".
-  { word: "CISA", say: "See-eye-ess-ay", ipa: "sˌiːˌaɪˌɛsˈeɪ" },
+  { word: "CISA", say: "See-eye-ess-eh", ipa: "sˌiːˌaɪˌɛsˈeɪ" },
   // Places
   { word: "Gqeberha", say: "Gheh-beh-rha", ipa: "ɡɛbˈɛːxɑ" },
   { word: "Mopani", say: "Mopahnee", ipa: "mɔpˈɑːni" },

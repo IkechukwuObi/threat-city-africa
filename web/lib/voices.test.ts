@@ -17,7 +17,7 @@ describe('agent voices', () => {
   it('reads the desk shorthand aloud and drops links', () => {
     const s = spoken("Apply the vendor's fix for CVE-2026-152070 as published at https://a.example/x and https://b.example/y. Case TC-20261218-069 is at L2.");
     expect(s).toBe("Apply the vendor's fix for C V E 2026, 152070. Case 69 is at Level 2.");
-    expect(spoken('The SOC lead, from CISA KEV.')).toBe('The sock lead, from See-eye-ess-ay K E V.');
+    expect(spoken('The SOC lead, from CISA KEV.')).toBe('The sock lead, from See-eye-ess-eh K E V.');
   });
   it('flags an open case line whose speaker has no voice', () => {
     const soc = { cases: [{ id: 'c', state: 'Triaged', thread: [{ agent: 'Thandi' }, { agent: 'Nobody' }] }] };
@@ -48,7 +48,7 @@ describe("South African pronunciation", () => {
   it("respells names, places and words the way South Africans say them", () => {
     expect(spoken("Michelle and Themba checked Gqeberha, eThekwini and Gauteng.")).toBe("Michelle and Tem-bah checked Gheh-beh-rha, Eh-teh-kweenee and Howteng.");
     expect(spoken("An Absa and Capitec lure in KwaZulu-Natal")).toBe("An Absah and Cappitek lure in Kwah-Zooloo Natahl");
-    expect(spoken("Thandi")).toBe("Tan-dee");
+    expect(spoken("Thandi")).toBe("Tahn-dee");
   });
   it("gives every agent name a lexicon entry", () => {
     const words = new Set(SA_LEXICON.map((l) => l.word));
@@ -98,5 +98,21 @@ describe("intro story title", () => {
   it("drops the outlet a news search adds to the end of a title", () => {
     const news = { items: [{ title: "Absa fraud warning - businesstech.co.za", outlet: "BusinessTech", published: "2026-12-23T05:00:00Z", sa: true }] };
     expect(introStory({ cases: [] }, news, Date.parse("2026-12-23T09:00:00Z"))).toBe("Today's top story, from BusinessTech: Absa fraud warning.");
+  });
+});
+
+// Ike, 23 Dec: "I taught you how to say these names and you're still saying them wrong." A line with no
+// recorded clip is read from its plain respelling, so each respelling is pinned to the one that
+// scripts/check_pronunciation.py heard as the right sound. Change one only after that script passes.
+describe("names Ike taught keep their checked respellings", () => {
+  const checked: [string, string][] = [
+    ["Thandi", "Tahn-dee"], ["Themba", "Tem-bah"], ["Palesa", "Bah-leh-sah"], ["Lerato", "Leh-rah-toh"],
+    ["Sipho", "See-po"], ["Kagiso", "Ka-ghee-so"], ["Bongani", "Bawn-gah-nee"], ["Mandla", "Mahnd-lah"],
+    ["Tumelo", "Too-meh-loh"], ["Zanele", "Zah-neh-leh"], ["Johan", "Yo-hahn"], ["AI", "Eh-eye"], ["CISA", "See-eye-ess-eh"],
+  ];
+  for (const [name, say] of checked) it(`${name} is said ${say}`, () => expect(spoken(`Thanks, ${name}.`)).toBe(`Thanks, ${say}.`));
+  it("no raw name survives in a spoken line", () => {
+    const line = spoken("Thandi, Lerato and Themba checked it; Palesa, Sipho, Kagiso, Bongani, Mandla and Tumelo agreed with the AI read.");
+    expect(line).not.toMatch(/\b(Thandi|Themba|Palesa|Lerato|Sipho|Kagiso|Bongani|Mandla|Tumelo|AI)\b/);
   });
 });
