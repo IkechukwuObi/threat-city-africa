@@ -59,6 +59,9 @@ let player: HTMLAudioElement | null = null;
 // clip key (voice, speed, words) to its file in web/public/clips, served by the site.
 let clips: Map<string, string> = new Map();
 let clipRef: string | null = null;
+// Clips kept in Supabase Storage by Thandi's clip recorder, and where they are served from.
+let stored: Set<string> = new Set();
+let storedBase = '';
 let clipsLoading: Promise<void> | null = null;
 let introLine = '';
 // Whether the line just finished was really heard (a clip or the voice model played), so the next line
@@ -66,17 +69,21 @@ let introLine = '';
 // between sentences and between agents were too long).
 let lastPlayed = false;
 const CLIP_HOST = 'https://cdn.jsdelivr.net/gh/IkechukwuObi/threat-city-africa@';
+// The only place stored clips may come from: this project's public clips bucket.
+const STORED_BASE = 'https://zrzcjwnqibgowgodeimx.supabase.co/storage/v1/object/public/clips/';
 
 /** Fetch the list of pre-made clips once a visit (and again after ten minutes). */
 let clipsAt = 0;
 export function loadClips(): Promise<void> {
   if (clipsLoading && Date.now() - clipsAt < 600000) return clipsLoading;
   clipsAt = Date.now();
-  clipsLoading = getLive<{ clips?: Record<string, string>; audio_ref?: string | null; intro_story?: string }>('/data/voice.json', 'voice.json')
+  clipsLoading = getLive<{ clips?: Record<string, string>; audio_ref?: string | null; intro_story?: string; stored?: string[]; stored_base?: string }>('/data/voice.json', 'voice.json')
     .then((v) => {
       introLine = typeof v?.intro_story === 'string' ? v.intro_story : '';
       clipRef = v?.audio_ref === 'site' || (v?.audio_ref && /^[a-f0-9]{40}$/.test(v.audio_ref)) ? v.audio_ref : null;
       clips = new Map(Object.entries(v?.clips ?? {}).filter(([, f]) => /^[a-f0-9]{16}\.mp3$/.test(f)));
+      storedBase = v?.stored_base === STORED_BASE ? STORED_BASE : '';
+      stored = new Set(storedBase ? (v?.stored ?? []).filter((f) => /^[a-f0-9]{16}\.mp3$/.test(f)) : []);
     })
     .catch(() => undefined);
   return clipsLoading;
@@ -95,15 +102,17 @@ export function playableNow(text: string, who: string): boolean {
 
 /** The pre-made clip for a sentence in an agent's voice, if there is one. */
 export function clipFor(part: string, who: string): string | null {
-  const f = clipRef ? clips.get(clipKey(who, part)) : undefined;
+  const f = clips.get(clipKey(who, part));
   if (!f) return null;
+  if (stored.has(f)) return `${storedBase}${f}`;
+  if (!clipRef) return null;
   // "site": the clips are served by the site itself, from web/public/clips.
   return clipRef === 'site' ? `/clips/${f}` : `${CLIP_HOST}${clipRef}/clips/${f}`;
 }
 
 /** How many pre-made clips there are, for the voice test. */
 export function clipCount(): number {
-  return clipRef ? clips.size : 0;
+  return clipRef || stored.size ? clips.size : 0;
 }
 
 function report(message: string) {

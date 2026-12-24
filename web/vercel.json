@@ -5,5 +5,12 @@
       "dependabot/**": false,
       "claude/**": false
     }
+  },
+  "functions": {
+    "api/clip.py": {
+      "maxDuration": 60,
+      "memory": 2048,
+      "excludeFiles": "{node_modules/**,.next/**,public/**,app/**,components/**,lib/**,scripts/**}"
+    }
   }
 }
