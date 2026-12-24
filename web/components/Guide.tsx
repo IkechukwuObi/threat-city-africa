@@ -423,9 +423,20 @@ export default function Guide() {
       // in her own voice: when it has no clip yet and the voice model is not loaded, she leaves it out
       // rather than switch to another voice.
       const story = introStoryLine();
-      const cues = [WELCOME.text, ...(story && playableNow(story, IZWI.agent) ? [story] : []), WELCOME_CLOSE.text];
+      // One cue per sentence, each tagged with the intro title it belongs to, so the titles over the
+      // map change exactly when she starts that sentence.
+      const [hello, how] = WELCOME.text.split(/(?<=\.)\s+(?=Our )/);
+      const tagged: { text: string; beat: string }[] = [
+        { text: hello, beat: "welcome" },
+        ...(how ? [{ text: how, beat: "how" }] : []),
+        ...(story && playableNow(story, IZWI.agent) ? [{ text: story, beat: "story" }] : []),
+        { text: WELCOME_CLOSE.text, beat: "close" },
+      ];
+      const beatOf = new Map(tagged.map((t) => [t.text, t.beat]));
       setSpeaking("welcome");
-      speakLines(cues.map((text) => ({ text, ...IZWI })), () => undefined, () => {
+      speakLines(tagged.map(({ text }) => ({ text, ...IZWI })), (line) => {
+        window.dispatchEvent(new CustomEvent("tc-intro-line", { detail: beatOf.get(line) ?? "" }));
+      }, () => {
         setSpeaking((k) => (k === "welcome" ? null : k));
         // "Come, let me show you around": the map hands over to the desk and the tour starts, every
         // time the welcome plays (it plays once a visit). Before 24 Dec the tour ran once per device,

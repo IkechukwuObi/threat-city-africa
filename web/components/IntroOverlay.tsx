@@ -63,29 +63,33 @@ export default function IntroOverlay({
     .map((x) => `${x.outlet ?? "News"}: ${x.title}`);
   if (urgent[0]) heads.push(`Desk: ${urgent[0].title}`);
   const when = partOfDay();
-  const beats: { kicker: string; title: string; line: string; list?: string[]; stage: string; agent: string; doing: string }[] = [
+  const beats: { id: string; kicker: string; title: string; line: string; list?: string[]; stage: string; agent: string; doing: string }[] = [
     {
+      id: "welcome",
       kicker: `${cityName}, live`,
       title: "Threat City Africa",
       line: "South Africa's live cyber newsroom: who is being hacked or scammed, and what it means for you.",
       stage: "Start", agent: "Thandi", doing: `is opening ${when}'s news`,
     },
     {
+      id: "how",
       kicker: "How it works",
       title: "Spot, check, explain",
       line: "A team of AI agents spots attacks and scams as they are reported, checks them, and explains them in plain words. A person signs off the big calls.",
       stage: "The team", agent: "Zanele", doing: "is lining up the stories",
     },
     {
+      id: "attacks",
       kicker: "Attacks right now",
       title: `${n(data.totals.za_sources)} in South Africa`,
       line: `Computers in South Africa seen attacking others on public blocklists${towns.length ? `, most near ${towns.join(", ")}` : ""}. Out of ${n(data.totals.sources)} seen worldwide today.`,
       stage: "Attacks", agent: "Sipho", doing: "is checking today's attack lists",
     },
     ...(heads.length
-      ? [{ kicker: "Latest headlines", title: "In the news now", line: "From South African and world news, updated every 15 minutes.", list: heads, stage: "News", agent: "Lerato", doing: "is reading the latest headlines" }]
+      ? [{ id: "story", kicker: "Latest headlines", title: "In the news now", line: "From South African and world news, updated every 15 minutes.", list: heads, stage: "News", agent: "Lerato", doing: "is reading the latest headlines" }]
       : []),
     {
+      id: "close",
       kicker: "The newsroom",
       title: `${n(open.length)} stories open`,
       line: `${urgent.length ? `${n(urgent.length)} of them serious. ` : ""}Every story is checked twice before it goes out.`,
@@ -127,7 +131,7 @@ export default function IntroOverlay({
       if (!c.last) c.last = now;
       const dt = now - c.last;
       c.last = now;
-      if (!paused && !leaving) {
+      if (!paused && !leaving && !narratedRef.current) {
         c.into += dt;
         if (c.into >= BEAT_MS) {
           c.into = 0;
@@ -155,6 +159,27 @@ export default function IntroOverlay({
     return () => cancelAnimationFrame(raf);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [paused, leaving]);
+  // While Thandi talks, the titles follow her: each line she starts brings up the title it is about,
+  // so what you read is what you hear (Ike, 24 Dec: the intro and its titles did not sync).
+  useEffect(() => {
+    const on = (e: Event) => {
+      const id = (e as CustomEvent<string>).detail;
+      let k = beats.findIndex((b) => b.id === id);
+      if (k < 0 && id === "story") k = beats.findIndex((b) => b.id === "attacks");
+      if (k < 0 || k === clock.current.beat) return;
+      clock.current.beat = k;
+      clock.current.into = 0;
+      const out = card.current?.animate(
+        [{ opacity: 1, transform: "translateY(0)", filter: "blur(0)" }, { opacity: 0, transform: "translateY(-14px)", filter: "blur(4px)" }],
+        { duration: 320, easing: "cubic-bezier(.4,0,.6,1)", fill: "forwards" },
+      );
+      if (out) out.onfinish = () => setI(k);
+      else setI(k);
+    };
+    window.addEventListener("tc-intro-line", on);
+    return () => window.removeEventListener("tc-intro-line", on);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [beats.length]);
   // Thandi has said "let me show you around": fade into the desk, where the tour starts.
   useEffect(() => {
     const go = () => leave();

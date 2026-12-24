@@ -91,6 +91,12 @@ function hook() {
     const speak = window.speechSynthesis.speak.bind(window.speechSynthesis);
     window.speechSynthesis.speak = (u) => { if (u.text && u.text.trim()) log.push({ ev: 'robot-voice', t: ctx ? performance.now() - t0 : 0, text: u.text }); return speak(u); };
   }
+  // Which intro title is on screen over the map.
+  let title = '';
+  setInterval(() => {
+    const k = document.querySelector('.intro-card .intro-kicker')?.textContent?.trim() ?? '';
+    if (k !== title) { title = k; log.push({ ev: 'title', t: ctx ? performance.now() - t0 : -1, title: k }); }
+  }, 100);
   // Which part of the desk is outlined, and where it sits on the screen.
   let lit = '';
   setInterval(() => {
@@ -188,7 +194,9 @@ function transcribe(wav) {
       const script = (file && textOf.get(file)) || '';
       const heard = transcribe(seg);
       const litAt = [...log].filter((x) => x.ev === 'lit' && x.t <= plays[i].t + 1500).pop();
-      lines.push({ at: Math.round(s), file, script, heard, match: script ? Math.round(overlap(plain(script), heard) * 100) : null, part: litAt?.part || '', onScreen: litAt?.onScreen ?? null });
+      // The intro title on screen half a second after she starts the line.
+      const titleAt = [...log].filter((x) => x.ev === 'title' && x.t <= plays[i].t + 700).pop();
+      lines.push({ at: Math.round(s), title: titleAt?.title ?? '', file, script, heard, match: script ? Math.round(overlap(plain(script), heard) * 100) : null, part: litAt?.part || '', onScreen: litAt?.onScreen ?? null });
       fs.unlinkSync(seg);
       void vol;
     }
@@ -201,6 +209,9 @@ function transcribe(wav) {
     if (tourParts.size < 5) fail.push(`the tour outlined only ${tourParts.size} parts of the desk`);
     for (const l of lines) if (l.script && l.match < 60) fail.push(`line at ${l.at}s heard as "${l.heard}" (${l.match}% of "${l.script}")`);
     for (const l of lines) for (const [say, ok] of Object.entries(NAMES)) if (l.script.includes(say) && !ok.some((w) => l.heard.toLowerCase().includes(w))) fail.push(`name ${ok[0]} at ${l.at}s heard as "${l.heard}"`);
+    // Sync: over the map, each intro line must have its own title on screen.
+    const SYNC = [[/welcome to threat city/i, /, live$/i], [/agents catch/i, /how it works/i], [/top story/i, /latest headlines|attacks right now/i], [/show you around/i, /the newsroom/i]];
+    for (const l of lines) for (const [said, shown] of SYNC) if (said.test(l.script) && !shown.test(l.title)) fail.push(`intro out of sync at ${l.at}s: she said "${l.script.slice(0, 40)}" while the title read "${l.title}"`);
     if (robot.length) fail.push(`${robot.length} lines used the browser's robot voice`);
     for (const l of lines) if (l.part && l.onScreen === false) fail.push(`at ${l.at}s she talked about ${l.part} while it was off screen`);
     results.push({ name, seconds: lines.length ? lines[lines.length - 1].at : 0, lines, parts: [...tourParts], robot, errors: errs, fail, tail: log.slice(-12) });
@@ -209,7 +220,7 @@ function transcribe(wav) {
   fs.writeFileSync(path.join(OUT, 'report.json'), JSON.stringify(results, null, 2));
   for (const r of results) {
     console.log(`\n${r.name}: ${r.lines?.length ?? 0} lines heard over ${r.seconds ?? 0}s, ${r.parts?.length ?? 0} parts outlined, ${r.fail.length ? `FAIL (${r.fail.length})` : 'PASS'}`);
-    for (const l of r.lines ?? []) console.log(`  ${String(l.at).padStart(4)}s ${String(l.match ?? '-').padStart(3)}% [${l.part}] ${l.heard}`);
+    for (const l of r.lines ?? []) console.log(`  ${String(l.at).padStart(4)}s ${String(l.match ?? '-').padStart(3)}% [${l.part || l.title}] ${l.heard}`);
     for (const f of r.fail) console.log(`  ! ${f}`);
   }
   process.exit(results.some((r) => r.fail.length) ? 1 : 0);
