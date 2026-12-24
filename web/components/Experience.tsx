@@ -37,13 +37,13 @@ const CityView = dynamic(() => import("./CityView"), {
 
 // The steps the pipeline runs every 15 minutes, in its order, each done by a named agent.
 const BOOT = [
-  "Pulling the public threat feeds",
-  "Mapping every record to one schema",
-  "Enriching indicators with location",
-  "Correlating addresses across feeds",
-  "Scoring and ranking new alerts",
-  "Fact checking every finding",
-  "Opening the SOC desk",
+  "Reading the latest cyber news",
+  "Checking which attacks touch South Africa",
+  "Finding where each attack comes from",
+  "Matching reports about the same attack",
+  "Putting the most serious stories first",
+  "Checking every story twice",
+  "Opening the newsroom",
 ];
 
 function Boot({ ready }: { ready: boolean }) {

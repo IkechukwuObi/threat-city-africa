@@ -1756,3 +1756,6 @@ html[data-theme="day"] .city-ask-next { background: rgba(250, 245, 236, .97); co
   .city:not(.city-intro) .maplibregl-ctrl-bottom-right { bottom: 128px; }
 }
 @media (min-width: 761px) { .city:not(.city-intro) .maplibregl-ctrl-bottom-right { bottom: 104px; } }
+/* The tap that lets phones play sound: the first thing a visitor sees on the map intro. */
+.intro-bar .intro-start { font-size: 16px; padding: 0 20px; min-height: 52px; }
+@media (max-width: 760px) { .intro-bar .intro-start { flex: 1 1 100%; } }

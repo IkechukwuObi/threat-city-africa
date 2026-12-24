@@ -18,7 +18,7 @@ const soc = process.env.FX ? fs.readFileSync(process.env.FX, 'utf8') : null;
     const errs = []; p.on('pageerror', e => errs.push(e.message));
     await p.addInitScript(() => { try { sessionStorage.setItem('tc-intro', 'seen'); localStorage.setItem('tc-izwi-tour', '1'); } catch {} });
     await p.goto((process.env.SITE || 'http://localhost:3000') + '/'); await p.waitForTimeout(3500);
-    const s = p.getByRole('button', { name: /skip to the soc desk/i }); if (await s.count()) await s.first().click().catch(() => {});
+    const s = p.getByRole('button', { name: /skip to the (soc desk|newsroom)/i }); if (await s.count()) await s.first().click().catch(() => {});
     await p.waitForTimeout(1500);
     // Header (Ike, 22 Dec): pages live in the menu only, never twice, and the title is centred clear of the menu button.
     const hdr = await p.evaluate(() => {

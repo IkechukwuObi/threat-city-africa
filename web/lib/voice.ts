@@ -128,6 +128,9 @@ function audio(): HTMLAudioElement {
   if (!player) {
     player = new Audio();
     player.preload = 'auto';
+    // Clips can come from Supabase Storage; asking for them with CORS keeps the sound usable by the
+    // audio check (scripts/audio-check.cjs), which records what this player plays.
+    player.crossOrigin = 'anonymous';
   }
   return player;
 }
