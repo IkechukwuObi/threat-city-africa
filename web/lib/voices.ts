@@ -36,6 +36,45 @@ export const ELEVEN_VOICE_IDS: Record<string, string> = {
 
 export type AgentVoice = { agent: string; key: string; role: string; voice: string; speed: number; why: string };
 
+/** The narrator who tells the welcome and the tour: a Black South African man (Ike, 24 Dec). Not a
+ * desk agent, so not in the roster below; the open source voice is his fallback. */
+export const NARRATOR: AgentVoice = { agent: "Narrator", key: "narrator", role: "Tour guide", voice: "am_adam", speed: 1, why: "the voice that welcomes you and shows you around" };
+
+/** ElevenLabs voices that are live now, by voice key: Ike's picks by ear (typed 24 Dec, "Push the 4
+ * voice live"). Narrator Sizwe, Thandi Katlego, Johan Marcel, Michelle Sim. Every other agent keeps
+ * the open source voice until Ike picks theirs. A line without its ElevenLabs clip yet plays the open
+ * source clip of the same agent. */
+export const ELEVEN_LIVE: Record<string, string> = {
+  narrator: "qp5KnBkVXn1iOyKYgIDA",
+  anchor: "GWxVpgZHEljuUpLKSxHI",
+  marshal: "Kbmk5ZFvBwyoQIcE8k3j",
+  profiler: "Sy7d8PNbkbjIJxf1li2K",
+};
+
+/** How ElevenLabs is told to say South African names (Ike's way of saying them). Places and other
+ * words are left as written: ElevenLabs reads them better than a respelling. */
+const ELEVEN_SAY: [RegExp, string][] = [
+  [/\bThandi\b/g, "Tandi"], [/\bThemba\b/g, "Temba"], [/\bSipho\b/g, "Sipo"], [/\bPalesa\b/g, "Balesa"],
+  [/\bJohan\b/g, "Yohan"], [/\bAI\b/g, "A.I."], [/\bCISA\b/g, "C.I.S.A."], [/\bSOC\b/g, "sock"],
+];
+
+/** A sentence as ElevenLabs is asked to say it. */
+export function elevenSpoken(text: string): string {
+  let t = String(text ?? "");
+  for (const [re, rep] of LEXICON) if (!/SOC/.test(String(re))) t = t.replace(re, rep as never);
+  for (const [re, rep] of ELEVEN_SAY) t = t.replace(re, rep);
+  return t.replace(/\s{2,}/g, " ").trim();
+}
+
+/** The same sentence with short pauses where a reader breathes: after a comma, a colon or a
+ * semicolon, and between sentences (Ike, 24 Dec: "take a break when there's a punctuation"). Only
+ * sent to ElevenLabs; the clip is still stored under the plain words. */
+export function withPauses(text: string): string {
+  return text
+    .replace(/([,;:])\s+/g, '$1 <break time="0.25s"/> ')
+    .replace(/([.!?])\s+(?=[A-Z0-9"'])/g, '$1 <break time="0.45s"/> ');
+}
+
 /** One distinct Kokoro voice per agent. key is the desk roster id the case threads use. */
 export const AGENT_VOICES: AgentVoice[] = [
   { agent: "Thandi", key: "anchor", role: "SOC Lead", voice: "af_heart", speed: 1, why: "warm and clear, the voice that sets the scene" },
@@ -63,6 +102,7 @@ const ALIAS: Record<string, string> = { analyst: "sentinel", Lungisa: "Johan", Q
 /** The voice for an agent name ("Kagiso", "Kagiso agent") or a roster key ("sentinel"). */
 export function voiceOf(who: string | undefined | null): AgentVoice {
   const w = ALIAS[(who ?? "").replace(/ agent$/, "")] ?? (who ?? "").replace(/ agent$/, "");
+  if (w === NARRATOR.agent || w === NARRATOR.key) return NARRATOR;
   return AGENT_VOICES.find((v) => v.key === w || v.agent === w) ?? AGENT_VOICES[0];
 }
 
@@ -216,7 +256,7 @@ export function checkVoices(agents: string[], soc: unknown, voiceFile: unknown):
   });
   const vf = voiceFile as { engine?: string } | null;
   const wantPaid = (VOICE_PROVIDER as VoiceProvider) === "elevenlabs";
-  const paid = /eleven/i.test(vf?.engine ?? "");
+  const paid = /^ElevenLabs/i.test(vf?.engine ?? "");
   out.push({
     check: "voices",
     ok: wantPaid ? paid : !paid && /kokoro/i.test(vf?.engine ?? ""),
@@ -252,10 +292,21 @@ export function chunks(line: string): string[] {
 }
 
 /** The key a pre-made clip is stored under: the voice, its speed and the words as said. */
-export function clipKey(who: string, part: string, provider: VoiceProvider = VOICE_PROVIDER): string {
+export function clipKey(who: string, part: string, provider?: VoiceProvider): string {
   const v = voiceOf(who);
-  if (provider === "elevenlabs") return `eleven:${ELEVEN_VOICE_IDS[v.key] ?? ""}|${ELEVEN_MODEL}|${spoken(part)}`;
+  const p = provider ?? (ELEVEN_LIVE[v.key] ? "elevenlabs" : VOICE_PROVIDER);
+  if (p === "elevenlabs") return `eleven:${ELEVEN_LIVE[v.key] || ELEVEN_VOICE_IDS[v.key] || ""}|${ELEVEN_MODEL}|${elevenSpoken(part)}`;
   return `${v.voice}|${v.speed}|${spoken(part)}`;
+}
+
+/** Where to look for a sentence's clip, best first: the agent's ElevenLabs clip, then the agent's open
+ * source clip, and for the narrator, until his own clips exist, Thandi's open source clip. */
+export function clipKeys(who: string, part: string): string[] {
+  const v = voiceOf(who);
+  const keys = [clipKey(who, part)];
+  if (ELEVEN_LIVE[v.key]) keys.push(clipKey(who, part, "kokoro"));
+  if (v.key === NARRATOR.key) keys.push(clipKey("Thandi", part, "kokoro"));
+  return [...new Set(keys)];
 }
 
 export type ClipJob = { key: string; agent: string; voice: string; speed: number; lang: string; text: string; provider: VoiceProvider; eleven_id: string };
@@ -302,22 +353,22 @@ export function introStory(soc: unknown, news: unknown, now = Date.now()): strin
 /** Every line worth pre-making, most urgent first: the SOC Lead line, the critical and high
  * cases, Thandi's explanations, then every other open case, each with the "Next case" line the
  * reader says when it moves on. */
-export function voiceLines(soc: unknown, guide: string[], news?: unknown): { agent: string; text: string }[] {
+export function voiceLines(soc: unknown, guide: (string | { agent: string; text: string })[], news?: unknown): { agent: string; text: string }[] {
   const s = (soc ?? {}) as { lead?: { text?: string }; cases?: Case[] };
   const open = (s.cases ?? []).filter((c) => c.state !== "Closed");
   const rank = (c: Case) => (c.severity === "critical" ? 0 : c.severity === "high" ? 1 : 2);
   // The same per-case stories the desk reads aloud (narrate.ts), with the same wording per case.
   const scripts = caseScripts(open as never);
   const out: { agent: string; text: string }[] = [];
-  // Today's top story in Thandi's intro comes first, so the newest story is never long without a clip.
-  if (news !== undefined) out.push({ agent: "Thandi", text: introStory(soc, news) });
+  // Today's top story in the welcome comes first, so the newest story is never long without a clip.
+  if (news !== undefined) out.push({ agent: NARRATOR.agent, text: introStory(soc, news) });
   if (s.lead?.text) out.push({ agent: "Thandi", text: s.lead.text });
   const caseLines = (c: Case) => {
     out.push({ agent: "Thandi", text: `Next, case ${c.id}.` });
     for (const t of scripts.get(c.id) ?? []) out.push({ agent: t.agent, text: t.text });
   };
   for (const c of open.filter((c) => rank(c) < 2)) caseLines(c);
-  for (const g of guide) out.push({ agent: "Thandi", text: g });
+  for (const g of guide) out.push(typeof g === "string" ? { agent: "Thandi", text: g } : g);
   for (const c of open.filter((c) => rank(c) === 2)) caseLines(c);
   return out;
 }
@@ -329,13 +380,22 @@ export function clipJobs(lines: { agent: string; text: string }[]): ClipJob[] {
   for (const l of lines)
     for (const part of chunks(l.text)) {
       const v = voiceOf(l.agent);
-      const key = clipKey(l.agent, part);
-      if (seen.has(key) || !spoken(part)) continue;
-      seen.add(key);
-      out.push({
-        key, agent: v.agent, voice: v.voice, speed: v.speed, lang: v.voice.startsWith("b") ? "en-gb" : "en-us", text: spoken(part),
-        provider: VOICE_PROVIDER, eleven_id: ELEVEN_VOICE_IDS[v.key] ?? "",
-      });
+      if (!spoken(part)) continue;
+      // The open source clip is always made: it plays while the ElevenLabs clip waits its turn.
+      const key = clipKey(l.agent, part, VOICE_PROVIDER);
+      if (!seen.has(key)) {
+        seen.add(key);
+        out.push({
+          key, agent: v.agent, voice: v.voice, speed: v.speed, lang: v.voice.startsWith("b") ? "en-gb" : "en-us", text: spoken(part),
+          provider: VOICE_PROVIDER, eleven_id: ELEVEN_VOICE_IDS[v.key] ?? "",
+        });
+      }
+      const id = ELEVEN_LIVE[v.key];
+      const ek = id ? clipKey(l.agent, part, "elevenlabs") : "";
+      if (id && !seen.has(ek)) {
+        seen.add(ek);
+        out.push({ key: ek, agent: v.agent, voice: v.voice, speed: 1, lang: "en", text: elevenSpoken(part), provider: "elevenlabs", eleven_id: id });
+      }
     }
   return out;
 }

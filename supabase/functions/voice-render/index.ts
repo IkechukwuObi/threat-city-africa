@@ -13,8 +13,7 @@
 
 import { sendTrace } from "./tracing.ts";
 import { beatsFor, PLAN } from "./agents.ts";
-import { AGENT_VOICES, ELEVEN_MODEL, ELEVEN_VOICE_IDS, ENGINE, LEXICON_IPA, VOICE_PROVIDER, checkVoices, clipJobs, introStory, voiceLines } from "./voices.ts";
-import { guideLines } from "./agents.ts";
+import { AGENT_VOICES, ELEVEN_LIVE, ELEVEN_MODEL, ELEVEN_VOICE_IDS, ENGINE, LEXICON_IPA, NARRATOR, VOICE_PROVIDER, checkVoices, clipJobs, introStory, voiceLines, withPauses } from "./voices.ts";
 
 const UA = "threat-city-pipeline/0.1 (portfolio research project)";
 const REPO = "IkechukwuObi/threat-city-africa";
@@ -28,6 +27,15 @@ const RECORDER = Deno.env.get("CLIP_RECORDER_URL") ?? "https://threat-city-afric
 const RECORDER_CALLS = 3;
 const PER_CALL = 8;
 const BUCKET = "clips";
+// ElevenLabs, for the four voices Ike picked by ear (ELEVEN_LIVE). Its characters are paid for, so a
+// cap per day and per month keeps the bill inside his plan; lines past the cap play the open source
+// clip of the same agent until the next day.
+const ELEVEN_KEY = Deno.env.get("ELEVENLABS_API_KEY") ?? "";
+const ELEVEN_FIRST_DAY_CAP = 12000; // the first day fills the welcome, the tour and the top cases
+const ELEVEN_DAY_CAP = 2500;
+const ELEVEN_MONTH_CAP = 20000;
+const ELEVEN_RUN_CAP = 4000;
+const ELEVEN_SETTINGS = { stability: 0.5, similarity_boost: 0.8, style: 0.15, use_speaker_boost: true, speed: 1.0 };
 
 const URL_ = Deno.env.get("SUPABASE_URL")!;
 const KEY = (() => {
@@ -40,6 +48,22 @@ const KEY = (() => {
 const H: Record<string, string> = KEY.startsWith("sb_")
   ? { apikey: KEY, "Content-Type": "application/json" }
   : { apikey: KEY, Authorization: `Bearer ${KEY}`, "Content-Type": "application/json" };
+
+// Lines from web/lib/guide.ts and who says them: the welcome, the tour and the short section briefs
+// are the narrator's; the longer section explanations and the page lines are Thandi's.
+function guideCues(source: string): { agent: string; text: string }[] {
+  const out: { agent: string; text: string }[] = [];
+  for (const sec of source.split(/\nexport const /)) {
+    const name = sec.split(/[:\s=]/)[0];
+    for (const m of sec.matchAll(/\b(text|brief):\s*"((?:[^"\\]|\\.)*)"/g)) {
+      let text = "";
+      try { text = JSON.parse(`"${m[2]}"`); } catch { continue; }
+      const narrator = name === "TOUR_LINES" || name === "WELCOME" || name === "WELCOME_CLOSE" || (name === "GUIDE" && m[1] === "brief");
+      out.push({ agent: narrator ? NARRATOR.agent : "Thandi", text });
+    }
+  }
+  return out;
+}
 
 async function keyOk(req: Request) {
   const given = req.headers.get("x-desk-key");
@@ -107,12 +131,50 @@ async function record(files: string[], deskKey: string): Promise<Recorded> {
   return out;
 }
 
+type Usage = { start_day: string; day: string; day_chars: number; month: string; month_chars: number };
+// Make the most urgent ElevenLabs clips this run can afford, a few at a time, and keep them.
+async function elevenRecord(jobs: { file: string; text: string; eleven_id: string }[], usage: Usage): Promise<Recorded> {
+  const out: Recorded = { made: [], failed: 0, errors: [] };
+  if (!ELEVEN_KEY || !jobs.length) return out;
+  const dayCap = usage.day === usage.start_day ? ELEVEN_FIRST_DAY_CAP : ELEVEN_DAY_CAP;
+  let budget = Math.min(ELEVEN_RUN_CAP, dayCap - usage.day_chars, ELEVEN_MONTH_CAP - usage.month_chars);
+  const pick: typeof jobs = [];
+  for (const j of jobs) {
+    if (j.text.length > budget) break;
+    budget -= j.text.length;
+    pick.push(j);
+  }
+  for (let i = 0; i < pick.length; i += 3) {
+    await Promise.all(pick.slice(i, i + 3).map(async (j) => {
+      try {
+        const r = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${j.eleven_id}?output_format=mp3_44100_64`, {
+          method: "POST",
+          headers: { "xi-api-key": ELEVEN_KEY, "Content-Type": "application/json", Accept: "audio/mpeg" },
+          body: JSON.stringify({ text: withPauses(j.text), model_id: ELEVEN_MODEL, voice_settings: ELEVEN_SETTINGS }),
+          signal: AbortSignal.timeout(45000),
+        });
+        if (!r.ok) { out.failed += 1; out.errors.push(`ElevenLabs answered ${r.status}`); return; }
+        const bytes = new Uint8Array(await r.arrayBuffer());
+        usage.day_chars += j.text.length;
+        usage.month_chars += j.text.length;
+        if (bytes.length < 500) { out.failed += 1; return; }
+        const s = await fetch(`${URL_}/storage/v1/object/${BUCKET}/${j.file}`, { method: "POST", headers: { ...H, "Content-Type": "audio/mpeg", "x-upsert": "true", "cache-control": "31536000" }, body: bytes });
+        if (s.ok) out.made.push(j.file); else out.failed += 1;
+      } catch (e) {
+        out.failed += 1;
+        out.errors.push(`ElevenLabs unreachable: ${String(e).slice(0, 60)}`);
+      }
+    }));
+  }
+  return out;
+}
+
 Deno.serve(async (req) => {
   if (!(await keyOk(req))) return new Response("forbidden", { status: 403 });
   const at = new Date().toISOString();
   const [soc, prev, standup, news] = await Promise.all([readFile("soc.json"), readFile("voice.json"), readFile("standup.json"), readFile("news.json")]);
   // Every clip the desk could play, and which exist on the site already.
-  const guide = await fetch(GUIDE_URL, { headers: { "User-Agent": UA } }).then((r) => (r.ok ? r.text() : "")).then(guideLines).catch(() => [] as string[]);
+  const guide = await fetch(GUIDE_URL, { headers: { "User-Agent": UA } }).then((r) => (r.ok ? r.text() : "")).then(guideCues).catch(() => [] as { agent: string; text: string }[]);
   // The morning standup is new each day: its lines are queued too, each in its own agent's voice.
   const standupLines = ((standup?.lines ?? []) as { agent?: string; text?: string }[])
     .filter((l) => typeof l.agent === "string" && typeof l.text === "string" && l.text.trim())
@@ -136,12 +198,28 @@ Deno.serve(async (req) => {
     if ((ref && have.has(file)) || stored.has(file)) clips[j.key] = file;
     else needed.push({ ...j, file });
   }
+  // The open source recorder makes the open source lines; ElevenLabs makes the four picked voices.
+  const kokoroNeeded = needed.filter((n) => n.provider !== "elevenlabs");
+  const elevenNeeded = needed.filter((n) => n.provider === "elevenlabs")
+    .sort((a, b) => Number(b.agent === NARRATOR.agent) - Number(a.agent === NARRATOR.agent));
   // List first, so the recorder reads exactly these lines; then record the most urgent.
-  await writeFile("voice_jobs.json", { generated_at: at, provider: VOICE_PROVIDER, eleven_model: ELEVEN_MODEL, lexicon: LEXICON_IPA, needed: needed.slice(0, JOB_CAP), more: Math.max(0, needed.length - JOB_CAP), live_files: live }, at);
+  await writeFile("voice_jobs.json", { generated_at: at, provider: VOICE_PROVIDER, eleven_model: ELEVEN_MODEL, lexicon: LEXICON_IPA, needed: kokoroNeeded.slice(0, JOB_CAP), more: Math.max(0, kokoroNeeded.length - JOB_CAP), eleven_needed: elevenNeeded.length, live_files: live }, at);
   const deskKey = req.headers.get("x-desk-key") ?? "";
-  let recorded: Recorded = { made: [], failed: 0, errors: [] };
-  if (needed.length && VOICE_PROVIDER === "kokoro") recorded = await record(needed.map((n) => n.file), deskKey);
-  const madeSet = new Set(recorded.made);
+  const today = at.slice(0, 10);
+  const pu = (prev?.eleven_usage ?? {}) as Partial<Usage>;
+  const usage: Usage = {
+    start_day: pu.start_day ?? today,
+    day: today,
+    day_chars: pu.day === today ? pu.day_chars ?? 0 : 0,
+    month: today.slice(0, 7),
+    month_chars: pu.month === today.slice(0, 7) ? pu.month_chars ?? 0 : 0,
+  };
+  const [kRec, eRec] = await Promise.all([
+    kokoroNeeded.length && VOICE_PROVIDER === "kokoro" ? record(kokoroNeeded.map((n) => n.file), deskKey) : Promise.resolve({ made: [], failed: 0, errors: [] } as Recorded),
+    elevenRecord(elevenNeeded, usage),
+  ]);
+  const recorded: Recorded = kRec;
+  const madeSet = new Set([...kRec.made, ...eRec.made]);
   for (const n of needed) if (madeSet.has(n.file)) { clips[n.key] = n.file; stored.add(n.file); }
   const stillNeeded = needed.filter((n) => !madeSet.has(n.file));
   // Clips no longer on the desk leave Storage, so it stays small.
@@ -149,19 +227,20 @@ Deno.serve(async (req) => {
   const gone = [...stored].filter((f) => !liveSet.has(f));
   if (gone.length) { await dropClips(gone); for (const f of gone) stored.delete(f); }
   const prevMissing = (prev?.premade?.missing as number | undefined) ?? null;
+  const kokoroMissingNow = stillNeeded.filter((n) => n.provider !== "elevenlabs").length;
   const dispatch = {
     at,
-    status: !needed.length
-      ? "every line has a clip"
+    status: !kokoroNeeded.length
+      ? "every line has an open source clip"
       : recorded.errors.length && !recorded.made.length
-        ? `recorder failed (${recorded.errors[0]}); ${stillNeeded.length} lines still silent`
-        : `recorded ${recorded.made.length} of ${needed.length} missing lines${recorded.failed ? `, ${recorded.failed} failed` : ""}`,
+        ? `recorder failed (${recorded.errors[0]}); ${kokoroMissingNow} lines still silent`
+        : `recorded ${recorded.made.length} of ${kokoroNeeded.length} missing lines${recorded.failed ? `, ${recorded.failed} failed` : ""}`,
     recorded: recorded.made.length,
     failed: recorded.failed,
     errors: recorded.errors.slice(0, 3),
   };
   const body = {
-    engine: VOICE_PROVIDER === "elevenlabs"
+    engine: Object.keys(ELEVEN_LIVE).length ? `${ENGINE.name} (${ENGINE.licence}) for most agents, ElevenLabs (${ELEVEN_MODEL}) for ${Object.keys(ELEVEN_LIVE).length} voices Ike picked` : VOICE_PROVIDER === "elevenlabs"
       ? `ElevenLabs (${ELEVEN_MODEL}), pre-made clips, with ${ENGINE.name} ${ENGINE.runs} when a clip is missing`
       : `${ENGINE.name} (${ENGINE.licence}), pre-made clips, and made ${ENGINE.runs} when a clip is missing`,
     provider: VOICE_PROVIDER,
@@ -171,21 +250,25 @@ Deno.serve(async (req) => {
     voices: AGENT_VOICES.map((v) => ({ agent: v.agent, key: v.key, role: v.role, voice: v.voice, speed: v.speed, why: v.why })),
     audio_ref: ref,
     clips,
-    premade: { ready: Object.keys(clips).length, missing: stillNeeded.length, total: jobs.length },
+    premade: { ready: Object.keys(clips).length, missing: stillNeeded.filter((n) => n.provider !== "elevenlabs").length, total: jobs.length },
     // Clips kept in Supabase Storage (the rest are on the site in web/public/clips).
     stored: [...stored].filter((f) => liveSet.has(f)).sort(),
     stored_base: `${URL_}/storage/v1/object/public/${BUCKET}/`,
     intro_story: introLine,
     dispatch,
     recorder: RECORDER,
+    eleven_live: Object.keys(ELEVEN_LIVE),
+    eleven_usage: usage,
+    eleven: { made: eRec.made.length, failed: eRec.failed, errors: eRec.errors.slice(0, 3), still_needed: elevenNeeded.length - eRec.made.length },
     generated_at: at,
   };
   const checks = checkVoices(PLAN.map((p) => p.agent), soc, body);
   // The job is only a success when the recorder works and the backlog is not growing.
-  const recorderBroken = needed.length > 0 && VOICE_PROVIDER === "kokoro" && !recorded.made.length;
-  const growing = prevMissing !== null && stillNeeded.length > prevMissing && stillNeeded.length > 10;
+  const recorderBroken = kokoroNeeded.length > 0 && VOICE_PROVIDER === "kokoro" && !recorded.made.length;
+  const kokoroMissing = stillNeeded.filter((n) => n.provider !== "elevenlabs").length;
+  const growing = prevMissing !== null && kokoroMissing > prevMissing && kokoroMissing > 10;
   if (recorderBroken) checks.push({ ok: false, check: "clip recorder", finding: `the clip recorder made nothing this run (${recorded.errors[0] ?? `${recorded.failed} failed`}); ${stillNeeded.length} lines are silent on phones` } as typeof checks[number]);
-  if (growing) checks.push({ ok: false, check: "clip backlog", finding: `missing clips grew from ${prevMissing} to ${stillNeeded.length}` } as typeof checks[number]);
+  if (growing) checks.push({ ok: false, check: "clip backlog", finding: `missing clips grew from ${prevMissing} to ${kokoroMissing}` } as typeof checks[number]);
   const problems = checks.filter((c) => !c.ok);
   await writeFile("voice.json", { ...body, checks }, at);
   const done_at = new Date().toISOString();

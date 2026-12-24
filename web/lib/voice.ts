@@ -6,7 +6,7 @@
  */
 import { getLive } from './live';
 import { isMade, synth, ttsState, ttsSupported } from './tts';
-import { chunks, clipKey, spoken as spokenText } from './voices';
+import { chunks, clipKeys, spoken as spokenText } from './voices';
 export { chunks };
 
 
@@ -102,7 +102,7 @@ export function playableNow(text: string, who: string): boolean {
 
 /** The pre-made clip for a sentence in an agent's voice, if there is one. */
 export function clipFor(part: string, who: string): string | null {
-  const f = clips.get(clipKey(who, part));
+  const f = clipKeys(who, part).map((k) => clips.get(k)).find(Boolean);
   if (!f) return null;
   if (stored.has(f)) return `${storedBase}${f}`;
   if (!clipRef) return null;

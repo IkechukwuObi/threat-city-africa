@@ -181,6 +181,8 @@ function IzwiFace() {
 /** After this long she may explain the same part again on hover. */
 const REPEAT_MS = 30 * 60 * 1000;
 const IZWI = { voice: "anchor" as const, agent: "Thandi", anyVoice: true };
+/** The welcome and the tour are told by the narrator, a Black South African man (Ike, 24 Dec). */
+const NARRATOR = { voice: "narrator" as const, agent: "Narrator", anyVoice: true };
 
 export default function Guide() {
   const path = usePathname() ?? "/";
@@ -221,14 +223,14 @@ export default function Guide() {
     try { heard.current = JSON.parse(sessionStorage.getItem("tc-guide-heard") ?? "{}"); } catch { /* */ }
     // Get the welcome ready before you reach the desk: the clip list and the welcome's own audio,
     // so she starts the moment you arrive instead of loading first.
-    preloadCues([{ text: WELCOME.text, ...IZWI }, { text: WELCOME_CLOSE.text, ...IZWI }]);
+    preloadCues([{ text: WELCOME.text, ...NARRATOR }, { text: WELCOME_CLOSE.text, ...NARRATOR }]);
     // Today's top story: preload its clip, or, if it has none yet, start the voice model early so the
     // story can still be said in her own voice.
     loadClips().then(() => {
       const story = introStoryLine();
       if (!story) return;
-      preloadCues([{ text: story, ...IZWI }]);
-      if (!playableNow(story, IZWI.agent)) loadTts();
+      preloadCues([{ text: story, ...NARRATOR }]);
+      if (!playableNow(story, NARRATOR.agent)) loadTts();
     });
     // The first time on any page this visit, her face pulses once so you can see she is there.
     try {
@@ -256,7 +258,7 @@ export default function Guide() {
     if (section?.host) { section.host.classList.add("guide-hl"); if (key.startsWith("tour:")) section.host.classList.add("guide-tour"); litRef.current = section.host; }
     const g = section ? GUIDE.find((x) => x.id === section.id) : null;
     setAbout(section && g ? { id: section.id, label: g.label } : null);
-    speakLines([{ text, ...IZWI, quick }], () => undefined, () => {
+    speakLines([{ text, ...(key.startsWith("tour:") ? NARRATOR : IZWI), quick }], () => undefined, () => {
       setSpeaking((k) => {
         if (k !== key) return k;
         unlight();
@@ -423,9 +425,9 @@ export default function Guide() {
       // in her own voice: when it has no clip yet and the voice model is not loaded, she leaves it out
       // rather than switch to another voice.
       const story = introStoryLine();
-      const cues = [WELCOME.text, ...(story && playableNow(story, IZWI.agent) ? [story] : []), WELCOME_CLOSE.text];
+      const cues = [WELCOME.text, ...(story && playableNow(story, NARRATOR.agent) ? [story] : []), WELCOME_CLOSE.text];
       setSpeaking("welcome");
-      speakLines(cues.map((text) => ({ text, ...IZWI })), () => undefined, () => {
+      speakLines(cues.map((text) => ({ text, ...NARRATOR })), () => undefined, () => {
         setSpeaking((k) => (k === "welcome" ? null : k));
         // "Come, let me show you around": the map hands over to the desk and the tour starts, every
         // time the welcome plays (it plays once a visit). Before 24 Dec the tour ran once per device,
