@@ -407,7 +407,9 @@ export default function Guide() {
     const go = () => {
       window.clearTimeout(timer);
       if (done()) return;
-      if (!speechUnlocked() || !document.querySelector(".socdesk") || document.querySelector(".intro")) {
+      // A tap on "Start the tour" over the map lets her talk over the map; otherwise she waits for the desk.
+      const overMap = introTapped;
+      if (!speechUnlocked() || !document.querySelector(".socdesk") || (!overMap && document.querySelector(".intro"))) {
         // Not on the desk yet (the intro is still on): look again shortly.
         if (++tries < 600) timer = window.setTimeout(go, 250);
         return;
@@ -425,16 +427,25 @@ export default function Guide() {
       setSpeaking("welcome");
       speakLines(cues.map((text) => ({ text, ...IZWI })), () => undefined, () => {
         setSpeaking((k) => (k === "welcome" ? null : k));
-        startTour();
+        // "Come, let me show you around": the map hands over to the desk and the tour starts, every
+        // time the welcome plays (it plays once a visit). Before 24 Dec the tour ran once per device,
+        // so a returning visitor heard the promise and then nothing.
+        window.dispatchEvent(new Event("tc-intro-finish"));
+        // Hold the part-by-part briefs back while the map fades, so none starts and gets cut.
+        tourRef.current = true;
+        startTour(true);
       });
     };
+    let introTapped = false;
+    const fromIntro = () => { introTapped = true; tries = 0; go(); };
+    window.addEventListener("tc-intro-start", fromIntro);
     // The tour runs once ever, after the welcome on the first visit. Any tap, scroll wheel or key
     // ends it at once, and it never comes back.
     const startTour = (force = false) => {
       if (!force) { try { if (localStorage.getItem(TOUR_KEY) === "1") return; } catch { return; } }
       // Only on the desk itself: if the city view is up, wait until the visitor opens the desk,
       // and never over other speech.
-      if (currentScreen(window.location.pathname) !== "desk" || isCaseReading() || (!force && isSpeaking())) {
+      if (currentScreen(window.location.pathname) !== "desk" || isCaseReading() || (!force && isSpeaking()) || document.querySelector(".intro")) {
         if (++tries < 1200) timer = window.setTimeout(() => startTour(force), 1000);
         return;
       }
@@ -443,7 +454,7 @@ export default function Guide() {
       const muted = mutedSet();
       const stops = TOUR.map((t) => ({ id: t.id, host: [...document.querySelectorAll(t.sel)].find((e) => e.getBoundingClientRect().width > 40) ?? null }))
         .filter((x) => x.host && !muted.has(x.id.replace(/^health-.*/, "health")) && tourLine(x.id));
-      if (!stops.length) return;
+      if (!stops.length) { tourRef.current = false; return; }
       tourRef.current = true;
       const end = () => {
         tourRef.current = false;
@@ -496,6 +507,7 @@ export default function Guide() {
       window.clearTimeout(timer);
       window.removeEventListener("tc-voice-unlocked", go);
       window.removeEventListener("tc-tour", replay);
+      window.removeEventListener("tc-intro-start", fromIntro);
     };
   }, [ok]);
 
@@ -586,7 +598,7 @@ export default function Guide() {
       )}
       {needTap && (
         <button type="button" className="izwi-start" onClick={() => { unlockSpeech(); setNeedTap(false); }}>
-          <span aria-hidden>&#9654;</span> Hear the intro
+          <span aria-hidden>&#9654;</span> Start the tour, with sound
         </button>
       )}
       <button

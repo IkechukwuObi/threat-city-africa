@@ -3,6 +3,13 @@
 import { useEffect, useRef, useState } from "react";
 import type { Latest, Soc, ThreatEvent } from "../lib/types";
 import WaterPipe from "./WaterPipe";
+import { unlockSpeech } from "../lib/voice";
+
+/** Morning, afternoon or tonight, by the clock in South Africa. */
+function partOfDay(): string {
+  const h = Number(new Intl.DateTimeFormat("en-ZA", { hour: "numeric", hourCycle: "h23", timeZone: "Africa/Johannesburg" }).format(new Date()));
+  return h < 12 ? "this morning" : h < 17 ? "this afternoon" : "tonight";
+}
 
 const BEAT_MS = 4600;
 const EXIT_MS = 700;
@@ -55,37 +62,49 @@ export default function IntroOverlay({
     .slice(0, 2)
     .map((x) => `${x.outlet ?? "News"}: ${x.title}`);
   if (urgent[0]) heads.push(`Desk: ${urgent[0].title}`);
+  const when = partOfDay();
   const beats: { kicker: string; title: string; line: string; list?: string[]; stage: string; agent: string; doing: string }[] = [
     {
       kicker: `${cityName}, live`,
       title: "Threat City Africa",
-      line: "A security operations centre run by AI agents, working from real public threat feeds.",
-      stage: "Start", agent: "Thandi", doing: "is opening tonight's briefing",
+      line: "South Africa's live cyber newsroom: who is being hacked or scammed, and what it means for you.",
+      stage: "Start", agent: "Thandi", doing: `is opening ${when}'s news`,
     },
     {
-      kicker: "What a SOC does",
-      title: "Watch, decide, act",
-      line: "A SOC watches for attacks, decides which ones matter and says what to do. Here the agents do the watching and the first call, and a person signs off.",
-      stage: "The SOC", agent: "Zanele", doing: "is lining up the case queue",
+      kicker: "How it works",
+      title: "Spot, check, explain",
+      line: "A team of AI agents spots attacks and scams as they are reported, checks them, and explains them in plain words. A person signs off the big calls.",
+      stage: "The team", agent: "Zanele", doing: "is lining up the stories",
     },
     {
-      kicker: "Tonight's feeds",
-      title: `${n(data.totals.sources)} addresses`,
-      line: `Listed for attacks on the public feeds, from ${n(data.totals.countries)} countries. ${n(data.totals.za_sources)} are in South Africa${towns.length ? `, most in ${towns.join(", ")} (approximate, ISP location)` : ""}.`,
-      stage: "Feeds", agent: "Sipho", doing: "has pulled tonight's feeds and Riaan has placed them",
+      kicker: "Attacks right now",
+      title: `${n(data.totals.za_sources)} in South Africa`,
+      line: `Computers in South Africa seen attacking others on public blocklists${towns.length ? `, most near ${towns.join(", ")}` : ""}. Out of ${n(data.totals.sources)} seen worldwide today.`,
+      stage: "Attacks", agent: "Sipho", doing: "is checking today's attack lists",
     },
     ...(heads.length
-      ? [{ kicker: "Latest headlines", title: "On the desk now", line: "From the news feeds and the case queue, refreshed every 15 minutes.", list: heads, stage: "News", agent: "Lerato", doing: "is reading the latest headlines" }]
+      ? [{ kicker: "Latest headlines", title: "In the news now", line: "From South African and world news, updated every 15 minutes.", list: heads, stage: "News", agent: "Lerato", doing: "is reading the latest headlines" }]
       : []),
     {
-      kicker: "The desk",
-      title: `${n(open.length)} cases open`,
-      line: `${urgent.length ? `${n(urgent.length)} critical or high. ` : ""}Agents triage, Mandla checks every line, and Martin signs off.`,
-      stage: "Desk", agent: "Mandla", doing: "is checking every line before the desk opens",
+      kicker: "The newsroom",
+      title: `${n(open.length)} stories open`,
+      line: `${urgent.length ? `${n(urgent.length)} of them serious. ` : ""}Every story is checked twice before it goes out.`,
+      stage: "Desk", agent: "Mandla", doing: "is checking every story",
     },
   ];
   const [i, setI] = useState(0);
   const [paused, setPaused] = useState(false);
+  // Phones play no sound until a tap. "Start the tour" is that tap: Thandi then says the welcome
+  // over the map, and the titles wait for her before they hand over to the desk and the tour.
+  const [narrated, setNarrated] = useState(false);
+  const narratedRef = useRef(false);
+  narratedRef.current = narrated;
+  const start = () => {
+    if (narrated) return;
+    unlockSpeech();
+    setNarrated(true);
+    window.dispatchEvent(new Event("tc-intro-start"));
+  };
   const [leaving, setLeaving] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const card = useRef<HTMLDivElement>(null);
@@ -112,7 +131,10 @@ export default function IntroOverlay({
         c.into += dt;
         if (c.into >= BEAT_MS) {
           c.into = 0;
-          if (c.beat >= beats.length - 1) { progress.current = 1; leave(); }
+          if (c.beat >= beats.length - 1) {
+            // While Thandi is talking, the last title stays up until she hands over.
+            if (!narratedRef.current) { progress.current = 1; leave(); }
+          }
           else {
             c.beat += 1;
             const next = c.beat;
@@ -133,6 +155,13 @@ export default function IntroOverlay({
     return () => cancelAnimationFrame(raf);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [paused, leaving]);
+  // Thandi has said "let me show you around": fade into the desk, where the tour starts.
+  useEffect(() => {
+    const go = () => leave();
+    window.addEventListener("tc-intro-finish", go);
+    return () => window.removeEventListener("tc-intro-finish", go);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [leaving]);
   // Words rise in softly, one after another, each time a title arrives.
   useEffect(() => {
     const el = card.current;
@@ -168,13 +197,18 @@ export default function IntroOverlay({
       <div className="intro-bar">
         <WaterPipe progressRef={progress} done={leaving} />
         <span className="intro-loading">
-          {leaving ? "The desk is live" : `${b.agent} ${b.doing}`}
+          {leaving ? "The newsroom is live" : narrated ? "Thandi is talking you through it" : `${b.agent} ${b.doing}`}
         </span>
         <button className="btn btn-ghost" onClick={() => setPaused((p) => !p)} aria-pressed={paused}>
           {paused ? "Play" : "Pause"}
         </button>
-        <button className="btn btn-primary" onClick={leave} autoFocus>
-          Skip to the SOC desk
+        {!narrated && (
+          <button className="btn btn-primary intro-start" onClick={start} autoFocus>
+            <span aria-hidden>&#9654;</span> Start the tour, with sound
+          </button>
+        )}
+        <button className={`btn ${narrated ? "btn-primary" : "btn-ghost"}`} onClick={leave} autoFocus={narrated}>
+          Skip to the newsroom
         </button>
       </div>
     </div>

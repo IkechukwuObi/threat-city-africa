@@ -1740,3 +1740,6 @@ html[data-theme="day"] .city-ask-next { background: rgba(250, 245, 236, .97); co
 .city-ask-next { position: absolute; left: 50%; bottom: 96px; transform: translateX(-50%); z-index: 30; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; padding: 10px 14px; border-radius: 12px; background: rgba(8, 11, 17, .92); color: #f4efe6; font-size: 14px; max-width: calc(100% - 24px); }
 .city-ask-next span { font-weight: 600; }
 html[data-theme="day"] .city-ask-next { background: rgba(250, 245, 236, .97); color: #1f150c; }
+/* The tap that lets phones play sound: the first thing a visitor sees on the map intro. */
+.intro-bar .intro-start { font-size: 16px; padding: 0 20px; min-height: 52px; }
+@media (max-width: 760px) { .intro-bar .intro-start { flex: 1 1 100%; } }
