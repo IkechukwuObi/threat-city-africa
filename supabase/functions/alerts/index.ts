@@ -18,7 +18,7 @@
 import webpush from "npm:web-push@3.6.7";
 
 const NOTICE_VERSION = "2026-12-19";
-const SITE = "https://threat-city-africa.vercel.app";
+const SITE = "https://threat-city-africa.ikeobi31.workers.dev";
 const UA = "threat-city-alerts/0.1 (portfolio research project)";
 const ALLOWED_ORIGINS = [SITE, "http://localhost:3123", "http://localhost:3000"];
 const PURPOSE = {

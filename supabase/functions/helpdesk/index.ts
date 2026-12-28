@@ -29,7 +29,7 @@ import { caseVoiceCoverage, checkVoices } from "./voices.ts";
 import { checkScripts } from "./narrate.ts";
 import { storyOf } from "./archive.ts";
 
-const SITE = "https://threat-city-africa.vercel.app";
+const SITE = "https://threat-city-africa.ikeobi31.workers.dev";
 
 const URL_ = Deno.env.get("SUPABASE_URL")!;
 const KEY = (() => {
@@ -146,7 +146,7 @@ Deno.serve(async (req) => {
     const since2h = new Date(now() - 2 * 36e5).toISOString();
     const recentSms = await rest(`helpdesk_log?select=at&check_name=eq.sms&result=eq.fixed&at=gte.${since2h}&limit=1`).catch(() => []);
     if (!recentSms.length) {
-      const status = await sendSms(`Threat City: no fresh pull. ${stalePulls.join("; ")}. Themba re-ran the job and it did not recover. threat-city-africa.vercel.app/admin`).catch((e) => `failed: ${String(e).slice(0, 80)}`);
+      const status = await sendSms(`Threat City: no fresh pull. ${stalePulls.join("; ")}. Themba re-ran the job and it did not recover. threat-city-africa.ikeobi31.workers.dev/admin`).catch((e) => `failed: ${String(e).slice(0, 80)}`);
       log.push({ check_name: "sms", finding: "Pulls are stale after a re-run", action: "Sent an alert to the on-call phone", after_state: status, result: status === "sent" ? "fixed" : "not fixed" });
     }
   }
