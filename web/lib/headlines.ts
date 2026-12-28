@@ -5,7 +5,8 @@
  *
  * Sources are the live news file (news.json) and the breach findings on the desk (events.json).
  * Nothing here is invented: a story is pinned to a city only when its own title or summary names a
- * place in that city's metro or province, and the pin says how precise that is.
+ * place in that city's metro or province, or a well known organisation whose head office is there,
+ * and the pin says how precise that is.
  */
 import type { ThreatEvent } from "./types";
 
@@ -29,6 +30,8 @@ export type Place = {
   lat: number;
   /** True for a named town or suburb; false when the story names only the province or metro. */
   exact: boolean;
+  /** Set when the place comes from the organisation the story names: its head office area. */
+  org?: string;
 };
 
 export type Headline = {
@@ -72,10 +75,38 @@ const PLACES: { re: RegExp; place: Place }[] = [
   { re: /\b(kwazulu-natal|kwazulu natal|kzn)\b/i, place: { city: "dbn", name: "KwaZulu-Natal", lng: 31.0226, lat: -29.8592, exact: false } },
 ];
 
-/** The first place a story names, title before summary; null when it names none. */
+/** Well known South African organisations and the suburb or town of their public head office, so
+ * a story about one lands where that organisation is, not at a made up spot (Ike, 28 Dec: alerts
+ * must sit at the real locations of the day's cases). Suburb level only: the pin says it is the
+ * head office area, not where an attack happened. */
+const ORG_AT = (at: string) => PLACES.find((p) => p.place.name === at)!.place;
+const ORGS: { re: RegExp; org: string; at: string }[] = [
+  { re: /\bstandard bank\b/i, org: "Standard Bank", at: "Johannesburg" },
+  { re: /\babsa\b/i, org: "Absa", at: "Johannesburg" },
+  { re: /\btransnet\b/i, org: "Transnet", at: "Johannesburg" },
+  { re: /\b(fnb|first national bank|firstrand)\b/i, org: "FNB", at: "Sandton" },
+  { re: /\bnedbank\b/i, org: "Nedbank", at: "Sandton" },
+  { re: /\bdiscovery (?:health|bank|limited|vitality|insure|life)\b/i, org: "Discovery", at: "Sandton" },
+  { re: /\bnetcare\b/i, org: "Netcare", at: "Sandton" },
+  { re: /\bvodacom\b/i, org: "Vodacom", at: "Midrand" },
+  { re: /\bmtn\b/i, org: "MTN", at: "Roodepoort" },
+  { re: /\btelkom\b/i, org: "Telkom", at: "Centurion" },
+  { re: /\b(sars|south african revenue service)\b/i, org: "SARS", at: "Pretoria" },
+  { re: /\bcapitec\b/i, org: "Capitec", at: "Stellenbosch" },
+  { re: /\bsanlam\b/i, org: "Sanlam", at: "Bellville" },
+  { re: /\bold mutual\b/i, org: "Old Mutual", at: "Cape Town" },
+];
+
+/** The first place a story names, title before summary; then the head office area of an
+ * organisation it names; null when it names neither. */
 export function placeOf(title: string, summary = ""): Place | null {
   for (const text of [title, summary])
     for (const p of PLACES) if (p.re.test(text)) return p.place;
+  for (const text of [title, summary])
+    for (const o of ORGS) if (o.re.test(text)) {
+      const base = ORG_AT(o.at);
+      return { ...base, name: base.name, exact: true, org: o.org };
+    }
   return null;
 }
 

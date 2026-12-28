@@ -790,18 +790,22 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--cyan); outline-
 .city-source:hover, .city-source:focus-visible { text-decoration: underline; }
 .city-why { margin: 0; font-size: 14px; line-height: 1.4; color: var(--text-2); }
 .city-brief { max-height: calc(100vh - 160px); overflow-y: auto; }
-.city-desk { position: absolute; top: 72px; left: 12px; width: min(380px, calc(100% - 24px)); display: grid; gap: 8px; }
+.city-desk { position: absolute; top: 72px; left: 12px; width: max-content; max-width: min(300px, calc(100% - 24px)); display: grid; justify-items: start; gap: 6px; }
+.city-desk.open { width: min(300px, calc(100% - 24px)); justify-items: stretch; }
 .city-desk-pill { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 12px; border-radius: var(--r-sm); background: var(--glass-strong); backdrop-filter: var(--blur); border: 1px solid var(--edge); color: var(--text); text-align: left; cursor: pointer; font: inherit; }
 .city-desk-pill b { display: block; font-size: 14px; }
-.city-desk-pill small { display: block; font-size: 12.5px; color: var(--text-2); }
+.city-desk-pill small { display: none; }
+.city-desk.open .city-desk-pill small { display: block; font-size: 12px; color: var(--text-2); }
 .city-desk-toggle { margin-left: auto; font-size: 13px; color: var(--cyan); }
-.city-desk-body { display: grid; gap: 8px; padding: 10px; border-radius: var(--r-sm); background: var(--glass-strong); backdrop-filter: var(--blur); border: 1px solid var(--edge); max-height: 46vh; overflow-y: auto; }
+.city-desk-body { display: grid; gap: 6px; padding: 8px; border-radius: var(--r-sm); background: var(--glass-strong); backdrop-filter: var(--blur); border: 1px solid var(--edge); max-height: 32vh; overflow-y: auto; }
 .city-desk-body .btn { min-height: 44px; justify-self: start; }
 @media (max-width: 720px) {
   .city-headline { left: 8px; right: 8px; width: auto; bottom: 40px; padding: 8px 10px; }
   .city-hl-text { font-size: 15px; }
-  .city-desk { top: 104px; left: 8px; width: calc(100% - 16px); }
-  .city-desk-pill small { display: none; }
+  .city-desk { top: 104px; left: 8px; max-width: calc(100% - 16px); }
+  .city-desk.open { width: min(280px, calc(100% - 16px)); }
+  .city-desk-body { max-height: 28vh; }
+  .city-desk.open .city-desk-pill small { display: none; }
 }
 
 /* Tone by severity: a critical finding gets a red edge that breathes; everything else stays calm. */
@@ -819,11 +823,13 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--cyan); outline-
 .city-top.with-desk .city-score { margin-left: 0; }
 .city-headline.with-desk { left: auto; right: 24px; bottom: auto; top: 200px; width: auto; max-width: min(460px, calc(100% - 48px)); padding: 6px; }
 .city-headline.with-desk .city-controls { margin: 0; }
-.city-desk.with-desk { left: auto; right: 24px; top: 262px; width: min(340px, calc(100% - 48px)); }
+.city-desk.with-desk { left: auto; right: 24px; top: 262px; width: max-content; justify-items: end; }
+.city-desk.with-desk.open { width: min(300px, calc(100% - 48px)); justify-items: stretch; }
 @media (max-width: 720px) {
   .city-top.with-desk { top: 150px; right: 8px; left: 8px; flex-wrap: wrap; }
   .city-headline.with-desk { top: 214px; right: 8px; max-width: calc(100% - 16px); }
-  .city-desk.with-desk { top: 274px; right: 8px; width: calc(100% - 16px); }
+  .city-desk.with-desk { top: 274px; right: 8px; width: auto; }
+  .city-desk.with-desk.open { width: min(280px, calc(100% - 16px)); }
 }
 
 /* The desk as a SOC runs it: tiers, the handover note, SLA clocks, the triage queue, playbooks, false positives. */

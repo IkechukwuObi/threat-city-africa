@@ -118,6 +118,17 @@ export default function Experience() {
   const zoomTimer = useRef<number | null>(null);
   // The SOC desk is the main screen; the globe is one press away.
   const [view, setView] = useState<"soc" | "city" | "globe" | "admin">("soc");
+  // Fetch the city map's code and its street style while the desk is idle, so City view opens at
+  // once instead of loading from nothing when it is pressed (Ike, 28 Dec: the map was too slow).
+  useEffect(() => {
+    const warm = () => {
+      import("./CityView").catch(() => undefined);
+      fetch(`https://tiles.openfreemap.org/styles/${document.documentElement.dataset.theme === "day" ? "positron" : "dark"}`).catch(() => undefined);
+    };
+    const w = window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number };
+    const id = w.requestIdleCallback ? w.requestIdleCallback(warm, { timeout: 4000 }) : window.setTimeout(warm, 2500);
+    return () => { if (!w.requestIdleCallback) window.clearTimeout(id); };
+  }, []);
   // A sign in link that lands on the home page still opens the admin section, which reads the session.
   useEffect(() => {
     if (/(^|[#&])(access_token|error_code)=/.test(window.location.hash)) setView("admin");

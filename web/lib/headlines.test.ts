@@ -11,7 +11,9 @@ describe("headlines", () => {
   it("finds the place a story names, title first", () => {
     expect(placeOf("Scammers target Gauteng residents")?.city).toBe("jhb");
     expect(placeOf("Port hit", "Durban terminal offline")?.name).toBe("Durban");
-    expect(placeOf("Transnet recovers")).toBeNull();
+    // An organisation it names puts the story at that organisation's head office area.
+    expect(placeOf("Transnet recovers")?.org).toBe("Transnet");
+    expect(placeOf("A breach discovery at a retailer")).toBeNull();
   });
   it("keeps only security stories", () => {
     expect(isSecurity("City Power relief from inflated bills", "a home caring for vulnerable girls")).toBe(false);

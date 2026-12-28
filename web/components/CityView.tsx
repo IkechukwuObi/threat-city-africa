@@ -699,10 +699,9 @@ export default function CityView({
   const loadedTheme = useRef<"day" | "night">(theme);
   // Headlines by default; the full briefing opens from the pin (or the Briefing button).
   const [brief, setBrief] = useState(false);
-  // The agent desk shows on arrival, as on the globe; on a phone it starts folded so the map leads.
-  const [deskOpen, setDeskOpen] = useState(
-    () => typeof window !== "undefined" && window.innerWidth >= 720,
-  );
+  // The agent desk starts folded on every screen, as one small button, so the map leads (Ike, 28
+  // Dec: the desk panel was too long and covered the map). A tap opens it.
+  const [deskOpen, setDeskOpen] = useState(false);
   // Opening the briefing folds the agent desk so the two never sit on top of each other; the desk
   // can still be opened again, and then the briefing gets shorter to make room.
   useEffect(() => {
@@ -872,7 +871,11 @@ export default function CityView({
           compact: true,
           customAttribution: TERRAIN_CREDIT,
         },
-        fadeDuration: 200,
+        // Tiles appear the moment they arrive, without a fade.
+        fadeDuration: 0,
+        // A phone screen draws up to nine times the pixels at full sharpness; one and a half times is
+        // sharp enough for a map and much quicker to draw.
+        pixelRatio: Math.min(window.devicePixelRatio || 1, window.innerWidth < 720 ? 1.5 : 2),
       });
     } catch {
       setFailed(true);
@@ -1016,60 +1019,64 @@ export default function CityView({
       addBuildings(m, day);
       naturalLook(m, day);
       mainAreas(m, day);
-      try {
-        if (!m.getSource("tc-dem")) {
-          m.addSource("tc-dem", {
-            type: "raster-dem",
-            tiles: [TERRAIN],
-            encoding: "terrarium",
-            tileSize: 256,
-            maxzoom: 12,
-          });
-          const beforeId = (m.getStyle().layers ?? []).find((l: { type: string }) => l.type === "line")?.id;
-          // Colour by height first (lowland green, highveld tan, high ground pale), so ridges and
-          // valleys read as land and not only as grey shade.
-          try {
+      // Hills and height colours load after the streets have drawn, so the map shows first and the
+      // relief fills in a moment later (Ike, 28 Dec: the map took too long to appear).
+      m.once("idle", () => {
+        try {
+          if (!m.getSource("tc-dem")) {
+            m.addSource("tc-dem", {
+              type: "raster-dem",
+              tiles: [TERRAIN],
+              encoding: "terrarium",
+              tileSize: 256,
+              maxzoom: 12,
+            });
+            const beforeId = (m.getStyle().layers ?? []).find((l: { type: string }) => l.type === "line")?.id;
+            // Colour by height first (lowland green, highveld tan, high ground pale), so ridges and
+            // valleys read as land and not only as grey shade.
+            try {
+              m.addLayer(
+                {
+                  id: "tc-relief-colour",
+                  type: "color-relief",
+                  source: "tc-dem",
+                  paint: {
+                    "color-relief-opacity": day ? 0 : 0.5,
+                    "color-relief-color": [
+                      "interpolate",
+                      ["linear"],
+                      ["elevation"],
+                      ...(day
+                        ? [0, "#cfe5c6", 500, "#d8e7c6", 1000, "#e6e8c8", 1500, "#efe4c4", 2000, "#ecd8bb", 2600, "#e2cdbd", 3300, "#f5f2ef"]
+                        : [0, "#0b1e17", 500, "#10241a", 1000, "#182a1c", 1500, "#222a1e", 2000, "#2d2a22", 2600, "#3a342f", 3300, "#4a4748"]),
+                    ],
+                  },
+                } as unknown as maplibregl.LayerSpecification,
+                beforeId,
+              );
+            } catch {
+              /* colour relief needs a newer renderer */
+            }
             m.addLayer(
               {
-                id: "tc-relief-colour",
-                type: "color-relief",
+                id: "tc-hillshade",
+                type: "hillshade",
                 source: "tc-dem",
                 paint: {
-                  "color-relief-opacity": day ? 0 : 0.5,
-                  "color-relief-color": [
-                    "interpolate",
-                    ["linear"],
-                    ["elevation"],
-                    ...(day
-                      ? [0, "#cfe5c6", 500, "#d8e7c6", 1000, "#e6e8c8", 1500, "#efe4c4", 2000, "#ecd8bb", 2600, "#e2cdbd", 3300, "#f5f2ef"]
-                      : [0, "#0b1e17", 500, "#10241a", 1000, "#182a1c", 1500, "#222a1e", 2000, "#2d2a22", 2600, "#3a342f", 3300, "#4a4748"]),
-                  ],
+                  "hillshade-shadow-color": day ? "#5f7088" : "#04070c",
+                  "hillshade-highlight-color": day ? "#d9e0e8" : "#2a3a52",
+                  "hillshade-accent-color": day ? "#7d8ea6" : "#06101a",
+                  "hillshade-exaggeration": 0.6,
+                  ...({ "hillshade-method": "multidirectional" } as object),
                 },
-              } as unknown as maplibregl.LayerSpecification,
+              },
               beforeId,
             );
-          } catch {
-            /* colour relief needs a newer renderer */
           }
-          m.addLayer(
-            {
-              id: "tc-hillshade",
-              type: "hillshade",
-              source: "tc-dem",
-              paint: {
-                "hillshade-shadow-color": day ? "#5f7088" : "#04070c",
-                "hillshade-highlight-color": day ? "#d9e0e8" : "#2a3a52",
-                "hillshade-accent-color": day ? "#7d8ea6" : "#06101a",
-                "hillshade-exaggeration": 0.6,
-                ...({ "hillshade-method": "multidirectional" } as object),
-              },
-            },
-            beforeId,
-          );
+        } catch {
+          /* terrain is a nice to have */
         }
-      } catch {
-        /* terrain is a nice to have */
-      }
+      });
       if (!m.getSource("tc-targets")) {
         m.addSource("tc-targets", { type: "geojson", data: towers(city, {}) });
         m.addLayer({
