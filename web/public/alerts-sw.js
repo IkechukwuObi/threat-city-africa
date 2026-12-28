@@ -2,7 +2,7 @@
 self.addEventListener("push", (event) => {
   let d = {};
   try { d = event.data ? event.data.json() : {}; } catch { d = { title: "Threat City", body: event.data ? event.data.text() : "" }; }
-  const url = typeof d.url === "string" && d.url.startsWith("https://threat-city-africa.vercel.app") ? d.url : "https://threat-city-africa.vercel.app/";
+  const url = typeof d.url === "string" && d.url.startsWith("https://threat-city-africa.ikeobi31.workers.dev") ? d.url : "https://threat-city-africa.ikeobi31.workers.dev/";
   event.waitUntil(self.registration.showNotification(d.title || "Threat City", { body: d.body || "", icon: "/icon.svg", data: { url } }));
 });
 self.addEventListener("notificationclick", (event) => {

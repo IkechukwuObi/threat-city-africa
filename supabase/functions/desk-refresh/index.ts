@@ -29,7 +29,7 @@ const KEY = (() => {
 const H: Record<string, string> = KEY.startsWith("sb_")
   ? { apikey: KEY, "Content-Type": "application/json" }
   : { apikey: KEY, Authorization: `Bearer ${KEY}`, "Content-Type": "application/json" };
-const SITE = "https://threat-city-africa.vercel.app";
+const SITE = "https://threat-city-africa.ikeobi31.workers.dev";
 
 type Feed = [string, string | string[], "official" | "local" | "world", boolean, number];
 const FEEDS: Feed[] = [

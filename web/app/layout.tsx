@@ -19,7 +19,7 @@ export const metadata: Metadata = {
   description:
     'AI driven Cyber Intelligence Centre for Africa: live intelligence fusion, medallion data pipeline, anomaly detection and an AI assisted analyst, in 3D.',
   robots: { index: false, follow: false },
-  metadataBase: new URL('https://threat-city-africa.vercel.app'),
+  metadataBase: new URL('https://threat-city-africa.ikeobi31.workers.dev'),
   openGraph: {
     title: 'Threat City Africa',
     description: 'A live, AI run SOC on real South African and global threat intelligence: public attack feeds, exploited flaws and breach news.',
