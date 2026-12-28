@@ -24,7 +24,7 @@ const JOB_CAP = 600;
 // Thandi's clip recorder on the site, and how it is asked: a few calls at once, each told which
 // files to make (it makes only lines on this list, within about 40 seconds).
 // Off since the move to Cloudflare Pages (28 Dec): the site is static files there and cannot run the
-// Python recorder. Set CLIP_RECORDER_URL to a host that runs web/api/clip.py to turn it back on.
+// Python recorder. Set CLIP_RECORDER_URL to a host that runs recorder/clip.py to turn it back on.
 // Until then, ElevenLabs makes the clips of the voices Ike has picked, and a line with no clip is made
 // on the visitor's own device.
 const RECORDER = Deno.env.get("CLIP_RECORDER_URL") ?? "";
