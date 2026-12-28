@@ -1,3 +1,9 @@
+# Threat City on Cloudflare Workers, as static files (Ike, 28 Dec: "No, Cloudflare"). Cloudflare runs
+# `npm run build` in web/, then `npx wrangler deploy` uploads out/. public/_headers sets the headers.
 name = "threat-city-africa"
-pages_build_output_dir = "out"
 compatibility_date = "2026-12-01"
+
+[assets]
+directory = "./out"
+not_found_handling = "404-page"
+html_handling = "auto-trailing-slash"
