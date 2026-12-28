@@ -23,7 +23,11 @@ const MANIFEST_URL = `https://raw.githubusercontent.com/${REPO}/main/web/public/
 const JOB_CAP = 600;
 // Thandi's clip recorder on the site, and how it is asked: a few calls at once, each told which
 // files to make (it makes only lines on this list, within about 40 seconds).
-const RECORDER = Deno.env.get("CLIP_RECORDER_URL") ?? "https://threat-city-africa.vercel.app/api/clip";
+// Off since the move to Cloudflare Pages (28 Dec): the site is static files there and cannot run the
+// Python recorder. Set CLIP_RECORDER_URL to a host that runs web/api/clip.py to turn it back on.
+// Until then, ElevenLabs makes the clips of the voices Ike has picked, and a line with no clip is made
+// on the visitor's own device.
+const RECORDER = Deno.env.get("CLIP_RECORDER_URL") ?? "";
 const RECORDER_CALLS = 3;
 const PER_CALL = 8;
 const BUCKET = "clips";
@@ -215,7 +219,7 @@ Deno.serve(async (req) => {
     month_chars: pu.month === today.slice(0, 7) ? pu.month_chars ?? 0 : 0,
   };
   const [kRec, eRec] = await Promise.all([
-    kokoroNeeded.length && VOICE_PROVIDER === "kokoro" ? record(kokoroNeeded.map((n) => n.file), deskKey) : Promise.resolve({ made: [], failed: 0, errors: [] } as Recorded),
+    RECORDER && kokoroNeeded.length && VOICE_PROVIDER === "kokoro" ? record(kokoroNeeded.map((n) => n.file), deskKey) : Promise.resolve({ made: [], failed: 0, errors: [] } as Recorded),
     elevenRecord(elevenNeeded, usage),
   ]);
   const recorded: Recorded = kRec;
@@ -232,6 +236,8 @@ Deno.serve(async (req) => {
     at,
     status: !kokoroNeeded.length
       ? "every line has an open source clip"
+      : !RECORDER
+        ? `recorder off; ${kokoroMissingNow} open source lines are made on the visitor's device`
       : recorded.errors.length && !recorded.made.length
         ? `recorder failed (${recorded.errors[0]}); ${kokoroMissingNow} lines still silent`
         : `recorded ${recorded.made.length} of ${kokoroNeeded.length} missing lines${recorded.failed ? `, ${recorded.failed} failed` : ""}`,
@@ -264,9 +270,9 @@ Deno.serve(async (req) => {
   };
   const checks = checkVoices(PLAN.map((p) => p.agent), soc, body);
   // The job is only a success when the recorder works and the backlog is not growing.
-  const recorderBroken = kokoroNeeded.length > 0 && VOICE_PROVIDER === "kokoro" && !recorded.made.length;
+  const recorderBroken = !!RECORDER && kokoroNeeded.length > 0 && VOICE_PROVIDER === "kokoro" && !recorded.made.length;
   const kokoroMissing = stillNeeded.filter((n) => n.provider !== "elevenlabs").length;
-  const growing = prevMissing !== null && kokoroMissing > prevMissing && kokoroMissing > 10;
+  const growing = !!RECORDER && prevMissing !== null && kokoroMissing > prevMissing && kokoroMissing > 10;
   if (recorderBroken) checks.push({ ok: false, check: "clip recorder", finding: `the clip recorder made nothing this run (${recorded.errors[0] ?? `${recorded.failed} failed`}); ${stillNeeded.length} lines are silent on phones` } as typeof checks[number]);
   if (growing) checks.push({ ok: false, check: "clip backlog", finding: `missing clips grew from ${prevMissing} to ${kokoroMissing}` } as typeof checks[number]);
   const problems = checks.filter((c) => !c.ok);

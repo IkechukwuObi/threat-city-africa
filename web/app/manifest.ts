@@ -1,4 +1,5 @@
 import type { MetadataRoute } from "next";
+export const dynamic = 'force-static';
 
 // Lets the site install from the browser, like an app (Ike, 22 Dec). App stores come later.
 export default function manifest(): MetadataRoute.Manifest {

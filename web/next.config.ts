@@ -1,25 +1,12 @@
 import type { NextConfig } from 'next';
 
+// Static files only, so the site can live on Cloudflare Pages (Ike, 28 Dec: "No, Cloudflare"). The
+// security headers that were set here are in public/_headers, which Cloudflare Pages reads.
 const nextConfig: NextConfig = {
+  output: 'export',
+  images: { unoptimized: true },
   reactStrictMode: true,
   transpilePackages: ['three', 'three-globe'],
-  async headers() {
-    return [
-      {
-        source: '/(.*)',
-        headers: [
-          { key: 'X-Content-Type-Options', value: 'nosniff' },
-          { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
-          { key: 'X-Frame-Options', value: 'DENY' },
-          { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
-        ],
-      },
-      {
-        source: '/data/(.*)',
-        headers: [{ key: 'Cache-Control', value: 'public, max-age=300, stale-while-revalidate=3600' }],
-      },
-    ];
-  },
 };
 
 export default nextConfig;
