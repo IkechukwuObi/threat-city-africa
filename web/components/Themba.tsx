@@ -102,6 +102,9 @@ export default function Themba({ view, onDesk }: { view: "soc" | "city"; onDesk?
     const stepOut = async () => { h.classList.add("open"); await wait(380); const d = doorXY(); place(d.x, d.y); el.classList.remove("left"); setPose("idle"); await wait(250); const r = h.getBoundingClientRect(); await walkTo(r.right + 6, d.y); h.classList.remove("open"); };
     const goInside = async () => { const d = doorXY(); await walkTo(d.x, d.y); h.classList.add("open"); await wait(250); el.classList.remove("on"); await wait(350); h.classList.remove("open"); };
 
+    // His home stays faint while he is in; it lights up only while he has work, so it never sits
+    // on top of a label or a badge at full strength (Ike's launch test, 29 Dec).
+    h.classList.toggle("active", !!problem);
     (async () => {
       f.classList.remove("on");
       if (!problem) return;

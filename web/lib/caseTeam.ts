@@ -1,4 +1,5 @@
 import type { Soc, ThreatEvent } from "./types";
+import { collapseRepeats } from "./conversation";
 
 type Case = Soc["cases"][number];
 
@@ -10,7 +11,7 @@ export function caseTeamLines(
   checks?: ThreatEvent["checks"] | null,
 ): [string, string][] {
   const name = (a: string) => a.replace(/ agent$/, "");
-  const thread = (kase.thread ?? []).filter((r) => r.text?.trim());
+  const thread = collapseRepeats((kase.thread ?? []).filter((r) => r.text?.trim()));
   if (thread.length) return thread.map((r) => [name(r.agent), r.text]);
   const last = new Map<string, string>();
   for (const h of kase.history) last.set(name(h.agent), h.note);

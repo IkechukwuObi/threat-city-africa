@@ -16,7 +16,7 @@ import { preloadCues, setCaseReading, speakLines, stopSpeaking, unlockSpeech } f
 import { AGENT_VOICES, keyOf } from "@/lib/voices";
 import { assignCombos, caseScript } from "@/lib/narrate";
 import { registerScreen } from "@/lib/screen";
-import { caseConversation } from "@/lib/conversation";
+import { caseConversation, collapseRepeats } from "@/lib/conversation";
 import { checkDesk, socLead } from "@/lib/consistency";
 import { safeSourceUrl } from "@/lib/events";
 import { eventScope } from "@/lib/scope";
@@ -678,7 +678,7 @@ export default function SocDesk({
 
   const idOf = (name: string) =>
     desk?.roster.find((r) => r.name === name)?.id ?? "sentinel";
-  const thread = kase?.thread ?? [];
+  const thread = collapseRepeats(kase?.thread ?? []);
   const LOG_SHOWN = 6;
   const logOpen = logAll === kase?.id || playing || thread.length <= LOG_SHOWN + 2;
   const logFrom = logOpen ? 0 : thread.length - LOG_SHOWN;
@@ -1309,7 +1309,7 @@ export default function SocDesk({
                         </span>
                       )}
                       <Agent name={r.agent} />
-                      <p>{r.text}</p>
+                      <p>{r.text}{r.times ? <small className="sd-said"> Said {r.times} times since {when(r.since!, today)}, as the case moved back and forth.</small> : null}</p>
                       {r.cite && (
                         <p className="raw">
                           <a href={r.cite.url} target="_blank" rel="noreferrer">
@@ -1337,7 +1337,7 @@ export default function SocDesk({
                   <summary>The agents talking this case through</summary>
                   <p className="sd-convo-note">Every line is a real entry from this case&apos;s log, by the agent who wrote it, in order. Technical words are explained in plain English the first time they come up.</p>
                   <ol>
-                    {caseConversation(kase.thread ?? []).map((t, i) => (
+                    {caseConversation(collapseRepeats(kase.thread ?? [])).map((t, i) => (
                       <li key={i} className={`sd-chat ${i % 2 ? "alt" : ""}`} style={{ borderLeftColor: colourOf(t.agent) }}>
                         <b>{t.agent}</b> <span className="sd-convo-role">{AGENT_VOICES.find((v) => v.agent === t.agent)?.role ?? ""}{t.to ? `, to ${t.to}` : ""}</span>
                         <p>{t.text}</p>

@@ -1905,3 +1905,9 @@ body:has(.city .city-ticker) .tb-home { bottom: 58px; left: auto; right: 80px; }
 .tb-log-top span:first-child { font-weight: 700; }
 .tb-log p { margin: 0; font-size: 14px; line-height: 1.4; overflow-wrap: anywhere; }
 .tb-log button { justify-self: start; min-height: 40px; }
+.sd-said { display: block; margin-top: 4px; font-size: 12px; color: var(--muted, #b9a); }
+/* Themba's home: faint while he is in, full while he has work. */
+.tb-home { opacity: .32; transition: opacity .3s; }
+.tb-home.active, .tb-home.open { opacity: .9; }
+/* The last lines of the desk (the DB-IP credit) can scroll clear of Themba's home and Thandi. */
+.socdesk { padding-bottom: 72px; }

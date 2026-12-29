@@ -18,15 +18,16 @@ import BuildWatch from "@/components/BuildWatch";
 export const metadata: Metadata = {
   title: 'Threat City Africa',
   description:
-    'AI driven Cyber Intelligence Centre for Africa: live intelligence fusion, medallion data pipeline, anomaly detection and an AI assisted analyst, in 3D.',
+    "South Africa's live cyber newsroom, run by an AI SOC on public threat intelligence: breach news, exploited flaws and attack feeds, with every case checked by the agents.",
   robots: { index: false, follow: false },
   metadataBase: new URL('https://threat-city-africa.ikeobi31.workers.dev'),
   openGraph: {
     title: 'Threat City Africa',
-    description: 'A live, AI run SOC on real South African and global threat intelligence: public attack feeds, exploited flaws and breach news.',
-    images: [{ url: '/og.png', width: 1200, height: 630, alt: 'Threat City Africa, a SOC run by AI agents' }],
+    description: "South Africa's live cyber newsroom, run by an AI SOC on public threat intelligence.",
+    // ?v=2: link previews keep the old picture for a URL they have seen, so the new one gets a new address.
+    images: [{ url: '/og.png?v=2', width: 1200, height: 630, alt: "Threat City Africa, South Africa's live cyber newsroom, run by an AI SOC on public threat intelligence" }],
   },
-  twitter: { card: 'summary_large_image', images: ['/og.png'] },
+  twitter: { card: 'summary_large_image', images: ['/og.png?v=2'] },
 };
 
 export const viewport: Viewport = { themeColor: '#150d09', width: 'device-width', initialScale: 1 };

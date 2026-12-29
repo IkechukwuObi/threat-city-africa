@@ -82,3 +82,20 @@ export function caseConversation(log: LogEntry[]): Turn[] {
   });
   return out;
 }
+
+/** A case whose severity moves back and forth writes the same lines again each time (the Rain case:
+ * Johan's recommendation and Thandi's pre-approval three times). Each line by the same agent shows
+ * once, at its latest place in the log, with how many times it was said and since when. */
+export function collapseRepeats<T extends { at: string; agent: string; text: string }>(log: T[]): (T & { times?: number; since?: string })[] {
+  const key = (e: T) => `${e.agent}|${e.text.trim()}`;
+  const count = new Map<string, { n: number; first: string }>();
+  for (const e of log) { const k = key(e); const c = count.get(k); if (c) { c.n++; if (e.at < c.first) c.first = e.at; } else count.set(k, { n: 1, first: e.at }); }
+  const lastAt = new Map<string, number>();
+  log.forEach((e, i) => lastAt.set(key(e), i));
+  return log.flatMap((e, i) => {
+    const k = key(e);
+    if (lastAt.get(k) !== i) return [];
+    const c = count.get(k)!;
+    return [c.n > 1 ? { ...e, times: c.n, since: c.first } : e];
+  });
+}
