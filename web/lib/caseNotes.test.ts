@@ -44,6 +44,9 @@ describe('fact check', () => {
     expect(check('See https://databreaches.net for Blackboard.', f(finding as never, 0)).text).toBeNull();
     expect(check('One. Two. Three.', 'One Two Three').why).toBe('too long');
   });
+  it('refuses numbers written as words, which the digit check would miss', () => {
+    expect(check('Around fifty thousand universities lost Blackboard worldwide.', f(finding as never, 0)).why).toMatch(/numbers written as words: fifty, thousand/);
+  });
   it('refuses a line that changes what a version number means', () => {
     expect(check('Upgrade SonicWall SMA1000 Appliances to a version newer than 12.4.3.', f(kev, 0)).why).toMatch(/changes what the numbers mean: newer/);
     expect(check('NVD lists versions before 12.4.3 of SonicWall SMA1000 Appliances as affected.', f(kev, 0)).text).toBeTruthy();

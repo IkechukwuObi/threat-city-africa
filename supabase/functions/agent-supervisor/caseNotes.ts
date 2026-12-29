@@ -62,6 +62,8 @@ export const CLAIMS = [
   "coordinated", "organised", "organized", "discovered", "state-sponsored", "nation", "apt", "espionage",
   "ransomware", "targeting", "targeted", "breach", "breached", "stolen", "leaked", "exfiltrated", "attributed", "behind",
 ];
+/** Numbers written out, which the digit check alone would miss ("one" is too common to count). */
+const NUMBER_WORDS = /\b(two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|hundreds|thousand|thousands|million|millions|billion|billions|dozen|dozens|half|double|twice|triple)\b/g;
 /** Words that compare numbers or versions. */
 const COMPARE = ["newer", "older", "later", "earlier", "above", "below", "higher", "lower", "at least", "at most", "more than", "less than", "fewer than", "over", "under", "up to", "or later", "onwards", "beyond"];
 /** Steps a SOC takes. A line may say one was taken only when its facts say so, word for word. */
@@ -138,6 +140,8 @@ export function check(raw: string, facts: string, max = MAX_LINE): Checked {
   const extra = [...numbers(text)].filter((n) => !fn.has(n));
   if (extra.length) return { text: null, why: `numbers not in the facts: ${extra.sort().join(", ")}` };
   const src = facts.toLowerCase();
+  const spelled = (low.match(NUMBER_WORDS) ?? []).filter((w) => !new RegExp(`\\b${w}\\b`).test(src));
+  if (spelled.length) return { text: null, why: `numbers written as words: ${[...new Set(spelled)].join(", ")}` };
   const ws = new Set(low.match(/[a-z][a-z-]*/g) ?? []);
   const claims = CLAIMS.filter((c) => ws.has(c) && !new RegExp(`\\b${c}\\b`).test(src));
   if (claims.length) return { text: null, why: `claims not in the facts: ${claims.join(", ")}` };
