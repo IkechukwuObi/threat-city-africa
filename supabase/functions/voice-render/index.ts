@@ -31,7 +31,7 @@ const RECORDER = Deno.env.get("CLIP_RECORDER_URL") ?? "";
 const RECORDER_CALLS = 3;
 const PER_CALL = 8;
 const BUCKET = "clips";
-// ElevenLabs, for the four voices Ike picked by ear (ELEVEN_LIVE). Its characters are paid for, so a
+// ElevenLabs, for the four voices Ike picked by ear (ELEVEN_LIVE; parked since 29 Dec, ELEVEN_ON in voices.ts). Its characters are paid for, so a
 // cap per day and per month keeps the bill inside his plan; lines past the cap play the open source
 // clip of the same agent until the next day.
 const ELEVEN_KEY = Deno.env.get("ELEVENLABS_API_KEY") ?? "";
@@ -250,7 +250,9 @@ Deno.serve(async (req) => {
   const dayCapNow = usage.day === usage.start_day ? ELEVEN_FIRST_DAY_CAP : ELEVEN_DAY_CAP;
   const elevenWaiting = elevenNeeded.length - eRec.made.length;
   const nextMonth = new Date(Date.UTC(Number(today.slice(0, 4)), Number(today.slice(5, 7)), 1)).toISOString().slice(0, 10);
-  const elevenStatus = !elevenWaiting
+  const elevenStatus = !Object.keys(ELEVEN_LIVE).length
+    ? "ElevenLabs parked until launch; every voice is open source"
+    : !elevenWaiting
     ? "every ElevenLabs line is made"
     : !ELEVEN_KEY
       ? `${elevenWaiting} ElevenLabs lines wait: no ElevenLabs key is set; they play the open source voice`

@@ -97,6 +97,11 @@ export function metroSpan(city: City): { centre: [number, number]; reachM: numbe
 
 /** A spot across the city for one line, the same every time for the same key, a little off the
  * area's centre so lines into the same area do not sit on one point. */
+/** Today's date in South Africa, so display spots change once a day, at midnight SAST. */
+export function saDay(now = Date.now()): string {
+  return new Date(now + 2 * 3600_000).toISOString().slice(0, 10);
+}
+
 export function spreadPoint(city: City, key: string): [number, number] {
   const areas = SPREAD_AREAS[city.id];
   if (!areas?.length) return districtPoint(city, key);
@@ -286,9 +291,13 @@ export function headlineShots(city: City, heads: Headline[], max = 8): Shot[] {
     const here = s === "here" && h.place;
     // A story that names no place here still gets a pin, so the map leads with the news: it sits at
     // a real area of the city for display, and its card says the spot is not where it happened.
-    const [lng, lat] = here ? [h.place!.lng, h.place!.lat] : spreadPoint(city, `news-${h.id}`);
+    // A story with no place here moves to a new display spot each day, so yesterday's pins do not
+    // sit in the same streets today.
+    const [lng, lat] = here ? [h.place!.lng, h.place!.lat] : spreadPoint(city, `news-${h.id}-${saDay()}`);
     const label = here
-      ? h.place!.exact
+      ? h.place!.org
+        ? `${h.place!.org} head office area, ${h.place!.name}, not the exact spot`
+        : h.place!.exact
         ? h.place!.name
         : `${h.place!.name}, the story names the province, not a street`
       : s === "sa"
@@ -550,7 +559,7 @@ export function shotsFor(
     // city for display, and its card says the flaw is not tied to a place.
     const sameTower = hit ? flaws.slice(0, i).filter((f) => city.buildings.find((bld) => bld.runs.some((r) => r.match.test(f.title)))?.id === target.id).length : 0;
     const face = offset(target.lng, target.lat, (city.bearing + 90 + sameTower * 120) % 360, sameTower ? 35 : 0);
-    const open = spreadPoint(city, `flaw-${e.id}`);
+    const open = spreadPoint(city, `flaw-${e.id}-${saDay()}`);
     const spot = hit
       ? { lng: face[0], lat: face[1], z: target.height * (0.7 - 0.15 * (sameTower % 3)), label: target.name }
       : { lng: open[0], lat: open[1], z: 0, label: `${city.name}, lower risk, pinned for display, not where an attack happened` };

@@ -40,16 +40,19 @@ export type AgentVoice = { agent: string; key: string; role: string; voice: stri
  * desk agent, so not in the roster below; the open source voice is his fallback. */
 export const NARRATOR: AgentVoice = { agent: "Narrator", key: "narrator", role: "Tour guide", voice: "am_adam", speed: 1, why: "the voice that welcomes you and shows you around" };
 
-/** ElevenLabs voices that are live now, by voice key: Ike's picks by ear (typed 24 Dec, "Push the 4
- * voice live"). Narrator Sizwe, Thandi Katlego, Johan Marcel, Michelle Sim. Every other agent keeps
- * the open source voice until Ike picks theirs. A line without its ElevenLabs clip yet plays the open
- * source clip of the same agent. */
-export const ELEVEN_LIVE: Record<string, string> = {
+/** Ike's ElevenLabs picks by ear (24 Dec): narrator Sizwe, Thandi Katlego, Johan Marcel, Michelle Sim.
+ * Parked on 29 Dec (Ike: ElevenLabs was only for the test run; go back to the open source voices and
+ * switch back at launch). To switch back, set ELEVEN_ON to true: the picks below go live again. */
+export const ELEVEN_ON = false;
+export const ELEVEN_PICKS: Record<string, string> = {
   narrator: "qp5KnBkVXn1iOyKYgIDA",
   anchor: "GWxVpgZHEljuUpLKSxHI",
   marshal: "Kbmk5ZFvBwyoQIcE8k3j",
   profiler: "Sy7d8PNbkbjIJxf1li2K",
 };
+/** ElevenLabs voices that are live now, by voice key. Empty while ElevenLabs is parked, so every
+ * agent and the narrator speak with the open source voices. */
+export const ELEVEN_LIVE: Record<string, string> = ELEVEN_ON ? ELEVEN_PICKS : {};
 
 /** How ElevenLabs is told to say South African names (Ike's way of saying them). Places and other
  * words are left as written: ElevenLabs reads them better than a respelling. */
