@@ -379,6 +379,9 @@ function device(line: string, voice: Voice, mine: number, onStart: () => void, f
 
 /** Play lines one after another, recorded clip first, browser voice as the fallback.
  * Returns a token that stopSpeaking(token) can use to stop only this run. */
+/** How many lines ahead of the one playing are made or fetched. */
+const LOOKAHEAD = 4;
+
 export function speakLines(
   lines: Cue[],
   onLine: (line: string, voice: Voice, agent?: string, cue?: Cue) => void,
@@ -406,9 +409,11 @@ export function speakLines(
         return;
       }
       const cue = queue[i++];
-      // Make the next line while this one plays, so there is no gap between lines.
-      const after = queue[i];
-      if (after)
+      // Make the next few lines while this one plays, so the voice engine never sits idle between
+      // lines (Ike, 29 Dec: gaps of seconds one time and minutes the next). Before, only the very next
+      // line was made, so the engine waited while each line played and every unrecorded line started late.
+      // Four lines ahead keeps the queue short enough that Stop still frees the engine quickly.
+      for (const after of queue.slice(i, i + LOOKAHEAD))
         for (const p of chunks(cueText(after))) {
           const who = cueAgent(after) ?? cueVoice(after);
           const c = clipFor(p, who);

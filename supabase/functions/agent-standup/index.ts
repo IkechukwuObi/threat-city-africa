@@ -137,6 +137,20 @@ Deno.serve(async (req) => {
     ? `${imp.text}, because ${imp.why}. ${imp.size === "small, reversible" ? "It is small and can be undone, so it goes on my list for this morning." : "It is bigger than a quick fix, so it goes to Ike as a pitch first."}`
     : `No platform change today: the agents' jobs logged no errors, nothing is slow, and ${n(saOutlets.size)} outlets carried South African stories this week.` });
 
+  // Yesterday's minutes come first, read by the chair before the agenda (Ike, 29 Dec: "before we even start
+  // the meeting, the minutes must be read to us of yesterday's meeting"). They come from the last stored
+  // standup: its numbers, what was proposed and where each proposal stands now. Before this the history kept
+  // counts only, so there were no minutes to read.
+  const prev = ((history?.items ?? []) as { at: string; numbers?: Record<string, any>; minutes?: { proposals?: { text: string; by: string }[]; focus?: string } }[])[0];
+  if (prev?.at && now - Date.parse(prev.at) < 3 * day) {
+    const when = new Date(prev.at).toLocaleDateString("en-ZA", { timeZone: "Africa/Johannesburg", weekday: "long", day: "numeric", month: "long" });
+    const pn = prev.numbers ?? {};
+    const was = (prev.minutes?.proposals ?? ((prevImp?.log ?? []) as Improvement[]).filter((i) => Math.abs(Date.parse(i.at) - Date.parse(prev.at)) < 6 * 36e5)).slice(0, 3);
+    const stand = (t: string) => ((prevImp?.log ?? []) as Improvement[]).find((i) => i.text === t)?.status ?? "proposed";
+    const said = was.length ? ` We agreed to look at ${was.map((w) => `${w.text.replace(/\.$/, "").toLowerCase()} (${w.by}, now ${stand(w.text)})`).join("; ")}.` : " No proposals were raised.";
+    lines.unshift({ agent: "Thandi", item: "Yesterday's minutes", text: `First, the minutes of ${when}. ${pn.open !== undefined ? `We had ${plural(Number(pn.open), "case")} open, ${n(Number(pn.last_24h?.opened ?? 0))} opened and ${n(Number(pn.last_24h?.closed ?? 0))} closed in the day before, with ${plural(Number(pn.waiting_on_human ?? 0), "case")} waiting on Martin.` : ""}${said}${prev.minutes?.focus ? ` Focus for the day: ${prev.minutes.focus}` : ""}` });
+  }
+
   // Thandi opens and closes, so the standup reads as one meeting.
   lines.unshift({ agent: "Thandi", item: "Opening", text: `${(() => { const h = (new Date(now).getUTCHours() + 2) % 24; return h < 12 ? "Morning" : h < 17 ? "Afternoon" : "Evening"; })()}, team. Standup for ${new Date(now).toLocaleDateString("en-ZA", { timeZone: "Africa/Johannesburg", weekday: "long", day: "numeric", month: "long" })}.` });
   lines.push({ agent: "Thandi", item: "Close", text: `That's the standup: ${plural(proposals.length, "proposal")} for today, and Themba briefs Ike at 07:53.` });
@@ -153,7 +167,9 @@ Deno.serve(async (req) => {
 
   const standup = { at, mission_version: MISSION_VERSION, by: "Thandi", schedule: "07:30 SAST daily; weekly review on Fridays", lines, proposals, weekly, numbers: { last_24h: last, open: open.length, waiting_on_human: waiting, past_response_time: past.length, not_moved_2_days: stuck.length } };
   const log = [...proposals, ...((prevImp?.log ?? []) as Improvement[])].slice(0, 200);
-  const hist = [{ at, lines: lines.length, proposals: proposals.length, numbers: standup.numbers }, ...((history?.items ?? []) as unknown[])].slice(0, 30);
+  // Today's minutes, kept for tomorrow's chair to read back.
+  const minutes = { proposals: proposals.map((p) => ({ text: p.text, by: p.by })), focus: lines.find((l) => l.item === "Today's focus")?.text ?? null };
+  const hist = [{ at, lines: lines.length, proposals: proposals.length, numbers: standup.numbers, minutes }, ...((history?.items ?? []) as unknown[])].slice(0, 30);
   await put("standup.json", standup, at);
   await put("improvements.json", { updated_at: at, rule: "Small, reversible changes ship and are logged with an undo; bigger ones wait for Ike's yes.", log }, at);
   await put("standup_history.json", { items: hist }, at);
