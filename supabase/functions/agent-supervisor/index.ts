@@ -7,6 +7,7 @@
 import { agentCases, supervise, PLAN, RENAMED, type Beat } from "./agents.ts";
 import { freshness, buildOps, buildQuality, buildSkeptic, buildDesk } from "./opsdata.ts";
 import { langfuseProject, recentTraces } from "./tracing.ts";
+import { apply as applyNotes, write as writeNotes, MODEL, type Ask, type Cache } from "./caseNotes.ts";
 
 const URL_ = Deno.env.get("SUPABASE_URL")!;
 const KEY = (() => {
@@ -31,6 +32,37 @@ async function readFile(name: string) {
   const rows = r.ok ? await r.json() : [];
   return rows[0]?.body ?? null;
 }
+/** One call to Groq's chat API, waiting out a rate limit twice at most. The key never leaves this function. */
+function groqAsk(key: string): Ask {
+  return async (system, prompt, retry) => {
+    for (let tryN = 0; tryN < 3; tryN++) {
+      const r = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", "User-Agent": "threat-city-pipeline/0.1 (portfolio research project)" },
+        body: JSON.stringify({ model: MODEL, temperature: retry ? 1 : 0.8, max_completion_tokens: 4000, reasoning_effort: "low", include_reasoning: false, response_format: { type: "json_object" }, messages: [{ role: "system", content: system }, { role: "user", content: prompt }] }),
+        signal: AbortSignal.timeout(45000),
+      });
+      if (r.status === 429 && tryN < 2) { await new Promise((ok) => setTimeout(ok, Math.min(8, Number(r.headers.get("retry-after")) || 3) * 1000)); continue; }
+      if (!r.ok) throw new Error(`Groq ${r.status} ${(await r.text()).slice(0, 120)}`);
+      const j = await r.json();
+      return String(j?.choices?.[0]?.message?.content ?? "");
+    }
+    throw new Error("Groq 429 rate limited");
+  };
+}
+
+/** The A I written case notes on the lead segments: new wording only when it passes the fact check. */
+async function caseNotes(desk: Record<string, unknown>, prev: Cache | null, now: Date): Promise<Cache> {
+  const cache: Cache = { entries: prev?.entries ?? {}, history: prev?.history ?? [], stats: prev?.stats, model: prev?.model };
+  const key = Deno.env.get("GROQ_API_KEY");
+  if (!key) return { ...cache, stats: { at: now.toISOString(), tried: 0, passed: 0, repeats_blocked: 0, steps_blocked: 0, calls: 0, error: "GROQ_API_KEY is not set" } };
+  try {
+    return await writeNotes(desk, cache, groqAsk(key), now);
+  } catch (e) {
+    return { ...cache, stats: { at: now.toISOString(), tried: 0, passed: 0, repeats_blocked: 0, steps_blocked: 0, calls: 0, error: String(e).slice(0, 160) } };
+  }
+}
+
 async function writeFiles(files: Record<string, unknown>, at: string) {
   const rows = Object.entries(files).map(([name, body]) => ({ name, body, generated_at: at, updated_at: at }));
   const r = await fetch(`${URL_}/rest/v1/site_files?on_conflict=name`, { method: "POST", headers: { ...H, Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify(rows) });
@@ -109,20 +141,23 @@ Deno.serve(async (req) => {
   }
   const fresh = freshness(fileRows, [...seenLast.values()].filter((x) => x.agent !== "Supervisor" || x.refresh === "agent-supervisor"), RENAMED, now);
   // The ops files the old laptop pipeline used to write, now built here from the live data.
-  const [news, latestEv, incidents, scoreboard, prevDesk] = await Promise.all([readFile("news.json"), readFile("events.json"), readFile("incidents.json"), readFile("scoreboard.json"), readFile("desk.json")]);
+  const [news, latestEv, incidents, scoreboard, prevDesk, prevNotes] = await Promise.all([readFile("news.json"), readFile("events.json"), readFile("incidents.json"), readFile("scoreboard.json"), readFile("desk.json"), readFile("case_notes.json")]);
   const ops = buildOps(day, soc, sources, vj, scoreboard, now);
   const quality = buildQuality({ "events.json": latestEv, "news.json": news, "soc.json": soc }, fresh, now);
+  const desk = buildDesk(prevDesk, soc, news, incidents, now);
+  const notes = await caseNotes(desk, prevNotes, now);
   const files: Record<string, unknown> = {
     "agents.json": { ...sup, voice, metrics, langfuse, freshness: fresh, generated_at: at, by: "Tumelo", schedule: "every 15 minutes, apart from the refreshes" },
     "ops.json": ops,
     "quality.json": quality,
     "skeptic.json": buildSkeptic(soc, now),
-    "desk.json": buildDesk(prevDesk, soc, news, incidents, now),
+    "desk.json": applyNotes(desk, notes),
+    "case_notes.json": notes,
   };
   if (sources?.groups?.length) files["sources.json"] = agentCases(sources, sup, now);
   await writeFiles(files, at);
   // Its own heartbeat, and three days of history kept on the free tier.
   await fetch(`${URL_}/rest/v1/agent_runs`, { method: "POST", headers: { ...H, Prefer: "return=minimal" }, body: JSON.stringify([{ agent: "Supervisor", refresh: "agent-supervisor", started_at: at, finished_at: new Date().toISOString(), items: sup.agents.length, errors: sup.agents.filter((a) => a.status !== "on schedule").length, note: sup.summary }]) });
   await fetch(`${URL_}/rest/v1/agent_runs?finished_at=lt.${new Date(+now - 3 * 864e5).toISOString()}`, { method: "DELETE", headers: H });
-  return Response.json({ ok: true, at, langfuse: landed, summary: sup.summary, freshness: fresh.summary, quality_passed: quality.passed, voice_engine: voice.engine, flagged: sup.agents.filter((a) => a.status !== "on schedule").map((a) => `${a.agent} (${a.refresh}): ${a.status}`) });
+  return Response.json({ ok: true, at, langfuse: landed, summary: sup.summary, freshness: fresh.summary, quality_passed: quality.passed, voice_engine: voice.engine, case_notes: { segments: (files["desk.json"] as { ai?: { segments?: number } | null }).ai?.segments ?? 0, ...notes.stats }, flagged: sup.agents.filter((a) => a.status !== "on schedule").map((a) => `${a.agent} (${a.refresh}): ${a.status}`) });
 });

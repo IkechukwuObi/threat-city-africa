@@ -17,6 +17,7 @@ for fn in voice-render helpdesk; do
 done
 cp web/lib/intel.ts supabase/functions/attack-refresh/intel.ts
 cp web/lib/opsdata.ts supabase/functions/agent-supervisor/opsdata.ts
+cp web/lib/caseNotes.ts supabase/functions/agent-supervisor/caseNotes.ts
 cp web/lib/incidents.ts supabase/functions/desk-refresh/incidents.ts
 cp web/lib/labels.ts supabase/functions/desk-refresh/labels.ts
 cp web/lib/archive.ts supabase/functions/desk-refresh/archive.ts

@@ -286,10 +286,12 @@ Deno.serve(async (req) => {
   // no model has written for a while, so a stopped model looked like a working one (Ike, 23 Dec: the
   // A I notes had silently stopped on 14 Dec). Flag it once the newest model writing is over 6 hours old.
   try {
-    const rows: { name: string; body: { generated_at?: string; model?: string; ai?: unknown } }[] =
+    const rows: { name: string; body: { generated_at?: string; model?: string; ai?: { at?: string; model?: string; segments?: number } | null } }[] =
       await rest(`site_files?select=name,body&name=in.(writeups.json,desk.json)`);
-    const wu = rows.find((r) => r.name === "writeups.json")?.body;
     const deskAi = rows.find((r) => r.name === "desk.json")?.body?.ai;
+    // The notes are written on Supabase by the agent supervisor with Groq now; the old laptop's writeups.json is the fallback.
+    const old = rows.find((r) => r.name === "writeups.json")?.body;
+    const wu = deskAi?.at ? { generated_at: deskAi.at, model: deskAi.model } : old;
     const at = wu?.generated_at ? Date.parse(wu.generated_at) : NaN;
     const hours = Number.isFinite(at) ? Math.round((now() - at) / 36e5) : null;
     const fresh = hours !== null && hours <= 6;
