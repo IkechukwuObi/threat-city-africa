@@ -58,7 +58,7 @@ export const ELEVEN_LIVE: Record<string, string> = ELEVEN_ON ? ELEVEN_PICKS : {}
  * words are left as written: ElevenLabs reads them better than a respelling. */
 const ELEVEN_SAY: [RegExp, string][] = [
   [/\bThandi\b/g, "Tandi"], [/\bThemba\b/g, "Temba"], [/\bSipho\b/g, "Sipo"], [/\bPalesa\b/g, "Balesa"],
-  [/\bJohan\b/g, "Yohan"], [/\bAI\b/g, "A.I."], [/\bCISA\b/g, "C.I.S.A."], [/\bSOC\b/g, "sock"],
+  [/\bJohan\b/g, "Jo-han"], [/\bAI\b/g, "A.I."], [/\bCISA\b/g, "C.I.S.A."], [/\bSOC\b/g, "sock"],
 ];
 
 /** A sentence as ElevenLabs is asked to say it. */
@@ -150,7 +150,8 @@ const LEXICON: [RegExp, string | ((...m: string[]) => string)][] = [
 export const SA_LEXICON: { word: string; say: string; ipa: string }[] = [
   // Agents. Ike, 22 Dec: Southern African p, t and k are soft (no puff of air), and th and ph are a
   // plain t and p, never the English "th" or "f": Thandi "Tahn-dee", Themba "Tem-ba", Palesa almost
-  // "Balesa", Sipho "Si-po", Kagiso "Ka-gi-so" with a hard g, Bongani "Bon-gani".
+  // "Balesa", Sipho "Si-po", Bongani "Bon-gani". Ike, 29 Dec: Kagiso "Ka-chi-so", the g a throaty sound as in
+  // Afrikaans or Setswana, never a hard g; Johan "Jo-han", said like the start of Johannesburg.
   { word: "Thandi", say: "Tahn-dee", ipa: "tˈɑndi" },
   { word: "Lerato", say: "Leh-rah-toh", ipa: "lɛɹˈɑːtɔ" },
   { word: "Sipho", say: "See-po", ipa: "sˈipɔ" },
@@ -158,9 +159,9 @@ export const SA_LEXICON: { word: string; say: string; ipa: string }[] = [
   { word: "Riaan", say: "Ree-ahn", ipa: "ɹiˈɑːn" },
   { word: "Craig", say: "Craig", ipa: "kɹˈeɪɡ" },
   { word: "Michelle", say: "Michelle", ipa: "mɪʃˈɛl" },
-  { word: "Kagiso", say: "Ka-ghee-so", ipa: "kɑɡˈiːsɔ" },
+  { word: "Kagiso", say: "Ka-chee-so", ipa: "kɑxˈiːsɔ" },
   { word: "Bongani", say: "Bawn-gah-nee", ipa: "bɔnɡˈɑːni" },
-  { word: "Johan", say: "Yo-hahn", ipa: "jˈʊəhɑn" },
+  { word: "Johan", say: "Jo-hahn", ipa: "dʒoʊhˈɑn" },
   { word: "Zanele", say: "Zah-neh-leh", ipa: "zɑnˈɛːlɛ" },
   { word: "Mandla", say: "Mahnd-lah", ipa: "mˈɑndlɑ" },
   { word: "Tumelo", say: "Too-meh-loh", ipa: "tuːmˈɛːlɔ" },

@@ -107,8 +107,8 @@ describe("intro story title", () => {
 describe("names Ike taught keep their checked respellings", () => {
   const checked: [string, string][] = [
     ["Thandi", "Tahn-dee"], ["Themba", "Tem-bah"], ["Palesa", "Bah-leh-sah"], ["Lerato", "Leh-rah-toh"],
-    ["Sipho", "See-po"], ["Kagiso", "Ka-ghee-so"], ["Bongani", "Bawn-gah-nee"], ["Mandla", "Mahnd-lah"],
-    ["Tumelo", "Too-meh-loh"], ["Zanele", "Zah-neh-leh"], ["Johan", "Yo-hahn"], ["AI", "Eh-eye"], ["CISA", "See-eye-ess-eh"],
+    ["Sipho", "See-po"], ["Kagiso", "Ka-chee-so"], ["Bongani", "Bawn-gah-nee"], ["Mandla", "Mahnd-lah"],
+    ["Tumelo", "Too-meh-loh"], ["Zanele", "Zah-neh-leh"], ["Johan", "Jo-hahn"], ["AI", "Eh-eye"], ["CISA", "See-eye-ess-eh"],
   ];
   for (const [name, say] of checked) it(`${name} is said ${say}`, () => expect(spoken(`Thanks, ${name}.`)).toBe(`Thanks, ${say}.`));
   it("no raw name survives in a spoken line", () => {

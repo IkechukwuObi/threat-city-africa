@@ -22,7 +22,7 @@ const DEVICES = [
 // Each line as written, and the words and the name that must be heard.
 const LINES = [
   { who: 'Narrator', voice: 'am_adam', text: "Hey, welcome to Threat City Africa, South Africa's live cyber newsroom.", want: ['welcome', 'threat', 'city', 'africa', 'cyber', 'newsroom'], name: ['welcome'] },
-  { who: 'Kagiso', voice: 'am_michael', text: 'Kagiso here. This case scored sixty one, so it goes to the top of the list.', want: ['case', 'scored', 'top', 'list'], name: ['kagiso', 'kagisso', 'kageeso', 'ka giso', 'kaghiso', 'kagheeso', 'kaguis'] /* Whisper writes the Setswana name as "Kaguis saw" */ },
+  { who: 'Kagiso', voice: 'am_michael', text: 'Kagiso here. This case scored sixty one, so it goes to the top of the list.', want: ['case', 'scored', 'top', 'list'], name: ['kagiso', 'kagisso', 'kachiso', 'kahiso', 'kahesa', 'kaheso', 'ka chiso'] /* Whisper writes the Setswana name as "Kaguis saw" */ },
   { who: 'Thandi', voice: 'af_heart', text: 'Thandi here. Reset the passwords staff reused, and turn on multi factor sign in.', want: ['reset', 'password', 'staff', 'multi', 'factor', 'sign'], name: ['thandi', 'tandi', 'tandy', 'tahndi', 'tundi', 'thandie', 'tandee'] },
 ];
 const own = new URL(SITE).host;
