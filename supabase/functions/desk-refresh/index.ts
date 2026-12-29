@@ -16,6 +16,7 @@ import { capNoise, finishDesk, healthCases, sizaHandoff } from "./consistency.ts
 import { beatsFor, type Beat } from "./agents.ts";
 import { trackIncidents, type Incident } from "./incidents.ts";
 import { LABELS, LABELLED_BY } from "./labels.ts";
+import { SCOPE_REASON } from "./scope.ts";
 
 const URL_ = Deno.env.get("SUPABASE_URL")!;
 const KEY = (() => {
@@ -156,9 +157,9 @@ async function sanren(now: Date): Promise<Item[]> {
 
 // ---------- breaches.py ----------
 const BREACH = /\b(hackers? (?:steal|stole|force|hit|breach|target)\w*|steal(?:s|ing)?|stole|data breach|breach(?:ed|es)?|data leak|leak(?:ed|s)?|ransomware|cyber ?-?attack(?:s|ed)?|hacked|compromised|exposed (?:data|records|customer)|stolen data|extortion|cyber incident|security incident|breached accounts|systems? (?:down|offline))\b/i;
-const NOT_INCIDENT = /\b(how to|tips|what is|explained|webinar|podcast|breach of contract|opinion|guide to|lessons from|sponsored|partner content|is your)\b|\?$/i;
+const NOT_INCIDENT = /\b(how to|tips|what is|explained|webinar|podcast|breach of contract|opinion|guide to|lessons from|sponsored|partner content|is your|denies|denied|warn(?:s|ed)? (?:of|about|against))\b|\?/i;
 const OFFICIAL = new Set(["Information Regulator", "SABRIC", "SANReN CSIRT", "SA Government"]);
-const STOP = new Set(`a an the and or of in on at to for from with by after as into over amid via new news south africa african sa global world report reports reported says said confirms confirmed hit hits hackers hacker breach breaches data leak leaks ransomware attack attacks cyber cyberattack incident security millions million thousands customers users accounts records exposed stolen alleged probe police government department minister city hospital bank banks company group firm us uk eu china russia north korea iran chinese russian microsoft windows google apple linux android ios chrome monday tuesday wednesday thursday friday saturday sunday january february march april may june july august september october november december top big major largest biggest`.split(/\s+/));
+const STOP = new Set(`id one your major top worst biggest largest cyberattacks a an the and or of in on at to for from with by after as into over amid via new news south africa african sa global world report reports reported says said confirms confirmed hit hits hackers hacker breach breaches data leak leaks ransomware attack attacks cyber cyberattack incident security millions million thousands customers users accounts records exposed stolen alleged probe police government department minister city hospital bank banks company group firm us uk eu china russia north korea iran chinese russian microsoft windows google apple linux android ios chrome monday tuesday wednesday thursday friday saturday sunday january february march april may june july august september october november december top big major largest biggest`.split(/\s+/));
 const LEAK = /\b(data breach|breach(?:ed|es)?|data leak|leak(?:ed|s)?|ransomware|stolen data|exposed (?:data|records|customer)|extortion|breached accounts|customer data|personal (?:data|information))\b/i;
 const VULN_ONLY = /\b(exploit\w*|vulnerab\w*|flaw|cve-\d+|patch\w*|zero[- ]day|worm|botnet|malware campaign)\b/i;
 // Fraud and corruption (Ike, 22 Dec): bribery, extortion and graft stories are worth carrying, in
@@ -182,12 +183,15 @@ const isIncident = (n: Item) => {
   return !(VULN_ONLY.test(n.title) && !LEAK.test(n.title));
 };
 function orgOf(title: string): string | null {
+  // Names that a capitalised-word run would cut ("Pick n Pay" became "Pick").
+  const known = title.match(/\b(Pick n Pay|Sportsman’s Warehouse|Mr Price|Dis-Chem|Cell C|Old Mutual|Standard Bank|Discovery Bank|African Bank|Woolworths SA)\b/i);
+  if (known) return known[1];
   if (title.includes(" - ") && title.trimEnd().endsWith("accounts")) return title.split(" - ")[0].trim() || null;
   const words = title.match(/[A-Za-z][\w&.'-]*/g) ?? [];
   let run: string[] = [], best: string[] = [];
   for (const w of words) {
     const c = w.replace(/^[.'-]+|[.'-]+$/g, "");
-    if ((c[0] === c[0]?.toUpperCase() && /[A-Z]/.test(c[0])) && !STOP.has(c.toLowerCase()) && c.length > 1) run.push(c);
+    if ((c[0] === c[0]?.toUpperCase() && /[A-Z]/.test(c[0])) && !STOP.has(c.toLowerCase()) && c.length > 1 && !/^R\d/.test(c)) run.push(c);
     else { if (run.length && !best.length) best = run; run = []; }
   }
   if (run.length && !best.length) best = run;
@@ -248,6 +252,39 @@ async function corroborate(items: Item[], now: Date): Promise<Item[]> {
   return extra;
 }
 
+
+// More South African sources (Ike, 29 Dec: "eagle eye over South Africa"). Lerato searches the news for
+// South African cyber stories, keeps only established outlets and South African outlets, and credits
+// each story to the outlet that carried it. Each search is one request a run.
+const SA_OUTLETS = new Set(["IOL", "The Citizen", "eNCA", "SABC News", "EWN", "Business Day", "Financial Mail", "Daily Investor", "Polity.org.za", "South African Government News Agency", "Parliament of South Africa", "The South African", "Jacaranda FM", "Bizcommunity", "Cape Times", "The Mercury.co.za", "businessreport.co.za", "Mail & Guardian", "Engineering News", "Moneyweb", "News24", "TimesLIVE", "MyBroadband", "BusinessTech", "TechCentral", "ITWeb", "Daily Maverick"]);
+const SA_SEARCHES = [
+  '"South Africa" (cyberattack OR ransomware OR hacked OR hackers) when:14d',
+  '"South Africa" ("data breach" OR "security compromise" OR "data leak") when:14d',
+  '("Information Regulator" OR SABRIC) (breach OR fraud OR cyber OR enforcement) when:30d',
+  '(Hawks OR SAPS OR NPA) (cybercrime OR "online fraud" OR "sim swap" OR phishing) when:30d',
+  '(SENS OR JSE OR "listed company") ("cyber incident" OR cyberattack OR "cyber attack") when:30d',
+];
+async function saSearch(now: Date): Promise<Item[]> {
+  const out: Item[] = [];
+  for (const q of SA_SEARCHES) {
+    const xml = await get(`https://news.google.com/rss/search?q=${encodeURIComponent(q)}&hl=en-ZA&gl=ZA&ceid=ZA:en`);
+    for (const b of xml.match(/<item[\s>][\s\S]*?<\/item>/gi) ?? []) {
+      const source = text(tag(b, "source"));
+      const link = text(tag(b, "link"));
+      const raw = tag(b, "pubDate");
+      if (!(SA_OUTLETS.has(source) || RELIABLE.has(source)) || !/^https:\/\//.test(link) || !raw) continue;
+      const title = text(tag(b, "title")).replace(new RegExp(`\\s+-\\s+${source.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`), "");
+      const when = new Date(text(raw));
+      if (isNaN(+when) || +now - +when > 14 * 864e5) continue;
+      // A South African outlet's story counts as local; any other outlet's only when it names South Africa.
+      const conf = saConf(SA_OUTLETS.has(source) ? "local" : "world", title);
+      if (!SECURITY.test(title) || !(conf === "certain" || conf === "high")) continue;
+      out.push({ id: "news-" + (await sha1(link)).slice(0, 10), title, summary: "", outlet: source, url: link, published: when.toISOString(), sa_confidence: conf, sa: true, official: false, topic: topicOf(title), via: "Lerato's South African news search" });
+    }
+  }
+  return out;
+}
+
 export async function breachFindings(items: Item[]) {
   const groups: { key: string | null; toks: Set<string>; members: Item[] }[] = [];
   for (const n of [...items].filter(isIncident).sort((a, b) => a.published.localeCompare(b.published))) {
@@ -267,7 +304,11 @@ export async function breachFindings(items: Item[]) {
     // local outlet's copy).
     const za = members.some((m) => m.sa) && (members.some((m) => SA.test(`${m.title} ${m.summary}`)) || !members.some((m) => FOREIGN.test(`${m.title} ${m.summary}`))), official = members.some((m) => OFFICIAL.has(m.outlet));
     const acc = Math.max(0, ...members.map(accounts));
-    if (!(za || outlets.length >= 2 || official || acc >= 1e6)) continue;
+    // South Africa first (Ike, 29 Dec): a foreign breach with no South African link is not a case here.
+    if (!za) continue;
+    // A one-outlet story that names nobody is not a case: we cannot say who it is about (it is usually
+    // another outlet's copy of a story that does name them).
+    if (outlets.length === 1 && !official && !orgOf((members.find((m) => OFFICIAL.has(m.outlet)) ?? members[0]).title)) continue;
     const lead = members.find((m) => OFFICIAL.has(m.outlet)) ?? members[0];
     const org = orgOf(lead.title);
     const ransom = members.some((m) => /ransomware/i.test(`${m.title} ${m.summary}`));
@@ -391,6 +432,12 @@ function breachCases(prev: Case[], seqIn: Record<string, number>, found: any[], 
     c.story_of = had.id;
     c.story = had.story ?? had.event_id;
     had.returns = (had.returns ?? 0) + (c.returns ?? 0) + 1;
+  }
+  for (const c of cases) {
+    if (c.state === "Closed" || c.place === "South Africa") continue;
+    c.close_reason = SCOPE_REASON;
+    step(c, "Closed", "Zanele", "Closed: no South African link. Threat City covers South Africa, so this one leaves the public desk.", at);
+    c.updated_at = at; tally.closed++;
   }
   const findCase = (e: any) => byEvent.get(e.id) ?? (e.organisation ? byOrg.get(String(e.organisation).toLowerCase()) : undefined) ?? byHead.get(storyHead(e.title));
   const live = new Map(found.map((e) => [e.id, e]));
@@ -575,13 +622,16 @@ async function main(req: Request): Promise<Response> {
     return [] as Item[];
   }));
   let pool = results.flat();
+  try { const s = await saSearch(now); pool = pool.concat(s); status.push({ outlet: "South African news search", ok: true, items: s.length }); }
+  catch (e) { status.push({ outlet: "South African news search", ok: false, error: why(e) }); }
   try { const s = await sanren(now); pool = pool.concat(s); status.push({ outlet: "SANReN CSIRT", ok: true, items: s.length }); }
   catch (e) { status.push({ outlet: "SANReN CSIRT", ok: false, error: why(e) }); }
 
   const seen = new Set<string>();
   const uniq = pool.sort((a, b) => b.published.localeCompare(a.published)).filter((x) => { const k = x.title.toLowerCase().replace(/\W+/g, " ").trim(); if (seen.has(k)) return false; seen.add(k); return true; });
   const za = uniq.filter((x) => x.sa), world = uniq.filter((x) => !x.sa);
-  const news = { fetched_at: at, items: [...za.slice(0, Math.max(MAX_ITEMS / 2, MAX_ITEMS - world.length)), ...world].slice(0, MAX_ITEMS), feeds: status, runner: "Supabase Edge Function" };
+  // South Africa first (Ike, 29 Dec): the headlines are South African stories only.
+  const news = { fetched_at: at, items: za.slice(0, MAX_ITEMS), world_left_out: world.length, feeds: status, runner: "Supabase Edge Function" };
 
   const [events, soc, sources, latest, dec, prevInc, prevClosed, help] = await Promise.all([readFile("events.json"), readFile("soc.json"), readFile("sources.json"), readFile("latest.json"), decisions(), readFile("incidents.json"), readFile("closed_cases.json"), readFile("helpdesk.json")]);
   // Running incidents: Lerato adds every new report on each open one, and opens one when two outlets

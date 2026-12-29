@@ -32,6 +32,7 @@ import { archiveClosed, cleanCases } from "./archive.ts";
 import { newsIntel, type NewsItem } from "./intel.ts";
 import { capNoise, finishDesk, healthCases } from "./consistency.ts";
 import { beatsFor, type Beat } from "./agents.ts";
+import { caseScope, eventScope, SCOPE_REASON, type SaNews } from "./scope.ts";
 
 const URL_ = Deno.env.get("SUPABASE_URL")!;
 const KEY = (() => {
@@ -567,7 +568,7 @@ function storyKey(e: Any): string {
 }
 const cveList = (es: Any[]) => [...new Set(es.map((e) => e.cve).filter(Boolean))].sort();
 
-function updateCases(prev: Any[], seqIn: Record<string, number>, events: Any[], dec: Record<string, Any>, now: Date) {
+function updateCases(prev: Any[], seqIn: Record<string, number>, events: Any[], dec: Record<string, Any>, now: Date, saNews: SaNews[] = []) {
   const at = now.toISOString(), seq = { ...seqIn };
   const isAttack = (c: Any) => !(c.event_id ?? "").startsWith("breach-");
   const cases = prev.filter(isAttack), others = prev.filter((c) => !isAttack(c));
@@ -597,10 +598,24 @@ function updateCases(prev: Any[], seqIn: Record<string, number>, events: Any[], 
     had.thread = had.thread ?? [];
     had.thread.push({ at, agent: "Zanele", title: TITLE.Gcina, kind: "story", text: `Merged ${c.id} into this case: ${c.title}. Same story, so it carries on here.` });
   }
+  // South Africa first (Ike, 29 Dec): an open case with no South African link leaves the public desk.
+  // It is closed with the reason, and kept in the archive. Martin can still see it there.
+  for (const c of cases) {
+    if (c.state === "Closed") continue;
+    const sc = caseScope(c, leadOf(c.story ?? keyOf(c)) ?? live.get(c.event_id), saNews);
+    if (sc.ok) continue;
+    c.close_reason = SCOPE_REASON;
+    step(c, "Closed", "Zanele", `Closed: ${sc.why}. Threat City covers South Africa, so this one leaves the public desk.`, at);
+    c.updated_at = at; tally.closed++; tally.out_of_scope = (tally.out_of_scope ?? 0) + 1;
+  }
   const hhmm = new Intl.DateTimeFormat("en-ZA", { timeZone: "Africa/Johannesburg", hour: "2-digit", minute: "2-digit", hour12: false }).format(now);
   for (const [k, group] of stories) {
     const e = leadOf(k);
+    const scope = eventScope(e, saNews);
+    // Only findings that relate to South Africa open or carry a case.
+    if (!scope.ok) continue;
     let c = byStory.get(k);
+    if (c && c.state === "Closed" && c.close_reason === SCOPE_REASON) c.close_reason = undefined;
     // The story came back after its case closed: it carries on in the same case. A case Martin
     // closed stays closed.
     if (c && c.state === "Closed") {
@@ -616,6 +631,7 @@ function updateCases(prev: Any[], seqIn: Record<string, number>, events: Any[], 
       step(c, "New", "Zanele", "Case opened from a new finding.", at);
       c.thread[c.thread.length - 1].cite = { label: `Raw feed: ${e.source_name}`, url: e.source_url, at };
       step(c, "Triaged", "Kagiso", `Scored ${Math.round(e.score)}, ${e.severity}.`, at);
+      if (scope.link) c.thread.push({ at, agent: "Lerato", title: "News analyst, Lerato", kind: "story", text: `Why it matters here: ${scope.link.outlet} reports "${scope.link.title}".`, cite: { label: `Report: ${scope.link.outlet}`, url: scope.link.url, at } });
       cases.push(c); byStory.set(k, c); tally.opened++;
     } else {
       c.missed = 0;
@@ -933,7 +949,8 @@ async function main(req: Request): Promise<Response> {
 
   // Cases.
   const s0 = prevSoc ?? { cases: [], seq: {}, approvals: [], counts: {} };
-  const { cases, seq, tally } = updateCases(s0.cases ?? [], s0.seq ?? {}, events, dec, now);
+  const saNews: SaNews[] = ((newsFile?.items ?? []) as Any[]).filter((n) => n.sa).map((n) => ({ title: n.title, summary: n.summary, outlet: n.outlet, url: n.url }));
+  const { cases, seq, tally } = updateCases(s0.cases ?? [], s0.seq ?? {}, events, dec, now, saNews);
   const sOrder: Record<string, number> = { critical: 0, high: 1, medium: 2 };
   cases.sort((a, b) => Number(a.state === "Closed") - Number(b.state === "Closed") || (sOrder[a.severity] ?? 3) - (sOrder[b.severity] ?? 3) || String(a.opened_at).localeCompare(String(b.opened_at)));
   const approvals = cases.filter((c) => c.approval && c.state !== "Closed" && c.approval.needs === "human").map((c) => ({
