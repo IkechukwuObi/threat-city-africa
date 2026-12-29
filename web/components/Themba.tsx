@@ -26,7 +26,7 @@ const SVG: string ='<svg viewBox="0 0 40 64" xmlns="http://www.w3.org/2000/svg">
 
 export default function Themba({ view, onDesk }: { view: "soc" | "city"; onDesk?: () => void }) {
   const [problem, setProblem] = useState<Problem | null>(null);
-  const th = useRef<HTMLDivElement>(null), cap = useRef<HTMLDivElement>(null), home = useRef<HTMLDivElement>(null), chip = useRef<HTMLButtonElement>(null);
+  const layer = useRef<HTMLDivElement>(null), th = useRef<HTMLDivElement>(null), cap = useRef<HTMLDivElement>(null), home = useRef<HTMLDivElement>(null), chip = useRef<HTMLButtonElement>(null);
   const run = useRef(0);
 
   useEffect(() => {
@@ -49,6 +49,18 @@ export default function Themba({ view, onDesk }: { view: "soc" | "city"; onDesk?
     return () => { live = false; clearInterval(t); };
   }, []);
 
+  // He lives in the page, not on the glass: the layer that holds him and his words moves with the
+  // desk's own scroll, so he stays on the row he is fixing however far you scroll.
+  useEffect(() => {
+    const L = layer.current;
+    if (!L) return;
+    let raf = 0;
+    const sync = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { const sc = document.querySelector<HTMLElement>(".socdesk"); L.style.transform = `translate3d(0,${-(sc?.scrollTop ?? 0)}px,0)`; }); };
+    sync();
+    document.addEventListener("scroll", sync, { capture: true, passive: true });
+    return () => { cancelAnimationFrame(raf); document.removeEventListener("scroll", sync, { capture: true }); };
+  }, [view]);
+
   useEffect(() => {
     const el = th.current, c = cap.current, h = home.current, f = chip.current;
     if (!el || !c || !h || !f) return;
@@ -57,15 +69,17 @@ export default function Themba({ view, onDesk }: { view: "soc" | "city"; onDesk?
     const alive = () => me === run.current;
     const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
     const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const pos = () => ({ x: parseFloat(el.style.left) || 0, y: parseFloat(el.style.top) || 0 });
+    // Positions are kept in the desk's scrolled content; the tools below take screen positions.
+    const sy = () => document.querySelector<HTMLElement>(".socdesk")?.scrollTop ?? 0;
+    const pos = () => ({ x: parseFloat(el.style.left) || 0, y: (parseFloat(el.style.top) || 0) - sy() });
     const setPose = (p: string) => { const left = el.classList.contains("left"); el.className = `tb on ${p}${left ? " left" : ""}`; };
-    const place = (x: number, y: number) => { el.style.transition = "opacity .25s"; el.style.left = `${x}px`; el.style.top = `${y}px`; };
-    let capT: ReturnType<typeof setTimeout> | undefined, follow = 0;
+    const place = (x: number, y: number) => { el.style.transition = "opacity .25s"; el.style.left = `${x}px`; el.style.top = `${y + sy()}px`; };
+    let capT: ReturnType<typeof setTimeout> | undefined, follow = 0, stop = () => {};
     // The caption sits just above his head and follows him every frame while it shows.
     const stick = () => {
       const r = el.getBoundingClientRect(), cw = c.offsetWidth, ch = c.offsetHeight;
       c.style.left = `${Math.max(6, Math.min(innerWidth - cw - 6, r.left + r.width / 2 - cw / 2))}px`;
-      c.style.top = `${Math.max(6, r.top - ch - 4)}px`;
+      c.style.top = `${Math.max(6, r.top - ch - 4) + sy()}px`;
       if (c.classList.contains("on")) follow = requestAnimationFrame(stick);
     };
     const say = (html: string, ms = 2400) => {
@@ -76,10 +90,10 @@ export default function Themba({ view, onDesk }: { view: "soc" | "city"; onDesk?
     const walkTo = async (x: number, y: number) => {
       const p = pos(), d = Math.hypot(x - p.x, y - p.y), ms = still ? 0 : Math.max(500, (d / (innerWidth < 700 ? 85 : 120)) * 1000);
       el.classList.toggle("left", x < p.x); setPose("walk");
-      el.style.transition = `left ${ms}ms linear, top ${ms}ms linear, opacity .25s`; el.style.left = `${x}px`; el.style.top = `${y}px`;
+      el.style.transition = `left ${ms}ms linear, top ${ms}ms linear, opacity .25s`; el.style.left = `${x}px`; el.style.top = `${y + sy()}px`;
       await wait(ms + 40); setPose("idle");
     };
-    const climbTo = async (x: number, y: number) => { setPose("climb"); el.style.transition = still ? "none" : "left 1s ease-in-out, top 1s ease-in-out, opacity .25s"; el.style.left = `${x}px`; el.style.top = `${y}px`; await wait(still ? 50 : 1040); };
+    const climbTo = async (x: number, y: number) => { setPose("climb"); el.style.transition = still ? "none" : "left 1s ease-in-out, top 1s ease-in-out, opacity .25s"; el.style.left = `${x}px`; el.style.top = `${y + sy()}px`; await wait(still ? 50 : 1040); };
     const doorXY = () => { const r = h.getBoundingClientRect(); return { x: r.left + r.width * 0.35, y: r.bottom - el.offsetHeight }; };
     const stepOut = async () => { h.classList.add("open"); await wait(380); const d = doorXY(); place(d.x, d.y); el.classList.remove("left"); setPose("idle"); await wait(250); const r = h.getBoundingClientRect(); await walkTo(r.right + 6, d.y); h.classList.remove("open"); };
     const goInside = async () => { const d = doorXY(); await walkTo(d.x, d.y); h.classList.add("open"); await wait(250); el.classList.remove("on"); await wait(350); h.classList.remove("open"); };
@@ -127,10 +141,17 @@ export default function Themba({ view, onDesk }: { view: "soc" | "city"; onDesk?
         await climbTo(r.left + Math.min(r.width * 0.4, 90), r.top - hh + 12); el.classList.remove("left"); setPose("work");
       } else { say(`<b>${grab}</b>`); await wait(1800); }
       if (!alive()) return;
+      // A resize, a turned phone or the page moving under him: he steps back onto the same row.
+      const reanchor = () => { if (!alive() || !el.classList.contains("work")) return; const q = target.getBoundingClientRect(); el.style.transition = "opacity .25s"; el.style.left = `${q.left + Math.min(q.width * 0.4, 90)}px`; el.style.top = `${q.top - hh + 12 + sy()}px`; };
+      const ro = new ResizeObserver(reanchor); ro.observe(target); ro.observe(document.body);
+      addEventListener("resize", reanchor); addEventListener("orientationchange", reanchor);
+      // News loading above the row moves it without resizing it, so he also checks once a second.
+      const tick = setInterval(reanchor, 1000);
+      stop = () => { ro.disconnect(); clearInterval(tick); removeEventListener("resize", reanchor); removeEventListener("orientationchange", reanchor); };
       await narrate([fix, check], 3200);
       // He stays at work until the check clears (a new problem value), then steps back and checks it.
     })();
-    return () => { run.current++; clearTimeout(capT); cancelAnimationFrame(follow); };
+    return () => { run.current++; clearTimeout(capT); cancelAnimationFrame(follow); stop(); };
   }, [problem, view]);
 
   // The check cleared: he steps back, looks at it, gives a thumbs up and walks home.
@@ -142,9 +163,9 @@ export default function Themba({ view, onDesk }: { view: "soc" | "city"; onDesk?
     (async () => {
       const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
       el.innerHTML = SVG; const left = (p: string) => (el.className = `tb on ${p} left`);
-      c.innerHTML = "<b>Fixed and checked.</b>"; const r0 = el.getBoundingClientRect(); c.style.left = `${Math.max(6, Math.min(innerWidth - c.offsetWidth - 6, r0.left + r0.width / 2 - c.offsetWidth / 2))}px`; c.style.top = `${Math.max(6, r0.top - c.offsetHeight - 4)}px`; c.classList.add("on"); setTimeout(() => c.classList.remove("on"), 1800);
+      c.innerHTML = "<b>Fixed and checked.</b>"; const sy0 = document.querySelector<HTMLElement>(".socdesk")?.scrollTop ?? 0; const r0 = el.getBoundingClientRect(); c.style.left = `${Math.max(6, Math.min(innerWidth - c.offsetWidth - 6, r0.left + r0.width / 2 - c.offsetWidth / 2))}px`; c.style.top = `${Math.max(6, r0.top - c.offsetHeight - 4) + sy0}px`; c.classList.add("on"); setTimeout(() => c.classList.remove("on"), 1800);
       left("chin"); await wait(1100); left("nod"); await wait(1050); left("thumb"); await wait(900);
-      const r = h.getBoundingClientRect(); el.className = "tb on walk left"; el.style.transition = "left 4s linear, top 4s linear"; el.style.left = `${r.left}px`; el.style.top = `${r.bottom - el.offsetHeight}px`;
+      const r = h.getBoundingClientRect(); el.className = "tb on walk left"; el.style.transition = "left 4s linear, top 4s linear"; el.style.left = `${r.left}px`; el.style.top = `${r.bottom - el.offsetHeight + (document.querySelector<HTMLElement>(".socdesk")?.scrollTop ?? 0)}px`;
       await wait(4000); el.className = "tb";
     })();
   }, [problem]);
@@ -154,8 +175,10 @@ export default function Themba({ view, onDesk }: { view: "soc" | "city"; onDesk?
       <div className="tb-home" ref={home} aria-hidden="true">
         <svg viewBox="0 0 30 26"><path d="M2 12 L15 2 L28 12" fill="none" stroke="#e8893a" strokeWidth="2" strokeLinejoin="round" /><rect x="5" y="11" width="20" height="14" rx="1.5" fill="#2a1a10" stroke="#e8893a" strokeWidth="1.2" /><rect x="11" y="15" width="8" height="10" fill="#120a06" /><rect className="door" x="11" y="15" width="8" height="10" fill="#e8893a" /></svg>
       </div>
-      <div className="tb" ref={th} aria-hidden="true" />
-      <div className="tb-cap" ref={cap} aria-hidden="true" />
+      <div className="tb-layer" ref={layer} aria-hidden="true">
+        <div className="tb" ref={th} />
+        <div className="tb-cap" ref={cap} />
+      </div>
       <button type="button" className="tb-follow-chip" ref={chip} onClick={() => onDesk?.()}>Follow me</button>
     </>
   );

@@ -1876,3 +1876,6 @@ html[data-theme="day"] .city-ask-next { background: rgba(250, 245, 236, .97); co
 @media (max-width:640px){.tb-cap{font-size:8.5px;max-width:120px}}
 @media (prefers-reduced-motion:reduce){.tb *{animation:none!important}}
 .tb-cap{text-align:center;max-width:180px}@media (max-width:640px){.tb-cap{max-width:150px}}
+/* Themba lives in the desk's scrolled content: the layer moves with the scroll, he sits inside it. */
+.tb-layer{position:fixed;left:0;top:0;width:0;height:0;overflow:visible;z-index:50;pointer-events:none;will-change:transform}
+.tb-layer .tb,.tb-layer .tb-cap{position:absolute}
