@@ -89,7 +89,7 @@ async function sha1(s: string): Promise<string> {
 // somewhere or someone abroad. The story's own link is never read for this: every local outlet's link
 // ends in co.za, which tagged Poland, Nvidia and HMRC stories as South African (Ike, 23 Dec), while
 // Sasol, Mr Price and Curro stories only counted when a fixed list happened to name them.
-const FOREIGN = /\b(united states|u\.s\.|us|usa|america\w*|uk|britain|british|england|english|europe\w*|eu|china|chinese|russia\w*|india\w*|australia\w*|canada|canadian|japan\w*|korea\w*|iran\w*|israel\w*|ukrain\w*|poland|polish|german\w*|france|french|swiss|switzerland|nigeria\w*|kenya\w*|ghana\w*|egypt\w*|zimbabwe\w*|namibia\w*|botswana\w*|worldwide|microsoft|google|apple|meta|amazon|nvidia|ivanti|oracle|cisco|fortinet|openai|tesla|x\.com|whatsapp|facebook|instagram|tiktok|telegram|crypto exchange|coinbase|binance|singapore|android|iphone|ios|samsung|chrome|windows|linux|kaspersky|global|international)\b/i;
+const FOREIGN = /\b(asia|asian|hong kong|hk|united states|u\.s\.|us|usa|america\w*|uk|britain|british|england|english|europe\w*|eu|china|chinese|russia\w*|india\w*|australia\w*|canada|canadian|japan\w*|korea\w*|iran\w*|israel\w*|ukrain\w*|poland|polish|german\w*|france|french|swiss|switzerland|nigeria\w*|kenya\w*|ghana\w*|egypt\w*|zimbabwe\w*|namibia\w*|botswana\w*|worldwide|microsoft|google|apple|meta|amazon|nvidia|ivanti|oracle|cisco|fortinet|openai|tesla|x\.com|whatsapp|facebook|instagram|tiktok|telegram|crypto exchange|coinbase|binance|singapore|android|iphone|ios|samsung|chrome|windows|linux|kaspersky|global|international)\b/i;
 export function saConf(origin: string, blob: string): string {
   const text = blob.replace(/https?:\/\/\S+/g, " ");
   if (origin === "official") return "certain";
@@ -282,6 +282,8 @@ async function saSearch(now: Date): Promise<Item[]> {
       // A South African outlet's story counts as local; any other outlet's only when it names South Africa.
       const conf = saConf(SA_OUTLETS.has(source) ? "local" : "world", title);
       if (!SECURITY.test(title) || !(conf === "certain" || conf === "high")) continue;
+      // Not a cyber story: a violent crime that says "hacked", a denial, or commentary.
+      if (VIOLENT.test(title) || NOT_INCIDENT.test(title) || /\bhack(?:ed|ing)? (?:\w+ )?to death\b/i.test(title)) continue;
       out.push({ id: "news-" + (await sha1(link)).slice(0, 10), title, summary: "", outlet: source, url: link, published: when.toISOString(), sa_confidence: conf, sa: true, official: false, topic: topicOf(title), via: "Lerato's South African news search" });
     }
   }

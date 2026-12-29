@@ -727,6 +727,7 @@ async function main(req: Request): Promise<Response> {
     readFile("latest.json"), readFile("history.json"), readFile("events.json"), readFile("soc.json"), readFile("sources.json"), decisions(), readFile("advisories.json"), readFile("closed_cases.json"),
   ]);
   const newsFile = await readFile("news.json");
+  const saNews: SaNews[] = ((newsFile?.items ?? []) as Any[]).filter((n) => n.sa).map((n) => ({ title: n.title, summary: n.summary, outlet: n.outlet, url: n.url }));
   const [lists, ds, kev] = await Promise.all([fetchLists(status), fetchDshield(prevLatest, now, status), fetchKev(status), loadCountries()]);
   if (!lists.byIp.size) {
     return new Response(JSON.stringify({ ok: false, at, reason: "no attack list answered", status }), { status: 502, headers: { "Content-Type": "application/json" } });
@@ -936,7 +937,9 @@ async function main(req: Request): Promise<Response> {
   });
   const headline: string[] = [], perKind: Record<string, number> = {};
   for (const e of ranked) {
-    if ((perKind[e.kind] ?? 0) >= 2) continue;
+    // South Africa first: the City view's breaking headlines are South African findings only.
+    if (!eventScope(e, saNews).ok) continue;
+    if ((perKind[e.kind] ?? 0) >= (e.kind === "breach" ? 3 : 2)) continue;
     perKind[e.kind] = (perKind[e.kind] ?? 0) + 1;
     headline.push(e.id);
     if (headline.length === 5) break;
@@ -949,7 +952,6 @@ async function main(req: Request): Promise<Response> {
 
   // Cases.
   const s0 = prevSoc ?? { cases: [], seq: {}, approvals: [], counts: {} };
-  const saNews: SaNews[] = ((newsFile?.items ?? []) as Any[]).filter((n) => n.sa).map((n) => ({ title: n.title, summary: n.summary, outlet: n.outlet, url: n.url }));
   const { cases, seq, tally } = updateCases(s0.cases ?? [], s0.seq ?? {}, events, dec, now, saNews);
   const sOrder: Record<string, number> = { critical: 0, high: 1, medium: 2 };
   cases.sort((a, b) => Number(a.state === "Closed") - Number(b.state === "Closed") || (sOrder[a.severity] ?? 3) - (sOrder[b.severity] ?? 3) || String(a.opened_at).localeCompare(String(b.opened_at)));
