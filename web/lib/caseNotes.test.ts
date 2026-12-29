@@ -107,6 +107,15 @@ describe('writing and applying', () => {
     expect(factsKey(changed.segments[1])).not.toBe(factsKey(kev));
   });
 
+  it('stops calling at the daily cap and keeps the last wording', async () => {
+    let calls = 0;
+    const cache = await write(desk(), { entries: {}, history: [], daily: { day: '2026-12-29', calls: 48 } }, async () => { calls++; return good; }, new Date('2026-12-29T11:00:00Z'));
+    expect(calls).toBe(0);
+    expect(cache.stats?.error).toMatch(/daily cap/);
+    const next = await write(desk(), { entries: {}, history: [], daily: { day: '2026-12-28', calls: 48 } }, async () => { calls++; return good; }, new Date('2026-12-29T11:00:00Z'));
+    expect(calls).toBe(2);
+    expect(next.daily).toEqual({ day: '2026-12-29', calls: 2 });
+  });
   it('records a failed call without throwing', async () => {
     const cache = await write(desk(), empty(), async () => { throw new Error('429 rate limited'); }, new Date());
     expect(cache.stats?.error).toMatch(/429/);

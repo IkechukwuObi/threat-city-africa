@@ -34,6 +34,9 @@ export const HISTORY = 400;
 export const TOO_CLOSE = 0.5;
 /** Minutes before a segment with unchanged facts gets new wording. */
 export const REWORD_MIN = 60;
+/** Groq's free tier allows 100 requests a day for gpt-oss-120b; the case notes keep to half of that,
+ * so the other agents' writing has room. Past the cap the desk keeps its last checked wording. */
+export const DAILY_CAP = 48;
 
 const ALWAYS_OK = new Set(["I", "South", "Africa", "African", "Africans", "CISA", "OK", "SOC", "NVD", "CVE", "Recommended"]);
 /** Every agent's call sign: they may name each other. */
@@ -207,6 +210,7 @@ export type Cache = {
   history: { segment: string; at: string; text: string }[];
   stats?: { at: string; tried: number; passed: number; repeats_blocked: number; steps_blocked: number; calls: number; error?: string | null };
   model?: string;
+  daily?: { day: string; calls: number };
 };
 export type Ask = (system: string, prompt: string, retry: boolean) => Promise<string>;
 
@@ -234,6 +238,9 @@ export async function write(desk: Any, cache: Cache, ask: Ask, now: Date): Promi
   const todo = due(desk, cache, now);
   const stats = { at, tried: 0, passed: 0, repeats_blocked: 0, steps_blocked: 0, calls: 0, error: null as string | null };
   if (!todo.length) return { ...cache, stats: cache.stats };
+  const day = at.slice(0, 10);
+  const daily = cache.daily?.day === day ? { ...cache.daily } : { day, calls: 0 };
+  if (daily.calls >= DAILY_CAP) return { ...cache, daily, stats: { ...stats, error: `daily cap of ${DAILY_CAP} calls reached; keeping the last checked wording` } };
   const recent = cache.history.map((h) => h.text);
   const got: Record<string, NoteLine[]> = {};
   let retry: Record<string, Record<string, string>> | undefined;
@@ -242,7 +249,9 @@ export async function write(desk: Any, cache: Cache, ask: Ask, now: Date): Promi
     if (!segs.length) break;
     let answer: Any[] = [];
     try {
+      if (daily.calls >= DAILY_CAP) break;
       stats.calls++;
+      daily.calls++;
       answer = parseAnswer(await ask(SYSTEM, promptFor(segs, recent, retry), round > 0));
     } catch (e) {
       stats.error = String((e as Error)?.message ?? e).slice(0, 160);
@@ -288,7 +297,7 @@ export async function write(desk: Any, cache: Cache, ask: Ask, now: Date): Promi
   // Only segments still on the desk are kept; the history carries what was said before.
   const live = new Set((desk.segments ?? []).map((s: Any) => s.id));
   for (const k of Object.keys(entries)) if (!live.has(k)) delete entries[k];
-  return { entries, history: history.slice(-HISTORY), stats, model: MODEL_LABEL };
+  return { entries, history: history.slice(-HISTORY), stats, model: MODEL_LABEL, daily };
 }
 
 /** Put the checked wording on the desk: the template line moves to `was`, the source link stays. */
