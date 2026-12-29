@@ -652,6 +652,8 @@ export default function CityView({
     if (k >= 0) setFi(k);
   }, [followId, shots]);
   const [focus, setFocus] = useState<string | null>(null);
+  // Africa or World view (Ike, 29 Dec: once pressed there was no way back to the city).
+  const [wide, setWide] = useState<"africa" | "world" | null>(null);
   const focusIdRef = useRef<string | null>(null);
   focusIdRef.current = focus;
   const [playing, setPlaying] = useState(true);
@@ -1168,6 +1170,7 @@ export default function CityView({
       heldAt.current = Date.now() + 60 * 60 * 1000;
       touchedAt.current = Date.now();
       setPlaying(false);
+      setWide(where);
       m.flyTo({
         center: where === "africa" ? [24.5, -29] : [15, 12],
         zoom: where === "africa" ? 4.9 : 1.6,
@@ -1186,6 +1189,7 @@ export default function CityView({
     setBrief(false);
     heldAt.current = 0;
     setFocus(null);
+    setWide(null);
     mapRef.current?.flyTo({
       center: city.center,
       zoom: cityZoom(),
@@ -2004,9 +2008,9 @@ export default function CityView({
             )}
             <div className="city-chips">
               <button className="chip-btn primary" onClick={() => setBrief(true)}>Briefing</button>
-              {focus && <button className="chip-btn" onClick={backToCity}>Back to the city</button>}
-              <button className="chip-btn" onClick={() => goWide("africa")}>Africa</button>
-              <button className="chip-btn" onClick={() => goWide("world")}>World</button>
+              {(focus || wide) && <button className="chip-btn" onClick={backToCity}>Back to the city</button>}
+              <button className="chip-btn" aria-pressed={wide === "africa"} onClick={() => (wide === "africa" ? backToCity() : goWide("africa"))}>Africa</button>
+              <button className="chip-btn" aria-pressed={wide === "world"} onClick={() => (wide === "world" ? backToCity() : goWide("world"))}>World</button>
               <button className="chip-btn" aria-pressed={sat} onClick={() => setSat((v) => !v)}>{sat ? "Street map" : "Satellite"}</button>
             </div>
             <div className="city-chips" role="tablist" aria-label="Who is looking">
@@ -2069,7 +2073,7 @@ export default function CityView({
               Open source
             </button>
           )}
-          {focus && (
+          {(focus || wide) && (
             <button className="btn btn-ghost" onClick={backToCity}>
               Back to the city
             </button>
@@ -2114,10 +2118,10 @@ export default function CityView({
               Next
             </button>
           )}
-          <button className="btn btn-ghost" onClick={() => goWide("africa")}>
+          <button className="btn btn-ghost" aria-pressed={wide === "africa"} onClick={() => (wide === "africa" ? backToCity() : goWide("africa"))}>
             Africa
           </button>
-          <button className="btn btn-ghost" onClick={() => goWide("world")}>
+          <button className="btn btn-ghost" aria-pressed={wide === "world"} onClick={() => (wide === "world" ? backToCity() : goWide("world"))}>
             World
           </button>
           <button

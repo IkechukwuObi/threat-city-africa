@@ -24,9 +24,9 @@
   --red: #b8382a;
   --cyan: #7db8e8;
   --green: #3fb489;
-  --critical: #f06257;
-  --high: #f2994a;
-  --medium: #f2c94c;
+  --critical: #e8303a;
+  --high: #f5b02a;
+  --medium: #5cc8f0;
   --low: #74c2bd;
   --r-sm: 6px;
   --r: 10px;
@@ -1200,9 +1200,9 @@ html[data-skin="africa"]:not([data-theme="day"]) {
   --amber: #ffbf2e;
   --cyan: #3fc8ff;
   --red: #e5321f;
-  --critical: #ff4a3d;
-  --high: #ff8a1f;
-  --medium: #ffd23f;
+  --critical: #ff3344;
+  --high: #ffb21f;
+  --medium: #4fd8ff;
   --low: #2fd6c6;
   --green: #2ee08f;
 }
@@ -1316,9 +1316,9 @@ html[data-theme="day"] {
   --amber: #a35400;
   --cyan: #0b6a8c;
   --red: #c0150c;
-  --critical: #c0150c;
-  --high: #d14d00;
-  --medium: #a87400;
+  --critical: #b3121b;
+  --high: #9a6200;
+  --medium: #0b6ea8;
   --low: #00796b;
   --green: #0d8a4a;
 }
@@ -1765,3 +1765,8 @@ html[data-theme="day"] .city-ask-next { background: rgba(250, 245, 236, .97); co
 /* The tap that lets phones play sound: the first thing a visitor sees on the map intro. */
 .intro-bar .intro-start { font-size: 16px; padding: 0 20px; min-height: 52px; }
 @media (max-width: 760px) { .intro-bar .intro-start { flex: 1 1 100%; } }
+
+/* No text leaves its box (Ike, 29 Dec: a long link pushed the SOC Lead line past its card on phones).
+   Long words and links break only when they would otherwise overflow. */
+.stage p, .stage li, .stage dd, .stage td, .stage blockquote, .stage figcaption, .stage small { overflow-wrap: anywhere; }
+.sd-lead, .sd-lead * { min-width: 0; }

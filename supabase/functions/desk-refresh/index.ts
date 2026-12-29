@@ -360,7 +360,7 @@ const PLAYBOOK = { name: "Advisory: reported breach", steps: [
 function breachAdvisory(e: any) {
   const org = e?.organisation ?? null;
   const steps: string[] = [];
-  if (org && e?.source_url?.startsWith("https://")) steps.push(`If ${org} holds your data or is your supplier, ask ${org} what of yours was exposed; the report is at ${e.source_url}.`);
+  if (org && e?.source_url?.startsWith("https://")) steps.push(`If ${org} holds your data or is your supplier, ask ${org} what of yours was exposed. ${e.source_name ?? "The report"} has the details.`);
   if ((e?.outlets ?? []).includes("Have I Been Pwned")) steps.push("Check your organisation's email domain against the breach at https://haveibeenpwned.com/DomainSearch.");
   return { name: `Advisory: reported breach${org ? ` at ${org}` : ""}`, steps: [...steps, ...PLAYBOOK.steps] };
 }

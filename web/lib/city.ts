@@ -12,6 +12,7 @@
  */
 import type { Arc, ThreatEvent } from "./types";
 import type { Headline } from "./headlines";
+import { eventScope } from "./scope";
 
 export type Kind = "bank" | "hospital" | "municipality";
 
@@ -619,7 +620,11 @@ export function cityAlerts(
   heads: Headline[] = [],
   stamp: string = saDay(),
 ): Shot[] {
-  const all = shotsFor(city, arcs, events, techniques, heads, stamp);
+  // South Africa first (Ike, 29 Dec): a flaw leads the City view only when a South African source
+  // links it to South Africa, the same rule as the desk.
+  const saNews = heads.filter((h) => h.sa).map((h) => ({ title: h.title, summary: h.summary, outlet: h.outlet, url: h.url ?? "" }));
+  const scoped = events.filter((e) => e.kind !== "exploited" || eventScope(e as never, saNews).ok);
+  const all = shotsFor(city, arcs, scoped, techniques, heads, stamp);
   const lines = all.filter((x) => x.kind === "traffic" || x.kind === "home");
   const top = [...arcs].filter((a) => a.iso2 !== "ZA").sort((x, y) => y.attacks - x.attacks).slice(0, 10);
   const noise = noiseShot(city, lines, top, events);

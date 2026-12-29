@@ -1,7 +1,7 @@
 import type { Events, Severity, ThreatEvent } from "./types";
 
 export const SEVERITY_COLOR: Record<Severity, string> = {
-  critical: "#ff3b5c",
+  critical: "#ff3344",
   high: "#ffb020",
   medium: "#4fd8ff",
 };

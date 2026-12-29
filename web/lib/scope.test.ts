@@ -31,6 +31,6 @@ describe("South Africa first", () => {
   });
   it("the Supabase functions run exactly this file", () => {
     const here = readFileSync(join(__dirname, "scope.ts"), "utf8");
-    for (const fn of ["attack-refresh", "desk-refresh"]) expect(readFileSync(join(__dirname, "..", "..", "supabase", "functions", fn, "scope.ts"), "utf8")).toBe(here);
+    for (const fn of ["attack-refresh", "desk-refresh", "voice-render"]) expect(readFileSync(join(__dirname, "..", "..", "supabase", "functions", fn, "scope.ts"), "utf8")).toBe(here);
   });
 });
