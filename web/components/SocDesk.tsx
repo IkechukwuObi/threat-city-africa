@@ -1094,7 +1094,7 @@ export default function SocDesk({
         >
           <span className="sd-sev">{sevOf(urgent.severity).label}</span>
           <p className="cfo-line">
-            <b>For the business:</b> {businessLine({ title: urgent.title })}
+            <b>For the business:</b> {businessLine({ id: urgent.id, title: urgent.title, severity: urgent.severity, place: urgent.place ?? null })}
           </p>
           <p>
             <Agent name="Thandi" /> {leadLine}
@@ -1240,7 +1240,7 @@ export default function SocDesk({
                 <h2 id="sd-thread-h">{kase.title}</h2>
                 <p className="cfo-line">
                   <b>For the business:</b>{" "}
-                  {businessLine({ kind: ev?.kind, title: kase.title, category: ev?.category, detail: ev?.detail, organisation: (ev as { organisation?: string | null } | undefined)?.organisation ?? null })}
+                  {businessLine({ id: kase.id, kind: ev?.kind, title: kase.title, category: ev?.category, detail: ev?.detail, organisation: (ev as { organisation?: string | null } | undefined)?.organisation ?? null, severity: kase.severity, place: ev?.country ?? kase.place ?? null, metric: ev?.metric ?? null, source: ev?.source_name ?? null })}
                 </p>
                 <p className="sd-meta num">
                   {kase.id}, {kase.queue_state ?? kase.state}

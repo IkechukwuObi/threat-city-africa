@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { HearPage, Listen } from '@/components/ExplainListen';
 
 export const metadata: Metadata = {
   title: 'Threat City explained, for executives',
@@ -17,7 +18,8 @@ export default function Explained() {
         <a className="explain-back" href="/">Back to the SOC desk</a>
         <p className="explain-kicker">Threat City, explained</p>
         <h1>An agentic security operations centre, built in South Africa, running on real data</h1>
-        <p className="explain-lead">
+        <HearPage />
+        <p className="explain-lead" id="ex-top">
           Threat City is a working security operations centre (SOC) run by software agents. Every 15 minutes it pulls public
           threat feeds and South African and world security news, turns them into findings, opens and tracks cases, checks its
           own work, and briefs a human analyst who makes the final call. It analyses public intelligence, not a client&apos;s own
@@ -25,18 +27,18 @@ export default function Explained() {
         </p>
       </header>
 
-      <section>
-        <h2>The short version</h2>
+      <section id="ex-short">
+        <h2>The short version <Listen id="short" /></h2>
         <ul className="explain-points">
           <li><b>What it does:</b> watches the threat landscape the way a 24 hour SOC desk would, and says in plain words what matters, to whom, and what to do.</li>
-          <li><b>Who decides:</b> agents do the legwork. A human analyst gives the final yes on containment for critical and high cases, anything that would take down a business system, and closing a case as a false positive.</li>
+          <li><b>Who decides:</b> agents do the legwork. A human analyst gives the final yes on containment for critical and high cases, anything that would take down a business system, and closing a case as a false positive. Low risk cases (medium or low, where the only advice is to block a public blocklist or patch a product, and every check passed) the agents settle themselves, logged with their reasons, and the analyst can undo any of them.</li>
           <li><b>What it runs on:</b> public feeds only, each one named and linked on the site. Nothing is invented to fill a screen.</li>
           <li><b>Running since:</b> 12 October 2026, refreshing every 15 minutes.</li>
         </ul>
       </section>
 
-      <section>
-        <h2>Where the data comes from</h2>
+      <section id="ex-data">
+        <h2>Where the data comes from <Listen id="data" /></h2>
         <p>Every number on the site traces back to one of these sources. Each card and case links to its source.</p>
         <div className="explain-grid">
           <div>
@@ -58,8 +60,8 @@ export default function Explained() {
         </div>
       </section>
 
-      <section>
-        <h2>How honest the data is</h2>
+      <section id="ex-honest">
+        <h2>How honest the data is <Listen id="honest" /></h2>
         <ul className="explain-points">
           <li><b>Addresses, not victims:</b> a blocklist names addresses that misbehaved. The map shows where those addresses are registered, not who was attacked. The site says this wherever it draws one.</li>
           <li><b>Location is approximate:</b> DB-IP places an address by its internet provider. Inside South Africa, province is the finest level the data supports, and towns are marked approximate.</li>
@@ -70,8 +72,8 @@ export default function Explained() {
         </ul>
       </section>
 
-      <section>
-        <h2>How it works, without the jargon</h2>
+      <section id="ex-works">
+        <h2>How it works, without the jargon <Listen id="works" /></h2>
         <ol className="explain-steps">
           <li><b>Collect:</b> every 15 minutes, scheduled jobs in the database pull each feed. One agent collects the attack lists, another reads the news and advisory feeds.</li>
           <li><b>Clean and standardise:</b> raw rows from different lists are turned into one record per address, in one common format. This is the data engineering layer: raw data in, one consistent shape out.</li>
@@ -83,8 +85,8 @@ export default function Explained() {
         </ol>
       </section>
 
-      <section>
-        <h2>What is machine learning, and what is not</h2>
+      <section id="ex-ml">
+        <h2>What is machine learning, and what is not <Listen id="ml" /></h2>
         <p>Buzzwords hide a lot. This is exactly what runs today.</p>
         <div className="explain-table" role="table" aria-label="Methods">
           <div role="row" className="explain-row head"><span role="columnheader">Part</span><span role="columnheader">Method</span><span role="columnheader">Machine learning?</span></div>
@@ -93,6 +95,7 @@ export default function Explained() {
           <div role="row" className="explain-row"><span>Risk scoring and ranking</span><span>Clear, weighted rules, so every score can be explained</span><span>No</span></div>
           <div role="row" className="explain-row"><span>South African story detection and headline ranking</span><span>Rules on the source and the words in the story</span><span>No</span></div>
           <div role="row" className="explain-row"><span>Agent lines on the desk</span><span>Written by the agents&apos; code from the facts, then verified line by line</span><span>No</span></div>
+          <div role="row" className="explain-row"><span>Case notes</span><span>Drafted by an open language model (gpt-oss 120B, on Groq) from each case&apos;s own facts. Every line is checked against those facts, and a line that adds a number, a name or a claim is refused</span><span>Yes, an open model, fact checked</span></div>
           <div role="row" className="explain-row"><span>Fact checks and the bug hunt</span><span>Deterministic checks against the source records</span><span>No</span></div>
           <div role="row" className="explain-row"><span>The voice</span><span>Kokoro 82M, an open source neural text to speech model, one voice per agent, run in the visitor&apos;s browser</span><span>Yes, an open source model</span></div>
         </div>
@@ -103,8 +106,8 @@ export default function Explained() {
         </p>
       </section>
 
-      <section>
-        <h2>The agents</h2>
+      <section id="ex-agents">
+        <h2>The agents <Listen id="agents" /></h2>
         <p>
           Each agent is a named piece of software with one job, its own heartbeat and its own error count. A supervisor notices any agent that is late,
           produces nothing or fails, and opens a health case. The human analyst is Martin.
@@ -128,8 +131,8 @@ export default function Explained() {
         </ul>
       </section>
 
-      <section>
-        <h2>Why build it in South Africa</h2>
+      <section id="ex-sa">
+        <h2>Why build it in South Africa <Listen id="sa" /></h2>
         <ul className="explain-points">
           <li><b>Our threats, our context:</b> global tools rank global news. South African organisations need a desk that reads ITWeb, SABRIC and the Information Regulator first, and knows that a Transnet outage matters here.</li>
           <li><b>Skills that stay here:</b> security engineering, data engineering and applied AI, built by a South African engineer, show that this work can be designed and run from here rather than bought in.</li>
@@ -138,8 +141,8 @@ export default function Explained() {
         </ul>
       </section>
 
-      <section>
-        <h2>Where the agentic SOC is going</h2>
+      <section id="ex-future">
+        <h2>Where the agentic SOC is going <Listen id="future" /></h2>
         <p>
           Today&apos;s SOC drowns in alerts and hands people raw data. The agentic SOC flips that: agents collect, connect and check, and people decide.
           Threat City already shows the pieces working together on real data. These are next, and are not live yet:
@@ -147,7 +150,7 @@ export default function Explained() {
         <ul className="explain-points">
           <li><b>A voice that calls a person:</b> the analyst agent phones the on-call engineer for a real emergency, after a skeptic check, instead of sending another alert.</li>
           <li><b>Rand saved:</b> showing what each quiet street and each blocked list saves an organisation.</li>
-          <li><b>Language models with guard rails:</b> used for drafting and reasoning, with every line still checked against its source before anyone sees it.</li>
+          <li><b>Language models across every agent:</b> today they draft the case notes. Next, each agent speaks in its own words, with every line still checked against its source before anyone sees it.</li>
           <li><b>Client telemetry:</b> the same desk reading an organisation&apos;s own logs, alongside public intelligence.</li>
         </ul>
       </section>

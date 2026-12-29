@@ -176,7 +176,7 @@ const ACT: Slot[] = [
 const BIZ: Record<Kind, Slot[]> = {
   exploited: [
     (c) => `For the business: if ${productOf(c)} is anywhere in your estate, this goes on this week's change list. Patching costs far less than a breach.`,
-    (c) => `For the business: ask IT one question, do we run ${productOf(c)}? If yes, the patch is due today.`,
+    (c) => `For the business: this only matters if you run ${productOf(c)}. If you do, attackers already have a way in, so it gets patched before anything else.`,
     (c) => `For the business: the cost of waiting is someone else using ${productOf(c)} as a front door into your network.`,
   ],
   news: [

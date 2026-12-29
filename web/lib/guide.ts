@@ -177,3 +177,18 @@ export const PAGES: { id: string; text: string }[] = [
   { id: "voices", text: "This page lists the agents' voices. Each agent has its own open source voice, and no two agents share one." },
   { id: "home", text: "This is Threat City, South Africa's live cyber desk, run by AI agents with a human making the big calls." },
 ];
+
+/** The explainer page, narrated (Ike, 29 Dec: "we want the explained parts also to be narrated").
+ * The tour guide reads one short spoken version of each section, in plain words. Each line is what
+ * the page itself says, so it never claims more than the page. */
+export const EXPLAINED_LINES: { id: string; text: string }[] = [
+  { id: "top", text: "Welcome to Threat City, explained. It's a security operations centre run by software agents, built in South Africa on real public threat intelligence. Every fifteen minutes it reads the feeds and the news, opens cases, checks its own work, and a human makes the big calls." },
+  { id: "short", text: "The short version. The agents do the legwork, and Martin, the human analyst, gives the final yes on the serious calls. Low risk cases the agents settle themselves, and he can undo any of them. Everything runs on public feeds, each one named and linked." },
+  { id: "data", text: "Where the data comes from. Open attack lists, the government list of flaws attackers are using, South African outlets like ITWeb, MyBroadband and News24, and world newsrooms like BleepingComputer and The Record. Every number on the site traces back to one of them." },
+  { id: "honest", text: "How honest the data is. A blocklist names addresses that misbehaved, not victims, and locations are approximate. Mandla challenges every finding before it is used, Sarah checks every line against its source, and anything that fails is held back." },
+  { id: "works", text: "How it works, without the jargon. Collect, clean, enrich, analyse, act, check, and brief. Each step belongs to a named agent, and each one has to show its working." },
+  { id: "ml", text: "What is machine learning, and what is not. Scoring, spike detection and the checks are clear rules and statistics, so every call can be explained. The case notes are drafted by an open language model, and every line is fact checked before it shows. The voices come from an open source speech model." },
+  { id: "agents", text: "The agents. Fifteen of them, each with one job, from Sipho collecting the attack feeds to Themba on the technical help desk. A supervisor notices when any agent is late or fails, and opens a health case." },
+  { id: "sa", text: "Why build it in South Africa. Global tools rank global news. South African organisations need a desk that reads local sources first, and knows that a Transnet outage matters here." },
+  { id: "future", text: "Where the agentic SOC is going. Agents collect, connect and check, and people decide. Next up: a voice that can call the on call engineer in a real emergency, and the same desk reading an organisation's own logs." },
+];

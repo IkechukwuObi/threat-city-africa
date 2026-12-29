@@ -1989,7 +1989,7 @@ export default function CityView({
         </div>
         {barOpen && (
           <div className="city-bar-more">
-            <p className="cfo-line"><b>For the business:</b> {businessLine({ kind: shot.kind === "flaw" ? "exploited" : shot.kind, title: shot.caption })}</p>
+            <p className="cfo-line"><b>For the business:</b> {businessLine({ id: shot.id, kind: shot.kind === "flaw" ? "exploited" : shot.kind, title: shot.caption, severity: shot.severity, source: shot.source?.label ?? null, place: shot.from?.name ?? null })}</p>
             {shot.pin?.label && <p className="city-where"><b>On the map:</b> {shot.pin.label}.</p>}
             {(published || pulled) && (
               <p className="city-times">
@@ -2043,7 +2043,7 @@ export default function CityView({
             {shot.caption}
           </p>
         )}
-        {!withDesk && <p className="cfo-line"><b>For the business:</b> {businessLine({ kind: shot.kind === "flaw" ? "exploited" : shot.kind, title: shot.caption })}</p>}
+        {!withDesk && <p className="cfo-line"><b>For the business:</b> {businessLine({ id: shot.id, kind: shot.kind === "flaw" ? "exploited" : shot.kind, title: shot.caption, severity: shot.severity, source: shot.source?.label ?? null, place: shot.from?.name ?? null })}</p>}
         {focus && (published || pulled) && (
           <p className="city-times">
             {published && <span>Published {when(published)}</span>}
@@ -2315,7 +2315,7 @@ export default function CityView({
           role="dialog"
           aria-label="Briefing"
         >
-          <p className="cfo-line"><b>For the business:</b> {businessLine({ kind: shot.kind === "flaw" ? "exploited" : shot.kind, title: shot.caption })}</p>
+          <p className="cfo-line"><b>For the business:</b> {businessLine({ id: shot.id, kind: shot.kind === "flaw" ? "exploited" : shot.kind, title: shot.caption, severity: shot.severity, source: shot.source?.label ?? null, place: shot.from?.name ?? null })}</p>
           <p className="city-anchor">
             {breaking && <span className="chip-breaking">BREAKING</span>}
             {shot.anchor}

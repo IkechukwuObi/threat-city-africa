@@ -63,7 +63,7 @@ function guideCues(source: string): { agent: string; text: string }[] {
     for (const m of sec.matchAll(/\b(text|brief):\s*"((?:[^"\\]|\\.)*)"/g)) {
       let text = "";
       try { text = JSON.parse(`"${m[2]}"`); } catch { continue; }
-      const narrator = name === "TOUR_LINES" || name === "WELCOME" || name === "WELCOME_CLOSE" || (name === "GUIDE" && m[1] === "brief");
+      const narrator = name === "TOUR_LINES" || name === "EXPLAINED_LINES" || name === "WELCOME" || name === "WELCOME_CLOSE" || (name === "GUIDE" && m[1] === "brief");
       out.push({ agent: narrator ? NARRATOR.agent : "Thandi", text });
     }
   }

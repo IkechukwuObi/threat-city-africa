@@ -1765,3 +1765,8 @@ html[data-theme="day"] .city-ask-next { background: rgba(250, 245, 236, .97); co
 /* The tap that lets phones play sound: the first thing a visitor sees on the map intro. */
 .intro-bar .intro-start { font-size: 16px; padding: 0 20px; min-height: 52px; }
 @media (max-width: 760px) { .intro-bar .intro-start { flex: 1 1 100%; } }
+/* Explainer narration (29 Dec). */
+.explain-listen { font: inherit; font-size: 13px; font-weight: 600; vertical-align: middle; margin-left: 10px; min-height: 36px; padding: 4px 12px; border-radius: 999px; border: 1px solid var(--accent, var(--cyan)); background: transparent; color: var(--accent, var(--cyan)); cursor: pointer; }
+.explain-listen[aria-pressed="true"] { background: var(--accent, var(--cyan)); color: #150d09; }
+.explain-listen.big { display: inline-flex; align-items: center; margin: 12px 0 0; min-height: 44px; font-size: 15px; padding: 6px 18px; }
+.explain section, .explain-lead { scroll-margin-top: 16px; }
