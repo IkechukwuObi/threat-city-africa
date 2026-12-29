@@ -276,7 +276,9 @@ Deno.serve(async (req) => {
     clips,
     premade: { ready: Object.keys(clips).length, missing: stillNeeded.filter((n) => n.provider !== "elevenlabs").length, total: jobs.length },
     // Clips kept in Supabase Storage (the rest are on the site in web/public/clips).
-    stored: [...stored].filter((f) => liveSet.has(f)).sort(),
+    // A clip the site itself ships wins over an older stored copy, so a re-recorded line (a fixed
+    // pronunciation) is what plays (Ike, 29 Dec: Thandi still heard as "Tondi" from a stored copy).
+    stored: [...stored].filter((f) => liveSet.has(f) && !(ref === "site" && have.has(f))).sort(),
     stored_base: `${URL_}/storage/v1/object/public/${BUCKET}/`,
     intro_story: introLine,
     dispatch,

@@ -152,7 +152,7 @@ export const SA_LEXICON: { word: string; say: string; ipa: string }[] = [
   // plain t and p, never the English "th" or "f": Thandi "Tahn-dee", Themba "Tem-ba", Palesa almost
   // "Balesa", Sipho "Si-po", Bongani "Bon-gani". Ike, 29 Dec: Kagiso "Ka-chi-so", the g a throaty sound as in
   // Afrikaans or Setswana, never a hard g; Johan "Jo-han", said like the start of Johannesburg.
-  { word: "Thandi", say: "Tahn-dee", ipa: "tˈɑndi" },
+  { word: "Thandi", say: "Tahn-dee", ipa: "tˈandi" },
   { word: "Lerato", say: "Leh-rah-toh", ipa: "lɛɹˈɑːtɔ" },
   { word: "Sipho", say: "See-po", ipa: "sˈipɔ" },
   { word: "Pieter", say: "Peeter", ipa: "pˈiːtəɹ" },
@@ -162,8 +162,8 @@ export const SA_LEXICON: { word: string; say: string; ipa: string }[] = [
   { word: "Kagiso", say: "Ka-chee-so", ipa: "kɑxˈiːsɔ" },
   { word: "Bongani", say: "Bawn-gah-nee", ipa: "bɔnɡˈɑːni" },
   { word: "Johan", say: "Jo-hahn", ipa: "dʒoʊhˈɑn" },
-  { word: "Zanele", say: "Zah-neh-leh", ipa: "zɑnˈɛːlɛ" },
-  { word: "Mandla", say: "Mahnd-lah", ipa: "mˈɑndlɑ" },
+  { word: "Zanele", say: "Zah-neh-leh", ipa: "zanˈɛːlɛ" },
+  { word: "Mandla", say: "Mahnd-lah", ipa: "mˈandla" },
   { word: "Tumelo", say: "Too-meh-loh", ipa: "tuːmˈɛːlɔ" },
   { word: "Themba", say: "Tem-bah", ipa: "tˈɛmbɑ" },
   { word: "Palesa", say: "Bah-leh-sah", ipa: "bɑlˈɛːsɑ" },

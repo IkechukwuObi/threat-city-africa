@@ -13,6 +13,7 @@ import './globals.css';
 import Guide from "@/components/Guide";
 import SiteMenu from "@/components/SiteMenu";
 import ErrorBeacon from '@/components/ErrorBeacon';
+import BuildWatch from "@/components/BuildWatch";
 
 export const metadata: Metadata = {
   title: 'Threat City Africa',
@@ -47,6 +48,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       </head>
       <body>
         <ErrorBeacon />
+        <BuildWatch />
         {children}
         <SiteMenu />
         <Guide />
