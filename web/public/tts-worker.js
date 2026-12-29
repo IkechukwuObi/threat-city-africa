@@ -3,10 +3,56 @@
 // Messages in: { type: "load" }, { type: "lexicon", map } and { type: "say", id, text, voice, speed }.
 // The lexicon maps South African respellings to exact Kokoro sounds, so names like Gqeberha and
 // Lwazi are said the same way as in the pre-made clips. (The bundle in /vendor is kokoro-js 1.2.1,
-// changed only to also export its phonemize function.)
+// changed only to also export its phonemize function.) Its files come from this site, below.
 // Messages out: { type: "progress", loaded, total }, { type: "ready", device },
 // { type: "audio", id, wav, seconds }, { type: "error", id, message }.
-import { KokoroTTS, phonemize } from "/vendor/kokoro.web.js";
+import { KokoroTTS, phonemize, env } from "/vendor/kokoro.web.js";
+
+// Every file the voice engine needs is served by this site (public/kokoro and public/vendor/ort), not
+// fetched from Hugging Face or a CDN. From 27 Dec those hosts started refusing the browser download
+// ("Failed to fetch"), so the model never loaded and every line without a clip went silent.
+// The model (92 MB) is kept in four parts, because the host serves files of up to 25 MB.
+const HF = "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/main/";
+const OWN = new URL("/kokoro/", self.location.origin).href;
+const MODEL_PARTS = 4;
+const MODEL_FILE = "onnx/model_quantized.onnx";
+env.wasmPaths = new URL("/vendor/ort/", self.location.origin).href;
+const netFetch = self.fetch.bind(self);
+// The model as one download, streamed part by part so the progress bar still moves.
+async function modelResponse(init) {
+  const heads = await Promise.all([...Array(MODEL_PARTS).keys()].map((i) => netFetch(`${OWN}${MODEL_FILE}.part${i}`, { method: "HEAD" })));
+  const total = heads.reduce((n, h) => n + Number(h.headers.get("content-length") || 0), 0);
+  let i = 0;
+  let reader = null;
+  const body = new ReadableStream({
+    async pull(ctrl) {
+      for (;;) {
+        if (!reader) {
+          if (i >= MODEL_PARTS) { ctrl.close(); return; }
+          const r = await netFetch(`${OWN}${MODEL_FILE}.part${i++}`, init);
+          if (!r.ok || !r.body) { ctrl.error(new Error(`voice model part answered ${r.status}`)); return; }
+          reader = r.body.getReader();
+        }
+        const { done, value } = await reader.read();
+        if (done) { reader = null; continue; }
+        ctrl.enqueue(value);
+        return;
+      }
+    },
+  });
+  const headers = { "content-type": "application/octet-stream" };
+  if (total) headers["content-length"] = String(total);
+  return new Response(body, { status: 200, headers });
+}
+self.fetch = (input, init) => {
+  const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+  if (url.startsWith(HF)) {
+    const path = url.slice(HF.length).split("?")[0];
+    if (path === MODEL_FILE) return modelResponse(init);
+    return netFetch(OWN + path, init);
+  }
+  return netFetch(input, init);
+};
 
 const MODEL = "onnx-community/Kokoro-82M-v1.0-ONNX";
 let tts = null;

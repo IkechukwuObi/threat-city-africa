@@ -6,3 +6,9 @@
 
 /data/*
   Cache-Control: public, max-age=300, stale-while-revalidate=3600
+
+/kokoro/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/vendor/*
+  Cache-Control: public, max-age=86400

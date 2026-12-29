@@ -26,7 +26,7 @@ const JOB_CAP = 600;
 // Off since the move to Cloudflare Pages (28 Dec): the site is static files there and cannot run the
 // Python recorder. Set CLIP_RECORDER_URL to a host that runs recorder/clip.py to turn it back on.
 // Until then, ElevenLabs makes the clips of the voices Ike has picked, and a line with no clip is made
-// on the visitor's own device.
+// on the visitor's own device, with the model served by the site itself (public/kokoro, since 29 Dec).
 const RECORDER = Deno.env.get("CLIP_RECORDER_URL") ?? "";
 const RECORDER_CALLS = 3;
 const PER_CALL = 8;
@@ -144,7 +144,8 @@ async function elevenRecord(jobs: { file: string; text: string; eleven_id: strin
   let budget = Math.min(ELEVEN_RUN_CAP, dayCap - usage.day_chars, ELEVEN_MONTH_CAP - usage.month_chars);
   const pick: typeof jobs = [];
   for (const j of jobs) {
-    if (j.text.length > budget) break;
+    // A line too long for what is left today waits; shorter lines behind it still go.
+    if (j.text.length > budget) continue;
     budget -= j.text.length;
     pick.push(j);
   }
@@ -237,7 +238,7 @@ Deno.serve(async (req) => {
     status: !kokoroNeeded.length
       ? "every line has an open source clip"
       : !RECORDER
-        ? `recorder off; ${kokoroMissingNow} open source lines are made on the visitor's device`
+        ? `recorder off; ${kokoroMissingNow} open source lines are voiced on the visitor's device, with the model served by the site`
       : recorded.errors.length && !recorded.made.length
         ? `recorder failed (${recorded.errors[0]}); ${kokoroMissingNow} lines still silent`
         : `recorded ${recorded.made.length} of ${kokoroNeeded.length} missing lines${recorded.failed ? `, ${recorded.failed} failed` : ""}`,
@@ -245,6 +246,21 @@ Deno.serve(async (req) => {
     failed: recorded.failed,
     errors: recorded.errors.slice(0, 3),
   };
+  // Why ElevenLabs lines are waiting, in plain words, so the backlog is never a mystery.
+  const dayCapNow = usage.day === usage.start_day ? ELEVEN_FIRST_DAY_CAP : ELEVEN_DAY_CAP;
+  const elevenWaiting = elevenNeeded.length - eRec.made.length;
+  const nextMonth = new Date(Date.UTC(Number(today.slice(0, 4)), Number(today.slice(5, 7)), 1)).toISOString().slice(0, 10);
+  const elevenStatus = !elevenWaiting
+    ? "every ElevenLabs line is made"
+    : !ELEVEN_KEY
+      ? `${elevenWaiting} ElevenLabs lines wait: no ElevenLabs key is set; they play the open source voice`
+      : usage.month_chars >= ELEVEN_MONTH_CAP - 50
+        ? `${elevenWaiting} ElevenLabs lines wait for the monthly cap to reset on ${nextMonth} (${usage.month_chars} of ${ELEVEN_MONTH_CAP} characters used); they play the open source voice until then`
+        : usage.day_chars >= dayCapNow - 50
+          ? `${elevenWaiting} ElevenLabs lines wait for tomorrow's allowance (${usage.day_chars} of ${dayCapNow} characters used today); they play the open source voice until then`
+          : eRec.errors.length
+            ? `${elevenWaiting} ElevenLabs lines wait: ${eRec.errors[0]}`
+            : `made ${eRec.made.length} ElevenLabs lines, ${elevenWaiting} to go`;
   const body = {
     engine: Object.keys(ELEVEN_LIVE).length ? `${ENGINE.name} (${ENGINE.licence}) for most agents, ElevenLabs (${ELEVEN_MODEL}) for ${Object.keys(ELEVEN_LIVE).length} voices Ike picked` : VOICE_PROVIDER === "elevenlabs"
       ? `ElevenLabs (${ELEVEN_MODEL}), pre-made clips, with ${ENGINE.name} ${ENGINE.runs} when a clip is missing`
@@ -265,7 +281,7 @@ Deno.serve(async (req) => {
     recorder: RECORDER,
     eleven_live: Object.keys(ELEVEN_LIVE),
     eleven_usage: usage,
-    eleven: { made: eRec.made.length, failed: eRec.failed, errors: eRec.errors.slice(0, 3), still_needed: elevenNeeded.length - eRec.made.length },
+    eleven: { made: eRec.made.length, failed: eRec.failed, errors: eRec.errors.slice(0, 3), still_needed: elevenWaiting, status: elevenStatus },
     generated_at: at,
   };
   const checks = checkVoices(PLAN.map((p) => p.agent), soc, body);
@@ -275,10 +291,13 @@ Deno.serve(async (req) => {
   const growing = !!RECORDER && prevMissing !== null && kokoroMissing > prevMissing && kokoroMissing > 10;
   if (recorderBroken) checks.push({ ok: false, check: "clip recorder", finding: `the clip recorder made nothing this run (${recorded.errors[0] ?? `${recorded.failed} failed`}); ${stillNeeded.length} lines are silent on phones` } as typeof checks[number]);
   if (growing) checks.push({ ok: false, check: "clip backlog", finding: `missing clips grew from ${prevMissing} to ${kokoroMissing}` } as typeof checks[number]);
+  // ElevenLabs failing outright is a problem; waiting for its allowance is the caps doing their job.
+  if (elevenWaiting && ELEVEN_KEY && eRec.errors.length && !eRec.made.length) checks.push({ ok: false, check: "ElevenLabs", finding: elevenStatus } as typeof checks[number]);
+  else if (elevenWaiting) checks.push({ ok: true, check: "ElevenLabs", finding: elevenStatus } as typeof checks[number]);
   const problems = checks.filter((c) => !c.ok);
   await writeFile("voice.json", { ...body, checks }, at);
   const done_at = new Date().toISOString();
-  const beats = beatsFor("voice-render", at, done_at, { Thandi: { items: Object.keys(clips).length, errors: problems.length, note: problems.length ? problems.map((p) => p.finding).join("; ").slice(0, 200) : `${Object.keys(clips).length} of ${jobs.length} lines pre-made, ${stillNeeded.length} still to make; ${dispatch.status}` } });
+  const beats = beatsFor("voice-render", at, done_at, { Thandi: { items: Object.keys(clips).length, errors: problems.length, note: problems.length ? problems.map((p) => p.finding).join("; ").slice(0, 200) : `${Object.keys(clips).length} of ${jobs.length} lines pre-made; ${dispatch.status}; ${elevenStatus}`.slice(0, 300) } });
   await fetch(`${URL_}/rest/v1/agent_runs`, { method: "POST", headers: { ...H, Prefer: "return=minimal" }, body: JSON.stringify(beats) });
   const trace = await sendTrace((k) => Deno.env.get(k), "voice-render", at, done_at, beats,
     [{ name: "voice_checks", value: checks.length ? (checks.length - problems.length) / checks.length : 1, agent: "Thandi", comment: `${checks.length - problems.length} of ${checks.length} voice checks passed` }], []);
