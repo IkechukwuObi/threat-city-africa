@@ -12,8 +12,10 @@ describe("breaking news strip", () => {
     expect(isBreakingHeadline({ sa: false, published: "2026-12-19T19:00:00Z" }, now)).toBe(false);
   });
   it("counts only critical findings first seen in the last six hours", () => {
-    expect(isBreakingFinding({ severity: "critical", first_seen: "2026-12-19T18:30:00Z" }, now)).toBe(true);
-    expect(isBreakingFinding({ severity: "high", first_seen: "2026-12-19T18:30:00Z" }, now)).toBe(false);
-    expect(isBreakingFinding({ severity: "critical", first_seen: "2026-12-18T18:30:00Z" }, now)).toBe(false);
+    expect(isBreakingFinding({ severity: "critical", iso2: "ZA", first_seen: "2026-12-19T18:30:00Z" }, now)).toBe(true);
+    expect(isBreakingFinding({ severity: "high", iso2: "ZA", first_seen: "2026-12-19T18:30:00Z" }, now)).toBe(true);
+    expect(isBreakingFinding({ severity: "medium", iso2: "ZA", first_seen: "2026-12-19T18:30:00Z" }, now)).toBe(false);
+    expect(isBreakingFinding({ severity: "critical", iso2: null, first_seen: "2026-12-19T18:30:00Z" }, now)).toBe(false);
+    expect(isBreakingFinding({ severity: "critical", iso2: "ZA", first_seen: "2026-12-18T18:30:00Z" }, now)).toBe(false);
   });
 });

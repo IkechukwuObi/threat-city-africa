@@ -223,8 +223,10 @@ export function isBreakingHeadline(h: { sa: boolean; published: string | null },
   return Number.isFinite(t) && t <= now + 5 * 60000 && now - t <= BREAKING_MS;
 }
 
-export function isBreakingFinding(e: { severity: string; first_seen?: string; observed_at?: string }, now = Date.now()): boolean {
-  if (e.severity !== "critical") return false;
+/** Breaking news (Ike, 29 Dec: "only pop up if there is a breaking news"): a South African finding,
+ * high or critical, first seen in the last six hours. A flaw abroad with no South African link never is. */
+export function isBreakingFinding(e: { severity: string; iso2?: string | null; first_seen?: string; observed_at?: string }, now = Date.now()): boolean {
+  if ((e.severity !== "critical" && e.severity !== "high") || e.iso2 !== "ZA") return false;
   const seen = e.first_seen ?? e.observed_at;
   if (!seen) return false;
   const t = Date.parse(seen);

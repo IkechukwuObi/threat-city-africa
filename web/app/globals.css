@@ -1879,3 +1879,19 @@ html[data-theme="day"] .city-ask-next { background: rgba(250, 245, 236, .97); co
 /* Themba lives in the desk's scrolled content: the layer moves with the scroll, he sits inside it. */
 .tb-layer{position:fixed;left:0;top:0;width:0;height:0;overflow:visible;z-index:50;pointer-events:none;will-change:transform}
 .tb-layer .tb,.tb-layer .tb-cap{position:absolute}
+/* The City view's strip: the desk's own news strip shares the .ticker-track name and its rule (flex,
+   hidden overflow, a mask) hid every headline here, leaving only the label (Ike, 29 Dec). */
+.city-ticker .ticker-track { flex: none; overflow: visible; mask-image: none; -webkit-mask-image: none; display: inline-flex; width: max-content; padding-left: 16px; gap: 36px; animation: ticker 70s linear infinite; }
+.city-ticker.paused .ticker-track, .city-ticker:hover .ticker-track { animation-play-state: paused; }
+.city-ticker:not(.has-breaking) .city-ticker-label { background: var(--solid, #1d2430); color: var(--text, #fff); border-right: 1px solid var(--edge); }
+@media (prefers-reduced-motion: reduce) { .city-ticker .ticker-track { animation: none; padding-left: 12px; } .city-ticker { overflow-x: auto; } }
+/* The headline strip now runs all the time on the City view, so what sat at the very bottom moves up
+   above it: the headline bar, the map credit, Thandi, Themba's home and the brief panel's corner. */
+.city:has(.city-ticker) .city-bar { bottom: 50px; }
+.city:has(.city-ticker) .maplibregl-ctrl-bottom-right { bottom: 104px; }
+@media (max-width: 1100px) { .city:has(.city-ticker) .maplibregl-ctrl-bottom-right { bottom: 160px; } }
+@media (max-width: 640px) { .city:has(.city-ticker) .maplibregl-ctrl-bottom-right { bottom: 190px; } }
+body:has(.city .city-ticker) .izwi { bottom: 46px; }
+body:has(.city .city-ticker) .izwi-start { bottom: 52px; }
+body:has(.city .city-ticker) .tb-home { bottom: 58px; left: auto; right: 80px; }
+@media (max-width: 640px) { body:has(.city .city-ticker) .tb-home { bottom: 140px; right: 27px; } }

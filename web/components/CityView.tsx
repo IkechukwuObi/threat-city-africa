@@ -28,11 +28,12 @@ import {
   offset,
   alertList,
 } from "@/lib/city";
-import { setCaseReading, speakLines, stopSpeaking, unlockSpeech } from "@/lib/voice";
+import { setCaseReading, speakLines, speechUnlocked, stopSpeaking, unlockSpeech } from "@/lib/voice";
+import { PAGES } from "@/lib/guide";
 import { cityBeats, NEXT_ALERT, readOf, sourceLine } from "@/lib/cityVoice";
 import { safeSourceUrl } from "@/lib/events";
 import { getLive } from "@/lib/live";
-import { isBreakingFinding, isBreakingHeadline, rankHeadlines, type NewsItem } from "@/lib/headlines";
+import { isBreakingFinding, rankHeadlines, type NewsItem } from "@/lib/headlines";
 import { businessLine } from "@/lib/business";
 import { LENSES } from "@/lib/lenses";
 import { registerScreen } from "@/lib/screen";
@@ -762,32 +763,33 @@ export default function CityView({
     }
     return out;
   }, [shots]);
-  // The breaking news strip: only real breaking news. A South African story from the last six hours
-  // or a critical finding first seen in the last six hours. On a quiet night it does not show.
+  // The strip along the bottom (Ike, 29 Dec): the South African headlines always run across it, and
+  // the red Breaking news label shows only when a South African finding, high or critical, is less
+  // than six hours old. Those breaking items lead the strip.
+  const breakingNow = useMemo(() => events.filter((e) => isBreakingFinding(e, Date.now())).slice(0, 3), [events]);
   const ticker = useMemo(() => {
-    const now = Date.now();
+    const finds = breakingNow.map((e) => ({
+      id: e.id,
+      sev: e.severity as string,
+      text: e.title,
+      src: e.source_name,
+      url: safeSourceUrl(e.source_url),
+      hot: true,
+    }));
+    const seenTitle = new Set(finds.map((f) => f.text.toLowerCase()));
     const stories = heads
-      .filter((h) => h.place?.city !== city.id && isBreakingHeadline(h, now))
-      .slice(0, 6)
+      .filter((h) => h.sa && !seenTitle.has(h.title.toLowerCase()))
+      .slice(0, 8)
       .map((h) => ({
         id: h.id,
         sev: "sa",
-        text: `South Africa: ${h.title}`,
+        text: h.title,
         src: h.outlet || "Source",
         url: h.url ? safeSourceUrl(h.url) : null,
+        hot: false,
       }));
-    const finds = events
-      .filter((e) => isBreakingFinding(e, now))
-      .slice(0, 3)
-      .map((e) => ({
-        id: e.id,
-        sev: e.severity as string,
-        text: e.title,
-        src: e.source_name,
-        url: safeSourceUrl(e.source_url),
-      }));
-    return [...stories, ...finds];
-  }, [events, heads, city.id]);
+    return [...finds, ...stories];
+  }, [breakingNow, heads]);
   // Thandi plays the city view's own explanation when she is tapped here.
   useEffect(() => {
     if (withDesk) return;
@@ -1370,6 +1372,34 @@ export default function CityView({
     return () => clearTimeout(id);
   }, [fi, shots.length, ready, playing, focus, listen, brief, withDesk, followId]);
   const run = useRef<number | undefined>(undefined);
+  // Coming into the City view (Ike, 29 Dec: "it should give us this brief. And then it should go on into
+  // telling us a headline"): Thandi gives the city brief once, then reads the first headline. The next
+  // one still waits for a yes, as before.
+  const briefed = useRef(false);
+  useEffect(() => {
+    const go = () => { if (!withDesk) setListen(true); };
+    window.addEventListener("tc-city-brief-done", go);
+    return () => window.removeEventListener("tc-city-brief-done", go);
+  }, [withDesk]);
+  const [soundOn, setSoundOn] = useState(false);
+  useEffect(() => {
+    const on = () => setSoundOn(true);
+    if (speechUnlocked()) on();
+    window.addEventListener("tc-voice-unlocked", on);
+    return () => window.removeEventListener("tc-voice-unlocked", on);
+  }, []);
+  useEffect(() => {
+    if (withDesk || briefed.current || !soundOn) return;
+    briefed.current = true;
+    const text = PAGES.find((p) => p.id === "city")?.text;
+    if (!text) return;
+    const t = window.setTimeout(() => {
+      const mine = speakLines([{ text, voice: "anchor", agent: "Thandi", anyVoice: true }], () => undefined, () => { if (run.current === mine) setListen(true); });
+      run.current = mine;
+    }, 1200);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [withDesk, soundOn]);
   useEffect(() => {
     if (!listen || !shot) return;
     if (shot.severity === "critical") sting();
@@ -2436,10 +2466,10 @@ export default function CityView({
 
       {ticker.length > 0 && !withDesk && (
         <div
-          className={`city-ticker ${alive ? "" : "paused"}`}
-          aria-label="Breaking news"
+          className={`city-ticker ${alive ? "" : "paused"} ${breakingNow.length ? "has-breaking" : ""}`}
+          aria-label={breakingNow.length ? "Breaking news and headlines" : "Headlines"}
         >
-          <span className="city-ticker-label">Breaking news</span>
+          <span className="city-ticker-label">{breakingNow.length ? "Breaking news" : "Headlines"}</span>
           <div className="ticker-track">
             {[...ticker, ...ticker].map((t, i) => (
               <span
@@ -2448,7 +2478,7 @@ export default function CityView({
                 aria-hidden={i >= ticker.length}
               >
                 <span className={`sev-dot sev-${t.sev}`} />
-                {t.sev === "critical" && (
+                {t.hot && (
                   <span className="chip-breaking">BREAKING</span>
                 )}
                 {t.text}

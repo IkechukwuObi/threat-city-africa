@@ -586,7 +586,8 @@ export default function Guide() {
     const sec = sectionInView();
     if (sec && explainSection(sec)) return;
     const id = currentScreen(path);
-    speak("page", (PAGES.find((p) => p.id === id) ?? PAGES[PAGES.length - 1]).text);
+    // On the City view her brief leads straight into the headlines (Ike, 29 Dec).
+    speak("page", (PAGES.find((p) => p.id === id) ?? PAGES[PAGES.length - 1]).text, false, undefined, id === "city" ? () => window.dispatchEvent(new Event("tc-city-brief-done")) : undefined);
   };
 
   const mute = () => {
