@@ -15,6 +15,10 @@ for fn in voice-render helpdesk; do
   sed -E 's#from "\./narrate"#from "./narrate.ts"#' web/lib/voices.ts > "supabase/functions/$fn/voices.ts"
   cp web/lib/narrate.ts "supabase/functions/$fn/narrate.ts"
 done
+# The City view's briefing lines, so the voice job records them ahead (Deno needs .ts on imports).
+for f in city headlines cityVoice types; do
+  sed -E 's#from "\./(city|headlines|types)"#from "./\1.ts"#' "web/lib/$f.ts" > "supabase/functions/voice-render/$f.ts"
+done
 cp web/lib/intel.ts supabase/functions/attack-refresh/intel.ts
 cp web/lib/autonomy.ts supabase/functions/attack-refresh/autonomy.ts
 cp web/lib/opsdata.ts supabase/functions/agent-supervisor/opsdata.ts

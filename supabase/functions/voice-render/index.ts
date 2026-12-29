@@ -12,6 +12,7 @@
 //   whose recorder fails, or whose backlog grows, is reported as a problem.
 
 import { sendTrace } from "./tracing.ts";
+import { cityLines } from "./cityVoice.ts";
 import { beatsFor, PLAN } from "./agents.ts";
 import { AGENT_VOICES, ELEVEN_LIVE, ELEVEN_MODEL, ELEVEN_VOICE_IDS, ENGINE, LEXICON_IPA, NARRATOR, VOICE_PROVIDER, checkVoices, clipJobs, introStory, voiceLines, withPauses } from "./voices.ts";
 
@@ -177,14 +178,18 @@ async function elevenRecord(jobs: { file: string; text: string; eleven_id: strin
 Deno.serve(async (req) => {
   if (!(await keyOk(req))) return new Response("forbidden", { status: 403 });
   const at = new Date().toISOString();
-  const [soc, prev, standup, news] = await Promise.all([readFile("soc.json"), readFile("voice.json"), readFile("standup.json"), readFile("news.json")]);
+  const [soc, prev, standup, news, latest, events] = await Promise.all([readFile("soc.json"), readFile("voice.json"), readFile("standup.json"), readFile("news.json"), readFile("latest.json"), readFile("events.json")]);
   // Every clip the desk could play, and which exist on the site already.
   const guide = await fetch(GUIDE_URL, { headers: { "User-Agent": UA } }).then((r) => (r.ok ? r.text() : "")).then(guideCues).catch(() => [] as { agent: string; text: string }[]);
   // The morning standup is new each day: its lines are queued too, each in its own agent's voice.
   const standupLines = ((standup?.lines ?? []) as { agent?: string; text?: string }[])
     .filter((l) => typeof l.agent === "string" && typeof l.text === "string" && l.text.trim())
     .map((l) => ({ agent: l.agent as string, text: l.text as string }));
-  const jobs = clipJobs([...voiceLines(soc, guide, news ?? {}), ...standupLines]);
+  // The City view's briefing for all three cities, from the same files the site reads (Ike, 29 Dec:
+  // the City player was silent because none of its lines had a recorded clip).
+  let city: { agent: string; text: string }[] = [];
+  try { city = cityLines(latest, events, news); } catch { city = []; }
+  const jobs = clipJobs([...voiceLines(soc, guide, news ?? {}), ...standupLines, ...city]);
   // Today's top story for Thandi's intro: the site reads it from voice.json, so the words it plays are
   // exactly the words listed for a clip here.
   const introLine = introStory(soc, news ?? {});

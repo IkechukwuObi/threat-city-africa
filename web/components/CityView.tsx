@@ -29,6 +29,7 @@ import {
   alertList,
 } from "@/lib/city";
 import { setCaseReading, speakLines, stopSpeaking, unlockSpeech } from "@/lib/voice";
+import { cityBeats, NEXT_ALERT, readOf, sourceLine } from "@/lib/cityVoice";
 import { safeSourceUrl } from "@/lib/events";
 import { getLive } from "@/lib/live";
 import { isBreakingFinding, isBreakingHeadline, rankHeadlines, type NewsItem } from "@/lib/headlines";
@@ -216,11 +217,6 @@ const THROUGH: [number, number, number] = [255, 74, 61];
 
 type RGB = [number, number, number];
 
-/** The analyst read, beat two: technique, confidence and source, from the shot's own record. */
-function readOf(s: Shot): string {
-  const conf = s.confidence.charAt(0).toLowerCase() + s.confidence.slice(1);
-  return `${s.technique}. Confidence ${conf}.${s.source ? ` Source: ${s.source.label}.` : ""}`;
-}
 
 /** A short two note sting before a critical finding is read, only once sound is on. */
 function sting() {
@@ -1373,26 +1369,15 @@ export default function CityView({
   useEffect(() => {
     if (!listen || !shot) return;
     if (shot.severity === "critical") sting();
-    const beats = [
-      {
-        text: (shot.severity === "critical" ? "Breaking. " : "") + shot.anchor,
-        voice: "anchor",
-        agent: "Thandi",
-      },
-      { text: readOf(shot), voice: "sentinel", agent: "Kagiso" },
-      {
-        text: `What to do: ${shot.action}`,
-        voice: "marshal",
-        agent: "Johan",
-      },
-    ];
+    // The same words the voice job records ahead (lib/cityVoice.ts), so they play at once.
+    const beats = cityBeats(shot);
     // One alert at a time (Ike, 23 Dec: "without approval, don't read the next case"): at the end Thandi
     // asks whether to read the next alert, and the reel moves on only when the listener taps yes.
     setAskCity(false);
     const ask = () => {
       if (run.current !== mine || focus || brief || shots.length < 2) return;
       setAskCity(true);
-      speakLines([{ text: "Shall I read the next alert?", voice: "anchor", agent: "Thandi" }], () => undefined, () => undefined);
+      speakLines([{ text: NEXT_ALERT, voice: "anchor", agent: "Thandi" }], () => undefined, () => undefined);
     };
     const mine = speakLines(beats, () => undefined, ask);
     run.current = mine;
@@ -1889,7 +1874,7 @@ export default function CityView({
       if (k) for (const [agent, text] of caseTeamLines(k, chk)) cues.push({ text, voice: idOfName(agent), agent });
       cues.push({ text: `What to do: ${s.action}`, voice: "marshal", agent: "Johan" });
     }
-    if (s.source) cues.push({ text: `The source is ${s.source.label}. Tap Open source to read it.`, voice: "anchor", agent: "Thandi" });
+    if (s.source) cues.push({ text: sourceLine(s.source.label), voice: "anchor", agent: "Thandi" });
     const mine = speakLines(cues, () => undefined, () => setBriefDone(true));
     chosenRun.current = mine;
     return () => stopSpeaking(mine);
