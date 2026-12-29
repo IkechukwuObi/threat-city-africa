@@ -19,7 +19,7 @@
     "@fontsource/barlow-condensed": "5.3.1",
     "@fontsource/jetbrains-mono": "5.3.1",
     "@fontsource/ubuntu": "^5.3.1",
-    "@luma.gl/core": "9.4.3",
+    "@luma.gl/core": "10.0.3",
     "@math.gl/web-mercator": "4.1.1",
     "@react-three/drei": "10.7.9",
     "@react-three/fiber": "9.8.2",
