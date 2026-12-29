@@ -17,6 +17,8 @@ describe("headlines", () => {
   });
   it("keeps only security stories", () => {
     expect(isSecurity("City Power relief from inflated bills", "a home caring for vulnerable girls")).toBe(false);
+    // 29 Dec: the help desk flagged Blackboard's outage as "not about security".
+    expect(isSecurity("Blackboard takes its learning platform offline worldwide over security incident, cutting off universities")).toBe(true);
     expect(isSecurity("Hackers exploit eight Mitel flaws")).toBe(true);
   });
   it("puts South African stories first and folds one story into one entry", () => {
@@ -47,7 +49,7 @@ describe("headlines", () => {
     expect(shots[0].kind).toBe("headline");
     expect(shots[0].mapped).toBe(true);
     const global = headlineShots(jhb, heads).find((s) => s.news?.scope === "global")!;
-    expect(global.pin.label).toContain("for display only");
+    expect(global.pin.label).toContain("Area only");
     expect(alertList(shots)[0].kind).toBe("headline");
   });
 });

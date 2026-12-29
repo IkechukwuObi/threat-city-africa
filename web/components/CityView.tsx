@@ -594,9 +594,12 @@ export default function CityView({
     };
   }, []);
   const heads = useMemo(() => rankHeadlines(news, events), [news, events]);
+  // A new stamp each time fresh data arrives, so pins that only know their city move to new streets on
+  // every poll (Ike, 29 Dec), while staying put between polls.
+  const pollStamp = useMemo(() => String(Date.now()), [arcs, events]);
   const allShots = useMemo(
-    () => cityAlerts(city, arcs, events, techniques, heads),
-    [city, arcs, events, techniques, heads],
+    () => cityAlerts(city, arcs, events, techniques, heads, pollStamp),
+    [city, arcs, events, techniques, heads, pollStamp],
   );
   // A sector lens keeps only what tonight's data ties to that sector; "all" is the view for everyone.
   const [lensId, setLensId] = useState<string>("all");

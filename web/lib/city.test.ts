@@ -12,6 +12,7 @@ import {
   shotPath,
   shotsFor,
 } from "./city";
+import { distanceKm } from "./city";
 import type { Arc, ThreatEvent } from "./types";
 
 const arc = (
@@ -169,12 +170,11 @@ describe("city entry points", () => {
     const shots = shotsFor(jhb, [], [ev]);
     const home = shots.filter((s) => s.domestic);
     expect(home.length).toBe(1);
-    // It lands where DB-IP places the addresses, not on a building.
-    expect(home[0].land.lng).toBeCloseTo(27.8379, 4);
-    expect(home[0].land.lat).toBeCloseTo(-26.7117, 4);
-    const p = shotPath(home[0], land);
-    expect(p[0][0]).toBeCloseTo(27.8379, 4);
-    expect(p[0][1]).toBeCloseTo(-26.7117, 4);
+    // It lands across the city, not on a building and not on one fixed town (Ike, 29 Dec), and moves
+    // with each refresh.
+    expect(distanceKm(jhb.center[0], jhb.center[1], home[0].land.lng, home[0].land.lat)).toBeLessThan(40);
+    const later = shotsFor(jhb, [], [ev], {}, [], "2026-12-12T00:15:00Z").filter((s) => s.domestic);
+    expect(later[0].land.lng).not.toBeCloseTo(home[0].land.lng, 4);
     expect(home[0].anchor).toContain("Gauteng");
     expect(home[0].anchor).not.toContain("Vanderbijlpark");
   });
@@ -195,11 +195,11 @@ describe("city entry points", () => {
     } as ThreatEvent;
     const home = shotsFor(jhb, [], [ev]).filter((s) => s.domestic);
     expect(home.map((h) => h.from.name)).toEqual(["Sandton", "Cape Town", "Vanderbijlpark"]);
-    // Vanderbijlpark is about 60 km away, in the region, so it lands at its own place, not the city edge.
-    expect(home[2].land.lng).toBeCloseTo(27.838, 3);
-    expect(home[2].land.label).toContain("approximate");
-    // Sandton is in the city, so it lands where it is.
-    expect(home[0].land.lng).toBeCloseTo(28.056, 3);
+    // Vanderbijlpark is in the region, so it is spread across the city and marked area only, naming the town.
+    expect(home[2].land.label).toContain("Area only");
+    expect(home[2].land.label).toContain("Vanderbijlpark");
+    // Sandton too: DB-IP's town is the provider's, so the pin is area only, never a fixed spot.
+    expect(home[0].pin.label).toContain("Area only");
     expect(home[0].caption).toContain("approximate, ISP location");
     // Cape Town is not, so it comes in from the city's edge on its side.
     expect(home[1].land.label).toContain("facing Cape Town");

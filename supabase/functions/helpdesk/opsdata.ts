@@ -35,7 +35,8 @@ export type AgentLast = { agent: string; refresh: string; last: string };
 /** The freshness guard: every data file and every agent the database knows, flagged past an hour. */
 export function freshness(files: FileAge[], agents: AgentLast[], renamed: Record<string, string>, now: Date) {
   const mins = (iso: string) => Math.round((+now - +new Date(iso)) / 6e4);
-  const f = files.map((x) => {
+  // Files only the retired laptop pipeline wrote are left off the list (Ike, 29 Dec: they read as live problems).
+  const f = files.filter((x) => !RETIRED.has(x.name)).map((x) => {
     const m = mins(x.updated_at);
     const retired = RETIRED.has(x.name);
     const limit = LIMIT[x.name] ?? FRESH_LIMIT_MIN;
@@ -51,7 +52,9 @@ export function freshness(files: FileAge[], agents: AgentLast[], renamed: Record
   }
   const ag = [...latest.values()].filter((a) => !a.agent.endsWith("-refresh")).map((a) => {
     const m = mins(a.last);
-    const limit = a.refresh === "helpdesk" ? 40 : FRESH_LIMIT_MIN;
+    // The standup runs once a day at 07:30 SAST, so its agent is fresh for a day, like its files (Ike, 29 Dec:
+    // the admin page flagged "Thandi, agent-standup, 364 minutes" as stale every afternoon).
+    const limit = a.refresh === "helpdesk" ? 40 : a.refresh === "agent-standup" ? 1500 : FRESH_LIMIT_MIN;
     return { agent: a.agent, refresh: a.refresh, minutes: m, ok: m <= limit };
   }).sort((a, b) => Number(a.ok) - Number(b.ok) || b.minutes - a.minutes);
   const staleFiles = f.filter((x) => !x.ok).map((x) => x.name);

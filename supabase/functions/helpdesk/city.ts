@@ -278,7 +278,7 @@ export type Shot = {
 /** Headlines as alerts for one city, biggest first: stories that name a place in this city, then
  * South African stories, then the world. Headlines never open a case or wake anyone; they lead
  * the screen because they are the news, and they feed the call and the skeptic check. */
-export function headlineShots(city: City, heads: Headline[], max = 8): Shot[] {
+export function headlineShots(city: City, heads: Headline[], max = 8, stamp: string = saDay()): Shot[] {
   const scope = (h: Headline): "here" | "sa" | "global" =>
     h.place?.city === city.id ? "here" : h.sa ? "sa" : "global";
   // The biggest story leads. A story that names this city gets a lift, not an automatic first place.
@@ -291,9 +291,9 @@ export function headlineShots(city: City, heads: Headline[], max = 8): Shot[] {
     const here = s === "here" && h.place;
     // A story that names no place here still gets a pin, so the map leads with the news: it sits at
     // a real area of the city for display, and its card says the spot is not where it happened.
-    // A story with no place here moves to a new display spot each day, so yesterday's pins do not
-    // sit in the same streets today.
-    const [lng, lat] = here ? [h.place!.lng, h.place!.lat] : spreadPoint(city, `news-${h.id}-${saDay()}`);
+    // A story with no place here moves to a new spot across the city on every data refresh (Ike, 29 Dec:
+    // "the position should change per poll, like how the events fly in"), and its pin says "area only".
+    const [lng, lat] = here ? [h.place!.lng, h.place!.lat] : spreadPoint(city, `news-${h.id}-${stamp}`);
     const label = here
       ? h.place!.org
         ? `${h.place!.org} head office area, ${h.place!.name}, not the exact spot`
@@ -301,8 +301,8 @@ export function headlineShots(city: City, heads: Headline[], max = 8): Shot[] {
         ? h.place!.name
         : `${h.place!.name}, the story names the province, not a street`
       : s === "sa"
-        ? `South African story, pinned in ${city.name} for display only`
-        : `World story, pinned in ${city.name} for display only`;
+        ? `Area only: a South African story, shown in ${city.name}, not where it happened`
+        : `Area only: a world story, shown in ${city.name}, not where it happened`;
     const also = h.also.length ? ` Also reported by ${h.also.slice(0, 3).join(", ")}.` : "";
     const lead = s === "here" ? (h.place!.org ? `${h.place!.org} head office area, ${h.place!.name}` : `In ${h.place!.name}`) : s === "sa" ? "South Africa" : "Global";
     return {
@@ -439,6 +439,7 @@ export function shotsFor(
   events: ThreatEvent[],
   techniques: Record<string, string> = {},
   heads: Headline[] = [],
+  stamp: string = saDay(),
 ): Shot[] {
   const byKind = (k: Kind) =>
     city.buildings.find((x) => x.kind === k) ?? city.buildings[0];
@@ -473,7 +474,7 @@ export function shotsFor(
     // instead of one edge; the line still comes in from the side the source country lies on.
     return Array.from({ length: volleys }, (_, k) => {
       const atTower = false;
-      const [lng, lat] = spreadPoint(city, `${a.iso2}-${cat}-${k}`);
+      const [lng, lat] = spreadPoint(city, `${a.iso2}-${cat}-${k}-${stamp}`);
       const where = `a spot in ${city.name}`;
       return {
         id: `t-${city.id}-${a.iso2}-${k}`,
@@ -518,8 +519,11 @@ export function shotsFor(
         // With no town list (an older file), the province point is used as it is.
         const inCity = !towns.length || km <= REGION_KM;
         const toward = arrivalBearing(city, t.lng, t.lat);
-        const [lng, lat] = inCity ? [t.lng, t.lat] : offset(city.center[0], city.center[1], clampToLand(city, toward), 2200);
-        const placeName = towns.length ? `${t.town}, approximate, ISP location` : t.town;
+        // DB-IP's town is where the internet provider is registered, not where anything happened, and it is
+        // the same every refresh (Ike, 29 Dec: "there's no way Tembisa keeps getting hit for the whole day").
+        // So a town in this region is spread across the city, moving on every refresh, and marked area only.
+        const [lng, lat] = inCity ? spreadPoint(city, `home-${e.id}-${t.town}-${stamp}`) : offset(city.center[0], city.center[1], clampToLand(city, toward), 2200);
+        const placeName = towns.length ? `Area only: DB-IP puts these addresses with an internet provider in ${t.town}` : t.town;
         const where = inCity ? placeName : `the ${compass(toward)} edge of ${city.name}, facing ${t.town}`;
         const what = (PLAIN[cat] ?? cat).toLowerCase();
         return {
@@ -532,7 +536,7 @@ export function shotsFor(
           why: "Stopped. These addresses are on a blocklist in tonight's feed, so the edge drops them. DB-IP places them by the internet provider's town, which is approximate.",
           source,
           eventId: e.id,
-          pin: { lng: t.lng, lat: t.lat, label: placeName },
+          pin: { lng, lat, label: placeName },
           land: { lng, lat, z: 0, label: where },
           severity: null,
           technique: tech(techniques[cat] || e.technique),
@@ -559,7 +563,7 @@ export function shotsFor(
     // city for display, and its card says the flaw is not tied to a place.
     const sameTower = hit ? flaws.slice(0, i).filter((f) => city.buildings.find((bld) => bld.runs.some((r) => r.match.test(f.title)))?.id === target.id).length : 0;
     const face = offset(target.lng, target.lat, (city.bearing + 90 + sameTower * 120) % 360, sameTower ? 35 : 0);
-    const open = spreadPoint(city, `flaw-${e.id}-${saDay()}`);
+    const open = spreadPoint(city, `flaw-${e.id}-${stamp}`);
     const spot = hit
       ? { lng: face[0], lat: face[1], z: target.height * (0.7 - 0.15 * (sameTower % 3)), label: target.name }
       : { lng: open[0], lat: open[1], z: 0, label: `${city.name}, lower risk, pinned for display, not where an attack happened` };
@@ -613,8 +617,9 @@ export function cityAlerts(
   events: ThreatEvent[],
   techniques: Record<string, string> = {},
   heads: Headline[] = [],
+  stamp: string = saDay(),
 ): Shot[] {
-  const all = shotsFor(city, arcs, events, techniques, heads);
+  const all = shotsFor(city, arcs, events, techniques, heads, stamp);
   const lines = all.filter((x) => x.kind === "traffic" || x.kind === "home");
   const top = [...arcs].filter((a) => a.iso2 !== "ZA").sort((x, y) => y.attacks - x.attacks).slice(0, 10);
   const noise = noiseShot(city, lines, top, events);
