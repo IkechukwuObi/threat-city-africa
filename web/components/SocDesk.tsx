@@ -19,6 +19,7 @@ import { registerScreen } from "@/lib/screen";
 import { caseConversation } from "@/lib/conversation";
 import { checkDesk, socLead } from "@/lib/consistency";
 import { safeSourceUrl } from "@/lib/events";
+import { eventScope } from "@/lib/scope";
 import DataStream, { type FlowLevel } from "./DataStream";
 import Logo from "./Logo";
 import RunningIncidents, { RI_CSS } from "./RunningIncidents";
@@ -685,14 +686,21 @@ export default function SocDesk({
   // What the agents did, counted from the case logs.
   const newToday = open.filter((c) => dayOf(c.opened_at) === today).length;
 
+  // South Africa first (Ike, 29 Dec): the event feed and the map markers show only findings that
+  // relate to South Africa. The map shading still shows where listed addresses sit, for context.
+  const saEvents = useMemo(() => {
+    const saNews = ((newsFile?.items ?? []) as { title: string; summary?: string; outlet?: string; url?: string; sa?: boolean }[])
+      .filter((n) => n.sa).map((n) => ({ title: n.title, summary: n.summary, outlet: n.outlet ?? "", url: n.url ?? "" }));
+    return events.filter((e) => eventScope(e as never, saNews).ok);
+  }, [events, newsFile]);
   const feed = useMemo(
     () =>
       // Newest activity first: when the finding was last confirmed on its feed (attack findings are
       // re-confirmed every refresh), with when it first came onto the desk shown beside it.
-      [...events]
+      [...saEvents]
         .sort((a, b) => seenAt(b).localeCompare(seenAt(a)) || b.score - a.score)
         .slice(0, 10),
-    [events],
+    [saEvents],
   );
   // The ticker reads news.json from the Supabase desk refresh; the old pipeline's desk.json is
   // only a fallback when that file has not loaded.
@@ -1159,7 +1167,7 @@ export default function SocDesk({
               ))}
             </ul>
           </section>
-          <ContextMap data={data} events={events} onPick={openEvent} />
+          <ContextMap data={data} events={saEvents} onPick={openEvent} />
           {za && (
             <div className="sd-za">
               <h3>South Africa by province</h3>
