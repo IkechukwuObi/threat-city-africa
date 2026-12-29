@@ -99,7 +99,9 @@ export const AGENT_VOICES: AgentVoice[] = [
 ];
 
 // Old names still in stored case lines play in the agent's own voice (renamed by Ike, 21 Dec).
-const ALIAS: Record<string, string> = { analyst: "sentinel", Lungisa: "Johan", Qiniso: "Sarah", Tolk: "Pieter", Izwi: "Thandi", Indaba: "Lerato", Vuna: "Sipho", Ndawo: "Riaan", Dumo: "Craig", Lwazi: "Michelle", Khetha: "Kagiso", Khaya: "Bongani", Gcina: "Zanele", Buza: "Mandla", Lindela: "Tumelo", Siza: "Themba" };
+const ALIAS: Record<string, string> = { analyst: "sentinel", Lungisa: "Johan", Qiniso: "Sarah", Tolk: "Pieter", Izwi: "Thandi", Indaba: "Lerato", Vuna: "Sipho", Ndawo: "Riaan", Dumo: "Craig", Lwazi: "Michelle", Khetha: "Kagiso", Khaya: "Bongani", Gcina: "Zanele", Buza: "Mandla", Lindela: "Tumelo", Siza: "Themba", Martin: "Zanele" };
+// Martin, the human analyst, is Ike: his decision lines ("Approved by the human analyst") are read by Zanele,
+// the case manager, so no voice of his, and never his cloned voice, is used (29 Dec).
 // Until 22 Dec Palesa was the help desk: his old case lines are Themba's now (Ike renamed the technical agent).
 
 /** The voice for an agent name ("Kagiso", "Kagiso agent") or a roster key ("sentinel"). */
