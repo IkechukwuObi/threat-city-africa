@@ -3,7 +3,7 @@ export type Agent = { agent: string; status?: string; errors?: number; note?: st
 export type AgentsFile = { ok?: boolean; agents?: Agent[] };
 export type HealthCase = { id: string; state: string; title?: string; history?: { agent?: string; note?: string }[] };
 export type SourcesFile = { cases?: HealthCase[] };
-export type Problem = { key: string; line: string; who: string | null; seen: number | null; tool: "laptop" | "tester" | "crimper"; long: boolean; steps: string[] };
+export type Problem = { key: string; line: string; who: string | null; seen: number | null; tool: "laptop" | "tester" | "crimper"; long: boolean; steps: string[]; outcome?: string };
 
 /** The problem Themba works on, from the public files alone: an agent that is not on schedule, or an
  * open health case. His words come from the agents' own log lines: who handed it over, and how often
@@ -52,4 +52,20 @@ export function stepsOf(issue: string | null, who: string | null, seen: number |
     work,
     "Running the check again.",
   ];
+}
+
+/** One entry of Themba's work log (helpdesk.json fixes, or the public themba_log.json on launch day). */
+export type Fix = { at: string; first_at?: string; check: string; finding: string; action: string; result: string; times: number };
+
+/** A past fix, replayed: the same walk, tool and narration, built from that log entry alone. */
+export function problemFromFix(f: Fix): Problem {
+  const text = `${f.check} ${f.finding} ${f.action}`;
+  const tool: Problem["tool"] = /feed|pull|network|stale|offline|answer/i.test(text) ? "crimper" : /voice|clip|record/i.test(text) ? "laptop" : "tester";
+  const seen = f.times >= 3 ? f.times : null;
+  const steps = stepsOf(what(undefined, f.finding.split(/[;(]/)[0]), null, seen, seen && tool === "tester" ? "laptop" : tool);
+  steps[0] = seen ? `This one again? Seen ${seen} times.` : `My ${f.check} check flagged it. Let me look.`;
+  const did = f.action && f.action !== "None" ? f.action.replace(/https?:\/\/\S+/g, "").trim() : "";
+  if (did) steps[steps.length - 2] = (did.length > 70 ? did.slice(0, 70).replace(/\s+\S*$/, "") + "..." : did).replace(/([^.])$/, "$1.");
+  const outcome = f.result === "fixed" ? "Fixed and checked." : "Handed to Tumelo to fix properly.";
+  return { key: `fix|${f.check}|${f.at}`, line: steps[0], who: null, seen, tool, long: !!seen, steps, outcome };
 }

@@ -8,7 +8,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { getLive } from "@/lib/live";
-import { problemOf, type AgentsFile, type Problem, type SourcesFile } from "@/lib/themba";
+import { problemFromFix, problemOf, type AgentsFile, type Fix, type Problem, type SourcesFile } from "@/lib/themba";
 
 const SVG: string ='<svg viewBox="0 0 40 64" xmlns="http://www.w3.org/2000/svg">'+
 '<ellipse cx="20" cy="62.5" rx="9" ry="1.6" fill="#000" opacity=".35"/>'+
@@ -35,10 +35,14 @@ export default function Themba({ view, onDesk }: { view: "soc" | "city"; onDesk?
       .then(([a, s]) => {
         if (!live) return;
         // Admin's "Replay Themba's latest real fix": he works on the latest real health case, then clears.
-        if (sessionStorage.getItem("tb-replay")) {
+        const ask = sessionStorage.getItem("tb-replay");
+        if (ask) {
           sessionStorage.removeItem("tb-replay");
-          const p = problemOf(a, s, true);
-          if (p) { setProblem(p); setTimeout(() => live && setProblem(null), p.long ? 26000 : 16000); return; }
+          // A chosen entry of his work log, or the latest real health case.
+          let p: Problem | null = null;
+          try { const f = JSON.parse(ask) as Fix; if (f && typeof f === "object" && f.check) p = problemFromFix(f); } catch { /* "1": the latest */ }
+          p = p ?? problemOf(a, s, true);
+          if (p) { setProblem(p); setTimeout(() => live && setProblem(null), 75000); return; }
         }
         // Same problem as last poll: keep the same object, so he carries on rather than starting over.
         const next = problemOf(a, s);
@@ -163,7 +167,7 @@ export default function Themba({ view, onDesk }: { view: "soc" | "city"; onDesk?
     (async () => {
       const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
       el.innerHTML = SVG; const left = (p: string) => (el.className = `tb on ${p} left`);
-      c.innerHTML = "<b>Fixed and checked.</b>"; const sy0 = document.querySelector<HTMLElement>(".socdesk")?.scrollTop ?? 0; const r0 = el.getBoundingClientRect(); c.style.left = `${Math.max(6, Math.min(innerWidth - c.offsetWidth - 6, r0.left + r0.width / 2 - c.offsetWidth / 2))}px`; c.style.top = `${Math.max(6, r0.top - c.offsetHeight - 4) + sy0}px`; c.classList.add("on"); setTimeout(() => c.classList.remove("on"), 1800);
+      c.innerHTML = `<b>${prev.outcome ?? "Fixed and checked."}</b>`; const sy0 = document.querySelector<HTMLElement>(".socdesk")?.scrollTop ?? 0; const r0 = el.getBoundingClientRect(); c.style.left = `${Math.max(6, Math.min(innerWidth - c.offsetWidth - 6, r0.left + r0.width / 2 - c.offsetWidth / 2))}px`; c.style.top = `${Math.max(6, r0.top - c.offsetHeight - 4) + sy0}px`; c.classList.add("on"); setTimeout(() => c.classList.remove("on"), 1800);
       left("chin"); await wait(1100); left("nod"); await wait(1050); left("thumb"); await wait(900);
       const r = h.getBoundingClientRect(); el.className = "tb on walk left"; el.style.transition = "left 4s linear, top 4s linear"; el.style.left = `${r.left}px`; el.style.top = `${r.bottom - el.offsetHeight + (document.querySelector<HTMLElement>(".socdesk")?.scrollTop ?? 0)}px`;
       await wait(4000); el.className = "tb";

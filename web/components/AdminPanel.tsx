@@ -6,6 +6,7 @@ import SourcesPanel, { SOURCES_CSS } from './SourcesPanel';
 import VoiceTest from './VoiceTest';
 import CaseVoices from './CaseVoices';
 import type { Sources } from '../lib/types';
+import type { Fix } from '../lib/themba';
 
 const URL_ = 'https://zrzcjwnqibgowgodeimx.supabase.co';
 // A publishable key, the same one the public site uses. It reads nothing private on its own: the
@@ -153,6 +154,19 @@ export default function AdminPanel({ onBack }: { onBack?: () => void } = {}) {
   // Nothing on this page loads until the owner's session is verified: the agent record, the source
   // health and Themba's log are read with the session token, and the database answers only to it.
   const [verified, setVerified] = useState(false);
+  // Launch day: Themba's work log, readable by anyone only while Ike has switched it on in Supabase.
+  const [publicLog, setPublicLog] = useState<{ public: boolean; fixes: Fix[] } | null>(null);
+  useEffect(() => {
+    fetch(`${URL_}/rest/v1/site_files?select=body&name=eq.themba_log.json`, { headers: { apikey: KEY }, cache: 'no-store' })
+      .then((x) => (x.ok ? x.json() : []))
+      .then((rows: { body: { public: boolean; fixes: Fix[] } }[]) => setPublicLog(rows[0]?.body ?? null))
+      .catch(() => {});
+  }, []);
+  // Replay one entry: Themba walks out on the live desk and does that fix again, from the log alone.
+  const replay = (f: Fix) => {
+    sessionStorage.setItem("tb-replay", JSON.stringify({ at: f.at, check: f.check, finding: f.finding, action: f.action, result: f.result, times: f.times }));
+    if (onBack) onBack(); else window.location.href = "/";
+  };
   useEffect(() => {
     if (!verified || !token) return;
     const h = { apikey: KEY, Authorization: `Bearer ${token}` };
@@ -291,7 +305,7 @@ export default function AdminPanel({ onBack }: { onBack?: () => void } = {}) {
           <Logo size={42} />
           <div>
             <h1>Pipeline control room</h1>
-            <small>Threat City Africa, source and engine health. Private to you.</small>
+            <small>Threat City Africa, source and engine health.{!verified && publicLog?.public ? " Open to view today; changes stay private." : " Private to you."}</small>
           </div>
         </div>
         <nav>
@@ -330,6 +344,13 @@ export default function AdminPanel({ onBack }: { onBack?: () => void } = {}) {
         </nav>
       </header>
       <div className="adm-band" aria-hidden />
+      {!verified && publicLog?.public && (
+        <section className="adm-card" aria-label="Themba's work log, view only">
+          <h2>Themba&apos;s work log, view only</h2>
+          <p className="adm-sub">Open for launch day: every problem Themba, the technical help desk agent, fixed or handed on in the last 30 days, from his own check log. Press Replay to watch him do it on the live desk. Approvals and changes stay with the signed in owner.</p>
+          <WorkLog fixes={publicLog.fixes} onReplay={replay} />
+        </section>
+      )}
       {!token && (
         <section className="adm-card">
           {state === 'denied' && <p className="adm-bad">That session was not accepted or has expired. Sign in again.</p>}
@@ -426,6 +447,8 @@ export default function AdminPanel({ onBack }: { onBack?: () => void } = {}) {
               {!(desk.checks ?? []).length && <tr><td colSpan={5}>No check list in the last run.</td></tr>}
             </tbody>
           </table>
+          <h3>Work log: every problem in the last 30 days, ready to replay</h3>
+          <WorkLog fixes={desk.fixes ?? []} onReplay={replay} />
           <h3>Log: every fix and every escalation</h3>
           <table className="adm-table adm-work">
             <thead><tr><th>When</th><th>Check</th><th>Found</th><th>Did</th><th>Before</th><th>After</th><th>Result</th></tr></thead>
@@ -591,6 +614,29 @@ export default function AdminPanel({ onBack }: { onBack?: () => void } = {}) {
 }
 
 const JOB: Record<string, string> = { 'attack-refresh': 'Attack feeds', 'desk-refresh': 'News and desk', 'voice-render': 'Voice check' };
+/** Themba's work log: one card per problem, newest first, each with a Replay button. Cards, not a
+ * table, so it reads on a phone. */
+function WorkLog({ fixes, onReplay }: { fixes: Fix[]; onReplay: (f: Fix) => void }) {
+  if (!fixes.length) return <p className="adm-sub">Nothing to show yet: no fixes or hand offs in the last 30 days.</p>;
+  const when = (iso: string) => new Date(iso).toLocaleString('en-ZA', { timeZone: 'Africa/Johannesburg', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  return (
+    <ul className="tb-log">
+      {fixes.map((f, i) => (
+        <li key={f.check + f.at + i}>
+          <div className="tb-log-top">
+            <span className={f.result === 'fixed' ? 'adm-ok' : 'adm-bad'}>{f.result === 'fixed' ? 'Fixed' : 'Handed on'}</span>
+            <span>{f.check} check</span>
+            <span>{when(f.at)} SAST{f.times > 1 ? `, seen ${f.times} times` : ''}</span>
+          </div>
+          <p><b>Found:</b> {f.finding}</p>
+          <p><b>Did:</b> {f.action === 'None' ? 'Looked, nothing to change' : f.action}</p>
+          <button type="button" className="adm-ghost" onClick={() => onReplay(f)}>Replay</button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function sast(iso: string) {
   return new Date(iso).toLocaleTimeString('en-ZA', { timeZone: 'Africa/Johannesburg', hour: '2-digit', minute: '2-digit' });
 }
@@ -640,6 +686,7 @@ type Agents = {
 type Helpdesk = {
   last_run: string; summary: string; rules: string; schedule: string; fixed: number; escalated: number;
   recent: { at: string; check_name: string; finding: string; action: string; before_state: string | null; after_state: string | null; result: string; escalated: boolean }[];
+  fixes?: Fix[];
   screens?: { taken_at: string; shots: { view: string; path: string; bytes: number; ok: boolean; note: string }[] } | null;
   checks?: { check_name: string; finding: string; action: string; before_state?: string | null; after_state?: string | null; result: string; escalated?: boolean }[];
   handoff?: { to: string; at: string; items: string[]; status: string } | null;
