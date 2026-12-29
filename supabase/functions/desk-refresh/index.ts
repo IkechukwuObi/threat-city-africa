@@ -120,9 +120,11 @@ async function parse(xml: string, outlet: string, origin: string, filtered: bool
     // rail opinion piece filed as cyber because its summary said "breach of contract").
     const blob = `${title} ${summary}`.replace(/\bbreach(?:es)? of (?:contract|duty|trust|promise|the peace)\b/gi, "");
     if (filtered && !SECURITY.test(blob)) continue;
+    if (/\bhack(?:ed|ing)? (?:\w+ )?to death\b|\bmurder\w*|\bkilled\b/i.test(title)) continue;
     if (/\/(?:opinionista|opinion|opinions|op-ed|columnists?)\//i.test(link)) continue;
     if (summary.length > 280) summary = summary.slice(0, 280).replace(/\s+\S*$/, "") + "...";
-    const conf = saConf(origin, `${blob} ${link}`);
+    // A world outlet's story counts as South African only when its headline names South Africa.
+    const conf = origin === "world" && !SA.test(title) ? "low" : saConf(origin, `${blob} ${link}`);
     out.push({ id: "news-" + (await sha1(link)).slice(0, 10), title, summary, outlet, url: link, published: when.toISOString(), sa_confidence: conf, sa: conf === "certain" || conf === "high", official: origin === "official", topic: topicOf(blob) });
   }
   return out;
@@ -157,7 +159,7 @@ async function sanren(now: Date): Promise<Item[]> {
 
 // ---------- breaches.py ----------
 const BREACH = /\b(hackers? (?:steal|stole|force|hit|breach|target)\w*|steal(?:s|ing)?|stole|data breach|breach(?:ed|es)?|data leak|leak(?:ed|s)?|ransomware|cyber ?-?attack(?:s|ed)?|hacked|compromised|exposed (?:data|records|customer)|stolen data|extortion|cyber incident|security incident|breached accounts|systems? (?:down|offline))\b/i;
-const NOT_INCIDENT = /\b(how to|tips|what is|explained|webinar|podcast|breach of contract|opinion|guide to|lessons from|sponsored|partner content|is your|denies|denied|warn(?:s|ed)? (?:of|about|against))\b|\?/i;
+const NOT_INCIDENT = /\b(how to|tips|what is|explained|webinar|podcast|breach of contract|opinion|guide to|lessons from|sponsored|partner content|is your|denies|denied|warn(?:s|ed)? (?:of|about|against)|meet the|weakness(?:es)?|red light|breaches (?:top|accelerate|surge|rise)|as breaches|roundup|underscores|limits of|hacked to death|hack(?:ed|ing)? (?:him|her|them) to death)\b|\?/i;
 const OFFICIAL = new Set(["Information Regulator", "SABRIC", "SANReN CSIRT", "SA Government"]);
 const STOP = new Set(`id one your major top worst biggest largest cyberattacks a an the and or of in on at to for from with by after as into over amid via new news south africa african sa global world report reports reported says said confirms confirmed hit hits hackers hacker breach breaches data leak leaks ransomware attack attacks cyber cyberattack incident security millions million thousands customers users accounts records exposed stolen alleged probe police government department minister city hospital bank banks company group firm us uk eu china russia north korea iran chinese russian microsoft windows google apple linux android ios chrome monday tuesday wednesday thursday friday saturday sunday january february march april may june july august september october november december top big major largest biggest`.split(/\s+/));
 const LEAK = /\b(data breach|breach(?:ed|es)?|data leak|leak(?:ed|s)?|ransomware|stolen data|exposed (?:data|records|customer)|extortion|breached accounts|customer data|personal (?:data|information))\b/i;
@@ -170,6 +172,7 @@ const CYBER = /\b(cyber\w*|hack\w*|ransomware|malware|phishing|data breach|data 
 const VIOLENT = /\b(killer|killed|murder\w*|rape\w*|stabb\w*|shot dead|shooting|assault\w*)\b/i;
 const laneOf = (title: string, summary = ""): "fraud" | undefined => (FRAUD.test(title) && !VIOLENT.test(title) && !CYBER.test(`${title} ${summary}`) ? "fraud" : undefined);
 const isIncident = (n: Item) => {
+  if (VIOLENT.test(n.title) || /\bhacked to death\b/i.test(n.title)) return false;
   if (n.outlet === "Have I Been Pwned") return true;
   // A South African fraud or corruption headline comes in for its own lane.
   if (n.sa && laneOf(n.title, n.summary) && !NOT_INCIDENT.test(n.title)) return true;
@@ -432,6 +435,14 @@ function breachCases(prev: Case[], seqIn: Record<string, number>, found: any[], 
     c.story_of = had.id;
     c.story = had.story ?? had.event_id;
     had.returns = (had.returns ?? 0) + (c.returns ?? 0) + 1;
+  }
+  // A case whose headline is not an incident (commentary, statistics, or a violent crime that says
+  // "hacked") closes with the reason. Fraud and corruption cases follow their own lane.
+  for (const c of cases) {
+    if (c.state === "Closed" || c.lane === "fraud" || isIncident({ title: c.title, summary: "", outlet: "" } as Item)) continue;
+    c.close_reason = "Not an incident: commentary or a story that is not a cyber attack";
+    step(c, "Closed", "Mandla", "Closed: the headline is commentary or not a cyber attack, so it is not a case.", at);
+    c.updated_at = at; tally.closed++;
   }
   for (const c of cases) {
     if (c.state === "Closed" || c.place === "South Africa") continue;
