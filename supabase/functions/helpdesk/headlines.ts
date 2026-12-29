@@ -97,11 +97,20 @@ const ORGS: { re: RegExp; org: string; at: string }[] = [
   { re: /\bold mutual\b/i, org: "Old Mutual", at: "Cape Town" },
 ];
 
-/** The first place a story names, title before summary; then the head office area of an
- * organisation it names; null when it names neither. */
-export function placeOf(title: string, summary = ""): Place | null {
+/** The first place a story names in its own words, title before summary; null when it names none.
+ * The fact checker uses this one: a head office worked out from an organisation is not a place the
+ * story names. */
+export function namedPlaceOf(title: string, summary = ""): Place | null {
   for (const text of [title, summary])
     for (const p of PLACES) if (p.re.test(text)) return p.place;
+  return null;
+}
+
+/** Where to pin a story on the map: the first place it names; then the head office area of an
+ * organisation it names (marked with org); null when it names neither. */
+export function placeOf(title: string, summary = ""): Place | null {
+  const named = namedPlaceOf(title, summary);
+  if (named) return named;
   for (const text of [title, summary])
     for (const o of ORGS) if (o.re.test(text)) {
       const base = ORG_AT(o.at);

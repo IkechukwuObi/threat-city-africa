@@ -38,3 +38,9 @@ describe("rounded counts", () => {
     expect(unsupported("5,700 addresses in the United States", '{"metric":5745}')).toEqual(["5,700"]);
   });
 });
+
+describe("head office is not a place the story names", () => {
+  it("still flags a town the source never names, when the source names only an organisation", () => {
+    expect(unsupported("FNB branch hit in Durban", "FNB reports data breach")).toContain("Durban");
+  });
+});

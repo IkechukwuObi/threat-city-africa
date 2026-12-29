@@ -14,7 +14,7 @@
  *  - facts: agent written lines that name a CVE, a South African place or a large number that the
  *    record behind them does not contain (a likely made-up detail).
  */
-import { isSecurity, placeOf, rankHeadlines, type NewsItem } from "./headlines";
+import { isSecurity, namedPlaceOf, rankHeadlines, type NewsItem } from "./headlines";
 import { CITIES, alertList, cityAlerts } from "./city";
 import type { ThreatEvent } from "./types";
 
@@ -142,8 +142,8 @@ export function unsupported(line: string, source: string): string[] {
     if (/about\s+$/i.test(clean.slice(Math.max(0, (m.index ?? 0) - 8), m.index)) && [...srcNums].some((s) => Math.abs(+s - +d) <= +d * 0.05)) continue;
     out.push(n);
   }
-  const p = placeOf(line);
-  if (p && !src.includes(p.name.toLowerCase()) && !placeOf(source)) out.push(p.name);
+  const p = namedPlaceOf(line);
+  if (p && !src.includes(p.name.toLowerCase()) && !namedPlaceOf(source)) out.push(p.name);
   return [...new Set(out)];
 }
 

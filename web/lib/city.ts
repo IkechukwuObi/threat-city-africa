@@ -304,7 +304,7 @@ export function headlineShots(city: City, heads: Headline[], max = 8): Shot[] {
         ? `South African story, pinned in ${city.name} for display only`
         : `World story, pinned in ${city.name} for display only`;
     const also = h.also.length ? ` Also reported by ${h.also.slice(0, 3).join(", ")}.` : "";
-    const lead = s === "here" ? `In ${h.place!.name}` : s === "sa" ? "South Africa" : "Global";
+    const lead = s === "here" ? (h.place!.org ? `${h.place!.org} head office area, ${h.place!.name}` : `In ${h.place!.name}`) : s === "sa" ? "South Africa" : "Global";
     return {
       id: `n-${city.id}-${h.id}`,
       from: { name: null, lng: null, lat: null },
@@ -320,7 +320,7 @@ export function headlineShots(city: City, heads: Headline[], max = 8): Shot[] {
       technique: "A news report, not mapped to an attack technique",
       confidence: `Reported by ${h.outlet}${h.also.length ? ` and ${h.also.length} more` : ""}`,
       action: "Read the story. If it names a supplier, system or bank you use, check your own exposure.",
-      anchor: `${h.outlet} reports: ${h.title}.${s === "here" ? ` It names ${h.place!.name}.` : ""}`,
+      anchor: `${h.outlet} reports: ${h.title}.${s === "here" ? (h.place!.org ? ` The pin is at the ${h.place!.org} head office area in ${h.place!.name}, not a place the report names.` : ` It names ${h.place!.name}.`) : ""}`,
       weight: 1,
       kind: "headline" as const,
       mapped: true,

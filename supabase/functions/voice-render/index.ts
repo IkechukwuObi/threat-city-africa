@@ -260,8 +260,8 @@ Deno.serve(async (req) => {
         ? `${elevenWaiting} ElevenLabs lines wait for the monthly cap to reset on ${nextMonth} (${usage.month_chars} of ${ELEVEN_MONTH_CAP} characters used); they play the open source voice until then`
         : usage.day_chars >= dayCapNow - 50
           ? `${elevenWaiting} ElevenLabs lines wait for tomorrow's allowance (${usage.day_chars} of ${dayCapNow} characters used today); they play the open source voice until then`
-          : eRec.errors.length
-            ? `${elevenWaiting} ElevenLabs lines wait: ${eRec.errors[0]}`
+          : eRec.errors.length || eRec.failed
+            ? `${elevenWaiting} ElevenLabs lines wait: ${eRec.errors[0] ?? `${eRec.failed} clips could not be saved`}`
             : `made ${eRec.made.length} ElevenLabs lines, ${elevenWaiting} to go`;
   const body = {
     engine: Object.keys(ELEVEN_LIVE).length ? `${ENGINE.name} (${ENGINE.licence}) for most agents, ElevenLabs (${ELEVEN_MODEL}) for ${Object.keys(ELEVEN_LIVE).length} voices Ike picked` : VOICE_PROVIDER === "elevenlabs"
@@ -294,7 +294,7 @@ Deno.serve(async (req) => {
   if (recorderBroken) checks.push({ ok: false, check: "clip recorder", finding: `the clip recorder made nothing this run (${recorded.errors[0] ?? `${recorded.failed} failed`}); ${stillNeeded.length} lines are silent on phones` } as typeof checks[number]);
   if (growing) checks.push({ ok: false, check: "clip backlog", finding: `missing clips grew from ${prevMissing} to ${kokoroMissing}` } as typeof checks[number]);
   // ElevenLabs failing outright is a problem; waiting for its allowance is the caps doing their job.
-  if (elevenWaiting && ELEVEN_KEY && eRec.errors.length && !eRec.made.length) checks.push({ ok: false, check: "ElevenLabs", finding: elevenStatus } as typeof checks[number]);
+  if (elevenWaiting && ELEVEN_KEY && (eRec.errors.length || eRec.failed) && !eRec.made.length) checks.push({ ok: false, check: "ElevenLabs", finding: elevenStatus } as typeof checks[number]);
   else if (elevenWaiting) checks.push({ ok: true, check: "ElevenLabs", finding: elevenStatus } as typeof checks[number]);
   const problems = checks.filter((c) => !c.ok);
   await writeFile("voice.json", { ...body, checks }, at);

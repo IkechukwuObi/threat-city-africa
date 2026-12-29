@@ -56,15 +56,19 @@ LINES.forEach((l, i) => { l.said = SITE_VOICE.said[i]; });
       const w = new Worker('/tts-worker.js', { type: 'module' });
       w.postMessage({ type: 'lexicon', map: lex });
       const out = [];
+      try {
       for (const [i, l] of lines.entries()) {
+        // A worker that stops, or a line that never comes back, fails the check instead of hanging it.
         const wav = await new Promise((res, rej) => {
-          w.onmessage = (e) => { const m = e.data || {}; if (m.type === 'audio' && m.id === i) res(m.wav); if (m.type === 'error') rej(new Error(m.message)); };
+          const t = setTimeout(() => rej(new Error('no audio within 120 s')), 120000);
+          w.onmessage = (e) => { const m = e.data || {}; if (m.type === 'audio' && m.id === i) { clearTimeout(t); res(m.wav); } if (m.type === 'error') { clearTimeout(t); rej(new Error(m.message)); } };
+          w.onerror = (e) => { clearTimeout(t); rej(new Error(e.message || 'the voice worker stopped')); };
           w.postMessage({ type: 'say', id: i, text: l.said, voice: l.voice, speed: 1 });
         });
         let s = ''; const u = new Uint8Array(wav); for (let k = 0; k < u.length; k += 0x8000) s += String.fromCharCode(...u.subarray(k, k + 0x8000));
         out.push(btoa(s));
       }
-      w.terminate();
+      } finally { w.terminate(); }
       return out;
     }, [LINES, SITE_VOICE.lex]).catch((e) => { console.log(name, 'worker failed:', String(e)); return []; });
     const heard = [];
