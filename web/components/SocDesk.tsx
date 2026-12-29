@@ -739,10 +739,15 @@ export default function SocDesk({
     if (!first) cues.unshift({ text: `Next, case ${c.id}.`, voice: "anchor", agent: "Thandi" });
     setAskNext(null);
     setPlaying(true);
+    // While a case reads, a touch, a hover or a scroll never cuts it off (Ike, 29 Dec: a case "stopped
+    // randomly"; on a phone a finger resting on the page for half a second asked for a part explained,
+    // and that stopped the case).
+    setCaseReading(true);
     speakLines(
       cues,
       () => setLine(null),
       () => {
+        setCaseReading(false);
         setLine(null);
         setPlaying(false);
         const next = c.state !== "Closed" ? nextAfter(c.id) : undefined;
@@ -765,6 +770,7 @@ export default function SocDesk({
   const hear = () => {
     if (playing) {
       keepReading.current = false;
+      setCaseReading(false);
       stopSpeaking();
       setPlaying(false);
       setLine(null);
@@ -783,7 +789,7 @@ export default function SocDesk({
     keepReading.current = false;
     setAskNext(null);
     // Only stop a case that is being read: never cut Thandi off while she welcomes you or explains the page.
-    if (playingRef.current) stopSpeaking();
+    if (playingRef.current) { setCaseReading(false); stopSpeaking(); }
     setPlaying(false);
     setLine(null);
     // Make the first lines' audio as soon as a case opens, so pressing play starts at once.

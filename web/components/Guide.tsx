@@ -178,8 +178,13 @@ function IzwiFace() {
   );
 }
 
-/** After this long she may explain the same part again on hover. */
-const REPEAT_MS = 30 * 60 * 1000;
+/** She explains a part on hover once a visit (Ike, 29 Dec: "she talks too much" as the pointer moves).
+ * A tap or a press and hold still explains any part again, whenever asked. */
+const REPEAT_MS = Number.POSITIVE_INFINITY;
+/** And she speaks unasked (on hover or after a scroll) at most once every two minutes. */
+const UNASKED_GAP_MS = 2 * 60 * 1000;
+let lastUnasked = 0;
+const unaskedOk = () => Date.now() - lastUnasked >= UNASKED_GAP_MS;
 const IZWI = { voice: "anchor" as const, agent: "Thandi", anyVoice: true };
 /** The welcome and the tour are told by the narrator, a Black South African man (Ike, 24 Dec). */
 const NARRATOR = { voice: "narrator" as const, agent: "Narrator", anyVoice: true };
@@ -298,11 +303,12 @@ export default function Guide() {
       clear();
       lit = hit.host;
       lit.classList.add("guide-hl");
-      if (Date.now() - (heard.current[hit.id] ?? 0) < REPEAT_MS || isCaseReading() || !speechUnlocked() || mutedSet().has(hit.id) || tourRef.current) return;
+      if ((hit.id in heard.current && Date.now() - heard.current[hit.id] < REPEAT_MS) || !unaskedOk() || isCaseReading() || !speechUnlocked() || mutedSet().has(hit.id) || tourRef.current) return;
       timer = window.setTimeout(() => {
-        if (isCaseReading() || isSpeaking()) return;
+        if (isCaseReading() || isSpeaking() || !unaskedOk()) return;
         const g = GUIDE.find((x) => x.id === hit.id);
         if (!g) return;
+        lastUnasked = Date.now();
         heard.current[hit.id] = Date.now();
         try { sessionStorage.setItem("tc-guide-heard", JSON.stringify(heard.current)); } catch { /* */ }
         speak(hit.id, g.text, false, { id: hit.id, host: null });
@@ -350,6 +356,8 @@ export default function Guide() {
     };
     const lift = () => {
       if (!pending) return;
+      // A case being read is never cut off by a hold; the part can be explained once it ends.
+      if (isCaseReading()) { pending = null; return; }
       const id = pending;
       const host = lit;
       pending = null;
@@ -541,9 +549,10 @@ export default function Guide() {
       timer = window.setTimeout(() => {
         let welcomed = false;
         try { welcomed = sessionStorage.getItem("tc-welcome") === "1"; } catch { /* */ }
-        if (!welcomed || !speechUnlocked() || isSpeaking() || isCaseReading() || tourRef.current) return;
+        if (!welcomed || !speechUnlocked() || isSpeaking() || isCaseReading() || tourRef.current || !unaskedOk()) return;
         const id = pick();
         if (!id) return;
+        lastUnasked = Date.now();
         said.push(id);
         try { sessionStorage.setItem("tc-brief-said", JSON.stringify(said)); } catch { /* */ }
         const host = [...document.querySelectorAll(BRIEF_PARTS.find(([, k]) => k === id)![0])].find((e) => e.getBoundingClientRect().width > 40) ?? null;
