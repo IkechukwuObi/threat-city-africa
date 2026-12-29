@@ -49,6 +49,15 @@ const FEEDS: Feed[] = [
     "https://feeds.capi24.com/v1/Search/articles/news24/TopStories/rss",
     "https://news.google.com/rss/search?q=site:news24.com+(cyber+OR+hack+OR+breach+OR+ransomware+OR+fraud)&hl=en-ZA&gl=ZA&ceid=ZA:en",
   ], "local", true, 72],
+  // Direct South African outlets (Ike, 29 Dec: "Add those 5 feeds"). EWN and SABC News publish no
+  // feed this runner can read (EWN answers 404, SABC's certificate fails), so they come through Google News.
+  // IOL's and eNCA's own feeds carry only their latest few stories, so their searches go first.
+  // Their searches leave out the word fraud: on these outlets it brings back court cases, not cyber attacks.
+  ["IOL", ["https://news.google.com/rss/search?q=site:iol.co.za+(cyber+OR+cyberattack+OR+hacked+OR+hackers+OR+ransomware+OR+phishing+OR+%22data+breach%22)&hl=en-ZA&gl=ZA&ceid=ZA:en", "https://www.iol.co.za/rss"], "local", true, 72],
+  ["The Citizen", ["https://www.citizen.co.za/feed/", "https://news.google.com/rss/search?q=site:citizen.co.za+(cyber+OR+cyberattack+OR+hacked+OR+hackers+OR+ransomware+OR+phishing+OR+%22data+breach%22)&hl=en-ZA&gl=ZA&ceid=ZA:en"], "local", true, 72],
+  ["eNCA", ["https://news.google.com/rss/search?q=site:enca.com+(cyber+OR+cyberattack+OR+hacked+OR+hackers+OR+ransomware+OR+phishing+OR+%22data+breach%22)&hl=en-ZA&gl=ZA&ceid=ZA:en", "https://www.enca.com/rss.xml"], "local", true, 72],
+  ["EWN", "https://news.google.com/rss/search?q=site:ewn.co.za+(cyber+OR+cyberattack+OR+hacked+OR+hackers+OR+ransomware+OR+phishing+OR+%22data+breach%22)&hl=en-ZA&gl=ZA&ceid=ZA:en", "local", true, 72],
+  ["SABC News", "https://news.google.com/rss/search?q=site:sabcnews.com+(cyber+OR+cyberattack+OR+hacked+OR+hackers+OR+ransomware+OR+phishing+OR+%22data+breach%22)&hl=en-ZA&gl=ZA&ceid=ZA:en", "local", true, 72],
   ["CISA advisories", "https://www.cisa.gov/cybersecurity-advisories/all.xml", "world", false, 72],
   ["BleepingComputer", "https://www.bleepingcomputer.com/feed/", "world", false, 72],
   ["The Hacker News", "https://feeds.feedburner.com/TheHackersNews", "world", false, 72],

@@ -453,6 +453,9 @@ Deno.serve(async (req) => {
         const left = Math.max(0, 150 - recent);
         predicted.push({ what: `${job} is slowing down`, why: `runs now take about ${Math.round(recent)} s, up from ${Math.round(before)} s; the limit is 150 s`, when: left < 30 ? "could start timing out within hours" : "worth a look this week" });
       }
+      // Themba's own check and the supervisor only count errors they found in other jobs. Counting those
+      // as their own errors made a loop: one warning raised both counts, which raised the warning again.
+      if (job === "helpdesk" || job === "agent-supervisor") continue;
       const errNow = rs.slice(0, 4).reduce((n, r) => n + (r.errors ?? 0), 0), errBefore = rs.slice(4, 16).reduce((n, r) => n + (r.errors ?? 0), 0) / 3;
       if (errNow >= 2 && errNow > errBefore * 2) predicted.push({ what: `${job} errors are rising`, why: `${errNow} errors in its last 4 runs against about ${Math.round(errBefore)} before`, when: "likely to fail outright if it keeps climbing" });
     }

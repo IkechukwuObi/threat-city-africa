@@ -16,4 +16,8 @@ describe("Themba's problem, from the public files", () => {
   it("picks network kit for a feed problem", () => {
     expect(problemOf({ agents: [{ agent: "Sipho", status: "errors", note: "a feed stopped answering" }] }, null)?.tool).toBe("crimper");
   });
+  it("narrates step by step from the log, in plain words", () => {
+    const p = problemOf({ agents: [{ agent: "Themba", status: "errors", note: "1 error, 0 fixed, 1 needs you: Early warning: agent-supervisor errors are rising (4 errors in its last 4 runs)" }] }, null);
+    expect(p?.steps).toEqual(["The checks flagged it. Let me look.", "Errors are rising in the agent supervisor.", "Grabbing my cable tester.", "Testing the line end to end.", "Running the check again."]);
+  });
 });

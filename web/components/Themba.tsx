@@ -24,12 +24,6 @@ const SVG: string ='<svg viewBox="0 0 40 64" xmlns="http://www.w3.org/2000/svg">
 '<g class="spark"><path d="M31 44l2.5-1.5M32 47h3M30.5 49.5l2 1.5" stroke="#ffd36b" stroke-width="1" stroke-linecap="round"/></g>'+
 '</svg>';
 
-const TOOL_LINE: Record<Problem["tool"], string> = {
-  crimper: "Let me grab my RJ45 crimper.",
-  laptop: "Let me grab my laptop to patch this.",
-  tester: "Let me grab my cable tester.",
-};
-
 export default function Themba({ view, onDesk }: { view: "soc" | "city"; onDesk?: () => void }) {
   const [problem, setProblem] = useState<Problem | null>(null);
   const th = useRef<HTMLDivElement>(null), cap = useRef<HTMLDivElement>(null), home = useRef<HTMLDivElement>(null), chip = useRef<HTMLButtonElement>(null);
@@ -46,7 +40,9 @@ export default function Themba({ view, onDesk }: { view: "soc" | "city"; onDesk?
           const p = problemOf(a, s, true);
           if (p) { setProblem(p); setTimeout(() => live && setProblem(null), p.long ? 26000 : 16000); return; }
         }
-        setProblem(problemOf(a, s));
+        // Same problem as last poll: keep the same object, so he carries on rather than starting over.
+        const next = problemOf(a, s);
+        setProblem((prev) => (prev && next && prev.key === next.key ? prev : next));
       });
     get();
     const t = setInterval(get, 60_000);
@@ -64,14 +60,21 @@ export default function Themba({ view, onDesk }: { view: "soc" | "city"; onDesk?
     const pos = () => ({ x: parseFloat(el.style.left) || 0, y: parseFloat(el.style.top) || 0 });
     const setPose = (p: string) => { const left = el.classList.contains("left"); el.className = `tb on ${p}${left ? " left" : ""}`; };
     const place = (x: number, y: number) => { el.style.transition = "opacity .25s"; el.style.left = `${x}px`; el.style.top = `${y}px`; };
-    let capT: ReturnType<typeof setTimeout> | undefined;
-    const say = (html: string, ms = 1700) => {
-      c.innerHTML = html; const p = pos(); let x = p.x - 160; const y = p.y - 52; if (x < 8) x = p.x + el.offsetWidth + 40;
-      c.style.left = `${Math.min(innerWidth - 160, x)}px`; c.style.top = `${Math.max(6, y)}px`; c.classList.add("on");
-      clearTimeout(capT); capT = setTimeout(() => c.classList.remove("on"), ms);
+    let capT: ReturnType<typeof setTimeout> | undefined, follow = 0;
+    // The caption sits just above his head and follows him every frame while it shows.
+    const stick = () => {
+      const r = el.getBoundingClientRect(), cw = c.offsetWidth, ch = c.offsetHeight;
+      c.style.left = `${Math.max(6, Math.min(innerWidth - cw - 6, r.left + r.width / 2 - cw / 2))}px`;
+      c.style.top = `${Math.max(6, r.top - ch - 4)}px`;
+      if (c.classList.contains("on")) follow = requestAnimationFrame(stick);
     };
+    const say = (html: string, ms = 2400) => {
+      c.innerHTML = html; c.classList.add("on"); cancelAnimationFrame(follow); stick();
+      clearTimeout(capT); capT = setTimeout(() => { c.classList.remove("on"); cancelAnimationFrame(follow); }, ms);
+    };
+    const narrate = async (lines: string[], gap = 2600) => { for (const l of lines) { if (!alive()) return; say(`<b>${l}</b>`, gap - 200); await wait(gap); } };
     const walkTo = async (x: number, y: number) => {
-      const p = pos(), d = Math.hypot(x - p.x, y - p.y), ms = still ? 0 : Math.max(500, (d / (innerWidth < 700 ? 70 : 95)) * 1000);
+      const p = pos(), d = Math.hypot(x - p.x, y - p.y), ms = still ? 0 : Math.max(500, (d / (innerWidth < 700 ? 85 : 120)) * 1000);
       el.classList.toggle("left", x < p.x); setPose("walk");
       el.style.transition = `left ${ms}ms linear, top ${ms}ms linear, opacity .25s`; el.style.left = `${x}px`; el.style.top = `${y}px`;
       await wait(ms + 40); setPose("idle");
@@ -109,21 +112,25 @@ export default function Themba({ view, onDesk }: { view: "soc" | "city"; onDesk?
       if (followed) { const r = target.getBoundingClientRect(); place(r.left, r.bottom - el.offsetHeight); setPose("idle"); }
       else await stepOut();
       let r = target.getBoundingClientRect(); const w = el.offsetWidth, hh = el.offsetHeight;
-      await walkTo(r.left - w - 4, r.bottom - hh + 4); setPose("glance"); await wait(1400);
+      // He says what he is doing as he does it, step by step, from the log.
+      const [first, ...rest] = problem.steps;
+      const issue = rest.length > 3 ? rest[0] : null, [grab, fix, check] = rest.slice(-3);
+      await walkTo(r.left - w - 4, r.bottom - hh + 4); setPose("glance"); say(`<b>${first}</b>`); await wait(2200); if (!alive()) return;
       await climbTo(r.left + Math.min(r.width * 0.4, 90), r.top - hh + 12); el.classList.remove("left");
-      el.dataset.tool = problem.long ? "tester" : problem.tool; setPose("work");
-      say(problem.seen && problem.seen >= 3 ? "<b>This one again?</b>" : "<b>Don\u2019t mind me, fixing an issue.</b>", 1800);
-      if (problem.long) {
-        await wait(3000); if (!alive()) return;
-        say(`<b>${TOOL_LINE[problem.tool === "tester" ? "laptop" : problem.tool]}</b>`);
-        await climbTo(r.left - w - 4, r.bottom - hh + 4); await goInside(); await wait(900);
+      el.dataset.tool = "tester"; setPose("work");
+      if (issue) { say(`<b>${issue}</b>`, 2600); await wait(2800); if (!alive()) return; }
+      if (problem.long || problem.tool !== "tester") {
+        // A trip home for the right tool.
+        say(`<b>${grab}</b>`); await climbTo(r.left - w - 4, r.bottom - hh + 4); await goInside(); await wait(700); if (!alive()) return;
         el.dataset.tool = problem.tool === "tester" ? "laptop" : problem.tool; await stepOut();
         r = target.getBoundingClientRect(); await walkTo(r.left - w - 4, r.bottom - hh + 4);
         await climbTo(r.left + Math.min(r.width * 0.4, 90), r.top - hh + 12); el.classList.remove("left"); setPose("work");
-      }
+      } else { say(`<b>${grab}</b>`); await wait(1800); }
+      if (!alive()) return;
+      await narrate([fix, check], 3200);
       // He stays at work until the check clears (a new problem value), then steps back and checks it.
     })();
-    return () => { run.current++; clearTimeout(capT); };
+    return () => { run.current++; clearTimeout(capT); cancelAnimationFrame(follow); };
   }, [problem, view]);
 
   // The check cleared: he steps back, looks at it, gives a thumbs up and walks home.
@@ -135,7 +142,7 @@ export default function Themba({ view, onDesk }: { view: "soc" | "city"; onDesk?
     (async () => {
       const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
       el.innerHTML = SVG; const left = (p: string) => (el.className = `tb on ${p} left`);
-      c.innerHTML = "<b>Fixed and checked.</b>"; c.classList.add("on"); setTimeout(() => c.classList.remove("on"), 1500);
+      c.innerHTML = "<b>Fixed and checked.</b>"; const r0 = el.getBoundingClientRect(); c.style.left = `${Math.max(6, Math.min(innerWidth - c.offsetWidth - 6, r0.left + r0.width / 2 - c.offsetWidth / 2))}px`; c.style.top = `${Math.max(6, r0.top - c.offsetHeight - 4)}px`; c.classList.add("on"); setTimeout(() => c.classList.remove("on"), 1800);
       left("chin"); await wait(1100); left("nod"); await wait(1050); left("thumb"); await wait(900);
       const r = h.getBoundingClientRect(); el.className = "tb on walk left"; el.style.transition = "left 4s linear, top 4s linear"; el.style.left = `${r.left}px`; el.style.top = `${r.bottom - el.offsetHeight}px`;
       await wait(4000); el.className = "tb";
