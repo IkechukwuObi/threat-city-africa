@@ -136,6 +136,18 @@ What would change at production scale: a managed scheduler instead of a free tim
 
 Satellite: when the build has `NEXT_PUBLIC_ESRI_KEY` (an ArcGIS Location Platform key restricted to basemaps and the site's address, set in Vercel by the owner), the satellite view uses Esri World Imagery, credited "Powered by Esri" with its sources. Without the key it falls back to EOxCloudless (Sentinel-2, 10 m).
 
+## Secrets
+
+Every key the Supabase functions read has a blank, commented slot in `supabase/.env.secrets.example`,
+with a line on where to get it. Copy it to `supabase/.env.secrets` (Git ignores that copy), paste the keys,
+then send them all at once:
+
+```
+supabase secrets set --env-file supabase/.env.secrets --project-ref zrzcjwnqibgowgodeimx
+```
+
+Real keys never go into the repository or into chat.
+
 ## Run locally
 
 ```bash

@@ -19,3 +19,7 @@ web/public/audio/lines.json
 web/public/audio/*.mp3
 web/public/maplibre/
 web/public/audio/eleven_usage.json
+# Secrets live only on your laptop; the blank example files are the only ones on GitHub.
+supabase/.env.secrets
+!.env.example
+!**/.env*.example
