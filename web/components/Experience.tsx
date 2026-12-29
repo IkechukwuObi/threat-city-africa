@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { headlineEvents } from "@/lib/events";
 import { getLive } from "@/lib/live";
+import Themba from "./Themba";
 import AdminPanel from "./AdminPanel";
 import IntroOverlay from "./IntroOverlay";
 import { cityOfTheDay } from "@/lib/city";
@@ -327,6 +328,7 @@ export default function Experience() {
           </div>
         )}
         <Boot ready={!!data} />
+        {!intro && <Themba view="soc" />}
       </main>
     );
   }
@@ -348,6 +350,7 @@ export default function Experience() {
             desk={desk}
           />
         </SafeBoundary>
+        <Themba view="city" onDesk={() => setView("soc")} />
       </main>
     );
   }

@@ -306,6 +306,19 @@ export default function AdminPanel({ onBack }: { onBack?: () => void } = {}) {
             <button
               className="adm-ghost"
               onClick={() => {
+                // Ike, 29 Dec: watch Themba on the live desk on demand. He replays the latest real fix
+                // from the health log; nothing is invented and nothing changes.
+                sessionStorage.setItem("tb-replay", "1");
+                if (onBack) onBack(); else window.location.href = "/";
+              }}
+            >
+              Replay Themba&apos;s latest real fix
+            </button>
+          )}
+          {token && (
+            <button
+              className="adm-ghost"
+              onClick={() => {
                 saveSession(null);
                 setToken(null);
                 setSent(false);

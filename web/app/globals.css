@@ -1770,3 +1770,108 @@ html[data-theme="day"] .city-ask-next { background: rgba(250, 245, 236, .97); co
    Long words and links break only when they would otherwise overflow. */
 .stage p, .stage li, .stage dd, .stage td, .stage blockquote, .stage figcaption, .stage small { overflow-wrap: anywhere; }
 .sd-lead, .sd-lead * { min-width: 0; }
+
+/* Themba, the technical guy (Ike, 29 Dec): an overlay that never takes a tap. */
+@keyframes tabpulse{50%{box-shadow:0 0 0 6px #e8893a33,0 0 14px #e8893a88}}
+.tb-follow{position:absolute;left:50%;top:calc(100% + 6px);transform:translateX(-50%);white-space:nowrap;font-style:normal;font-size:10px;padding:2px 7px;border-radius:999px;background:#2a1a10;border:1px solid #e8893a;color:#ffd9b0;opacity:0;pointer-events:none;transition:opacity .3s;z-index:3}
+.tb-follow.on{opacity:1}
+.tb-home{position:fixed;left:10px;bottom:10px;width:30px;z-index:49;pointer-events:none;opacity:.9}
+.tb-home svg{display:block;width:100%}
+.tb-home .door{transform-origin:11px 20px;transition:transform .35s ease}
+.tb-home.open .door{transform:scaleX(.12)}
+.tb{position:fixed;left:-60px;top:0;width:26px;z-index:50;pointer-events:none;opacity:0;transition:opacity .25s}
+.tb.on{opacity:.82}
+.tb svg{display:block;width:100%;height:auto;overflow:visible}
+.tb.left svg{transform:scaleX(-1)}
+.tb g{transform-box:view-box}
+.tb .torso{transform-origin:20px 36px}
+.tb .head{transform-origin:20px 15px}
+.tb .thighF{transform-origin:21px 36px}
+.tb .thighB{transform-origin:19px 36px}
+.tb .shinF{transform-origin:21px 46px}
+.tb .shinB{transform-origin:19px 46px}
+.tb .armF{transform-origin:24px 20px}
+.tb .armB{transform-origin:16px 20px}
+.tb .foreF{transform-origin:26px 28px}
+.tb .foreB{transform-origin:14px 28px}
+.tb.walk .torso{animation:bob .45s ease-in-out infinite}
+@keyframes bob{0%,100%{transform:translateY(0) rotate(4deg)}50%{transform:translateY(-1.3px) rotate(4deg)}}
+.tb.walk .thighF{animation:thigh .9s ease-in-out infinite}
+.tb.walk .thighB{animation:thigh .9s ease-in-out infinite reverse}
+@keyframes thigh{0%,100%{transform:rotate(-24deg)}50%{transform:rotate(22deg)}}
+.tb.walk .shinF{animation:shin .9s ease-in-out infinite}
+.tb.walk .shinB{animation:shin .9s ease-in-out -.45s infinite}
+@keyframes shin{0%,30%{transform:rotate(0)}60%{transform:rotate(-38deg)}100%{transform:rotate(0)}}
+.tb.walk .armF{animation:arm .9s ease-in-out infinite reverse}
+.tb.walk .armB{animation:arm .9s ease-in-out infinite}
+@keyframes arm{0%,100%{transform:rotate(-20deg)}50%{transform:rotate(20deg)}}
+.tb.walk .foreF,.tb.walk .foreB{transform:rotate(-18deg)}
+.tb.idle .torso{animation:breathe 2.4s ease-in-out infinite}
+@keyframes breathe{50%{transform:translateY(-.5px)}}
+.tb.glance .head{animation:glance 1.4s ease-in-out}
+@keyframes glance{0%,100%{transform:rotate(0)}30%,60%{transform:rotate(-14deg)}}
+.tb.climb .armF{animation:reachA .5s ease-in-out infinite alternate}
+.tb.climb .armB{animation:reachA .5s ease-in-out -.25s infinite alternate}
+@keyframes reachA{from{transform:rotate(-150deg)}to{transform:rotate(-115deg)}}
+.tb.climb .thighF{animation:thigh .5s ease-in-out infinite}
+.tb.climb .thighB{animation:thigh .5s ease-in-out infinite reverse}
+.tb.work .torso{transform:translateY(3px) rotate(10deg)}
+.tb.work .thighF{transform:rotate(-55deg)}
+.tb.work .shinF{transform:rotate(75deg)}
+.tb.work .thighB{transform:rotate(35deg)}
+.tb.work .shinB{transform:rotate(-5deg)}
+.tb.work .armB{transform:rotate(-55deg)}
+.tb.work .foreB{transform:rotate(-30deg)}
+.tb.work .armF{animation:hit .34s ease-in-out infinite alternate}
+@keyframes hit{from{transform:rotate(-110deg)}to{transform:rotate(-40deg)}}
+.tb.work[data-tool=drill] .armF{animation:buzz .07s linear infinite alternate;transform:rotate(-70deg)}
+@keyframes buzz{from{transform:rotate(-70deg) translateX(0)}to{transform:rotate(-68deg) translateX(.5px)}}
+.tb .spark{opacity:0}
+.tb.work .spark{animation:spk .34s steps(1) infinite}
+@keyframes spk{50%{opacity:1}}
+.tb .drill{display:none}
+.tb[data-tool=drill] .drill{display:inline}
+.tb[data-tool=drill] .hammer{display:none}
+.tb.chin .armF{transform:rotate(-35deg)}
+.tb.chin .foreF{transform:rotate(-125deg)}
+.tb.chin .head{transform:rotate(8deg)}
+.tb.nod .head{animation:nod .5s ease-in-out 2}
+@keyframes nod{50%{transform:rotate(14deg)}}
+.tb.thumb .armF{transform:rotate(-150deg)}
+.tb.thumb .thumbup{opacity:1}
+.tb .thumbup{opacity:0}
+.tb-cap{position:fixed;z-index:51;pointer-events:none;font-size:10px;line-height:1.3;max-width:170px;padding:3px 7px;border-radius:8px;background:rgba(255,246,238,.72);color:#1a0f08;opacity:0;transition:opacity .35s;backdrop-filter:blur(2px)}
+.tb-cap.on{opacity:1}
+.tb-cap span{display:block;color:#4a3424}
+@media (max-width:640px){.tb{width:19px}.tb-home{width:24px}.tb-cap{max-width:140px;font-size:9.5px}}
+.tb .tool{display:none}
+.tb[data-tool=tester] .tester,.tb[data-tool=crimper] .crimper,.tb[data-tool=laptop] .laptop{display:inline}
+.tb .spark{display:none}
+.tb .blink{animation:blinkg .6s steps(1) infinite}
+@keyframes blinkg{50%{opacity:.15}}
+.tb.work[data-tool=tester] .armF{animation:none;transform:rotate(-75deg)}
+.tb.work[data-tool=crimper] .armF{animation:crimp .4s ease-in-out infinite alternate}
+@keyframes crimp{from{transform:rotate(-80deg)}to{transform:rotate(-62deg)}}
+.tb.work[data-tool=laptop] .armF{animation:type .16s ease-in-out infinite alternate;transform:rotate(-45deg)}
+@keyframes type{from{transform:rotate(-48deg)}to{transform:rotate(-40deg)}}
+.tb.work[data-tool=laptop] .armB{animation:type .16s ease-in-out -.08s infinite alternate}
+.tb.work[data-tool=laptop] .screen{animation:glow 1.2s ease-in-out infinite}
+@keyframes glow{50%{opacity:.55}}
+.tb-cap{font-size:9px!important;max-width:150px!important;padding:2px 6px!important;background:rgba(255,246,238,.30)!important;color:#fff7ee!important;text-shadow:0 1px 2px #000a;backdrop-filter:none!important;border-radius:6px}
+.tb-cap span{color:#f4dcc4!important}
+@media (max-width:640px){.tb-cap{font-size:8.5px!important;max-width:120px!important}}
+.tb .tool{display:none}.tb[data-tool=tester] .tester,.tb[data-tool=crimper] .crimper,.tb[data-tool=laptop] .laptop{display:inline}
+.tb .blink{animation:blinkg .6s steps(1) infinite}@keyframes blinkg{50%{opacity:.15}}
+.tb.work[data-tool=tester] .armF{animation:none;transform:rotate(-75deg)}
+.tb.work[data-tool=crimper] .armF{animation:crimp .4s ease-in-out infinite alternate}@keyframes crimp{from{transform:rotate(-80deg)}to{transform:rotate(-62deg)}}
+.tb.work[data-tool=laptop] .armF{animation:type .16s ease-in-out infinite alternate;transform:rotate(-45deg)}@keyframes type{from{transform:rotate(-48deg)}to{transform:rotate(-40deg)}}
+.tb.work[data-tool=laptop] .armB{animation:type .16s ease-in-out -.08s infinite alternate}
+.tb.work[data-tool=laptop] .screen{animation:glow 1.2s ease-in-out infinite}@keyframes glow{50%{opacity:.55}}
+.tb-cap{position:fixed;z-index:51;pointer-events:none;font-size:9px;line-height:1.3;max-width:150px;padding:2px 6px;border-radius:6px;background:rgba(255,246,238,.22);color:#fff7ee;text-shadow:0 1px 2px #000a;opacity:0;transition:opacity .35s}
+.tb-cap.on{opacity:1}.tb-cap span{display:block;color:#f4dcc4}
+.tb-follow-chip{position:fixed;z-index:52;font-size:10px;padding:2px 8px;border-radius:999px;background:#2a1a10;border:1px solid #e8893a;color:#ffd9b0;opacity:0;pointer-events:none;transition:opacity .3s}
+.tb-follow-chip.on{opacity:1;pointer-events:auto;cursor:pointer}
+.tb-pulse{animation:tabpulse .9s ease-in-out infinite}@keyframes tabpulse{50%{box-shadow:0 0 0 6px #e8893a33,0 0 14px #e8893a88}}
+.tb-target{text-decoration:underline wavy #e05a4a;text-underline-offset:3px}
+@media (max-width:640px){.tb-cap{font-size:8.5px;max-width:120px}}
+@media (prefers-reduced-motion:reduce){.tb *{animation:none!important}}
