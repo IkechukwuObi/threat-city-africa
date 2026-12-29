@@ -16,6 +16,7 @@ for fn in voice-render helpdesk; do
   cp web/lib/narrate.ts "supabase/functions/$fn/narrate.ts"
 done
 cp web/lib/intel.ts supabase/functions/attack-refresh/intel.ts
+cp web/lib/autonomy.ts supabase/functions/attack-refresh/autonomy.ts
 cp web/lib/opsdata.ts supabase/functions/agent-supervisor/opsdata.ts
 cp web/lib/caseNotes.ts supabase/functions/agent-supervisor/caseNotes.ts
 cp web/lib/incidents.ts supabase/functions/desk-refresh/incidents.ts

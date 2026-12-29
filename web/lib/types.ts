@@ -236,6 +236,10 @@ export interface CaseApproval {
   by?: string;
   at?: string;
   note?: string;
+  /** Set when the agents approved it alone under Ike's low-risk rule (gap one). */
+  auto?: { rule: string; reasons: string[]; at: string };
+  /** Martin undid an agent decision: the rule leaves this case alone. */
+  undone?: boolean;
 }
 
 export interface SocCase {
@@ -324,6 +328,8 @@ export interface Soc {
   agents: SocAgent[];
   cases: SocCase[];
   approvals?: Approval[];
+  /** Cases the agents approved alone under the low-risk rule, newest decisions included. */
+  auto_decided?: { case: string; title: string; severity: Severity; action: string; rule: string; reasons: string[]; at: string }[];
   /** How the work splits between the agents and a human analyst. */
   share?: { agent_decisions: number; human_decisions: number; agent_share: number; gates: string[] };
   counts: Record<string, number>;

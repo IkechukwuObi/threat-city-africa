@@ -624,6 +624,7 @@ export default function SocDesk({
   const attackPaused = attackMin > 60;
   const agentsFresh = !!agents && minsSince(agents.at) <= 35;
   const approvals = soc?.approvals ?? [];
+  const autoDecided = soc?.auto_decided ?? [];
   const waiting = approvals.filter(
     (a) => a.needs === "human" && (a.decision ?? "waiting") === "waiting",
   );
@@ -1195,6 +1196,15 @@ export default function SocDesk({
               <p>
                 <span className="num">{decided.length}</span> decided by a
                 human so far.
+              </p>
+            )}
+            {autoDecided.length > 0 && (
+              <p className="sd-sub">
+                <span className="num">{autoDecided.length}</span> low-risk
+                case{autoDecided.length === 1 ? "" : "s"} the agents
+                approved on their own: medium or low, block a public blocklist
+                or patch a product, and every one of Mandla&apos;s checks
+                passed. Martin can undo any of them.
               </p>
             )}
             <ul>

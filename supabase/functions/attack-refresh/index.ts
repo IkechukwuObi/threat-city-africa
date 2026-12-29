@@ -26,6 +26,7 @@ async function loadCountries() {
 }
 
 const UA = "threat-city-pipeline/0.1 (portfolio research project)";
+import { lowRisk, RULE } from "./autonomy.ts";
 import { sendTrace } from "./tracing.ts";
 import { archiveClosed, cleanCases } from "./archive.ts";
 import { newsIntel, type NewsItem } from "./intel.ts";
@@ -578,7 +579,7 @@ function updateCases(prev: Any[], seqIn: Record<string, number>, events: Any[], 
   // A case's story: stored once it is known, else worked out from its finding (or its title and
   // opening day for a flaw whose finding has gone).
   const keyOf = (c: Any) => c.story ?? (live.get(c.event_id) ? storyKey(live.get(c.event_id)) : String(c.event_id ?? "").startsWith("kev-") ? storyKey({ kind: "exploited", title: c.title, observed_at: c.observed_at ?? c.opened_at }) : c.event_id);
-  const tally = { opened: 0, advanced: 0, closed: 0, reopened: 0, merged: 0 };
+  const tally: Record<string, number> = { opened: 0, advanced: 0, closed: 0, reopened: 0, merged: 0, auto: 0 };
   // One case per story: the earliest case wins; open copies are merged into it.
   const byStory = new Map<string, Any>();
   for (const c of [...cases].sort((a, b) => String(a.opened_at).localeCompare(String(b.opened_at)) || String(a.id).localeCompare(String(b.id)))) {
@@ -646,7 +647,20 @@ function updateCases(prev: Any[], seqIn: Record<string, number>, events: Any[], 
           if (d.decision === "approve") { c.approval.status = "approved"; step(c, "Monitoring", "Martin", `Approved by the human analyst${note ? `: ${note}` : "."} Watching for change.`, at, "approval"); tally.advanced++; }
           else if (d.decision === "send_back") { c.approval.status = "sent back"; step(c, "Investigating", "Martin", `Sent back by the human analyst${note ? `: ${note}` : "."} More evidence needed.`, at, "approval"); }
           else if (d.decision === "close") { c.close_reason = `Closed by the human analyst: ${note || "no reason given"}`; step(c, "Closed", "Martin", c.close_reason + ".", at); tally.closed++; }
+        } else {
+          // Gap one: a low-risk case does not wait for Martin. Logged with its reasons; he can undo it.
+          const why = lowRisk(c, e);
+          if (why) {
+            c.approval = { ...c.approval, needs: "agents", status: "approved", by: "Thandi", at, auto: { rule: RULE, reasons: why, at } };
+            step(c, "Monitoring", "Thandi", `Approved by the agents under Ike's low-risk rule: ${why.join("; ")}. Logged, and Martin can undo it from admin.`, at, "approval", why);
+            tally.advanced++; tally.auto = (tally.auto ?? 0) + 1;
+          }
         }
+      } else if (c.state === "Monitoring" && c.approval?.auto && d?.decision === "send_back") {
+        // Martin undid an agent decision: back to his queue, and the rule leaves this case alone from now on.
+        const note = (d.note ?? "").trim();
+        c.approval = { needs: "human", status: "waiting", why: [`Martin undid the agents' decision${note ? `: ${note}` : ""}`], since: at, undone: true };
+        step(c, "Response recommended", "Martin", `Undid the agents' low-risk decision${note ? `: ${note}` : "."} Back in the human queue.`, at, "approval");
       } else if (c.state === "Monitoring" && d?.decision === "close") {
         c.close_reason = `Closed by the human analyst: ${(d.note ?? "").trim() || "no reason given"}`; step(c, "Closed", "Martin", c.close_reason + ".", at); tally.closed++;
       }
@@ -928,10 +942,14 @@ async function main(req: Request): Promise<Response> {
     status: c.approval.status === "waiting" ? "Pre-approved by the SOC Manager, waiting for the human analyst" : c.approval.status === "approved" ? "Approved by Martin" : "Sent back by the human analyst for more evidence",
     since: c.approval.since,
   }));
+  // Every decision the agents took alone under the low-risk rule, for admin to review and undo.
+  const autoDecided = cases.filter((c) => c.state !== "Closed" && c.approval?.auto).map((c) => ({
+    case: c.id, title: c.title, severity: c.severity, action: c.playbook?.steps?.[0] ?? "", rule: c.approval.auto.rule, reasons: c.approval.auto.reasons, at: c.approval.auto.at,
+  }));
   cleanCases(cases);
   const open = cases.filter((c) => c.state !== "Closed");
   const socOut = {
-    ...s0, cases: cases.slice(0, 80), seq, approvals, generated_at: at, attack_refreshed_at: at, data_mode: "live",
+    ...s0, cases: cases.slice(0, 80), seq, approvals, auto_decided: autoDecided, generated_at: at, attack_refreshed_at: at, data_mode: "live",
     counts: { ...(s0.counts ?? {}), open: open.filter((c) => c.lane !== "fraud").length, opened: tally.opened, advanced: tally.advanced, closed: tally.closed },
   };
   // Every agent line (SOC Lead, handover, case briefs, Mandla's tally) is written from the cases and

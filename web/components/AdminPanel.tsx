@@ -78,6 +78,8 @@ type Waiting = {
   since: string;
 };
 type Decision = { case_id: string; decision: string; note: string | null; decided_at: string };
+// A case the agents decided alone under Ike's low-risk rule (gap one), shown so Martin can undo it.
+type AutoDecided = { case: string; title: string; severity: string; action: string; reasons: string[]; at: string };
 
 
 function ago(iso: string | null | undefined): string {
@@ -97,6 +99,7 @@ export default function AdminPanel({ onBack }: { onBack?: () => void } = {}) {
   const [msg, setMsg] = useState('');
   const [state, setState] = useState<'idle' | 'loading' | 'denied' | 'empty' | 'error'>('idle');
   const [lane, setLane] = useState<Waiting[]>([]);
+  const [auto, setAuto] = useState<AutoDecided[]>([]);
   const [done, setDone] = useState<Decision[]>([]);
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState<string | null>(null);
@@ -211,8 +214,10 @@ export default function AdminPanel({ onBack }: { onBack?: () => void } = {}) {
           .then((x) => (x.ok ? x.json() : []))
           .catch(() => []),
       ]);
-      const approvals = ((soc as { body: { approvals?: Waiting[] } }[])[0]?.body?.approvals ?? []) as Waiting[];
+      const body = (soc as { body: { approvals?: Waiting[]; auto_decided?: AutoDecided[] } }[])[0]?.body;
+      const approvals = (body?.approvals ?? []) as Waiting[];
       setLane(approvals.filter((a) => a.needs === 'human' && (a.decision ?? 'waiting') === 'waiting'));
+      setAuto(body?.auto_decided ?? []);
       setDone(dec as Decision[]);
     } catch {
       setState('error');
@@ -527,6 +532,28 @@ export default function AdminPanel({ onBack }: { onBack?: () => void } = {}) {
                 </button>
                 <button className="adm-ghost" disabled={saving === a.case} onClick={() => decide(a.case, 'close')}>
                   Close the case
+                </button>
+              </div>
+            </div>
+          ))}
+          <h2 id="adm-auto-h">Decided by the agents under your low-risk rule: {auto.length}</h2>
+          <p className="adm-sub">
+            Medium or low cases whose advice is only to block a public blocklist or patch a product, after Mandla&apos;s checks all passed. Undo sends a case back to your queue, and the rule leaves it alone after that.
+          </p>
+          {auto.length === 0 && <p className="adm-ok">The agents have not decided any case on their own yet.</p>}
+          {auto.map((a) => (
+            <div className="adm-card adm-item" key={`auto-${a.case}`}>
+              <b>
+                {a.case}, {a.severity}
+              </b>
+              <span>{a.title}</span>
+              <small>Approved: {a.action}</small>
+              <small>Why the agents could decide alone: {a.reasons.join('; ')}. ({ago(a.at)})</small>
+              <label htmlFor={`n-${a.case}`}>Your reason for undoing (shown on the case)</label>
+              <input id={`n-${a.case}`} maxLength={280} value={notes[a.case] ?? ''} onChange={(e) => setNotes({ ...notes, [a.case]: e.target.value })} />
+              <div className="adm-btns">
+                <button className="adm-ghost" disabled={saving === a.case} onClick={() => decide(a.case, 'send_back')}>
+                  Undo and send to my queue
                 </button>
               </div>
             </div>
