@@ -62,6 +62,8 @@ export const CLAIMS = [
   "coordinated", "organised", "organized", "discovered", "state-sponsored", "nation", "apt", "espionage",
   "ransomware", "targeting", "targeted", "breach", "breached", "stolen", "leaked", "exfiltrated", "attributed", "behind",
 ];
+/** Words that compare numbers or versions. */
+const COMPARE = ["newer", "older", "later", "earlier", "above", "below", "higher", "lower", "at least", "at most", "more than", "less than", "fewer than", "over", "under", "up to", "or later", "onwards", "beyond"];
 /** Steps a SOC takes. A line may say one was taken only when its facts say so, word for word. */
 const STEPS = /^(block|contain|isolat|quarantin|patch|upgrad|updat|initiat|escalat|notif|contact|alert|deploy|remov|disabl|revok|rotat|reset|launch|mitigat|remediat|fix|resolv|appl|install|suspend|ban|lock|wip|restor|shut|sinkhol|segment|firewall|investigat|triag|clos)/;
 const DONE_IRREGULAR = new Set(["took", "taken", "shut", "sent", "done", "underway", "complete", "completed", "finished", "secured"]);
@@ -120,7 +122,7 @@ export function stepsClaimed(text: string, facts: string): string[] {
 /** Whole sentences, plain spacing, commas where the model put dashes, a capital to start each sentence. */
 export function tidy(text: string): string {
   let t = String(text ?? "").replace(/\s+/g, " ").trim().replace(/^["'“”]+|["'“”]+$/g, "");
-  t = t.replace(/\s*[\u2013\u2014]\s*/g, ", ").replace(/\s+-\s+/g, ", ").replace(/,\s*,/g, ",");
+  t = t.replace(/[\u2010\u2011\u2012]/g, "-").replace(/\s*[\u2013\u2014]\s*/g, ", ").replace(/\s+-\s+/g, ", ").replace(/,\s*,/g, ",");
   return t.replace(/(^|[.!?]\s+)([a-z])/g, (_, a, b) => a + b.toUpperCase());
 }
 
@@ -139,6 +141,10 @@ export function check(raw: string, facts: string, max = MAX_LINE): Checked {
   const ws = new Set(low.match(/[a-z][a-z-]*/g) ?? []);
   const claims = CLAIMS.filter((c) => ws.has(c) && !new RegExp(`\\b${c}\\b`).test(src));
   if (claims.length) return { text: null, why: `claims not in the facts: ${claims.join(", ")}` };
+  // "versions before 9.3.3 are affected" must not become "upgrade to newer than 9.3.3": the words that
+  // compare numbers are allowed only when the facts use them.
+  const shifts = COMPARE.filter((c) => new RegExp(`\\b${c}\\b`).test(low) && !new RegExp(`\\b${c}\\b`).test(src));
+  if (shifts.length) return { text: null, why: `changes what the numbers mean: ${shifts.join(", ")}` };
   const steps = stepsClaimed(text, facts);
   if (steps.length) return { text: null, why: `claims a step nobody took: ${steps.join(", ")}` };
   const names = [...namesIn(text)].filter((n) => !ALWAYS_OK.has(n) && !NAMES.has(n) && !facts.includes(n)).sort();

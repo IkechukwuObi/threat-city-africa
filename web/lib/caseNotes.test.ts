@@ -44,6 +44,13 @@ describe('fact check', () => {
     expect(check('See https://databreaches.net for Blackboard.', f(finding as never, 0)).text).toBeNull();
     expect(check('One. Two. Three.', 'One Two Three').why).toBe('too long');
   });
+  it('refuses a line that changes what a version number means', () => {
+    expect(check('Upgrade SonicWall SMA1000 Appliances to a version newer than 12.4.3.', f(kev, 0)).why).toMatch(/changes what the numbers mean: newer/);
+    expect(check('NVD lists versions before 12.4.3 of SonicWall SMA1000 Appliances as affected.', f(kev, 0)).text).toBeTruthy();
+  });
+  it('turns non breaking hyphens into plain ones', () => {
+    expect(tidy('An AI\u2011assisted attack.')).toBe('An AI-assisted attack.');
+  });
   it('turns dashes into commas', () => {
     expect(tidy('blackboard is offline \u2013 universities are cut off.')).toBe('Blackboard is offline, universities are cut off.');
   });
