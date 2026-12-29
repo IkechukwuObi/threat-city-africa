@@ -1895,3 +1895,6 @@ body:has(.city .city-ticker) .izwi { bottom: 46px; }
 body:has(.city .city-ticker) .izwi-start { bottom: 52px; }
 body:has(.city .city-ticker) .tb-home { bottom: 58px; left: auto; right: 80px; }
 @media (max-width: 640px) { body:has(.city .city-ticker) .tb-home { bottom: 140px; right: 27px; } }
+/* Tablet portrait: the Alerts button sat on top of the city picker's last name (Durban), so below
+   1000px wide it drops under the picker. */
+@media (min-width: 641px) and (max-width: 1000px) { .city:not(.city-intro) .city-alerts-drawer { top: 184px; } }
