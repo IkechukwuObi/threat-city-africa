@@ -30,7 +30,7 @@ import {
 } from "@/lib/city";
 import { setCaseReading, speakLines, speechUnlocked, stopSpeaking, unlockSpeech } from "@/lib/voice";
 import { PAGES } from "@/lib/guide";
-import { cityBeats, NEXT_ALERT, readOf, sourceLine } from "@/lib/cityVoice";
+import { cityBeats, greeting, NEXT_ALERT, readOf, sourceLine, type CityTalk } from "@/lib/cityVoice";
 import { safeSourceUrl } from "@/lib/events";
 import { getLive } from "@/lib/live";
 import { isBreakingFinding, rankHeadlines, type NewsItem } from "@/lib/headlines";
@@ -590,6 +590,22 @@ export default function CityView({
       clearInterval(id);
     };
   }, []);
+  // Each alert's own conversation, written by Groq and checked by Mandla every 15 minutes (city_talk.json).
+  const [talk, setTalk] = useState<CityTalk | null>(null);
+  useEffect(() => {
+    let live = true;
+    const get = () =>
+      getLive<{ talks?: CityTalk }>("/data/city_talk.json", "city_talk.json")
+        .then((f) => live && setTalk(f?.talks && typeof f.talks === "object" ? f.talks : null))
+        .catch(() => undefined);
+    get();
+    const id = window.setInterval(get, 5 * 60_000);
+    return () => {
+      live = false;
+      clearInterval(id);
+    };
+  }, []);
+  const greeted = useRef(false);
   const heads = useMemo(() => rankHeadlines(news, events), [news, events]);
   // A new stamp each time fresh data arrives, so pins that only know their city move to new streets on
   // every poll (Ike, 29 Dec), while staying put between polls.
@@ -1404,7 +1420,12 @@ export default function CityView({
     if (!listen || !shot) return;
     if (shot.severity === "critical") sting();
     // The same words the voice job records ahead (lib/cityVoice.ts), so they play at once.
-    const beats = cityBeats(shot);
+    const beats = cityBeats(shot, talk);
+    // Thandi greets once a visit, for the hour in South Africa (Ike, 30 Dec).
+    if (!greeted.current) {
+      greeted.current = true;
+      beats.unshift({ text: greeting(), voice: "anchor", agent: "Thandi" });
+    }
     // One alert at a time (Ike, 23 Dec: "without approval, don't read the next case"): at the end Thandi
     // asks whether to read the next alert, and the reel moves on only when the listener taps yes.
     setAskCity(false);

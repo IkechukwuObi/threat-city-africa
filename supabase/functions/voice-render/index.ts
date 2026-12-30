@@ -179,7 +179,7 @@ async function elevenRecord(jobs: { file: string; text: string; eleven_id: strin
 Deno.serve(async (req) => {
   if (!(await keyOk(req))) return new Response("forbidden", { status: 403 });
   const at = new Date().toISOString();
-  const [soc, prev, standup, news, latest, events] = await Promise.all([readFile("soc.json"), readFile("voice.json"), readFile("standup.json"), readFile("news.json"), readFile("latest.json"), readFile("events.json")]);
+  const [soc, prev, standup, news, latest, events, talk, themba] = await Promise.all([readFile("soc.json"), readFile("voice.json"), readFile("standup.json"), readFile("news.json"), readFile("latest.json"), readFile("events.json"), readFile("city_talk.json"), readFile("themba_talk.json")]);
   // Every clip the desk could play, and which exist on the site already.
   const guide = await fetch(GUIDE_URL, { headers: { "User-Agent": UA } }).then((r) => (r.ok ? r.text() : "")).then(guideCues).catch(() => [] as { agent: string; text: string }[]);
   // The morning standup is new each day: its lines are queued too, each in its own agent's voice.
@@ -189,8 +189,10 @@ Deno.serve(async (req) => {
   // The City view's briefing for all three cities, from the same files the site reads (Ike, 29 Dec:
   // the City player was silent because none of its lines had a recorded clip).
   let city: { agent: string; text: string }[] = [];
-  try { city = cityLines(latest, events, news); } catch { city = []; }
-  const jobs = clipJobs([...voiceLines(soc, guide, news ?? {}), ...standupLines, ...city]);
+  try { city = cityLines(latest, events, news, Date.now(), talk?.talks ?? null); } catch { city = []; }
+  // Themba's tap-to-hear lines, in his own voice (city-talk writes them from the agents' real talk).
+  const thembaLines = [themba?.opening, ...((themba?.lines ?? []) as unknown[])].filter((t): t is string => typeof t === "string" && !!t.trim()).map((text) => ({ agent: "Themba", text }));
+  const jobs = clipJobs([...voiceLines(soc, guide, news ?? {}), ...standupLines, ...city, ...thembaLines]);
   // Today's top story for Thandi's intro: the site reads it from voice.json, so the words it plays are
   // exactly the words listed for a clip here.
   const introLine = introStory(soc, news ?? {});

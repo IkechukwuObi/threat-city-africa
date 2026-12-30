@@ -8,6 +8,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { getLive } from "@/lib/live";
+import { speakLines, stopSpeaking, unlockSpeech } from "@/lib/voice";
 import { problemFromFix, problemOf, type AgentsFile, type Fix, type Problem, type SourcesFile } from "@/lib/themba";
 
 const SVG: string ='<svg viewBox="0 0 40 64" xmlns="http://www.w3.org/2000/svg">'+
@@ -24,8 +25,32 @@ const SVG: string ='<svg viewBox="0 0 40 64" xmlns="http://www.w3.org/2000/svg">
 '<g class="spark"><path d="M31 44l2.5-1.5M32 47h3M30.5 49.5l2 1.5" stroke="#ffd36b" stroke-width="1" stroke-linecap="round"/></g>'+
 '</svg>';
 
+/** Themba's tap-to-hear lines: Groq writes them from the agents' real talk, Mandla checks them. */
+type ThembaTalk = { opening?: string; lines?: string[] };
+const OPENING = "Don't mind me, I'm the technical guy.";
+
 export default function Themba({ view, onDesk }: { view: "soc" | "city"; onDesk?: () => void }) {
   const [problem, setProblem] = useState<Problem | null>(null);
+  // Tap his house to hear him (Ike, 29 Dec): his opening line, then one line from today's desk.
+  const [talk, setTalk] = useState<ThembaTalk | null>(null);
+  const [speaking, setSpeaking] = useState<string | null>(null);
+  const turn = useRef(0);
+  useEffect(() => {
+    let live = true;
+    const get = () => getLive<ThembaTalk>("/data/themba_talk.json", "themba_talk.json").then((t) => live && setTalk(t && typeof t === "object" ? t : null)).catch(() => undefined);
+    get();
+    const id = setInterval(get, 10 * 60_000);
+    return () => { live = false; clearInterval(id); };
+  }, []);
+  const hear = () => {
+    if (speaking) { stopSpeaking(); setSpeaking(null); return; }
+    unlockSpeech();
+    const lines = (talk?.lines ?? []).filter((l) => typeof l === "string" && l.trim());
+    const line = lines.length ? lines[turn.current++ % lines.length] : null;
+    const cues = [{ text: talk?.opening || OPENING, voice: "helpdesk", agent: "Themba" }, ...(line ? [{ text: line, voice: "helpdesk", agent: "Themba" }] : [])];
+    setSpeaking(cues[0].text);
+    speakLines(cues, (text) => setSpeaking(text), () => setSpeaking(null));
+  };
   const layer = useRef<HTMLDivElement>(null), th = useRef<HTMLDivElement>(null), cap = useRef<HTMLDivElement>(null), home = useRef<HTMLDivElement>(null), chip = useRef<HTMLButtonElement>(null);
   const run = useRef(0);
 
@@ -187,6 +212,7 @@ export default function Themba({ view, onDesk }: { view: "soc" | "city"; onDesk?
         <div className="tb-cap" ref={cap} />
       </div>
       <button type="button" className="tb-follow-chip" ref={chip} onClick={() => onDesk?.()}>Follow me</button>
+      <button type="button" className={`tb-talk${speaking ? " on" : ""}`} onClick={hear} aria-label={speaking ? "Stop Themba" : "Tap to hear Themba, the technical guy"} />
     </>
   );
 }

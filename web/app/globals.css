@@ -1776,6 +1776,12 @@ html[data-theme="day"] .city-ask-next { background: rgba(250, 245, 236, .97); co
 .tb-follow{position:absolute;left:50%;top:calc(100% + 6px);transform:translateX(-50%);white-space:nowrap;font-style:normal;font-size:10px;padding:2px 7px;border-radius:999px;background:#2a1a10;border:1px solid #e8893a;color:#ffd9b0;opacity:0;pointer-events:none;transition:opacity .3s;z-index:3}
 .tb-follow.on{opacity:1}
 .tb-home{position:fixed;left:10px;bottom:10px;width:30px;z-index:49;pointer-events:none;opacity:.9}
+/* Tap his house to hear Themba: a pulsing ring says it can be tapped (Ike prefers that to an i icon). */
+.tb-talk{position:fixed;left:6px;bottom:6px;width:38px;height:34px;z-index:51;border:0;background:transparent;border-radius:10px;cursor:pointer;padding:0}
+.tb-talk::after{content:"";position:absolute;inset:2px;border-radius:9px;border:1.5px solid #e8893a;opacity:.0;animation:tbRing 2.6s ease-out infinite}
+.tb-talk.on::after{opacity:.9;animation:none}
+@keyframes tbRing{0%{opacity:.75;transform:scale(.85)}70%{opacity:0;transform:scale(1.25)}100%{opacity:0}}
+@media (prefers-reduced-motion:reduce){.tb-talk::after{animation:none;opacity:.5}}
 .tb-home svg{display:block;width:100%}
 .tb-home .door{transform-origin:11px 20px;transition:transform .35s ease}
 .tb-home.open .door{transform:scaleX(.12)}

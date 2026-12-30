@@ -483,17 +483,17 @@ export function shotsFor(
         target,
         outcome: "stopped" as const,
         caption: `${n(a.sources)} addresses in ${whence} are listed for ${(PLAIN[cat] ?? cat).toLowerCase()}, drawn to ${where} for the map.`,
-        why: `Stopped. These ${n(a.sources)} addresses are on a public blocklist tonight, so an edge that uses the list drops them. The line shows where they sit, not a confirmed attack on this city.`,
+        why: `Stopped. These ${n(a.sources)} addresses are on a public blocklist now, so an edge that uses the list drops them. The line shows where they sit, not a confirmed attack on this city.`,
         source,
         eventId: wave?.id,
         pin: { lng, lat, label: where },
         land: { lng, lat, z: atTower ? target.height * 0.8 : 0, label: where },
         severity: null,
         technique: tech(techniques[cat]),
-        confidence: `High: ${n(a.sources)} listed addresses in tonight's feeds`,
+        confidence: `High: ${n(a.sources)} listed addresses in the latest feeds`,
         action: STOP_ACTION[cat] ?? STOP_ACTION.Scanning,
         kind: "traffic" as const,
-        anchor: `${n(a.sources)} addresses in ${whence} are on tonight's blocklists for ${(PLAIN[cat] ?? cat).toLowerCase()}. The line is drawn to ${where}; a blocklist would stop them.`,
+        anchor: `${n(a.sources)} addresses in ${whence} are on the latest blocklists for ${(PLAIN[cat] ?? cat).toLowerCase()}. The line is drawn to ${where}; a blocklist would stop them.`,
         weight,
       };
     });
@@ -534,7 +534,7 @@ export function shotsFor(
           target,
           outcome: "stopped" as const,
           caption: `${n(t.n)} listed South African addresses in ${t.town} (approximate, ISP location), led by ${what}.`,
-          why: "Stopped. These addresses are on a blocklist in tonight's feed, so the edge drops them. DB-IP places them by the internet provider's town, which is approximate.",
+          why: "Stopped. These addresses are on a blocklist in the latest feed, so the edge drops them. DB-IP places them by the internet provider's town, which is approximate.",
           source,
           eventId: e.id,
           pin: { lng, lat, label: placeName },
@@ -544,7 +544,7 @@ export function shotsFor(
           confidence: `High: ${n(t.n)} listed addresses DB-IP places in ${t.town}`,
           action: STOP_ACTION[cat] ?? STOP_ACTION.Scanning,
           kind: "home" as const,
-          anchor: `${n(t.n)} South African addresses that DB-IP places in ${t.town}, an approximate ISP location, are on tonight's blocklists. A blocklist would stop them.`,
+          anchor: `${n(t.n)} South African addresses that DB-IP places in ${t.town}, an approximate ISP location, are on the latest blocklists. A blocklist would stop them.`,
           weight: Math.max(0.3, Math.sqrt(t.n / most) * 0.8),
         };
       });
@@ -591,7 +591,7 @@ export function shotsFor(
       confidence: `Confirmed: ${label} lists it as exploited in the wild`,
       action: `If you run ${product}, patch it today, then look for signs of compromise.`,
       anchor: hit
-        ? `${label} confirms attackers are exploiting ${product}. It is common in ${SECTOR[target.kind]}, so any ${city.name} organisation running it unpatched is at risk tonight.`
+        ? `${label} confirms attackers are exploiting ${product}. It is common in ${SECTOR[target.kind]}, so any ${city.name} organisation running it unpatched is at risk now.`
         : `${label} confirms attackers are exploiting ${product}. Few ${city.name} banks, hospitals or municipalities run it, but anyone who does should patch now.`,
       weight: 1,
       kind: "flaw" as const,
@@ -631,7 +631,7 @@ export function cityAlerts(
   return [...all.filter((x) => x.kind === "headline" || x.kind === "flaw"), ...(noise ? [noise] : [])];
 }
 
-/** One row for all of tonight's blocklist and scanning traffic, at the city's edge. */
+/** One row for all of the latest blocklist and scanning traffic, at the city's edge. */
 function noiseShot(city: City, lines: Shot[], top: Arc[], events: ThreatEvent[]): Shot | null {
   const addrs = top.reduce((n, a) => n + (a.sources || 0), 0);
   const za = events.find((e) => e.kind === "home" && e.iso2 === "ZA");
@@ -659,9 +659,9 @@ function noiseShot(city: City, lines: Shot[], top: Arc[], events: ThreatEvent[])
     land: { lng, lat, z: 0, label },
     severity: null,
     technique: "Scanning, brute force, web and mail abuse",
-    confidence: "High: addresses on tonight's public lists",
+    confidence: "High: addresses on the latest public lists",
     action: "Keep the blocklists on at the edge. Nothing else to do.",
-    anchor: `In the background, ${parts.join(", ")} are on tonight's public blocklists. All of it is stopped at the edge.`,
+    anchor: `In the background, ${parts.join(", ")} are on the latest public blocklists. An edge that uses these lists would stop them.`,
     weight: 0.3,
     kind: "noise",
     mapped: true,
