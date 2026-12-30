@@ -260,7 +260,9 @@ function speakOne(cue: Cue, mine: number, begin: () => void, onEnd: () => void) 
   // played on the shared player, a sentence at a time.
   const parts = chunks(line);
   const premade = parts.map((p) => clipFor(p, who));
-  const quick = deviceFirst || (typeof cue === 'object' && !!cue.quick);
+  // A phone never waits for the 90 MB model: a line with no recorded clip is passed over at once, with
+  // its caption, so the tour, the standup and the case read-outs carry on without a silence (Ike, 30 Dec).
+  const quick = deviceFirst || (typeof cue === 'object' && !!cue.quick) || onPhone();
   if (premade[0] || (useModel() && !(quick && ttsState().state !== 'ready'))) {
     const modelOk = useModel() && !(quick && ttsState().state !== 'ready');
     if (modelOk) parts.forEach((p, i) => !premade[i] && synth(p, who).catch(() => undefined));

@@ -417,6 +417,10 @@ export async function breachFindings(items: Item[]) {
     if (outlets.length === 1 && !official && !orgOf((members.find((m) => OFFICIAL.has(m.outlet)) ?? members[0]).title)) continue;
     const lead = members.find((m) => OFFICIAL.has(m.outlet)) ?? members[0];
     const org = orgOf(lead.title);
+    // A regulator's general statement (a spike in breaches, enforcement notices) is news, not an
+    // incident: it becomes a case only when it names the organisation that was breached (30 Dec: the
+    // Regulator's 9 Dec statement opened as a high case on its own).
+    if (members.every((m) => m.outlet === "Information Regulator") && (!org || /information regulator/i.test(org) || !/\b(security compromise|breach(?:ed)? at|compromise at|breach of|hacked)\b/i.test(lead.title))) continue;
     const ransom = members.some((m) => /ransomware/i.test(`${m.title} ${m.summary}`));
     const n = outlets.length;
     // One outlet keeps a story at medium until a second outlet or an official notice confirms it, even when
