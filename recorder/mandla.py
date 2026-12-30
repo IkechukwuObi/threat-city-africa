@@ -15,7 +15,7 @@ ASR_DIR = Path("/tmp/asr")
 UA = "threat-city-pipeline/0.1 (portfolio research project)"
 
 OK = {
-    "Thandi": r"\bt(h)?and(i|y|ie|ee)\b", "Themba": r"\bt(h)?emba\b", "Lerato": r"\ble ?rato\b", "Sipho": r"\bsee?p(h)?o\b",
+    "Thandi": r"\bt(h)?and(i|y|ie|ee)\b", "Themba": r"\bt(h)?emba\b", "Lerato": r"\ble ?r+ato\b", "Sipho": r"\bsee?p(h)?o\b",
     "Kagiso": r"\bka(ch|h|kh)(i|ee|e)s(o|a)\b", "Johan": r"\bjo(h)?an+\b", "Zanele": r"\bzan(e|i)le\b", "Mandla": r"\bmandla\b",
     "Bongani": r"\bbongani\b", "Palesa": r"\b(p|b)al+esa\b", "Tumelo": r"\btumelo\b",
 }

@@ -320,8 +320,8 @@ export type ClipJob = { key: string; agent: string; voice: string; speed: number
 type Case = { id: string; title: string; state: string; severity?: string; thread?: { agent: string; text: string }[] };
 
 // An attack, a breach or a scam outranks other cyber news (an appointment, a report) for the intro.
-const CYBER_TOP = /\b(fraud\w*|cyber\w*|hack\w*|breach\w*|ransomware|malware|data leak\w*|leak(?:ed|s)?|phishing|exploit\w*|vulnerab\w*|scam\w*|spyware|infostealer|ddos|sim swap\w*|popia|information regulator|inforeg|stolen data|data)\b/i;
-const CRIME = /\b(killer|killed|murder\w*|rape\w*|stabb\w*|shot dead|shooting|life sentence|assault\w*)\b/i;
+const CYBER_TOP = /\b(fraud\w*|cyber\w*|hack\w*|breach\w*|ransomware|malware|data leak\w*|leak(?:ed|s)?|phishing|exploit(?!ation)\w*|vulnerab\w*|scam\w*|spyware|infostealer|ddos|sim swap\w*|popia|information regulator|inforeg|stolen data|data)\b/i;
+const CRIME = /\b(sexual|exploitation|killer|killed|murder\w*|rape\w*|stabb\w*|shot dead|shooting|life sentence|assault\w*)\b/i;
 const INCIDENT = /\b(breach|hack|hacked|hackers?|attack|cyberattack|ransomware|malware|leak|leaked|exploit|scam|fraud|stolen|outage|phishing)\b/i;
 type IntroCase = Case & { lane?: string; opened_at?: string; updated_at?: string };
 type NewsItem = { title?: string; outlet?: string; published?: string; sa?: boolean };

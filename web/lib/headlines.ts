@@ -120,8 +120,8 @@ export function placeOf(title: string, summary = ""): Place | null {
 }
 
 // A story has to be about security to lead the city: "vulnerable girls" or a social media bill is not.
-const SECURITY = /\b(cyber\w*|hack\w*|breach\w*|ransomware|malware|exploit\w*|zero-day|phishing|scam\w*|fraud\w*|leak\w*|backdoor|ddos|botnet|stolen|spyware|trojan|credential\w*|identity theft|flaw\w*|cve-\d+|compromis\w*|extortion|outage|security incidents?|cyber incidents?)\b/i;
-const BIG = /\b(ransomware|cyberattack|cyber-attack|cyber attack|hacked|hackers?|breach\w*|backdoor|zero-day|exploit\w*|wiper|extortion|offline|shut|disrupt\w*)\b/i;
+const SECURITY = /\b(cyber\w*|hack\w*|breach\w*|ransomware|malware|exploit(?!ation)\w*|zero-day|phishing|scam\w*|fraud\w*|leak\w*|backdoor|ddos|botnet|stolen|spyware|trojan|credential\w*|identity theft|flaw\w*|cve-\d+|compromis\w*|extortion|outage|security incidents?|cyber incidents?)\b/i;
+const BIG = /\b(ransomware|cyberattack|cyber-attack|cyber attack|hacked|hackers?|breach\w*|backdoor|zero-day|exploit(?!ation)\w*|wiper|extortion|offline|shut|disrupt\w*)\b/i;
 const SCALE = /\b(million|billion|record|nationwide|government|state|ports?|bank\w*|hospital\w*|airport|municipal\w*|department|ministry|power|telecom\w*|\d{2,3}[,.]?\d{3}[,.]?\d{3})\b/i;
 const CYBER = /\b(cyber\w*|hack\w*|breach\w*|ransomware|malware|backdoor|zero-day|exploited|vulnerabilit\w*|flaws?|cve-\d+|data (?:leak|theft|stolen|exposed)|stolen data|ddos|botnet|spyware|wiper|phishing)\b/i;
 const MINOR = /\b(scam\w*|fraud\w*)\b/i;

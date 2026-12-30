@@ -8,7 +8,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { getLive } from "@/lib/live";
-import { speakLines, stopSpeaking, unlockSpeech } from "@/lib/voice";
+import { playableNow, speakLines, stopSpeaking, unlockSpeech } from "@/lib/voice";
 import { problemFromFix, problemOf, type AgentsFile, type Fix, type Problem, type SourcesFile } from "@/lib/themba";
 
 const SVG: string ='<svg viewBox="0 0 40 64" xmlns="http://www.w3.org/2000/svg">'+
@@ -45,7 +45,8 @@ export default function Themba({ view, onDesk }: { view: "soc" | "city"; onDesk?
   const hear = () => {
     if (speaking) { stopSpeaking(); setSpeaking(null); return; }
     unlockSpeech();
-    const lines = (talk?.lines ?? []).filter((l) => typeof l === "string" && l.trim());
+    // Only lines with a recorded clip, so a tap is never answered with silence.
+    const lines = (talk?.lines ?? []).filter((l) => typeof l === "string" && l.trim() && playableNow(l, "Themba"));
     const line = lines.length ? lines[turn.current++ % lines.length] : null;
     const cues = [{ text: talk?.opening || OPENING, voice: "helpdesk", agent: "Themba" }, ...(line ? [{ text: line, voice: "helpdesk", agent: "Themba" }] : [])];
     setSpeaking(cues[0].text);

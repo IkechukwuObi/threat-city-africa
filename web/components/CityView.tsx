@@ -28,7 +28,7 @@ import {
   offset,
   alertList,
 } from "@/lib/city";
-import { setCaseReading, speakLines, speechUnlocked, stopSpeaking, unlockSpeech } from "@/lib/voice";
+import { playableNow, preloadCues, setCaseReading, speakLines, speechUnlocked, stopSpeaking, unlockSpeech } from "@/lib/voice";
 import { PAGES } from "@/lib/guide";
 import { cityBeats, greeting, NEXT_ALERT, readOf, sourceLine, type CityTalk } from "@/lib/cityVoice";
 import { safeSourceUrl } from "@/lib/events";
@@ -1420,7 +1420,10 @@ export default function CityView({
     if (!listen || !shot) return;
     if (shot.severity === "critical") sting();
     // The same words the voice job records ahead (lib/cityVoice.ts), so they play at once.
-    const beats = cityBeats(shot, talk);
+    // The conversation plays only once every line of it has a recorded clip; until then the checked
+    // template plays, which is always recorded, so the City view never goes quiet (Ike, 30 Dec).
+    const said = cityBeats(shot, talk);
+    const beats = said.every((b) => playableNow(b.text, b.agent)) ? said : cityBeats(shot);
     // Thandi greets once a visit, for the hour in South Africa (Ike, 30 Dec).
     if (!greeted.current) {
       greeted.current = true;
@@ -1431,6 +1434,9 @@ export default function CityView({
     setAskCity(false);
     const ask = () => {
       if (run.current !== mine || focus || brief || shots.length < 2) return;
+      // The next alert's voices load while Thandi asks, so a yes starts it at once.
+      const nx = shots[(fi + 1) % shots.length];
+      if (nx) preloadCues([...cityBeats(nx, talk), ...cityBeats(nx)]);
       setAskCity(true);
       speakLines([{ text: NEXT_ALERT, voice: "anchor", agent: "Thandi" }], () => undefined, () => undefined);
     };
