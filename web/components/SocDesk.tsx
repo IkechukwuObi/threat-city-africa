@@ -12,6 +12,7 @@ import type {
 } from "@/lib/types";
 
 import { colourOf, does, styleOf, titled } from "@/lib/titles";
+import { freshness, freshRank } from "@/lib/caseFresh";
 import { preloadCues, setCaseReading, speakLines, stopSpeaking, unlockSpeech } from "@/lib/voice";
 import { AGENT_VOICES, keyOf } from "@/lib/voices";
 import { assignCombos, caseScript } from "@/lib/narrate";
@@ -341,6 +342,25 @@ function CaseFile({ kase, today }: { kase: SocCase; today: string }) {
           )}
         </p>
       )}
+      {(() => {
+        // New today, or back in the news and why, with the date of the last new report, so an old case
+        // never passes for a new one (Ike, 30 Dec).
+        const f = freshness(kase);
+        const ago = (iso: string) => { const h = Math.max(0, Math.round((Date.now() - +new Date(iso)) / 3600e3)); return h < 1 ? "less than an hour ago" : h === 1 ? "an hour ago" : `${h} hours ago`; };
+        const when = (iso: string) => new Date(iso).toLocaleString("en-ZA", { timeZone: "Africa/Johannesburg", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false });
+        return (
+          <div className={`cf-fresh ${f.tag ? `fresh-${f.tag}` : ""}`}>
+            {f.tag === "new" && <p><b>New</b>, opened {when(kase.opened_at as string)} SAST, {ago(kase.opened_at as string)}.</p>}
+            {f.tag === "resurfaced" && (
+              <>
+                <p><b>Resurfaced</b> (opened {when(kase.opened_at as string)} SAST). Why it came back:</p>
+                <ol>{f.reasons.map((r, i) => <li key={i}><span className="num">{when(r.at)}</span> {r.agent ? `${r.agent}: ` : ""}{r.text}</li>)}</ol>
+              </>
+            )}
+            {!f.tag && f.lastNew && <p>No new report since <b>{when(f.lastNew)} SAST</b>. It stays open while the story is still on the feeds.</p>}
+          </div>
+        );
+      })()}
       <ol className="cf-stages" aria-label="Case stage" key={kase.id}>
         {STAGES.map((n, i) => (
           <li
@@ -514,7 +534,8 @@ export default function SocDesk({
 }) {
   const cases = useMemo(() => soc?.cases ?? [], [soc]);
   const allOpen = useMemo(
-    () => cases.filter((c) => c.state !== "Closed").sort(byDue),
+    // New cases lead, then resurfaced ones, then the rest by response time (Ike, 30 Dec).
+    () => cases.filter((c) => c.state !== "Closed").sort((a, b) => freshRank(a) - freshRank(b) || byDue(a, b)),
     [cases],
   );
   // Fraud and corruption stories have their own lane (Ike, 22 Dec). They are not cyber incidents, so
@@ -1416,8 +1437,8 @@ export default function SocDesk({
             Triage queue <span className="num">{open.length} open</span>
           </h2>
           <p className="sd-sub">
-            Ordered by SLA due time. A case stays open while its finding is
-            still on the feeds.
+            New cases first, then cases back in the news, then the rest by
+            response time. A case stays open while its finding is still on the feeds.
           </p>
           <ul>
             {(showNoise ? open : shownQueue).map((c) => (
@@ -1434,6 +1455,7 @@ export default function SocDesk({
                       {sevOf(c.severity).label}, {c.id}
                       {c.tier ? `, ${c.tier}` : ""}
                       <span className="stage-chip">{c.state}</span>
+                      {(() => { const f = freshness(c); return f.tag ? <span className={`fresh-chip fresh-${f.tag}`}>{f.tag === "new" ? "New" : "Resurfaced"}</span> : null; })()}
                     </small>
                     <small className="num">
                       {dayOf(c.opened_at) === today

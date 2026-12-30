@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { getLive } from '@/lib/live';
-import { speakLines, stopSpeaking, unlockSpeech } from '@/lib/voice';
+import { preloadCues, speakLines, stopSpeaking, unlockSpeech } from '@/lib/voice';
 import { AGENT_VOICES, keyOf } from '@/lib/voices';
 import { colourOf } from '@/lib/titles';
 
@@ -34,6 +34,11 @@ export default function Standup() {
     // voice straight away rather than waiting for the voice model to download.
     return () => stopSpeaking();
   }, []);
+  // Every line's voice is fetched as soon as the standup loads, so pressing play runs straight through
+  // with no wait between speakers (Ike, 30 Dec: "there's still lag between the voices there").
+  useEffect(() => {
+    if (s?.lines?.length) preloadCues(s.lines.map((l) => ({ text: l.text, voice: keyOf(l.agent), agent: l.agent })));
+  }, [s]);
   if (failed) return <p>The first standup runs at 07:30. Its notes appear here once it has.</p>;
   if (!s) return <p>Loading the standup.</p>;
   const hear = () => {

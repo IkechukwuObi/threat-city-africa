@@ -121,6 +121,8 @@ const LEXICON: [RegExp, string | ((...m: string[]) => string)][] = [
   [/\s*\(?(?:as published )?(?:at )?https?:\/\/\S+?\)?(?=[.,;]?(?:\s|$))/g, ""],
   [/\s+and(?=[.,;]|$)/g, ""],
   [/\bATT&CK\b/g, "attack"],
+  // "A I" or "a i" spelled apart is still AI, said as letters (Ike, 29 Dec; the standup wrote "a i written").
+  [/\b[Aa] [Ii](?=[\s-])/g, "AI"],
   [/\bDB-IP\b/g, "D B I P"],
   [/\bDShield\b/g, "D Shield"],
   [/\bPAN-OS\b/g, "Pan O S"],
@@ -162,7 +164,7 @@ export const SA_LEXICON: { word: string; say: string; ipa: string }[] = [
   { word: "Kagiso", say: "Ka-chee-so", ipa: "kɑxˈiːsɔ" },
   { word: "Bongani", say: "Bawn-gah-nee", ipa: "bɔnɡˈɑːni" },
   { word: "Johan", say: "Jo-hahn", ipa: "dʒoʊhˈɑn" },
-  { word: "Zanele", say: "Zah-neh-leh", ipa: "zanˈɛːlɛ" },
+  { word: "Zanele", say: "Zah-neh-leh", ipa: "zɑnˈɛːlɛ" },
   { word: "Mandla", say: "Mahnd-lah", ipa: "mˈandla" },
   { word: "Tumelo", say: "Too-meh-loh", ipa: "tuːmˈɛːlɔ" },
   { word: "Themba", say: "Tem-bah", ipa: "tˈɛmbɑ" },

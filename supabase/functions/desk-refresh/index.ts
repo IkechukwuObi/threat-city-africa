@@ -37,10 +37,10 @@ const FEEDS: Feed[] = [
   ["Information Regulator", "https://inforegulator.org.za/feed/", "official", false, 24 * 45],
   ["SABRIC", "https://www.sabric.co.za/feed/", "official", true, 24 * 45],
   ["SA Government", "https://www.gov.za/news-feed", "official", true, 24 * 7],
-  ["MyBroadband", ["https://mybroadband.co.za/news/feed", "https://news.google.com/rss/search?q=site:mybroadband.co.za+(cyber+OR+hack+OR+breach+OR+ransomware+OR+fraud)&hl=en-ZA&gl=ZA&ceid=ZA:en"], "local", true, 72],
+  ["MyBroadband", ["https://mybroadband.co.za/news/feed", "https://news.google.com/rss/search?q=site:mybroadband.co.za+(cyber+OR+hack+OR+breach+OR+ransomware+OR+fraud)&hl=en-ZA&gl=ZA&ceid=ZA:en", "https://www.bing.com/news/search?q=site%3amybroadband.co.za+(cyber+OR+hack+OR+hacked+OR+breach+OR+ransomware+OR+fraud+OR+phishing)&format=rss"], "local", true, 72],
   ["TechCentral", "https://techcentral.co.za/feed/", "local", true, 72],
   ["ITWeb", "https://www.itweb.co.za/rss", "local", true, 72],
-  ["BusinessTech", ["https://businesstech.co.za/news/feed/", "https://news.google.com/rss/search?q=site:businesstech.co.za+(cyber+OR+hack+OR+breach+OR+ransomware+OR+fraud)&hl=en-ZA&gl=ZA&ceid=ZA:en"], "local", true, 72],
+  ["BusinessTech", ["https://businesstech.co.za/news/feed/", "https://news.google.com/rss/search?q=site:businesstech.co.za+(cyber+OR+hack+OR+breach+OR+ransomware+OR+fraud)&hl=en-ZA&gl=ZA&ceid=ZA:en", "https://www.bing.com/news/search?q=site%3abusinesstech.co.za+(cyber+OR+hack+OR+hacked+OR+breach+OR+ransomware+OR+fraud+OR+phishing)&format=rss"], "local", true, 72],
   ["Daily Maverick", "https://www.dailymaverick.co.za/dmrss/", "local", true, 72],
   ["Moneyweb", "https://www.moneyweb.co.za/feed/", "local", true, 72],
   ["TimesLIVE", "https://www.timeslive.co.za/arc/outboundfeeds/rss/category/news/", "local", true, 72],
@@ -48,6 +48,8 @@ const FEEDS: Feed[] = [
     "https://feeds.news24.com/articles/news24/TopStories/rss",
     "https://feeds.capi24.com/v1/Search/articles/news24/TopStories/rss",
     "https://news.google.com/rss/search?q=site:news24.com+(cyber+OR+hack+OR+breach+OR+ransomware+OR+fraud)&hl=en-ZA&gl=ZA&ceid=ZA:en",
+    // Bing News carries News24's newest cyber stories when its own feeds stall (30 Dec).
+    "https://www.bing.com/news/search?q=site%3anews24.com+(cyber+OR+hack+OR+hacked+OR+breach+OR+ransomware+OR+fraud+OR+phishing)&format=rss",
   ], "local", true, 72],
   // Direct South African outlets (Ike, 29 Dec: "Add those 5 feeds"). EWN and SABC News publish no
   // feed this runner can read (EWN answers 404, SABC's certificate fails), so they come through Google News.
@@ -137,6 +139,8 @@ async function parse(xml: string, outlet: string, origin: string, filtered: bool
     const title = text(tag(b, "title"));
     let link = text(tag(b, "link"));
     if (!link) link = b.match(/<link[^>]*href="([^"]+)"/i)?.[1] ?? "";
+    // Bing News wraps each story in a click-through link: the outlet's own address is in its url field.
+    if (/^https?:\/\/www\.bing\.com\/news\/apiclick/i.test(link)) { try { link = new URL(link.replace(/&amp;/g, "&")).searchParams.get("url") ?? ""; } catch { link = ""; } }
     if (!/^https:\/\/[^\s"'<>]+$/.test(link)) continue;
     const raw = tag(b, "pubDate") ?? tag(b, "published") ?? tag(b, "updated") ?? tag(b, "dc:date");
     const when = raw ? new Date(text(raw).replace(/ Z$/, " GMT")) : null;
@@ -158,6 +162,18 @@ async function parse(xml: string, outlet: string, origin: string, filtered: bool
     out.push({ id: "news-" + (await sha1(link)).slice(0, 10), title, summary, outlet, url: link, published: when.toISOString(), sa_confidence: conf, sa: conf === "certain" || conf === "high", official: origin === "official", topic: topicOf(blob) });
   }
   return out;
+}
+
+/** When the feed's newest story of any kind was published, before any filter: a feed that answers
+ * but has published nothing for days is stale, and stale is a fault (Ike, 30 Dec: News24 "answered"
+ * while its newest story was from 16 Dec). */
+function newestIn(xml: string): string | null {
+  let best = 0;
+  for (const m of xml.matchAll(/<(pubDate|published|updated|dc:date)>([^<]+)<\/\1>/gi)) {
+    const t = +new Date(m[2].trim().replace(/ Z$/, " GMT"));
+    if (!isNaN(t) && t > best && t < Date.now() + 2 * 3600e3) best = t;
+  }
+  return best ? new Date(best).toISOString() : null;
 }
 
 async function get(url: string): Promise<string> {
@@ -281,8 +297,14 @@ function orgOf(title: string): string | null {
     else { if (run.length && !best.length) best = run; run = []; }
   }
   if (run.length && !best.length) best = run;
+  // "Major South African wealth manager": words that describe a company are not its name.
+  while (best.length && GENERIC.has(best[0].toLowerCase())) best.shift();
   return best.length ? best.slice(0, 4).join(" ") : null;
 }
+const GENERIC = new Set(["major", "south", "african", "africa", "sa", "large", "leading", "big", "local", "popular", "well-known", "top", "national", "global", "international", "another", "new", "sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "december", "january"]);
+/** The company a story is about: from its headline, else from its summary when the headline only
+ * describes it (30 Dec: "Major South African wealth manager", named in the summary as Citadel). */
+const orgOfItem = (n: { title: string; summary?: string }) => orgOf(n.title) ?? orgOf(n.summary ?? "");
 const tokens = (t: string) => new Set((t.toLowerCase().match(/[a-z0-9]+/g) ?? []).filter((w: string) => !STOP.has(w) && w.length > 2));
 // How many people a breach reaches, from the headline: "1,234 breached accounts" (Have I Been Pwned)
 // or "27.6 million records" (Ike, 23 Dec: a one-outlet story about millions of people is still a case).
@@ -392,7 +414,7 @@ export async function breachFindings(items: Item[]) {
   for (const n of [...items].filter(isIncident).sort((a, b) => a.published.localeCompare(b.published))) {
     // A SENS announcement names its listed company ("Purple Group") while the news names the brand
     // ("EasyEquities"): a report joins a disclosure whose own text names the same organisation.
-    const org = n.primary && n.outlet === "JSE SENS" ? n.title.split(":")[0].replace(/\s*\([A-Z0-9]{2,6}\)\s*$/, "").replace(/\s+(?:Limited|Ltd|Holdings|Group Limited)$/i, "").trim() || orgOf(n.title) : orgOf(n.title);
+    const org = n.primary && n.outlet === "JSE SENS" ? n.title.split(":")[0].replace(/\s*\([A-Z0-9]{2,6}\)\s*$/, "").replace(/\s+(?:Limited|Ltd|Holdings|Group Limited)$/i, "").trim() || orgOf(n.title) : orgOfItem(n);
     const key = org ? org.toLowerCase() : null, toks = tokens(n.title);
     const g = groups.find((g) => {
       const same = key && g.key && (key === g.key || key.includes(g.key) || g.key.includes(key));
@@ -414,9 +436,9 @@ export async function breachFindings(items: Item[]) {
     if (!za) continue;
     // A one-outlet story that names nobody is not a case: we cannot say who it is about (it is usually
     // another outlet's copy of a story that does name them).
-    if (outlets.length === 1 && !official && !orgOf((members.find((m) => OFFICIAL.has(m.outlet)) ?? members[0]).title)) continue;
+    if (outlets.length === 1 && !official && !orgOfItem(members.find((m) => OFFICIAL.has(m.outlet)) ?? members[0])) continue;
     const lead = members.find((m) => OFFICIAL.has(m.outlet)) ?? members[0];
-    const org = orgOf(lead.title);
+    const org = orgOfItem(lead);
     // A regulator's general statement (a spike in breaches, enforcement notices) is news, not an
     // incident: it becomes a case only when it names the organisation that was breached (30 Dec: the
     // Regulator's 9 Dec statement opened as a high case on its own).
@@ -653,7 +675,12 @@ function lindela(prev: any, status: any[], news: any, now: Date, attackAt: strin
       if (s.fp !== fp || !s.last_change) s.last_change = at;
       s.fp = fp; s.consecutive_failures = 0; s.last_ok = at; s.last_error = null;
     } else { s.consecutive_failures += 1; s.last_fail = at; s.last_error = f.error; }
-    s.status = s.consecutive_failures >= 3 ? "failing" : s.consecutive_failures > 0 ? "degraded" : (s.last_change && (+new Date(s.last_attempt) - +new Date(s.last_change)) / 3600e3 > (s.expect_hours ?? 72) ? "quiet" : "healthy");
+    if (f.ok && f.newest) s.newest = f.newest;
+    // Answering is not enough: a news outlet whose newest story of any kind is two days old is stale,
+    // and stale is a fault Themba works on (Ike, 30 Dec: News24 looked fine while stuck on 16 Dec).
+    const staleH = s.newest ? (+new Date(at) - +new Date(s.newest)) / 3600e3 : null;
+    s.stale = !!(f.ok && f.newest !== undefined && staleH !== null && staleH > 48 && f.outlet && !/Regulator|SABRIC|Government|SANReN|JSE|search/.test(f.outlet));
+    s.status = s.consecutive_failures >= 3 ? "failing" : s.consecutive_failures > 0 ? "degraded" : s.stale ? "stale" : (s.last_change && (+new Date(s.last_attempt) - +new Date(s.last_change)) / 3600e3 > (s.expect_hours ?? 72) ? "quiet" : "healthy");
     state[f.outlet] = s;
   }
   const seq: Record<string, number> = { ...(prev?.seq ?? {}) };
@@ -666,6 +693,7 @@ function lindela(prev: any, status: any[], news: any, now: Date, attackAt: strin
   for (const [name, s] of Object.entries<any>(state)) {
     const key = `source:${name}`;
     if (s.status === "failing" && !open.has(key)) openCase(key, `${name} feed failing`, "medium", `Opened: no answer on ${s.consecutive_failures} refreshes in a row (${s.last_error ?? "no answer"}). The desk carries on without it.`);
+    else if (s.status === "stale" && !open.has(key)) openCase(key, `${name} feed stale`, "medium", `Opened: it answers, but its newest story was published ${String(s.newest).slice(0, 16).replace("T", " ")} UTC, over 2 days ago, so nothing new gets through.`);
     else if (s.status === "healthy" && open.has(key) && status.some((f) => f.outlet === name)) closeCase(key, `${name} answered again at ${at.slice(11, 16)} UTC with fresh data`);
   }
   const ageH = attackAt ? (+now - +new Date(attackAt)) / 3600e3 : null;
@@ -674,7 +702,7 @@ function lindela(prev: any, status: any[], news: any, now: Date, attackAt: strin
   const groups = (prev?.groups ?? []).map((g: any) => ({ ...g, items: g.items.map((i: any) => {
     const s = state[i.name];
     if (!s || i.status === "planned") return i;
-    return { ...i, status: s.status, say: { healthy: "answering", quiet: "answering, nothing new for longer than usual", degraded: "missed the last refresh", failing: "failing" }[s.status as string] ?? s.status, count: s.count, last_ok: s.last_ok, last_new: s.last_change, fails: s.consecutive_failures, error: s.last_error, history: (s.history ?? "").slice(-12) };
+    return { ...i, status: s.status, say: { healthy: "answering", quiet: "answering, nothing new for longer than usual", stale: "answering, but its newest story is over 2 days old", degraded: "missed the last refresh", failing: "failing" }[s.status as string] ?? s.status, newest: s.newest ?? null, count: s.count, last_ok: s.last_ok, last_new: s.last_change, fails: s.consecutive_failures, error: s.last_error, history: (s.history ?? "").slice(-12) };
   }) }));
   // Sources added since the last Python run go in their group.
   const WORLD = "Foreign outlets, South African stories only";
@@ -694,7 +722,7 @@ function lindela(prev: any, status: any[], news: any, now: Date, attackAt: strin
   const openList = [...open.values()];
   return {
     generated_at: at, run_at: prev?.run_at ?? at, desk_refreshed_at: at, runner: "Supabase Edge Function",
-    agent: { name: "Tumelo", role: "Pipeline health analyst", action: `Checked ${Object.keys(state).length} sources: ${counts.healthy ?? 0} healthy, ${counts.quiet ?? 0} quiet, ${bad.length} failing${bad.length ? ` (${bad.join(", ")})` : ""}; ${openList.length} health case${openList.length === 1 ? "" : "s"} open.` },
+    agent: { name: "Tumelo", role: "Pipeline health analyst", action: `Checked ${Object.keys(state).length} sources: ${counts.healthy ?? 0} healthy, ${counts.quiet ?? 0} quiet, ${counts.stale ?? 0} stale, ${bad.length} failing${bad.length ? ` (${bad.join(", ")})` : ""}; ${openList.length} health case${openList.length === 1 ? "" : "s"} open.` },
     groups, counts, refresh: prev?.refresh ?? { previous: null, gap_minutes: null },
     cases: [...openList, ...closed.filter((c: any) => +now - +new Date(c.updated_at) <= 48 * 3600e3).slice(-10).reverse()],
     seq, state: { ...(prev?.state ?? {}), sources: state },
@@ -733,19 +761,24 @@ async function main(req: Request): Promise<Response> {
   const status: any[] = [];
   const results = await Promise.all(FEEDS.map(async ([outlet, url, origin, filtered, keep]) => {
     const routes = Array.isArray(url) ? url : [url];
-    const errors: string[] = [];
-    for (const [i, r] of routes.entries()) {
+    // Every route is read and their stories merged (30 Dec: the first route that answered won, so
+    // News24's own feed, stuck on 16 Dec, hid the fresh stories its other routes carried).
+    const tries = await Promise.all(routes.map(async (r) => {
       try {
-        let got = await parse(await get(r), outlet, origin, filtered, keep, now);
-        if (r.includes("news.google.com")) got = got.map((g) => ({ ...g, title: g.title.replace(new RegExp(`\\s+-\\s+${outlet}$`), ""), via: "Google News" }));
-        // An answer with nothing in it after a refusal: try the next route before settling for empty.
-        if (!got.length && i > 0 && i < routes.length - 1) { errors.push("empty"); continue; }
-        status.push({ outlet, ok: true, items: got.length, ...(i ? { route: `fallback ${i}${r.includes("news.google.com") ? ", Google News" : ""}`, primary_error: errors[0] } : {}) });
-        return got;
-      } catch (e) { errors.push(why(e)); }
-    }
-    status.push({ outlet, ok: false, error: [...new Set(errors)].join("; ") });
-    return [] as Item[];
+        const xml = await get(r);
+        let got = await parse(xml, outlet, origin, filtered, keep, now);
+        if (r.includes("news.google.com") || r.includes("bing.com")) got = got.map((g) => ({ ...g, title: g.title.replace(new RegExp(`\\s+-\\s+${outlet}$`), ""), via: r.includes("bing.com") ? "Bing News" : "Google News" }));
+        return { r, ok: true as const, got, newest: newestIn(xml) };
+      } catch (e) { return { r, ok: false as const, error: why(e) }; }
+    }));
+    const okT = tries.filter((t) => t.ok) as { r: string; ok: true; got: Item[]; newest: string | null }[];
+    if (!okT.length) { status.push({ outlet, ok: false, error: [...new Set(tries.map((t: any) => t.error))].join("; ") }); return [] as Item[]; }
+    const byKey = new Map<string, Item>();
+    for (const t of okT) for (const g of t.got) { const k = g.title.toLowerCase().replace(/\W+/g, " ").trim(); if (!byKey.has(k)) byKey.set(k, g); }
+    const newest = okT.map((t) => t.newest).filter(Boolean).sort().pop() ?? null;
+    const failed = tries.filter((t) => !t.ok).map((t: any) => `${t.r.includes("google") ? "Google News" : t.r.includes("bing") ? "Bing News" : "own feed"}: ${t.error}`);
+    status.push({ outlet, ok: true, items: byKey.size, newest, routes: okT.length, ...(failed.length ? { route_errors: failed } : {}) });
+    return [...byKey.values()];
   }));
   let pool = results.flat();
   try { const s = await saSearch(now); pool = pool.concat(s); status.push({ outlet: "South African news search", ok: true, items: s.length }); }

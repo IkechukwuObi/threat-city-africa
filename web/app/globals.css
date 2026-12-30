@@ -1929,3 +1929,14 @@ body:has(.city .city-ticker) .tb-home { bottom: 58px; left: auto; right: 80px; }
 .standup-score td span{color:var(--text-2);font-size:12px;margin-left:4px}
 .standup-score tr.good td b{color:#3fbf7f}
 .standup-score tr.short td b{color:#f5b02a}
+
+/* New today / Resurfaced (Ike, 30 Dec): a chip on the queue row and the reasons on the case file. */
+.fresh-chip{display:inline-block;margin-left:6px;padding:0 6px;border-radius:999px;font-size:10.5px;font-weight:700;line-height:1.6;vertical-align:1px}
+.fresh-chip.fresh-new{background:#1f7a3a;color:#fff}
+.fresh-chip.fresh-resurfaced{background:#8a5a00;color:#fff}
+.cf-fresh{margin:6px 0 8px;font-size:12.5px;line-height:1.45;overflow-wrap:anywhere}
+.cf-fresh p{margin:2px 0}
+.cf-fresh ol{margin:4px 0 0 18px;padding:0}
+.cf-fresh li{margin:2px 0}
+.cf-fresh.fresh-new b{color:#1f7a3a}
+.cf-fresh.fresh-resurfaced b{color:#a06a00}
