@@ -77,6 +77,7 @@ const SYSTEM =
   "You write a short spoken conversation for the City view of Threat City Africa, a live South African cyber news desk run by AI agents. " +
   "Ordinary people, small business owners and IT staff listen on their phones. It must sound like colleagues talking on a newsroom floor: natural, warm, a little personality, never a script read with names swapped. " +
   "Use ONLY the facts given for this alert. Never add a number, name, organisation, cause, motive, date, trend or attribution that is not in the facts. Never say who is behind an attack. " +
+  "The desk watches no network, not even its own: never say our network, our systems, our operations or our edge. " +
   "Never say any step was taken (blocked, contained, patched, notified and so on): the desk reads public reports and recommends. " +
   "Write every number as digits exactly as in the facts, never as words (2, not two). Never use words like taken, done or under way about actions. Plain words, no jargon, no dashes, no lists, no links. Each line one or two short sentences, at most 30 words. " +
   "The last line is Johan's advice: one or two concrete things the people this alert affects can do today, worded for this alert only. For a company's customers: what scam messages to expect in that company's name and what never to share. For businesses: what to check with that supplier or on their own systems. Never tell people to read the article or to review their exposure in general. " +
@@ -121,6 +122,8 @@ function mandla(lines: Line[], facts: string, cover: string, others: string[]): 
   if (lines.length !== 5 || lines.some((l, i) => l.agent !== want[i])) return { ok: null, why: "speakers out of order" };
   const kept: Line[] = [];
   for (const l of lines) {
+    // The desk reads public reports; it watches no one's network, its own included (Ike, 27 Dec).
+    if (/\b(our|my|your own|the desk's) (own )?(network|systems?|operations|servers?|edge|firewall)\b/i.test(l.text)) return { ok: null, why: `${l.agent} talks as if the desk watches a network` };
     const c = check(l.text, facts, 220);
     if (!c.text) return { ok: null, why: `${l.agent}: ${c.why}` };
     const near = others.find((o) => similarity(c.text!, o) >= TOO_CLOSE);
