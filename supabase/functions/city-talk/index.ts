@@ -51,7 +51,8 @@ function factsOf(s: Shot, kase: Any | null, city: string, ev: Any | null): strin
     `Kind: ${s.technique}. Confidence: ${s.confidence}.`,
     s.severity ? `Severity: ${s.severity}.` : "",
     s.source ? `Source: ${s.source.label}.` : "",
-    `Recommended action: ${s.action}`,
+    // The stock news advice is left out, so it is not copied back as Johan's line (Ike, 30 Dec).
+    /read the story/i.test(s.action) ? "" : `Recommended action: ${s.action}`,
   ];
   if (ev) {
     if (ev.organisation) f.push(`Organisation: ${ev.organisation}.`);
@@ -120,6 +121,8 @@ async function ask(key: string, prompt: string, retry: boolean): Promise<Line[]>
 function mandla(lines: Line[], facts: string, cover: string, others: string[]): { ok: Line[] | null; why: string } {
   const want = ["Thandi", ROSTER[cover].name, "Thandi", ROSTER[cover].name, "Johan"];
   if (lines.length !== 5 || lines.some((l, i) => l.agent !== want[i])) return { ok: null, why: "speakers out of order" };
+  const STOCK = "If the story names a supplier, system or bank you use, check your own exposure today and ask your IT team.";
+  if (similarity(lines[4]?.text ?? "", STOCK) >= 0.3 || /supplier,? system or bank|your own exposure|it team/i.test(lines.map((l) => l.text).join(" "))) return { ok: null, why: "repeats the stock advice" };
   const kept: Line[] = [];
   for (const l of lines) {
     // The desk reads public reports; it watches no one's network, its own included (Ike, 27 Dec).
