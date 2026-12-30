@@ -251,8 +251,10 @@ Deno.serve(async (req) => {
   const others: string[] = Object.values(talks).flatMap((t: Any) => (t.lines ?? []).map((l: Line) => l.text));
   let written = 0, refused = 0, waiting = 0;
   const refusals: string[] = [];
+  let busy = false;
   for (const t of todo) {
-    if (Date.now() - started > BUDGET_MS) { waiting++; continue; }
+    // Groq's free tier allows so many words a minute: once it says busy, the rest wait for the next run.
+    if (busy || Date.now() - started > BUDGET_MS) { waiting++; continue; }
     const cover = coverOf(t.s);
     let why = "";
     let lines: Line[] | null = null;
@@ -262,8 +264,9 @@ Deno.serve(async (req) => {
         const m = mandla(got, t.facts, cover, others);
         lines = m.ok;
         why = m.why;
-      } catch (e) { why = String(e).slice(0, 120); }
+      } catch (e) { why = String(e).slice(0, 120); if (/429/.test(why)) { busy = true; break; } }
     }
+    if (busy && !lines) { waiting++; continue; }
     if (lines) {
       written++;
       others.push(...lines.map((l) => l.text));
