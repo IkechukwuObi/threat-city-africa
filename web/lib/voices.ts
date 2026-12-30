@@ -348,7 +348,8 @@ export function introStory(soc: unknown, news: unknown, now = Date.now()): strin
   if (critical) return `Right now, the biggest story is ${plain(critical.title)}.`;
   const items = ((news as { items?: NewsItem[] } | null)?.items ?? [])
     // Only a cyber story can be the top story: a murder trial that mentions fraud led the intro on 23 Dec.
-    .filter((x) => x.title && x.published && now - +new Date(x.published) < 864e5 && CYBER_TOP.test(x.title) && !CRIME.test(x.title))
+    // South African stories only (Ike, 29 Dec: SA only; on 30 Dec a Malta bank led the intro).
+    .filter((x) => x.title && x.published && x.sa && now - +new Date(x.published) < 864e5 && CYBER_TOP.test(x.title) && !CRIME.test(x.title))
     .sort((a, b) => Number(!!b.sa) - Number(!!a.sa) || Number(INCIDENT.test(b.title!)) - Number(INCIDENT.test(a.title!)) || +new Date(b.published!) - +new Date(a.published!));
   const top = items[0];
   // News search titles end in " - outlet" or " - outlet.co.za": the outlet is said already.

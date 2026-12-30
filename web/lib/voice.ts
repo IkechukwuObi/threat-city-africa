@@ -119,19 +119,74 @@ export function clipCount(): number {
  * request to the site in between (Ike, 30 Dec: a long pause before a case starts, and longer ones
  * between agents, on his phone). */
 const warmed = new Map<string, Promise<string>>();
-function warm(url: string): Promise<string> {
-  let w = warmed.get(url);
-  if (!w) {
-    w = fetch(url)
-      .then((r) => (r.ok ? r.blob() : Promise.reject(new Error(String(r.status)))))
-      .then((b) => URL.createObjectURL(b))
-      .catch(() => {
-        warmed.delete(url);
-        return url;
-      });
-    warmed.set(url, w);
+/** Clips already in memory, by their address: these start at once. */
+const ready = new Map<string, string>();
+/** Clips whose download has begun. */
+const started = new Set<string>();
+/** Clips wait their turn and are fetched two at a time, in the order they will be spoken, so on a slow
+ * phone the first lines arrive first instead of every clip of the standup sharing the line at once
+ * (Ike, 30 Dec: long gaps in the standup on another phone). */
+const fetchQueue: { url: string; go: () => void }[] = [];
+let fetching = 0;
+const FETCH_AT_ONCE = 2;
+function pump() {
+  while (fetching < FETCH_AT_ONCE && fetchQueue.length) {
+    const job = fetchQueue.shift()!;
+    fetching++;
+    job.go();
   }
+}
+function warm(url: string, first = false): Promise<string> {
+  let w = warmed.get(url);
+  if (w) {
+    // Asked for again ahead of its place: move it to the front of the queue.
+    if (first) {
+      const at = fetchQueue.findIndex((j) => j.url === url);
+      if (at > 0) fetchQueue.unshift(...fetchQueue.splice(at, 1));
+    }
+    return w;
+  }
+  w = new Promise<string>((resolve) => {
+    const go = () => {
+      started.add(url);
+      return fetch(url)
+        .then((r) => (r.ok ? r.blob() : Promise.reject(new Error(String(r.status)))))
+        .then((b) => {
+          const u = URL.createObjectURL(b);
+          ready.set(url, u);
+          resolve(u);
+        })
+        .catch(() => {
+          warmed.delete(url);
+          resolve(url);
+        })
+        .finally(() => {
+          fetching--;
+          pump();
+        });
+    };
+    if (first) fetchQueue.unshift({ url, go });
+    else fetchQueue.push({ url, go });
+    pump();
+  });
+  warmed.set(url, w);
   return w;
+}
+/** The address to play a clip from now: the copy in memory if it has arrived, else the clip itself,
+ * which the phone streams and starts after its first few kilobytes rather than waiting for all of it. */
+function playable(url: string): Promise<string> {
+  const have = ready.get(url);
+  if (have) return Promise.resolve(have);
+  // Already on its way: the rest of it is quicker than starting again.
+  const w = warmed.get(url);
+  if (w && started.has(url)) return w;
+  // Not started: take it out of the queue and let the player stream it, so one download serves it.
+  const at = fetchQueue.findIndex((j) => j.url === url);
+  if (at >= 0) {
+    fetchQueue.splice(at, 1);
+    warmed.delete(url);
+  }
+  return Promise.resolve(url);
 }
 /** A line that had no recording and was shown as a caption only: counted, so the gap is seen. */
 let lastSkipped = false;
@@ -312,7 +367,7 @@ function speakOne(cue: Cue, mine: number, begin: () => void, onEnd: () => void) 
       const i = k++;
       const part = parts[i];
       const src: Promise<string> = premade[i]
-        ? warm(premade[i] as string)
+        ? playable(premade[i] as string)
         : modelOk
           ? synth(part, who)
           : Promise.reject(new Error('no clip and no model'));
@@ -372,6 +427,17 @@ function speakOne(cue: Cue, mine: number, begin: () => void, onEnd: () => void) 
 }
 
 const NEVER_DEVICE_VOICE = true;
+/** Whether this device should fetch the 90 MB voice model ahead of time. Never on a phone or tablet,
+ * a slow or data saving connection, or a low memory device: the download fought the recorded clips
+ * for the line, and the standup and cases lagged on a phone that had not visited before (Ike, 30 Dec). */
+export function modelWorthFetching(): boolean {
+  if (typeof navigator === 'undefined' || onPhone()) return false;
+  const c = (navigator as { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+  if (c?.saveData || (c?.effectiveType && c.effectiveType !== '4g')) return false;
+  const mem = (navigator as { deviceMemory?: number }).deviceMemory;
+  return !(mem && mem < 4);
+}
+
 /** The browser's own voice, for a device that cannot run the model. Switched off: see device(). */
 /** A phone or tablet: a touch screen with no fine pointer. */
 function onPhone(): boolean {
@@ -446,13 +512,15 @@ export function speakLines(
       // lines (Ike, 29 Dec: gaps of seconds one time and minutes the next). Before, only the very next
       // line was made, so the engine waited while each line played and every unrecorded line started late.
       // Four lines ahead keeps the queue short enough that Stop still frees the engine quickly.
+      const ahead: string[] = [];
       for (const after of queue.slice(i, i + LOOKAHEAD))
         for (const p of chunks(cueText(after))) {
           const who = cueAgent(after) ?? cueVoice(after);
           const c = clipFor(p, who);
-          if (c) void warm(c);
-          else if (useModel() && !onPhone()) synth(p, who).catch(() => undefined);
+          if (c) ahead.push(c);
+          else if (useModel() && modelWorthFetching()) synth(p, who).catch(() => undefined);
         }
+      for (const u of [...ahead].reverse()) void warm(u, true);
       // If the voice fails or ends at once, hold the caption long enough to read (about 180 words a minute).
       let shown = Date.now();
       const words = cueText(cue).split(/\s+/).length;
@@ -478,13 +546,17 @@ export function speakLines(
 export function preloadCues(cues: Cue[]) {
   if (typeof window === 'undefined') return;
   loadClips().then(() => {
+    // The newest request is what the visitor is about to hear, so its clips go to the front of the
+    // queue, in the order they will be spoken, ahead of anything asked for earlier on the page.
+    const urls: string[] = [];
     for (const c of cues)
       for (const p of chunks(cueText(c))) {
         const who = cueAgent(c) ?? cueVoice(c);
         const url = clipFor(p, who);
-        if (url) void warm(url);
+        if (url) urls.push(url);
         else if (ttsState().state === 'ready') synth(p, who).catch(() => undefined);
       }
+    for (const u of [...urls].reverse()) void warm(u, true);
   });
 }
 

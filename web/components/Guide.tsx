@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { GUIDE, PAGES, TOUR_LINES, WELCOME, WELCOME_CLOSE } from "@/lib/guide";
 import { currentScreen } from "@/lib/screen";
-import { armSpeechUnlock, introStoryLine, isCaseReading, isSpeaking, lineBudgetMs, loadClips, playableNow, preloadCues, speakLines, speechUnlocked, stopSpeaking, unlockSpeech } from "@/lib/voice";
+import { armSpeechUnlock, introStoryLine, modelWorthFetching, isCaseReading, isSpeaking, lineBudgetMs, loadClips, playableNow, preloadCues, speakLines, speechUnlocked, stopSpeaking, unlockSpeech } from "@/lib/voice";
 import { loadTts } from "@/lib/tts";
 
 /**
@@ -236,7 +236,7 @@ export default function Guide() {
       const story = introStoryLine();
       if (!story) return;
       preloadCues([{ text: story, ...NARRATOR }]);
-      if (!playableNow(story, NARRATOR.agent)) loadTts();
+      if (!playableNow(story, NARRATOR.agent) && modelWorthFetching()) loadTts();
     });
     // The first time on any page this visit, her face pulses once so you can see she is there.
     try {
