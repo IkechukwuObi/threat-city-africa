@@ -91,6 +91,8 @@ const MAX_ITEMS = 14;
 type Item = {
   id: string; title: string; summary: string; outlet: string; url: string; published: string;
   sa_confidence: string; sa: boolean; official: boolean; topic: string; via?: string;
+  /** A primary disclosure's own text (a SENS announcement's body), used to match news reports to it. Not published. */
+  text?: string; primary?: boolean;
 };
 
 const ENT: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", rsquo: "'", lsquo: "'", ldquo: '"', rdquo: '"', ndash: "-", mdash: "-", hellip: "..." };
@@ -165,6 +167,59 @@ async function get(url: string): Promise<string> {
 }
 const why = (e: unknown) => (e instanceof Error ? (e.name === "TimeoutError" ? "timed out" : e.message.startsWith("HTTP") ? e.message : "connection failed") : "failed");
 
+// ---------- primary South African sources (Ike, 30 Dec: "start on these things first, and then build them in") ----------
+// A listed company must tell the JSE about a material cyber incident on SENS, often before any outlet
+// writes about it. The JSE's own SENS site sits behind a bot check, so the runner reads Sharenet's public
+// SENS sitemap (its robots.txt allows it) and opens only announcements it has not seen.
+const SENS_CYBER = /\b(cyber[\s-]?(?:security\s)?(?:incident|attack|event|breach)s?|ransomware|data breach|security (?:breach|incident|compromise)|information security incident|unauthori[sz]ed (?:access|third party)|threat actor|malware|data (?:leak|compromise)|systems? (?:outage|disruption|interruption)s? (?:caused by|following|due to) (?:a |an )?(?:cyber|security|malicious))\b/i;
+async function sens(now: Date, seen: Record<string, any>): Promise<{ items: Item[]; seen: Record<string, any>; read: number; listed: number }> {
+  const xml = await get("https://www.sharenet.co.za/sitemap-sens.xml");
+  const ids = [...xml.matchAll(/https:\/\/www\.sharenet\.co\.za\/sens\/(\d{12}[A-Z])/g)].map((m) => m[1]);
+  const day = (id: string) => new Date(Date.UTC(+id.slice(0, 4), +id.slice(4, 6) - 1, +id.slice(6, 8)));
+  const fresh = [...new Set(ids)].filter((id) => (+now - +day(id)) / 3600e3 <= 72);
+  const todo = fresh.filter((id) => !seen[id]).slice(0, 40);
+  for (let i = 0; i < todo.length; i += 5) {
+    await Promise.all(todo.slice(i, i + 5).map(async (id) => {
+      try {
+        const html = await get(`https://www.sharenet.co.za/sens/${id}`);
+        const head = text(html.match(/<title>([\s\S]*?)<\/title>/i)?.[1] ?? "").replace(/\s*\|\s*SENS\s*\|\s*Sharenet\s*$/i, "");
+        const at = html.match(/"datePublished"\s*:\s*"([^"]+)"/)?.[1] ?? null;
+        const body = text(html.match(/<pre[^>]*>([\s\S]*?)<\/pre>/i)?.[1] ?? "").replace(/\s+/g, " ");
+        const hit = SENS_CYBER.test(`${head} ${body}`);
+        seen[id] = { at, head: head.slice(0, 160), hit, ...(hit ? { body: body.slice(0, 3000) } : {}) };
+      } catch { /* tried again on the next run */ }
+    }));
+  }
+  for (const id of Object.keys(seen)) if ((+now - +day(id)) / 3600e3 > 96) delete seen[id];
+  const items: Item[] = [];
+  for (const id of fresh) {
+    const s = seen[id];
+    if (!s?.hit || !s.at || isNaN(+new Date(s.at))) continue;
+    const url = `https://www.sharenet.co.za/sens/${id}`;
+    const company = s.head.split(":")[0].replace(/\s*\([A-Z0-9]{2,6}\)\s*$/, "").trim();
+    const sentence = (s.body.match(new RegExp(`[^.]*${SENS_CYBER.source}[^.]*\\.`, "i"))?.[0] ?? s.body).trim().slice(0, 280);
+    items.push({ id: "news-" + (await sha1(url)).slice(0, 10), title: s.head, summary: sentence, outlet: "JSE SENS", url, published: new Date(s.at).toISOString(), sa_confidence: "certain", sa: true, official: true, topic: topicOf(`${s.head} ${sentence}`), text: `${company} ${s.body}`.toLowerCase(), primary: true });
+  }
+  return { items, seen, read: todo.length, listed: fresh.length };
+}
+
+// The Information Regulator posts its media statements (security compromises, enforcement notices, fines)
+// as PDFs on one page; its RSS feed has not carried one since 2025.
+async function regulator(now: Date): Promise<Item[]> {
+  const html = await get("https://inforegulator.org.za/media-statements/");
+  const out: Item[] = [];
+  const M = "january february march april may june july august september october november december".split(" ");
+  for (const m of html.matchAll(/<a[^>]+href="(https:\/\/inforegulator\.org\.za\/wp-content\/uploads\/[^"]+\.pdf)"[^>]*>([\s\S]*?)<\/a>\.?\s*(\d{1,2}) ([A-Za-z]+) (\d{4})/g)) {
+    const title = text(m[2]).replace(/\.$/, "");
+    const mo = M.indexOf(m[4].toLowerCase());
+    if (!title || mo < 0) continue;
+    const when = new Date(Date.UTC(+m[5], mo, +m[3], 10));
+    if ((+now - +when) / 3600e3 > 24 * 45 || !/\b(breach\w*|compromis\w*|enforcement|fine[sd]?|penalt\w*|infringement|contravention\w*|security|hack\w*|leak\w*|ransomware)\b/i.test(title)) continue;
+    out.push({ id: "news-" + (await sha1(m[1])).slice(0, 10), title, summary: "", outlet: "Information Regulator", url: m[1], published: when.toISOString(), sa_confidence: "certain", sa: true, official: true, topic: topicOf(title), primary: true });
+  }
+  return out;
+}
+
 async function sanren(now: Date): Promise<Item[]> {
   const html = await get("https://csirt.sanren.ac.za/announcements/advisories/");
   const out: Item[] = [];
@@ -188,7 +243,7 @@ async function sanren(now: Date): Promise<Item[]> {
 // ---------- breaches.py ----------
 const BREACH = /\b(hackers? (?:steal|stole|force|hit|breach|target)\w*|steal(?:s|ing)?|stole|data breach|breach(?:ed|es)?|data leak|leak(?:ed|s)?|ransomware|cyber ?-?attack(?:s|ed)?|hacked|compromised|exposed (?:data|records|customer)|stolen data|extortion|cyber incident|security incident|breached accounts|systems? (?:down|offline))\b/i;
 const NOT_INCIDENT = /\b(how to|tips|what is|explained|webinar|podcast|breach of contract|opinion|guide to|lessons from|sponsored|partner content|is your|denies|denied|warn(?:s|ed)? (?:of|about|against)|meet the|weakness(?:es)?|red light|breaches (?:top|accelerate|surge|rise)|as breaches|roundup|underscores|limits of|hacked to death|hack(?:ed|ing)? (?:him|her|them) to death)\b|\?/i;
-const OFFICIAL = new Set(["Information Regulator", "SABRIC", "SANReN CSIRT", "SA Government"]);
+const OFFICIAL = new Set(["JSE SENS", "Information Regulator", "SABRIC", "SANReN CSIRT", "SA Government"]);
 const STOP = new Set(`id one your major top worst biggest largest cyberattacks a an the and or of in on at to for from with by after as into over amid via new news south africa african sa global world report reports reported says said confirms confirmed hit hits hackers hacker breach breaches data leak leaks ransomware attack attacks cyber cyberattack incident security millions million thousands customers users accounts records exposed stolen alleged probe police government department minister city hospital bank banks company group firm us uk eu china russia north korea iran chinese russian microsoft windows google apple linux android ios chrome monday tuesday wednesday thursday friday saturday sunday january february march april may june july august september october november december top big major largest biggest`.split(/\s+/));
 const LEAK = /\b(data breach|breach(?:ed|es)?|data leak|leak(?:ed|s)?|ransomware|stolen data|exposed (?:data|records|customer)|extortion|breached accounts|customer data|personal (?:data|information))\b/i;
 const VULN_ONLY = /\b(exploit\w*|vulnerab\w*|flaw|cve-\d+|patch\w*|zero[- ]day|worm|botnet|malware campaign)\b/i;
@@ -318,16 +373,34 @@ async function saSearch(now: Date): Promise<Item[]> {
   return out;
 }
 
+const and = (xs: string[]) => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
+/** How a case is sourced (Ike, 30 Dec): the organisation's own disclosure first, the news as the second source. */
+export function corroborationOf(members: { outlet: string; url: string; published: string }[], org: string | null) {
+  const byTime = [...members].sort((a, b) => a.published.localeCompare(b.published));
+  const prim = byTime.find((m) => OFFICIAL.has(m.outlet));
+  const news = [...new Set(byTime.filter((m) => !OFFICIAL.has(m.outlet)).map((m) => m.outlet))];
+  if (prim) {
+    const who = prim.outlet === "JSE SENS" ? `Disclosed by ${org ?? "the company"} on JSE SENS` : prim.outlet === "Information Regulator" ? "Announced by the Information Regulator" : `Announced by ${prim.outlet}`;
+    return { primary: { source: prim.outlet, url: prim.url, at: prim.published }, confirmed_by: news, line: news.length ? `${who}, confirmed by ${and(news.slice(0, 3))}${news.length > 3 ? ` and ${news.length - 3} more` : ""}.` : `${who}. No news outlet has confirmed it yet.` };
+  }
+  const [first, ...rest] = news;
+  return { primary: null, confirmed_by: rest, line: rest.length ? `Reported by ${first}, confirmed by ${and(rest.slice(0, 3))}${rest.length > 3 ? ` and ${rest.length - 3} more` : ""}.` : `Reported by ${first} only. Waiting for a second source.` };
+}
+
 export async function breachFindings(items: Item[]) {
-  const groups: { key: string | null; toks: Set<string>; members: Item[] }[] = [];
+  const groups: { key: string | null; toks: Set<string>; members: Item[]; text: string }[] = [];
   for (const n of [...items].filter(isIncident).sort((a, b) => a.published.localeCompare(b.published))) {
-    const org = orgOf(n.title), key = org ? org.toLowerCase() : null, toks = tokens(n.title);
+    // A SENS announcement names its listed company ("Purple Group") while the news names the brand
+    // ("EasyEquities"): a report joins a disclosure whose own text names the same organisation.
+    const org = n.primary && n.outlet === "JSE SENS" ? n.title.split(":")[0].replace(/\s*\([A-Z0-9]{2,6}\)\s*$/, "").replace(/\s+(?:Limited|Ltd|Holdings|Group Limited)$/i, "").trim() || orgOf(n.title) : orgOf(n.title);
+    const key = org ? org.toLowerCase() : null, toks = tokens(n.title);
     const g = groups.find((g) => {
       const same = key && g.key && (key === g.key || key.includes(g.key) || g.key.includes(key));
+      const named = (key && key.length > 3 && g.text.includes(key)) || (g.key && g.key.length > 3 && (n.text ?? "").includes(g.key));
       const inter = [...toks].filter((t) => g.toks.has(t)).length, uni = new Set([...toks, ...g.toks]).size;
-      return same || inter / Math.max(1, uni) >= 0.5;
+      return same || named || inter / Math.max(1, uni) >= 0.5;
     });
-    if (g) { g.members.push(n); toks.forEach((t) => g.toks.add(t)); } else groups.push({ key, toks, members: [n] });
+    if (g) { g.members.push(n); toks.forEach((t) => g.toks.add(t)); if (n.text) g.text += " " + n.text; } else groups.push({ key, toks, members: [n], text: n.text ?? "" });
   }
   const out = [];
   for (const { members } of groups) {
@@ -355,6 +428,7 @@ export async function breachFindings(items: Item[]) {
     const first = members.map((m) => m.published).sort()[0];
     const single = n === 1 && !official;
     const others = outlets.filter((o) => o !== lead.outlet);
+    const corroboration = corroborationOf(members, org);
     out.push({
       id, kind: "breach", lane, category: lane ? "Fraud and corruption" : "Data breach", technique: null, title: lead.title, organisation: org,
       severity: lane ? "medium" : severity, score, metric: n,
@@ -363,7 +437,8 @@ export async function breachFindings(items: Item[]) {
       precision: "none", observed_at: first, first_seen: first, new: false,
       detail: `${lead.outlet} reports: ${lead.summary || lead.title}` + (others.length ? ` Also reported by ${others.join(", ")}.` : ""),
       summary: lead.summary, source_name: lead.outlet, source_url: lead.url, single_source: single,
-      evidence: official ? "Official notice" : "News report",
+      evidence: official ? (members.some((m) => m.outlet === "JSE SENS") ? "Company disclosure on JSE SENS" : "Official notice") : "News report",
+      corroboration,
       // Mandla's three checks on a breach: the source link is https, two outlets or an official notice
       // confirm it, and an organisation is named only when the headline names one.
       checks: ((list: boolean[]) => ({ by: "Mandla", verdict: list.every(Boolean) ? "pass" : "capped", passed: list.filter(Boolean).length, total: list.length, sources: outlets }))([
@@ -423,7 +498,8 @@ function finishCase(c: Case, e: any) {
   c.history = c.history.slice(-8); c.thread = (c.thread ?? []).slice(-12);
   const agents = c.history.map((h: any) => h.agent);
   c.handoffs = agents.filter((a: string, i: number) => i && a !== agents[i - 1]).length;
-  if (e) c.verdict = { call: e.single_source ? "Reported breach, one source so far" : "Reported breach, confirmed by more than one source", confidence: e.single_source ? 0.6 : 0.8, factors: [`Reported by ${e.metric} outlet${e.metric === 1 ? "" : "s"}: ${e.outlets.join(", ")}`], evidence: e.reports.map((r: any) => ({ label: r.outlet, url: r.url })), findings: [], steps: c.history, action: e.analysis.action };
+  if (e?.corroboration) c.corroboration = e.corroboration;
+  if (e) c.verdict = { call: e.corroboration?.primary ? (e.corroboration.confirmed_by.length ? "Disclosed by the organisation, confirmed by the news" : "Disclosed by the organisation, no news confirmation yet") : e.single_source ? "Reported breach, one source so far" : "Reported breach, confirmed by more than one source", confidence: e.single_source ? 0.6 : 0.8, factors: [`Reported by ${e.metric} outlet${e.metric === 1 ? "" : "s"}: ${e.outlets.join(", ")}`], evidence: e.reports.map((r: any) => ({ label: r.outlet, url: r.url })), findings: [], steps: c.history, action: e.analysis.action };
 }
 
 /** A headline reduced to its words, so the same story from two outlets matches. */
@@ -598,7 +674,7 @@ function lindela(prev: any, status: any[], news: any, now: Date, attackAt: strin
   }) }));
   // Sources added since the last Python run go in their group.
   const WORLD = "Foreign outlets, South African stories only";
-  const place: Record<string, string> = { "DataBreaches.net": WORLD, "The Record": WORLD };
+  const place: Record<string, string> = { "DataBreaches.net": WORLD, "The Record": WORLD, "JSE SENS": "South African official", "Information Regulator statements": "South African official" };
   for (const n of ["Daily Maverick", "Moneyweb", "TimesLIVE", "IOL", "The Citizen", "eNCA", "EWN", "SABC News", ...FEEDS.filter((f) => f[2] === "local").map((f) => f[0])]) place[n] = "South African news";
   // Feeds dropped as not South African leave the health board too.
   for (const n of DROPPED) delete state[n];
@@ -672,12 +748,18 @@ async function main(req: Request): Promise<Response> {
   catch (e) { status.push({ outlet: "South African news search", ok: false, error: why(e) }); }
   try { const s = await sanren(now); pool = pool.concat(s); status.push({ outlet: "SANReN CSIRT", ok: true, items: s.length }); }
   catch (e) { status.push({ outlet: "SANReN CSIRT", ok: false, error: why(e) }); }
+  const primPrev = await readFile("primary_seen.json");
+  let primSeen: Record<string, any> | null = null;
+  try { const r = await sens(now, primPrev?.sens ?? {}); primSeen = r.seen; pool = pool.concat(r.items); status.push({ outlet: "JSE SENS", ok: true, items: r.items.length, read: r.read, listed: r.listed }); }
+  catch (e) { status.push({ outlet: "JSE SENS", ok: false, error: why(e) }); }
+  try { const r = await regulator(now); pool = pool.concat(r); status.push({ outlet: "Information Regulator statements", ok: true, items: r.length }); }
+  catch (e) { status.push({ outlet: "Information Regulator statements", ok: false, error: why(e) }); }
 
   const seen = new Set<string>();
   const uniq = pool.sort((a, b) => b.published.localeCompare(a.published)).filter((x) => { const k = x.title.toLowerCase().replace(/\W+/g, " ").trim(); if (seen.has(k)) return false; seen.add(k); return true; });
   const za = uniq.filter((x) => x.sa), world = uniq.filter((x) => !x.sa);
   // South Africa first (Ike, 29 Dec): the headlines are South African stories only.
-  const news = { fetched_at: at, items: za.slice(0, MAX_ITEMS), world_left_out: world.length, feeds: status, runner: "Supabase Edge Function" };
+  const news = { fetched_at: at, items: za.slice(0, MAX_ITEMS).map(({ text: _t, ...rest }) => rest), world_left_out: world.length, feeds: status, runner: "Supabase Edge Function" };
 
   const [events, soc, sources, latest, dec, prevInc, prevClosed, help] = await Promise.all([readFile("events.json"), readFile("soc.json"), readFile("sources.json"), readFile("latest.json"), decisions(), readFile("incidents.json"), readFile("closed_cases.json"), readFile("helpdesk.json")]);
   // Running incidents: Lerato adds every new report on each open one, and opens one when two outlets
@@ -696,6 +778,31 @@ async function main(req: Request): Promise<Response> {
   const s0 = soc ?? { cases: [], seq: {}, approvals: [], counts: {} };
   const { cases, seq, tally } = breachCases(s0.cases ?? [], s0.seq ?? {}, found, dec, now);
   cleanCases(cases);
+  // An open South African case stays on the map and the City view until it closes, even after its
+  // story drops out of the 72 hour news window (Ike, 30 Dec: the City view had few alerts once the
+  // desk went South Africa only). The event is rebuilt from the case's own record and sources.
+  {
+    const have = new Set((ev.events ?? []).map((e: any) => e.id));
+    for (const c of cases as Case[]) {
+      const id = c.event_id ?? "";
+      if (c.state === "Closed" || !id.startsWith("breach-") || have.has(id) || !c.title) continue;
+      const evd = (c.verdict?.evidence ?? []).filter((x: any) => typeof x?.url === "string" && x.url.startsWith("https://"));
+      if (!evd.length) continue;
+      const outlets = [...new Set(evd.map((x: any) => String(x.label)))];
+      ev.events.push({
+        id, kind: "breach", lane: c.lane, category: c.lane ? "Fraud and corruption" : "Data breach", technique: null, title: c.title, organisation: orgOf(c.title),
+        severity: c.severity, score: c.score ?? 70, metric: outlets.length, outlets, reports: evd.slice(0, 8).map((x: any) => ({ outlet: x.label, title: c.title, url: x.url, published: c.opened_at })),
+        accounts: null, country: "South Africa", iso2: "ZA", region: null, global: true, lat: null, lng: null, precision: "none",
+        observed_at: c.first_opened ?? c.opened_at, first_seen: c.first_opened ?? c.opened_at, new: false,
+        detail: `${outlets[0]} reports: ${c.title}` + (outlets.length > 1 ? ` Also reported by ${outlets.slice(1).join(", ")}.` : ""),
+        summary: "", source_name: outlets[0], source_url: evd[0].url, single_source: outlets.length === 1, evidence: "News report",
+        corroboration: c.corroboration, carried: true,
+        checks: { by: "Mandla", verdict: outlets.length > 1 ? "pass" : "capped", passed: outlets.length > 1 ? 3 : 2, total: 3, sources: outlets },
+        analysis: { confidence: outlets.length > 1 ? "high" : "medium", signals: [{ agent: "Lerato", finding: `Open case ${c.id}, reported by ${outlets.join(", ")}.` }], action: c.verdict?.action ?? "" },
+      });
+      have.add(id);
+    }
+  }
   // Blocklist and scanning items stay at or under a third of the findings (Ike's rule).
   ev.events = capNoise(ev.events, [...(ev.headline ?? []), ...cases.filter((c: Case) => c.state !== "Closed").map((c: Case) => c.event_id)]);
   const approvals = [...(s0.approvals ?? []).filter((a: any) => !cases.some((c: Case) => c.id === a.case && (c.event_id ?? "").startsWith("breach-"))),
@@ -713,6 +820,7 @@ async function main(req: Request): Promise<Response> {
   const src = sizaHandoff(healthCases(lindela(prevSources, status, news, now, latest?.generated_at ?? null), consistency, now), help, now);
   const files: Record<string, any> = { "news.json": news, "events.json": ev, "soc.json": socOut, "incidents.json": { generated_at: at, by: "Lerato", rule: "Pinned while reports keep coming; closes after 14 days with no new report.", incidents: inc.incidents }, "scoreboard.json": sb };
   if (src.groups.length) files["sources.json"] = src;
+  if (primSeen) files["primary_seen.json"] = { generated_at: at, sens: primSeen };
   // Every closed case is kept for good in the archive, before the desk drops it after 24 hours.
   files["closed_cases.json"] = archiveClosed(prevClosed, cases, at);
   await writeFiles(files, at);

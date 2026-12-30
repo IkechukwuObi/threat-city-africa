@@ -266,6 +266,8 @@ export interface SocCase {
   stage?: number;
   handoffs?: number;
   verdict?: Verdict;
+  /** How the case is sourced: the organisation's own disclosure first, the news as a second source. */
+  corroboration?: { primary: { source: string; url: string; at: string } | null; confirmed_by: string[]; line: string };
   /** The queue as a SOC runs it: tier, standard state, SLA clock and ATT&CK mapping. */
   tier?: 'L1' | 'L2' | 'L3' | null;
   queue_state?: 'New' | 'Triaged' | 'Investigating' | 'Escalated' | 'Closed';

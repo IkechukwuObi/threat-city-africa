@@ -1911,3 +1911,9 @@ body:has(.city .city-ticker) .tb-home { bottom: 58px; left: auto; right: 80px; }
 .tb-home.active, .tb-home.open { opacity: .9; }
 /* The last lines of the desk (the DB-IP credit) can scroll clear of Themba's home and Thandi. */
 .socdesk { padding-bottom: 72px; }
+
+/* How a case is sourced: the organisation's own disclosure, confirmed by the news (30 Dec). */
+.cf-corro{margin:8px 0 4px;font-size:13px;line-height:1.4;color:var(--text-2,#e8d9c6);overflow-wrap:anywhere}
+.cf-corro a{color:inherit;text-decoration:underline;text-underline-offset:2px}
+.cf-corro-k{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:1px 7px;border-radius:999px;background:rgba(255,255,255,.08);margin-right:4px}
+.cf-corro.primary .cf-corro-k{background:#2f6b4a;color:#eafff2}

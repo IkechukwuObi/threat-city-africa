@@ -331,6 +331,16 @@ function CaseFile({ kase, today }: { kase: SocCase; today: string }) {
           </span>
         )}
       </div>
+      {kase.corroboration?.line && (
+        <p className={`cf-corro ${kase.corroboration.primary ? "primary" : ""}`}>
+          <span className="cf-corro-k">{kase.corroboration.primary ? "Primary source" : "Sources"}</span>{" "}
+          {kase.corroboration.primary?.url ? (
+            <a href={kase.corroboration.primary.url} target="_blank" rel="noopener noreferrer">{kase.corroboration.line}</a>
+          ) : (
+            kase.corroboration.line
+          )}
+        </p>
+      )}
       <ol className="cf-stages" aria-label="Case stage" key={kase.id}>
         {STAGES.map((n, i) => (
           <li
