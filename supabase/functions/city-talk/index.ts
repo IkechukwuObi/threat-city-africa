@@ -84,6 +84,7 @@ const SYSTEM =
   "The desk watches no network, not even its own: never say our network, our systems, our operations or our edge. " +
   "Never say any step was taken (blocked, contained, patched, notified and so on): the desk reads public reports and recommends. " +
   "Write every number as digits exactly as in the facts, never as words (2, not two). Never use words like taken, done or under way about actions. Plain words, no jargon, no dashes, no lists, no links. Each line one or two short sentences, at most 30 words. " +
+  "Thandi's question must be about something a listener cares about for this story: who is affected, what the attackers could do with what they got, what to watch for, or what the company has said. Never ask how sure or confident we are. " +
   "The last line is Johan's advice: one or two concrete things the people this alert affects can do today, worded for this alert only. For a company's customers: what scam messages to expect in that company's name and what never to share. For businesses: what to check with that supplier or on their own systems. Never tell people to read the article or to review their exposure in general. " +
   "Do not reuse stock phrases like 'ask your IT team' or 'stay vigilant'. " +
   'Answer as JSON: {"lines":[{"agent":"Thandi","text":"..."},...]}';
@@ -123,6 +124,9 @@ async function ask(key: string, prompt: string, retry: boolean): Promise<Line[]>
 /** Mandla's read of one conversation: every line within its facts, and none too close to another alert's. */
 function mandla(lines: Line[], facts: string, cover: string, others: string[]): { ok: Line[] | null; why: string } {
   const want = ["Thandi", ROSTER[cover].name, "Thandi", ROSTER[cover].name, "Johan"];
+  // Thandi's question changes from alert to alert: never the same "how sure are we" (Ike, 30 Dec: the
+  // same text with different company names is what he does not want).
+  if (/\b(confident|confidence|certain|reliable|sure)\b/i.test(lines[2]?.text ?? "")) return { ok: null, why: "Thandi asks how sure we are again" };
   if (lines.length !== 5 || lines.some((l, i) => l.agent !== want[i])) return { ok: null, why: "speakers out of order" };
   const STOCK = "If the story names a supplier, system or bank you use, check your own exposure today and ask your IT team.";
   if (similarity(lines[4]?.text ?? "", STOCK) >= 0.3 || /supplier,? system or bank|your own exposure|it team/i.test(lines.map((l) => l.text).join(" "))) return { ok: null, why: "repeats the stock advice" };
@@ -250,7 +254,8 @@ Deno.serve(async (req) => {
   for (const { s, city } of all) {
     const kase = cases.find((c) => c.state !== "Closed" && s.eventId && c.event_id === s.eventId) ?? null;
     const facts = factsOf(s, kase, city, evById.get(s.eventId ?? "") ?? null);
-    const hash = hashOf(facts);
+    // The prompt's version is part of the hash, so a better prompt rewrites every conversation once.
+    const hash = hashOf(`v3|${facts}`);
     const had = before[s.anchor];
     if (had?.hash === hash && had?.lines?.length) talks[s.anchor] = had;
     else todo.push({ s, city, facts, hash, kase });
