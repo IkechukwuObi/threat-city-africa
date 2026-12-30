@@ -1,0 +1,160 @@
+// City view conversations (Ike, 30 Dec: "the what to do ... is always the same statements ... the
+// guy that comes after Thandi ... it's the same text, just different company names ... I want it to
+// be a conversation ... that's the reason why we're using these Groq bots").
+// For each City view alert, Groq writes a short exchange between Thandi and the agent who covers that
+// kind of alert, then Johan's advice for that alert's own audience, from that alert's facts only.
+// Mandla's fact check (agent-supervisor/caseNotes.ts) reads every line before it is kept, and a line
+// too close to one written for another alert is sent back. This first version answers with the lines
+// and writes nothing, so Ike can hear samples before the site uses them.
+import { CITIES, cityAlerts, type Shot } from "../voice-render/city.ts";
+import { rankHeadlines } from "../voice-render/headlines.ts";
+import { check, similarity, tidy, MODEL, ROSTER } from "../agent-supervisor/caseNotes.ts";
+
+const URL_ = Deno.env.get("SUPABASE_URL")!;
+const KEY = (() => {
+  try {
+    const k = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") ?? "{}");
+    if (k.default) return k.default as string;
+  } catch { /* fall through */ }
+  return Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+})();
+const H: Record<string, string> = KEY.startsWith("sb_") ? { apikey: KEY } : { apikey: KEY, Authorization: `Bearer ${KEY}` };
+const UA = "threat-city-pipeline/0.1 (portfolio research project)";
+const TOO_CLOSE = 0.45;
+
+async function keyOk(req: Request) {
+  const given = req.headers.get("x-desk-key");
+  if (!given) return false;
+  const r = await fetch(`${URL_}/rest/v1/desk_runner?select=key&id=eq.1`, { headers: H });
+  return r.ok && (await r.json())[0]?.key === given;
+}
+async function readFile(name: string) {
+  const r = await fetch(`${URL_}/rest/v1/site_files?select=body&name=eq.${name}`, { headers: H });
+  const rows = r.ok ? await r.json() : [];
+  return rows[0]?.body ?? null;
+}
+
+type Any = Record<string, any>;
+type Line = { agent: string; text: string };
+
+/** Who covers an alert besides Thandi: breach and scam news is Lerato's, attack data is Craig's. */
+function coverOf(s: Shot): string {
+  return /blocklist|scann|password guess|brute|listed address/i.test(`${s.technique} ${s.anchor}`) ? "seismograph" : "lookout";
+}
+
+/** Everything the lines may say about one alert, and nothing else. */
+function factsOf(s: Shot, kase: Any | null, city: string): string {
+  const f = [
+    `City: ${city}.`,
+    `What happened: ${s.anchor}`,
+    `Why it matters: ${s.why}`,
+    `Kind: ${s.technique}. Confidence: ${s.confidence}.`,
+    s.severity ? `Severity: ${s.severity}.` : "",
+    s.source ? `Source: ${s.source.label}.` : "",
+    `Recommended action: ${s.action}`,
+  ];
+  if (kase) {
+    f.push(`Case ${kase.id}, stage ${kase.state}${kase.score ? `, scored ${kase.score}` : ""}.`);
+    if (kase.corroboration?.line) f.push(`Sources: ${kase.corroboration.line}`);
+    if (kase.business) f.push(`For the business: ${kase.business}`);
+    if (kase.recommended_action) f.push(`Case advice: ${kase.recommended_action}`);
+  }
+  return f.filter(Boolean).join("\n");
+}
+
+const SYSTEM =
+  "You write a short spoken conversation for the City view of Threat City Africa, a live South African cyber news desk run by AI agents. " +
+  "Ordinary people, small business owners and IT staff listen on their phones. It must sound like colleagues talking on a newsroom floor: natural, warm, a little personality, never a script read with names swapped. " +
+  "Use ONLY the facts given for this alert. Never add a number, name, organisation, cause, motive, date, trend or attribution that is not in the facts. Never say who is behind an attack. " +
+  "Never say any step was taken (blocked, contained, patched, notified and so on): the desk reads public reports and recommends. " +
+  "Write numbers as digits exactly as in the facts. Plain words, no jargon, no dashes, no lists, no links. Each line one or two short sentences, at most 30 words. " +
+  "The last line is Johan's advice: specific to who this alert affects (customers of that company, staff of that sector, people in that city), something they can do today, worded for this alert only. " +
+  "Do not reuse stock phrases like 'ask your IT team' or 'stay vigilant'. " +
+  'Answer as JSON: {"lines":[{"agent":"Thandi","text":"..."},...]}';
+
+function promptFor(facts: string, cover: string, avoid: string[], fix?: string): string {
+  const r = ROSTER[cover];
+  return [
+    `Speakers, in this order: Thandi (SOC Lead, ${ROSTER.anchor.manner}) opens with what happened; ${r.name} (${r.role}, ${r.manner}) answers with what is known and how sure; Thandi asks one short natural question; ${r.name} answers it; Johan (Containment, ${ROSTER.marshal.manner}) closes with the advice.`,
+    `Facts for this alert:\n${facts}`,
+    avoid.length ? `Lines already written for other alerts. Do not sound like these:\n${avoid.slice(-12).map((a) => `- ${a}`).join("\n")}` : "",
+    fix ? `Your last try was refused: ${fix}. Write it again within the facts.` : "",
+  ].filter(Boolean).join("\n\n");
+}
+
+async function ask(key: string, prompt: string, retry: boolean): Promise<Line[]> {
+  for (let n = 0; n < 3; n++) {
+    const r = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", "User-Agent": UA },
+      body: JSON.stringify({ model: MODEL, temperature: retry ? 1 : 0.9, max_completion_tokens: 3000, reasoning_effort: "low", include_reasoning: false, response_format: { type: "json_object" }, messages: [{ role: "system", content: SYSTEM }, { role: "user", content: prompt }] }),
+      signal: AbortSignal.timeout(45000),
+    });
+    if (r.status === 429 && n < 2) { await new Promise((ok) => setTimeout(ok, 4000)); continue; }
+    if (!r.ok) throw new Error(`Groq ${r.status}`);
+    const j = await r.json();
+    const out = JSON.parse(String(j?.choices?.[0]?.message?.content ?? "{}"));
+    return (out.lines ?? []).filter((l: Any) => typeof l?.agent === "string" && typeof l?.text === "string");
+  }
+  throw new Error("Groq rate limited");
+}
+
+/** Mandla's read of one conversation: every line within its facts, and none too close to another alert's. */
+function mandla(lines: Line[], facts: string, cover: string, others: string[]): { ok: Line[] | null; why: string } {
+  const want = ["Thandi", ROSTER[cover].name, "Thandi", ROSTER[cover].name, "Johan"];
+  if (lines.length !== 5 || lines.some((l, i) => l.agent !== want[i])) return { ok: null, why: "speakers out of order" };
+  const kept: Line[] = [];
+  for (const l of lines) {
+    const c = check(l.text, facts, 220);
+    if (!c.text) return { ok: null, why: `${l.agent}: ${c.why}` };
+    const near = others.find((o) => similarity(c.text!, o) >= TOO_CLOSE);
+    if (near) return { ok: null, why: `${l.agent}'s line is too close to another alert's: "${near.slice(0, 60)}"` };
+    kept.push({ agent: l.agent, text: tidy(c.text) });
+  }
+  return { ok: kept, why: "ok" };
+}
+
+Deno.serve(async (req) => {
+  if (!(await keyOk(req))) return new Response("forbidden", { status: 403 });
+  const key = Deno.env.get("GROQ_API_KEY");
+  if (!key) return Response.json({ error: "GROQ_API_KEY is not set" });
+  const body = await req.json().catch(() => ({}));
+  const limit = Math.min(Number(body?.limit) || 3, 6);
+  const [latest, events, news, soc] = await Promise.all([readFile("latest.json"), readFile("events.json"), readFile("news.json"), readFile("soc.json")]);
+  const arcs = latest?.arcs ?? [];
+  const evs = events?.events ?? [];
+  const techniques = Object.fromEntries((latest?.categories ?? []).map((c: Any) => [c.category, c.technique]));
+  const heads = rankHeadlines(news?.items ?? [], evs);
+  const cases: Any[] = soc?.cases ?? [];
+  const picked: { s: Shot; city: string }[] = [];
+  const seen = new Set<string>();
+  for (const city of CITIES)
+    for (const s of cityAlerts(city, arcs, evs, techniques, heads)) {
+      if (seen.has(s.anchor)) continue;
+      seen.add(s.anchor);
+      picked.push({ s, city: city.name });
+    }
+  // Different kinds first, so the sample shows the range: a breach, a scam warning, attack data.
+  picked.sort((a, b) => (coverOf(a.s) === coverOf(b.s) ? 0 : coverOf(a.s) === "lookout" ? -1 : 1));
+  const chosen = [...picked.filter((p) => coverOf(p.s) === "lookout").slice(0, limit - 1), ...picked.filter((p) => coverOf(p.s) !== "lookout").slice(0, 1)].slice(0, limit);
+  const others: string[] = [];
+  const talks: Any[] = [];
+  for (const { s, city } of chosen) {
+    const kase = cases.find((c) => c.state !== "Closed" && s.eventId && (c.event_id === s.eventId || c.finding_id === s.eventId)) ?? null;
+    const facts = factsOf(s, kase, city);
+    const cover = coverOf(s);
+    let why = "";
+    let lines: Line[] | null = null;
+    for (let t = 0; t < 3 && !lines; t++) {
+      try {
+        const got = await ask(key, promptFor(facts, cover, others, why || undefined), t > 0);
+        const m = mandla(got, facts, cover, others);
+        lines = m.ok;
+        why = m.why;
+      } catch (e) { why = String(e).slice(0, 120); }
+    }
+    if (lines) others.push(...lines.map((l) => l.text));
+    talks.push({ alert: s.anchor, city, case: kase?.id ?? null, cover: ROSTER[cover].name, lines, refused: lines ? null : why });
+  }
+  return Response.json({ model: MODEL, at: new Date().toISOString(), talks });
+});
