@@ -43,7 +43,7 @@ function coverOf(s: Shot): string {
 }
 
 /** Everything the lines may say about one alert, and nothing else. */
-function factsOf(s: Shot, kase: Any | null, city: string): string {
+function factsOf(s: Shot, kase: Any | null, city: string, ev: Any | null): string {
   const f = [
     `City: ${city}.`,
     `What happened: ${s.anchor}`,
@@ -53,6 +53,12 @@ function factsOf(s: Shot, kase: Any | null, city: string): string {
     s.source ? `Source: ${s.source.label}.` : "",
     `Recommended action: ${s.action}`,
   ];
+  if (ev) {
+    if (ev.organisation) f.push(`Organisation: ${ev.organisation}.`);
+    if (ev.summary) f.push(`Summary: ${String(ev.summary).slice(0, 400)}`);
+    const outs = (ev.outlets ?? []).map((o: Any) => (typeof o === "string" ? o : o?.name)).filter(Boolean);
+    if (outs.length) f.push(`Reported by: ${outs.slice(0, 4).join(", ")}.`);
+  }
   if (kase) {
     f.push(`Case ${kase.id}, stage ${kase.state}${kase.score ? `, scored ${kase.score}` : ""}.`);
     if (kase.corroboration?.line) f.push(`Sources: ${kase.corroboration.line}`);
@@ -67,7 +73,7 @@ const SYSTEM =
   "Ordinary people, small business owners and IT staff listen on their phones. It must sound like colleagues talking on a newsroom floor: natural, warm, a little personality, never a script read with names swapped. " +
   "Use ONLY the facts given for this alert. Never add a number, name, organisation, cause, motive, date, trend or attribution that is not in the facts. Never say who is behind an attack. " +
   "Never say any step was taken (blocked, contained, patched, notified and so on): the desk reads public reports and recommends. " +
-  "Write numbers as digits exactly as in the facts. Plain words, no jargon, no dashes, no lists, no links. Each line one or two short sentences, at most 30 words. " +
+  "Write every number as digits exactly as in the facts, never as words (2, not two). Never use words like taken, done or under way about actions. Plain words, no jargon, no dashes, no lists, no links. Each line one or two short sentences, at most 30 words. " +
   "The last line is Johan's advice: specific to who this alert affects (customers of that company, staff of that sector, people in that city), something they can do today, worded for this alert only. " +
   "Do not reuse stock phrases like 'ask your IT team' or 'stay vigilant'. " +
   'Answer as JSON: {"lines":[{"agent":"Thandi","text":"..."},...]}';
@@ -136,16 +142,19 @@ Deno.serve(async (req) => {
     }
   // Different kinds first, so the sample shows the range: a breach, a scam warning, attack data.
   picked.sort((a, b) => (coverOf(a.s) === coverOf(b.s) ? 0 : coverOf(a.s) === "lookout" ? -1 : 1));
-  const chosen = [...picked.filter((p) => coverOf(p.s) === "lookout").slice(0, limit - 1), ...picked.filter((p) => coverOf(p.s) !== "lookout").slice(0, 1)].slice(0, limit);
+  // A named company's breach first (richer facts make a real conversation), then attack data.
+  const evById = new Map<string, Any>((evs as Any[]).map((e) => [e.id, e]));
+  const named = picked.filter((p) => coverOf(p.s) === "lookout" && evById.get(p.s.eventId ?? "")?.organisation && !/information regulator/i.test(evById.get(p.s.eventId ?? "")?.organisation ?? ""));
+  const chosen = [...named.slice(0, limit - 1), ...picked.filter((p) => coverOf(p.s) !== "lookout").slice(0, 1)].slice(0, limit);
   const others: string[] = [];
   const talks: Any[] = [];
   for (const { s, city } of chosen) {
     const kase = cases.find((c) => c.state !== "Closed" && s.eventId && (c.event_id === s.eventId || c.finding_id === s.eventId)) ?? null;
-    const facts = factsOf(s, kase, city);
+    const facts = factsOf(s, kase, city, evById.get(s.eventId ?? "") ?? null);
     const cover = coverOf(s);
     let why = "";
     let lines: Line[] | null = null;
-    for (let t = 0; t < 3 && !lines; t++) {
+    for (let t = 0; t < 5 && !lines; t++) {
       try {
         const got = await ask(key, promptFor(facts, cover, others, why || undefined), t > 0);
         const m = mandla(got, facts, cover, others);
