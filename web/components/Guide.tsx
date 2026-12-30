@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { GUIDE, PAGES, TOUR_LINES, WELCOME, WELCOME_CLOSE } from "@/lib/guide";
 import { currentScreen } from "@/lib/screen";
-import { armSpeechUnlock, introStoryLine, isCaseReading, isSpeaking, loadClips, playableNow, preloadCues, speakLines, speechUnlocked, stopSpeaking, unlockSpeech } from "@/lib/voice";
+import { armSpeechUnlock, introStoryLine, isCaseReading, isSpeaking, lineBudgetMs, loadClips, playableNow, preloadCues, speakLines, speechUnlocked, stopSpeaking, unlockSpeech } from "@/lib/voice";
 import { loadTts } from "@/lib/tts";
 
 /**
@@ -199,6 +199,7 @@ export default function Guide() {
   const [about, setAbout] = useState<{ id: string; label: string } | null>(null);
   const litRef = useRef<Element | null>(null);
   const tourRef = useRef(false);
+  const step = useRef(-1);
   const speakingRef = useRef<string | null>(null);
   speakingRef.current = speaking;
   const heard = useRef<Record<string, number>>({});
@@ -475,6 +476,9 @@ export default function Guide() {
       // on to the end (Ike, 23 Dec: she stopped halfway).
       const cut = (e: Event) => {
         if ((e.target as Element | null)?.closest?.(".izwi, .izwi-mute")) return;
+        // On a phone a thumb lands on the page all the time while scrolling: only a tap on something
+        // that does a thing (a button, a link, a case) ends the tour there (Ike, 30 Dec).
+        if (e.type === "click" && window.matchMedia("(pointer: coarse)").matches && !(e.target as Element | null)?.closest?.("a, button, [role=button], input, select, textarea, summary")) return;
         if (e.type === "keydown" && (e as KeyboardEvent).key !== "Escape") return;
         if (!tourRef.current) return end();
         end();
@@ -493,6 +497,7 @@ export default function Guide() {
           // Finished: back to the top of the desk, where the visitor started, and her closing line.
           const top = document.querySelector(".socdesk");
           top?.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+          step.current = -1;
           speak("tour:end", tourLine("end")!, false, undefined, end);
           return;
         }
@@ -504,7 +509,15 @@ export default function Guide() {
         try { sessionStorage.setItem("tc-brief-said", JSON.stringify(said)); } catch { /* */ }
         window.setTimeout(() => {
           if (!tourRef.current) return end();
-          speak(`tour:${st.id}`, tourLine(st.id)!, false, st, () => window.setTimeout(() => next(i + 1), 350));
+          // The tour never waits on one line for ever: if a line's end never arrives (a phone that
+          // drops the clip's end, or a line still being made), she moves on (Ike, 30 Dec: it stopped
+          // after the health strip on his phone).
+          let moved = false;
+          const go = () => { if (moved) return; moved = true; window.clearTimeout(dog); window.setTimeout(() => next(i + 1), 350); };
+          const line = tourLine(st.id)!;
+          const dog = window.setTimeout(() => { if (tourRef.current && step.current === i) go(); }, lineBudgetMs(line) + 9000);
+          step.current = i;
+          speak(`tour:${st.id}`, line, false, st, go);
         }, reduce ? 150 : 700);
       };
       next(0);

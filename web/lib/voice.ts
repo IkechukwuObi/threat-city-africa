@@ -277,7 +277,9 @@ function speakOne(cue: Cue, mine: number, begin: () => void, onEnd: () => void) 
         // A line with no recorded clip waits for the voice model to finish loading on this device (a
         // phone can take a minute the first time), so the line is spoken late rather than skipped. A
         // 6 second wait (23 Dec) skipped every unrecorded line on phones, and cases went silent.
-        }, loading ? 90000 : 30000);
+        // On a phone the 90 MB model can take minutes to arrive, which left long silences in the tour,
+        // the welcome and the standup (Ike, 30 Dec). A phone waits a few seconds, then moves on.
+        }, loading ? (onPhone() ? 8000 : 90000) : onPhone() ? 12000 : 30000);
     // Show the caption while the line is made, if it is not ready at once.
     const early = window.setTimeout(() => mine === run && onStart(), premade[0] || isMade(parts[0], who) ? 1500 : 600);
     let k = 0;
@@ -348,13 +350,18 @@ function speakOne(cue: Cue, mine: number, begin: () => void, onEnd: () => void) 
 
 const NEVER_DEVICE_VOICE = true;
 /** The browser's own voice, for a device that cannot run the model. Switched off: see device(). */
+/** A phone or tablet: a touch screen with no fine pointer. */
+function onPhone(): boolean {
+  return typeof window !== 'undefined' && !!window.matchMedia && window.matchMedia('(pointer: coarse)').matches && !window.matchMedia('(any-pointer: fine)').matches;
+}
+
 function device(line: string, voice: Voice, mine: number, onStart: () => void, finish: () => void) {
   // Ike's rule: one voice everywhere. The phone's own voice sounds nothing like the recorded
   // Kokoro voices, so it is never used: a line with no clip and no model is skipped quietly,
   // after the time it would take to read it, so captions and the queue still move on.
   if (NEVER_DEVICE_VOICE || !speechSupported()) {
     onStart();
-    setTimeout(finish, Math.max(1800, line.split(/\s+/).length * 330));
+    setTimeout(finish, onPhone() ? 900 : Math.max(1800, line.split(/\s+/).length * 330));
     return;
   }
   ensureVoice();
