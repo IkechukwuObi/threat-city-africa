@@ -290,18 +290,27 @@ function orgOf(title: string): string | null {
   if (known) return known[1];
   if (title.includes(" - ") && title.trimEnd().endsWith("accounts")) return title.split(" - ")[0].trim() || null;
   const words = title.match(/[A-Za-z][\w&.'-]*/g) ?? [];
-  let run: string[] = [], best: string[] = [];
+  const runs: string[][] = [];
+  let run: string[] = [];
   for (const w of words) {
     const c = w.replace(/^[.'-]+|[.'-]+$/g, "");
     if ((c[0] === c[0]?.toUpperCase() && /[A-Z]/.test(c[0])) && !STOP.has(c.toLowerCase()) && c.length > 1 && !/^R\d/.test(c)) run.push(c);
-    else { if (run.length && !best.length) best = run; run = []; }
+    else { if (run.length) runs.push(run); run = []; }
   }
-  if (run.length && !best.length) best = run;
-  // "Major South African wealth manager": words that describe a company are not its name.
-  while (best.length && GENERIC.has(best[0].toLowerCase())) best.shift();
-  return best.length ? best.slice(0, 4).join(" ") : null;
+  if (run.length) runs.push(run);
+  // "Major South African wealth manager": words that describe a company are not its name, and an
+  // outlet that reports the story is not the company it is about (30 Dec: a case named MyBroadband).
+  for (const r of runs) {
+    const best = [...r];
+    while (best.length && GENERIC.has(best[0].toLowerCase())) best.shift();
+    if (best.length && !OUTLET_NAMES.has(best.join(" ").toLowerCase()) && !OUTLET_NAMES.has(best[0].toLowerCase())) return best.slice(0, 4).join(" ");
+  }
+  return null;
 }
-const GENERIC = new Set(["major", "south", "african", "africa", "sa", "large", "leading", "big", "local", "popular", "well-known", "top", "national", "global", "international", "another", "new", "sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "december", "january"]);
+const OUTLET_NAMES = new Set([...FEEDS.map((f) => f[0].toLowerCase()), "mybroadband", "news24", "businesstech", "techcentral", "itweb", "iol", "the citizen", "citizen", "moneyweb", "bizcommunity", "sabc", "sabc news", "eyewitness news", "ewn", "timeslive", "daily maverick", "scam alert", "alert"]);
+/** The key that matches one company however a headline writes it ("Pepkor" and "Pepkor Holdings"). */
+const orgKey = (o: unknown) => String(o ?? "").toLowerCase().replace(/[’']s$/, "").replace(/\b(holdings|group|limited|ltd|plc|inc|pty|sa|south africa)\b\.?/g, "").replace(/\s+/g, " ").trim();
+const GENERIC = new Set(["scam", "alert", "breaking", "update", "watch", "fraudsters", "scammers", "hackers", "criminals", "major", "south", "african", "africa", "sa", "large", "leading", "big", "local", "popular", "well-known", "top", "national", "global", "international", "another", "new", "sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "december", "january"]);
 /** The company a story is about: from its headline, else from its summary when the headline only
  * describes it (30 Dec: "Major South African wealth manager", named in the summary as Citadel). */
 const orgOfItem = (n: { title: string; summary?: string }) => orgOf(n.title) ?? orgOf(n.summary ?? "");
@@ -550,12 +559,12 @@ function breachCases(prev: Case[], seqIn: Record<string, number>, found: any[], 
   const byHead = new Map<string, Case>();
   const keep1 = (c: Case) => {
     byEvent.set(c.event_id, c);
-    if (c.organisation) byOrg.set(String(c.organisation).toLowerCase(), c);
+    if (c.organisation && !OUTLET_NAMES.has(String(c.organisation).toLowerCase()) && orgKey(c.organisation).length > 2) byOrg.set(orgKey(c.organisation), c);
     byHead.set(storyHead(c.title), c);
   };
   const byOpened = [...cases].sort((a, b) => String(a.opened_at).localeCompare(String(b.opened_at)));
   for (const c of byOpened) {
-    const had = byEvent.get(c.event_id) ?? (c.organisation ? byOrg.get(String(c.organisation).toLowerCase()) : undefined) ?? byHead.get(storyHead(c.title));
+    const had = byEvent.get(c.event_id) ?? (orgKey(c.organisation).length > 2 ? byOrg.get(orgKey(c.organisation)) : undefined) ?? byHead.get(storyHead(c.title));
     if (!had) { keep1(c); continue; }
     // A copy of a story that already has a case: its history joins the first case, and the copy
     // is merged away (closed and kept in the archive under the first case's story).
@@ -582,7 +591,7 @@ function breachCases(prev: Case[], seqIn: Record<string, number>, found: any[], 
     step(c, "Closed", "Zanele", "Closed: no South African link. Threat City covers South Africa, so this one leaves the public desk.", at);
     c.updated_at = at; tally.closed++;
   }
-  const findCase = (e: any) => byEvent.get(e.id) ?? (e.organisation ? byOrg.get(String(e.organisation).toLowerCase()) : undefined) ?? byHead.get(storyHead(e.title));
+  const findCase = (e: any) => byEvent.get(e.id) ?? (orgKey(e.organisation).length > 2 ? byOrg.get(orgKey(e.organisation)) : undefined) ?? byHead.get(storyHead(e.title));
   const live = new Map(found.map((e) => [e.id, e]));
   for (const e of found) {
     let c = findCase(e);
@@ -646,7 +655,7 @@ function breachCases(prev: Case[], seqIn: Record<string, number>, found: any[], 
       }
     }
     c.title = e.title; c.updated_at = at; c.metric = e.metric; c.score = Math.round(e.score); c.place = e.country ?? "Global";
-    if (e.organisation && !c.organisation) c.organisation = e.organisation;
+    if (e.organisation && (!c.organisation || OUTLET_NAMES.has(String(c.organisation).toLowerCase()))) c.organisation = e.organisation;
   }
   for (const c of cases) {
     if (live.has(c.event_id) || c.state === "Closed") continue;
