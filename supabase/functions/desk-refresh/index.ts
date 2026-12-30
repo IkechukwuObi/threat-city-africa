@@ -58,15 +58,32 @@ const FEEDS: Feed[] = [
   ["eNCA", ["https://news.google.com/rss/search?q=site:enca.com+(cyber+OR+cyberattack+OR+hacked+OR+hackers+OR+ransomware+OR+phishing+OR+%22data+breach%22)&hl=en-ZA&gl=ZA&ceid=ZA:en", "https://www.enca.com/rss.xml"], "local", true, 72],
   ["EWN", "https://news.google.com/rss/search?q=site:ewn.co.za+(cyber+OR+cyberattack+OR+hacked+OR+hackers+OR+ransomware+OR+phishing+OR+%22data+breach%22)&hl=en-ZA&gl=ZA&ceid=ZA:en", "local", true, 72],
   ["SABC News", "https://news.google.com/rss/search?q=site:sabcnews.com+(cyber+OR+cyberattack+OR+hacked+OR+hackers+OR+ransomware+OR+phishing+OR+%22data+breach%22)&hl=en-ZA&gl=ZA&ceid=ZA:en", "local", true, 72],
-  ["CISA advisories", "https://www.cisa.gov/cybersecurity-advisories/all.xml", "world", false, 72],
-  ["BleepingComputer", "https://www.bleepingcomputer.com/feed/", "world", false, 72],
-  ["The Hacker News", "https://feeds.feedburner.com/TheHackersNews", "world", false, 72],
+  // More South African outlets (Ike, 30 Dec: "I want all other things like TechCentral to be added there").
+  // Each feed was checked from this runner first. IT News Africa and Engineering News were left out:
+  // one answers with a bot check and the other has no feed. Daily Investor blocks the runner, so it comes through Google News.
+  ["Mail & Guardian", "https://mg.co.za/rss/", "local", true, 72],
+  ["Business Day", "https://www.businesslive.co.za/arc/outboundfeeds/rss/?outputType=xml", "local", true, 72],
+  ["Fin24", "https://www.news24.com/fin24/rss", "local", true, 72],
+  ["Brainstorm", "https://brainstorm.itweb.co.za/rss", "local", true, 72],
+  ["htxt.africa", "https://www.htxt.co.za/feed/", "local", true, 72],
+  ["Bizcommunity", "https://www.bizcommunity.com/rss/196/11.html", "local", true, 72],
+  ["TechFinancials", "https://techfinancials.co.za/feed/", "local", true, 72],
+  ["Gadget", "https://gadget.co.za/feed/", "local", true, 72],
+  ["Stuff", "https://www.stuff.co.za/feed/", "local", true, 72],
+  ["The South African", "https://www.thesouthafrican.com/feed/", "local", true, 72],
+  ["Daily Investor", "https://news.google.com/rss/search?q=site:dailyinvestor.com+(cyber+OR+cyberattack+OR+hacked+OR+hackers+OR+ransomware+OR+phishing+OR+%22data+breach%22)&hl=en-ZA&gl=ZA&ceid=ZA:en", "local", true, 72],
+  // Foreign outlets stay only where they report attacks on South African organisations, and only
+  // stories that name South Africa get through (Ike, 29 Dec: "It all relates back to SA").
+  // Dropped 30 Dec as not South African: CISA advisories, BleepingComputer, The Hacker News,
+  // SecurityWeek, BBC News technology and Have I Been Pwned.
   ["The Record", "https://therecord.media/feed", "world", false, 72],
-  ["SecurityWeek", "https://www.securityweek.com/feed/", "world", false, 72],
-  ["BBC News", "https://feeds.bbci.co.uk/news/technology/rss.xml", "world", true, 72],
   ["DataBreaches.net", "https://databreaches.net/feed/", "world", false, 72],
-  ["Have I Been Pwned", "https://feeds.feedburner.com/HaveIBeenPwnedLatestBreaches", "world", false, 24 * 14],
 ];
+// The general news outlets added on 30 Dec carry everything from heatwaves to gadget reviews, so their
+// stories need a cyber word in the headline itself ("a compromise worth making" is a product review).
+const STRICT_OUTLETS = new Set(["Mail & Guardian", "Business Day", "Fin24", "Brainstorm", "htxt.africa", "Bizcommunity", "TechFinancials", "Gadget", "Stuff", "The South African", "Daily Investor"]);
+const STRICT = /\b(cyber\w*|hack\w*|ransomware|malware|phishing|scam\w*|fraud\w*|breach\w*|data leak\w*|leak(?:ed|s)?|sim[- ]swap\w*|infostealer\w*|spyware|ddos|vulnerab\w*|zero[- ]day|exploit\w*|popia|information regulator|deepfake\w*|identity theft|stolen data)\b/i;
+const DROPPED = ["CISA advisories", "BleepingComputer", "The Hacker News", "SecurityWeek", "BBC News", "Have I Been Pwned"];
 const SECURITY = /\b(cyber\w*|hack\w*|ransomware|malware|breach\w*|data leak\w*|leak\w*|phishing|scam\w*|fraud\w*|vulnerab\w*|exploit\w*|zero[- ]day|ddos|spyware|infostealer\w*|botnet\w*|popia|information regulator|csirt|cert|patch\w*|compromis\w*|stolen data|identity theft|sim swap\w*|extortion|hijack\w*|remote access|rat attacks?|banking app|one time pin|otp|privacy|paia|enforcement notice)\b/i;
 const SA = /\b(south afric\w*|mzansi|johannesburg|joburg|cape town|durban|pretoria|tshwane|gauteng|western cape|kwazulu|sars|sassa|eskom|transnet|telkom|vodacom|mtn|cell c|capitec|absa|fnb|standard bank|nedbank|discovery bank|discovery health|popia|information regulator|sabric|sarb|south african reserve bank|home affairs|ekurhuleni|nelson mandela bay|old mutual|sanlam|momentum (?:group|metropolitan|health|insure)|liberty (?:group|holdings|life)|santam|hollard|outsurance|rand mutual|mip holdings|african bank|tymebank|investec|shoprite|pick n pay|woolworths sa|takealot|mweb|afrihost|prasa|metrorail|gautrain|sita|csir|sabc|saps|npa|nhls|dirco|sahpra|city of (?:joburg|tshwane|ekurhuleni)|mangaung|buffalo city|polokwane|limpopo|mpumalanga|free state|north west province|eastern cape|northern cape|sasol|mr price|curro|dis-chem|clicks|multichoice|dstv|showmax|city power|rand water|joburg water|johannesburg water|netcare|life healthcare|mediclinic|stats sa|statistics south africa|iitpsa|nsfas|gems|government employees medical|dept of|department of (?:health|home affairs|justice|education|labour|employment)|co\.za)\b/i;
 const MAX_ITEMS = 14;
@@ -129,10 +146,12 @@ async function parse(xml: string, outlet: string, origin: string, filtered: bool
     // rail opinion piece filed as cyber because its summary said "breach of contract").
     const blob = `${title} ${summary}`.replace(/\bbreach(?:es)? of (?:contract|duty|trust|promise|the peace)\b/gi, "");
     if (filtered && !SECURITY.test(blob)) continue;
+    if (STRICT_OUTLETS.has(outlet) && !STRICT.test(title)) continue;
     if (/\bhack(?:ed|ing)? (?:\w+ )?to death\b|\bmurder\w*|\bkilled\b/i.test(title)) continue;
     if (/\/(?:opinionista|opinion|opinions|op-ed|columnists?)\//i.test(link)) continue;
     if (summary.length > 280) summary = summary.slice(0, 280).replace(/\s+\S*$/, "") + "...";
-    // A world outlet's story counts as South African only when its headline names South Africa.
+    // A foreign outlet's story is kept only when it names South Africa; everything else is dropped here.
+    if (origin === "world" && !SA.test(blob.replace(/https?:\/\/\S+/g, " "))) continue;
     const conf = origin === "world" && !SA.test(title) ? "low" : saConf(origin, `${blob} ${link}`);
     out.push({ id: "news-" + (await sha1(link)).slice(0, 10), title, summary, outlet, url: link, published: when.toISOString(), sa_confidence: conf, sa: conf === "certain" || conf === "high", official: origin === "official", topic: topicOf(blob) });
   }
@@ -223,7 +242,7 @@ const accounts = (n: Item) => {
 
 // Established outlets and official sources only (Ike, 23 Dec: no blogs or content farms). A story that
 // one feed carried can be confirmed by one of these, found by Lerato in a news search.
-const RELIABLE = new Set(["Reuters", "Associated Press", "AP News", "BBC", "BBC News", "The Guardian", "Financial Times", "Bloomberg", "The Record", "The Record from Recorded Future News", "BleepingComputer", "SecurityWeek", "The Hacker News", "TechCrunch", "The Register", "WIRED", "Wired", "CNN", "NBC News", "CBS News", "ABC News", "Nikkei Asia", "The Japan Times", "Japan Today", "DataBreaches.net", "Cybersecurity Dive", "Dark Reading", "SC Media", "Infosecurity Magazine", "Help Net Security", "CyberScoop", "News24", "TimesLIVE", "Moneyweb", "MyBroadband", "BusinessTech", "TechCentral", "Daily Maverick", "IOL", "eNCA", "SABC News", "ITWeb", "Mail & Guardian", "The Straits Times", "South China Morning Post", "Al Jazeera", "Forbes", "The Wall Street Journal", "The New York Times", "The Washington Post", "Sky News", "The Times", "The Independent"]);
+const RELIABLE = new Set(["Reuters", "Associated Press", "AP News", "BBC", "BBC News", "The Guardian", "Financial Times", "Bloomberg", "The Record", "The Record from Recorded Future News", "BleepingComputer", "SecurityWeek", "The Hacker News", "TechCrunch", "The Register", "WIRED", "Wired", "CNN", "NBC News", "CBS News", "ABC News", "Nikkei Asia", "The Japan Times", "Japan Today", "DataBreaches.net", "Cybersecurity Dive", "Dark Reading", "SC Media", "Infosecurity Magazine", "Help Net Security", "CyberScoop", "News24", "TimesLIVE", "Moneyweb", "MyBroadband", "BusinessTech", "TechCentral", "Daily Maverick", "IOL", "eNCA", "SABC News", "ITWeb", "Mail & Guardian", "Business Day", "Fin24", "Brainstorm", "htxt.africa", "Bizcommunity", "TechFinancials", "Daily Investor", "The Straits Times", "South China Morning Post", "Al Jazeera", "Forbes", "The Wall Street Journal", "The New York Times", "The Washington Post", "Sky News", "The Times", "The Independent"]);
 
 /** Lerato looks a one-outlet breach story up in the news: other established outlets that carry the
  * same story in the last week join it as reports, each with its own link. Searches at most a few
@@ -268,7 +287,7 @@ async function corroborate(items: Item[], now: Date): Promise<Item[]> {
 // More South African sources (Ike, 29 Dec: "eagle eye over South Africa"). Lerato searches the news for
 // South African cyber stories, keeps only established outlets and South African outlets, and credits
 // each story to the outlet that carried it. Each search is one request a run.
-const SA_OUTLETS = new Set(["IOL", "The Citizen", "eNCA", "SABC News", "EWN", "Business Day", "Financial Mail", "Daily Investor", "Polity.org.za", "South African Government News Agency", "Parliament of South Africa", "The South African", "Jacaranda FM", "Bizcommunity", "Cape Times", "The Mercury.co.za", "businessreport.co.za", "Mail & Guardian", "Engineering News", "Moneyweb", "News24", "TimesLIVE", "MyBroadband", "BusinessTech", "TechCentral", "ITWeb", "Daily Maverick"]);
+const SA_OUTLETS = new Set(["Fin24", "Brainstorm", "htxt.africa", "TechFinancials", "Gadget", "Stuff", "IOL", "The Citizen", "eNCA", "SABC News", "EWN", "Business Day", "Financial Mail", "Daily Investor", "Polity.org.za", "South African Government News Agency", "Parliament of South Africa", "The South African", "Jacaranda FM", "Bizcommunity", "Cape Times", "The Mercury.co.za", "businessreport.co.za", "Mail & Guardian", "Engineering News", "Moneyweb", "News24", "TimesLIVE", "MyBroadband", "BusinessTech", "TechCentral", "ITWeb", "Daily Maverick"]);
 const SA_SEARCHES = [
   '"South Africa" (cyberattack OR ransomware OR hacked OR hackers) when:14d',
   '"South Africa" ("data breach" OR "security compromise" OR "data leak") when:14d',
@@ -578,7 +597,12 @@ function lindela(prev: any, status: any[], news: any, now: Date, attackAt: strin
     return { ...i, status: s.status, say: { healthy: "answering", quiet: "answering, nothing new for longer than usual", degraded: "missed the last refresh", failing: "failing" }[s.status as string] ?? s.status, count: s.count, last_ok: s.last_ok, last_new: s.last_change, fails: s.consecutive_failures, error: s.last_error, history: (s.history ?? "").slice(-12) };
   }) }));
   // Sources added since the last Python run go in their group.
-  const place: Record<string, string> = { "Daily Maverick": "South African news", Moneyweb: "South African news", TimesLIVE: "South African news", "DataBreaches.net": "World news and advisories", "Have I Been Pwned": "World news and advisories" };
+  const WORLD = "Foreign outlets, South African stories only";
+  const place: Record<string, string> = { "DataBreaches.net": WORLD, "The Record": WORLD };
+  for (const n of ["Daily Maverick", "Moneyweb", "TimesLIVE", "IOL", "The Citizen", "eNCA", "EWN", "SABC News", ...FEEDS.filter((f) => f[2] === "local").map((f) => f[0])]) place[n] = "South African news";
+  // Feeds dropped as not South African leave the health board too.
+  for (const n of DROPPED) delete state[n];
+  for (const g of groups) { g.items = g.items.filter((i: any) => !DROPPED.includes(i.name)); if (g.name === "World news and advisories") g.name = WORLD; }
   for (const [n, g] of Object.entries(place)) {
     const grp = groups.find((x: any) => x.name === g);
     const s = state[n];

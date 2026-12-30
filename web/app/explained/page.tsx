@@ -45,11 +45,11 @@ export default function Explained() {
           </div>
           <div>
             <h3>South African news and official sources</h3>
-            <p>ITWeb, MyBroadband, TechCentral, BusinessTech, News24, Daily Maverick, Moneyweb and TimesLIVE, plus SANReN CSIRT, SABRIC, the Information Regulator and SA Government.</p>
+            <p>ITWeb, Brainstorm, MyBroadband, TechCentral, BusinessTech, htxt.africa, Gadget, Stuff, TechFinancials, News24, Fin24, IOL, The Citizen, eNCA, EWN, SABC News, TimesLIVE, Daily Maverick, Mail &amp; Guardian, Business Day, Moneyweb, Daily Investor, Bizcommunity and The South African, plus SANReN CSIRT, SABRIC, the Information Regulator and SA Government.</p>
           </div>
           <div>
-            <h3>World news and advisories</h3>
-            <p>CISA advisories, BleepingComputer, The Hacker News, The Record, SecurityWeek, BBC News, DataBreaches.net and Have I Been Pwned.</p>
+            <h3>Foreign outlets, South African stories only</h3>
+            <p>The Record and DataBreaches.net, which report attacks on South African organisations. Only their stories that name South Africa get through.</p>
           </div>
           <div>
             <h3>Planned, switched off for now</h3>
