@@ -101,7 +101,7 @@ async function ask(key: string, prompt: string, retry: boolean): Promise<Line[]>
       body: JSON.stringify({ model: MODEL, temperature: retry ? 1 : 0.9, max_completion_tokens: 3000, reasoning_effort: "low", include_reasoning: false, response_format: { type: "json_object" }, messages: [{ role: "system", content: SYSTEM }, { role: "user", content: prompt }] }),
       signal: AbortSignal.timeout(45000),
     });
-    if (r.status === 429 && n < 2) { await new Promise((ok) => setTimeout(ok, Math.min(20, Number(r.headers.get("retry-after")) || 8) * 1000)); continue; }
+    if (r.status === 429 && n < 2) { await new Promise((ok) => setTimeout(ok, Math.min(10, Number(r.headers.get("retry-after")) || 6) * 1000)); continue; }
     if (!r.ok) throw new Error(`Groq ${r.status}`);
     const j = await r.json();
     const out = JSON.parse(String(j?.choices?.[0]?.message?.content ?? "{}"));
@@ -162,7 +162,7 @@ Deno.serve(async (req) => {
     const cover = coverOf(s);
     let why = "";
     let lines: Line[] | null = null;
-    for (let t = 0; t < 4 && !lines; t++) {
+    for (let t = 0; t < 3 && !lines; t++) {
       try {
         const got = await ask(key, promptFor(facts, cover, others, why || undefined), t > 0);
         const m = mandla(got, facts, cover, others);
@@ -174,6 +174,10 @@ Deno.serve(async (req) => {
     // Groq's free tier counts tokens a minute: a short pause between alerts keeps under it.
     await new Promise((ok) => setTimeout(ok, 2500));
     talks.push({ alert: s.anchor, city, case: kase?.id ?? null, cover: ROSTER[cover].name, lines, refused: lines ? null : why });
+    // Kept as a sample file (the site does not read it yet), so a slow answer is never lost.
+    const prev = (await readFile("city_talk_sample.json")) ?? { talks: [] };
+    const merged = [...(prev.talks ?? []).filter((t: Any) => t.alert !== s.anchor), talks[talks.length - 1]];
+    await fetch(`${URL_}/rest/v1/site_files?on_conflict=name`, { method: "POST", headers: { ...H, "Content-Type": "application/json", Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify([{ name: "city_talk_sample.json", body: { model: MODEL, at: new Date().toISOString(), talks: merged }, generated_at: new Date().toISOString(), updated_at: new Date().toISOString() }]) });
   }
   return Response.json({ model: MODEL, at: new Date().toISOString(), talks });
 });
