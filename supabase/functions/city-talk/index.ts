@@ -93,21 +93,26 @@ function promptFor(facts: string, cover: string, avoid: string[], fix?: string):
   ].filter(Boolean).join("\n\n");
 }
 
+// gpt-oss-120b first, as the case notes use; its smaller sibling (also open weights) when Groq's
+// free tier says the bigger one is busy, so the sample never waits on one model's minute limit.
+const MODELS = [MODEL, "openai/gpt-oss-20b"];
+
 async function ask(key: string, prompt: string, retry: boolean): Promise<Line[]> {
-  for (let n = 0; n < 3; n++) {
+  let last = "";
+  for (const model of MODELS) {
     const r = await fetch("https://api.groq.com/openai/v1/chat/completions", {
       method: "POST",
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", "User-Agent": UA },
-      body: JSON.stringify({ model: MODEL, temperature: retry ? 1 : 0.9, max_completion_tokens: 3000, reasoning_effort: "low", include_reasoning: false, response_format: { type: "json_object" }, messages: [{ role: "system", content: SYSTEM }, { role: "user", content: prompt }] }),
-      signal: AbortSignal.timeout(45000),
+      body: JSON.stringify({ model, temperature: retry ? 1 : 0.9, max_completion_tokens: 1200, reasoning_effort: "low", include_reasoning: false, response_format: { type: "json_object" }, messages: [{ role: "system", content: SYSTEM }, { role: "user", content: prompt }] }),
+      signal: AbortSignal.timeout(40000),
     });
-    if (r.status === 429 && n < 2) { await new Promise((ok) => setTimeout(ok, Math.min(10, Number(r.headers.get("retry-after")) || 6) * 1000)); continue; }
-    if (!r.ok) throw new Error(`Groq ${r.status}`);
+    if (r.status === 429) { last = `Groq 429 on ${model}, retry after ${r.headers.get("retry-after") ?? "?"} s`; continue; }
+    if (!r.ok) throw new Error(`Groq ${r.status} ${(await r.text()).slice(0, 100)}`);
     const j = await r.json();
     const out = JSON.parse(String(j?.choices?.[0]?.message?.content ?? "{}"));
-    return (out.lines ?? []).filter((l: Any) => typeof l?.agent === "string" && typeof l?.text === "string");
+    return (out.lines ?? []).filter((l: Any) => typeof l?.agent === "string" && typeof l?.text === "string").map((l: Any) => ({ ...l, model }));
   }
-  throw new Error("Groq rate limited");
+  throw new Error(last || "Groq busy");
 }
 
 /** Mandla's read of one conversation: every line within its facts, and none too close to another alert's. */
@@ -120,7 +125,7 @@ function mandla(lines: Line[], facts: string, cover: string, others: string[]): 
     if (!c.text) return { ok: null, why: `${l.agent}: ${c.why}` };
     const near = others.find((o) => similarity(c.text!, o) >= TOO_CLOSE);
     if (near) return { ok: null, why: `${l.agent}'s line is too close to another alert's: "${near.slice(0, 60)}"` };
-    kept.push({ agent: l.agent, text: tidy(c.text) });
+    kept.push({ agent: l.agent, text: tidy(c.text), ...((l as Any).model ? { model: (l as Any).model } : {}) });
   }
   return { ok: kept, why: "ok" };
 }
