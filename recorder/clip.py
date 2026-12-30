@@ -33,6 +33,8 @@ MODEL_DIR = Path(os.environ.get("CLIP_MODEL_DIR", "/tmp/kokoro"))
 # Stop starting new clips after this many seconds, so the reply comes back well inside the limit.
 BUDGET = float(os.environ.get("CLIP_BUDGET_SECONDS", "40"))
 MAX_FILES = 30
+# Mandla's listening check on every clip (recorder/mandla.py); off only where Whisper cannot run.
+CHECK = os.environ.get("CLIP_CHECK", "1") != "0"
 FILE_RE = re.compile(r"[a-f0-9]{16}\.mp3")
 
 _engine = None
@@ -138,6 +140,14 @@ def make(files: list[str]) -> dict:
                 samples, rate = k.create(ph, voice=n["voice"], speed=float(n["speed"]), lang=n["lang"], is_phonemes=True)
             else:
                 samples, rate = k.create(n["text"], voice=n["voice"], speed=float(n["speed"]), lang=n["lang"])
+            # Mandla listens before the clip leaves: a wrong name is refused, never stored.
+            if CHECK:
+                import mandla
+
+                probs, heard = mandla.check(samples, rate, n["text"])
+                if probs:
+                    failed.append({"file": f, "error": "Mandla: " + "; ".join(probs), "heard": heard[:160]})
+                    continue
             made.append({"file": f, "mp3": base64.b64encode(mp3(samples, rate)).decode()})
         except Exception as e:  # one bad line must not stop the rest
             failed.append({"file": f, "error": str(e)[:160]})
@@ -155,7 +165,8 @@ class handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_GET(self) -> None:
-        self._send(405, {"error": "POST only"})
+        # A health check for the host and for voice-render: says whether the voices are loaded.
+        self._send(200, {"ok": True, "voices_loaded": _engine is not None})
 
     def do_POST(self) -> None:
         if not key_ok(self.headers.get("x-desk-key")):

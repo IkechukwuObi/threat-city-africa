@@ -115,6 +115,27 @@ export function clipCount(): number {
   return clipRef || stored.size ? clips.size : 0;
 }
 
+/** Recorded clips already fetched into memory, so a line starts the moment it is asked for, with no
+ * request to the site in between (Ike, 30 Dec: a long pause before a case starts, and longer ones
+ * between agents, on his phone). */
+const warmed = new Map<string, Promise<string>>();
+function warm(url: string): Promise<string> {
+  let w = warmed.get(url);
+  if (!w) {
+    w = fetch(url)
+      .then((r) => (r.ok ? r.blob() : Promise.reject(new Error(String(r.status)))))
+      .then((b) => URL.createObjectURL(b))
+      .catch(() => {
+        warmed.delete(url);
+        return url;
+      });
+    warmed.set(url, w);
+  }
+  return w;
+}
+/** A line that had no recording and was shown as a caption only: counted, so the gap is seen. */
+let lastSkipped = false;
+
 function report(message: string) {
   if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('tc-report', { detail: message }));
 }
@@ -291,7 +312,7 @@ function speakOne(cue: Cue, mine: number, begin: () => void, onEnd: () => void) 
       const i = k++;
       const part = parts[i];
       const src: Promise<string> = premade[i]
-        ? Promise.resolve(premade[i] as string)
+        ? warm(premade[i] as string)
         : modelOk
           ? synth(part, who)
           : Promise.reject(new Error('no clip and no model'));
@@ -363,7 +384,10 @@ function device(line: string, voice: Voice, mine: number, onStart: () => void, f
   // after the time it would take to read it, so captions and the queue still move on.
   if (NEVER_DEVICE_VOICE || !speechSupported()) {
     onStart();
-    setTimeout(finish, onPhone() ? 900 : Math.max(1800, line.split(/\s+/).length * 330));
+    lastSkipped = true;
+    report(`Voice check: a line had no recording yet and was shown as a caption: ${line.slice(0, 90)}`);
+    // A short beat only: a long silent hold read as the voice stalling (Ike, 30 Dec).
+    setTimeout(finish, 900);
     return;
   }
   ensureVoice();
@@ -426,14 +450,15 @@ export function speakLines(
         for (const p of chunks(cueText(after))) {
           const who = cueAgent(after) ?? cueVoice(after);
           const c = clipFor(p, who);
-          if (c) fetch(c).catch(() => undefined);
-          else if (useModel()) synth(p, who).catch(() => undefined);
+          if (c) void warm(c);
+          else if (useModel() && !onPhone()) synth(p, who).catch(() => undefined);
         }
       // If the voice fails or ends at once, hold the caption long enough to read (about 180 words a minute).
       let shown = Date.now();
       const words = cueText(cue).split(/\s+/).length;
       const hold = Math.max(1800, words * 330);
       lastPlayed = false;
+      lastSkipped = false;
       speakOne(
         cue,
         mine,
@@ -441,7 +466,7 @@ export function speakLines(
           shown = Date.now();
           onLine(cueText(cue), cueVoice(cue), cueAgent(cue), cue);
         },
-        () => setTimeout(next, lastPlayed ? 120 : Math.max(260, hold - (Date.now() - shown))),
+        () => setTimeout(next, lastPlayed ? 120 : lastSkipped ? 150 : Math.max(260, hold - (Date.now() - shown))),
       );
     };
     next();
@@ -457,7 +482,7 @@ export function preloadCues(cues: Cue[]) {
       for (const p of chunks(cueText(c))) {
         const who = cueAgent(c) ?? cueVoice(c);
         const url = clipFor(p, who);
-        if (url) fetch(url).catch(() => undefined);
+        if (url) void warm(url);
         else if (ttsState().state === 'ready') synth(p, who).catch(() => undefined);
       }
   });

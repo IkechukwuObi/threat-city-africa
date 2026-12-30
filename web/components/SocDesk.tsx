@@ -812,7 +812,9 @@ export default function SocDesk({
     setPlaying(false);
     setLine(null);
     // Make the first lines' audio as soon as a case opens, so pressing play starts at once.
-    if (kase) preloadCues(scriptOf(kase).slice(0, 3));
+    // Every line of the case is fetched into memory now, so the read-out never waits on the network
+    // between agents (Ike, 30 Dec). Clips are small, about 30 KB a line.
+    if (kase) preloadCues([{ text: `Next, case ${kase.id}.`, voice: "anchor", agent: "Thandi" }, ...scriptOf(kase), { text: "Shall I read the next case?", voice: "anchor", agent: "Thandi" }]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [kase?.id]);
   useEffect(() => () => stopSpeaking(), []);

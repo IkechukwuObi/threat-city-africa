@@ -1,3 +1,5 @@
-# Only for api/clip.py (Thandi's clip recorder), the one Python function on the site.
+# Thandi's clip recorder (clip.py) and Mandla's listening check (mandla.py).
 kokoro-onnx==0.6.1
 lameenc==1.9.0
+sherpa-onnx==2.0.4
+numpy<2.3

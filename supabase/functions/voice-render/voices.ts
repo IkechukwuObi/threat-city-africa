@@ -369,6 +369,9 @@ export function voiceLines(soc: unknown, guide: (string | { agent: string; text:
   // Today's top story in the welcome comes first, so the newest story is never long without a clip.
   if (news !== undefined) out.push({ agent: NARRATOR.agent, text: introStory(soc, news) });
   if (s.lead?.text) out.push({ agent: "Thandi", text: s.lead.text });
+  // Asked after every case read-out (SocDesk), so it needs its own clip (30 Dec: it was the one line
+  // in every case with no recording).
+  if (open.length) out.push({ agent: "Thandi", text: "Shall I read the next case?" });
   const caseLines = (c: Case) => {
     out.push({ agent: "Thandi", text: `Next, case ${c.id}.` });
     for (const t of scripts.get(c.id) ?? []) out.push({ agent: t.agent, text: t.text });

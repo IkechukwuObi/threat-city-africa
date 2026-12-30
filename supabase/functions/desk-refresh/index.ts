@@ -82,9 +82,9 @@ const FEEDS: Feed[] = [
 // The general news outlets added on 30 Dec carry everything from heatwaves to gadget reviews, so their
 // stories need a cyber word in the headline itself ("a compromise worth making" is a product review).
 const STRICT_OUTLETS = new Set(["Mail & Guardian", "Business Day", "Fin24", "Brainstorm", "htxt.africa", "Bizcommunity", "TechFinancials", "Gadget", "Stuff", "The South African", "Daily Investor"]);
-const STRICT = /\b(cyber\w*|hack\w*|ransomware|malware|phishing|scam\w*|fraud\w*|breach\w*|data leak\w*|leak(?:ed|s)?|sim[- ]swap\w*|infostealer\w*|spyware|ddos|vulnerab\w*|zero[- ]day|exploit\w*|popia|information regulator|deepfake\w*|identity theft|stolen data)\b/i;
+const STRICT = /\b(cyber\w*|hack\w*|ransomware|malware|phishing|scam\w*|fraud\w*|breach\w*|data leak\w*|leak(?:ed|s)?|sim[- ]swap\w*|infostealer\w*|spyware|ddos|vulnerab\w*|zero[- ]day|exploit(?!ation)\w*|popia|information regulator|deepfake\w*|identity theft|stolen data)\b/i;
 const DROPPED = ["CISA advisories", "BleepingComputer", "The Hacker News", "SecurityWeek", "BBC News", "Have I Been Pwned"];
-const SECURITY = /\b(cyber\w*|hack\w*|ransomware|malware|breach\w*|data leak\w*|leak\w*|phishing|scam\w*|fraud\w*|vulnerab\w*|exploit\w*|zero[- ]day|ddos|spyware|infostealer\w*|botnet\w*|popia|information regulator|csirt|cert|patch\w*|compromis\w*|stolen data|identity theft|sim swap\w*|extortion|hijack\w*|remote access|rat attacks?|banking app|one time pin|otp|privacy|paia|enforcement notice)\b/i;
+const SECURITY = /\b(cyber\w*|hack\w*|ransomware|malware|breach\w*|data leak\w*|leak\w*|phishing|scam\w*|fraud\w*|vulnerab\w*|exploit(?!ation)\w*|zero[- ]day|ddos|spyware|infostealer\w*|botnet\w*|popia|information regulator|csirt|cert|patch\w*|compromis\w*|stolen data|identity theft|sim swap\w*|extortion|hijack\w*|remote access|rat attacks?|banking app|one time pin|otp|privacy|paia|enforcement notice)\b/i;
 const SA = /\b(south afric\w*|mzansi|johannesburg|joburg|cape town|durban|pretoria|tshwane|gauteng|western cape|kwazulu|sars|sassa|eskom|transnet|telkom|vodacom|mtn|cell c|capitec|absa|fnb|standard bank|nedbank|discovery bank|discovery health|popia|information regulator|sabric|sarb|south african reserve bank|home affairs|ekurhuleni|nelson mandela bay|old mutual|sanlam|momentum (?:group|metropolitan|health|insure)|liberty (?:group|holdings|life)|santam|hollard|outsurance|rand mutual|mip holdings|african bank|tymebank|investec|shoprite|pick n pay|woolworths sa|takealot|mweb|afrihost|prasa|metrorail|gautrain|sita|csir|sabc|saps|npa|nhls|dirco|sahpra|city of (?:joburg|tshwane|ekurhuleni)|mangaung|buffalo city|polokwane|limpopo|mpumalanga|free state|north west province|eastern cape|northern cape|sasol|mr price|curro|dis-chem|clicks|multichoice|dstv|showmax|city power|rand water|joburg water|johannesburg water|netcare|life healthcare|mediclinic|stats sa|statistics south africa|iitpsa|nsfas|gems|government employees medical|dept of|department of (?:health|home affairs|justice|education|labour|employment)|co\.za)\b/i;
 const MAX_ITEMS = 14;
 
@@ -126,7 +126,7 @@ export function saConf(origin: string, blob: string): string {
   return "low";
 }
 function topicOf(blob: string): string {
-  const T: [string, RegExp][] = [["Ransomware", /ransomware|extortion/i], ["Data breach", /breach|leak|stolen data|exposed/i], ["Scam and fraud", /scam|fraud|phishing|sim swap|identity theft/i], ["Vulnerability", /vulnerab|exploit|zero[- ]day|patch|cve-/i], ["Malware", /malware|spyware|infostealer|botnet|trojan/i]];
+  const T: [string, RegExp][] = [["Ransomware", /ransomware|extortion/i], ["Data breach", /breach|leak|stolen data|exposed/i], ["Scam and fraud", /scam|fraud|phishing|sim swap|identity theft/i], ["Vulnerability", /vulnerab|exploit(?!ation)|zero[- ]day|patch|cve-/i], ["Malware", /malware|spyware|infostealer|botnet|trojan/i]];
   return T.find(([, r]) => r.test(blob))?.[0] ?? "Cyber";
 }
 
@@ -246,7 +246,7 @@ const NOT_INCIDENT = /\b(how to|tips|what is|explained|webinar|podcast|breach of
 const OFFICIAL = new Set(["JSE SENS", "Information Regulator", "SABRIC", "SANReN CSIRT", "SA Government"]);
 const STOP = new Set(`id one your major top worst biggest largest cyberattacks a an the and or of in on at to for from with by after as into over amid via new news south africa african sa global world report reports reported says said confirms confirmed hit hits hackers hacker breach breaches data leak leaks ransomware attack attacks cyber cyberattack incident security millions million thousands customers users accounts records exposed stolen alleged probe police government department minister city hospital bank banks company group firm us uk eu china russia north korea iran chinese russian microsoft windows google apple linux android ios chrome monday tuesday wednesday thursday friday saturday sunday january february march april may june july august september october november december top big major largest biggest`.split(/\s+/));
 const LEAK = /\b(data breach|breach(?:ed|es)?|data leak|leak(?:ed|s)?|ransomware|stolen data|exposed (?:data|records|customer)|extortion|breached accounts|customer data|personal (?:data|information))\b/i;
-const VULN_ONLY = /\b(exploit\w*|vulnerab\w*|flaw|cve-\d+|patch\w*|zero[- ]day|worm|botnet|malware campaign)\b/i;
+const VULN_ONLY = /\b(exploit(?!ation)\w*|vulnerab\w*|flaw|cve-\d+|patch\w*|zero[- ]day|worm|botnet|malware campaign)\b/i;
 // Fraud and corruption (Ike, 22 Dec): bribery, extortion and graft stories are worth carrying, in
 // their own lane, so the cyber feed stays clean. A story that names a cyber attack stays cyber.
 const FRAUD = /\b(brib\w*|corrupt\w*|fraud\w*|kickbacks?|extort\w*|embezzl\w*|money laundering|graft|state capture|tender irregularit\w*)\b/i;
