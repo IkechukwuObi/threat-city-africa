@@ -65,6 +65,11 @@ function factsOf(s: Shot, kase: Any | null, city: string, ev: Any | null): strin
     if (kase.business) f.push(`For the business: ${kase.business}`);
     if (kase.recommended_action) f.push(`Case advice: ${kase.recommended_action}`);
   }
+  // The same verbs in other tenses ("restores" in the facts, "restored" in a line), so the fact check
+  // does not take a reported step for one the desk claims.
+  const forms = new Set<string>();
+  for (const w of f.join(" ").toLowerCase().match(/[a-z]{4,}s\b/g) ?? []) { const b = w.slice(0, -1); forms.add(`${b}d`); forms.add(`${b}ed`); forms.add(`${b.replace(/e$/, "")}ing`); }
+  if (forms.size) f.push(`(Word forms: ${[...forms].join(" ")}.)`);
   return f.filter(Boolean).join("\n");
 }
 
@@ -74,7 +79,7 @@ const SYSTEM =
   "Use ONLY the facts given for this alert. Never add a number, name, organisation, cause, motive, date, trend or attribution that is not in the facts. Never say who is behind an attack. " +
   "Never say any step was taken (blocked, contained, patched, notified and so on): the desk reads public reports and recommends. " +
   "Write every number as digits exactly as in the facts, never as words (2, not two). Never use words like taken, done or under way about actions. Plain words, no jargon, no dashes, no lists, no links. Each line one or two short sentences, at most 30 words. " +
-  "The last line is Johan's advice: specific to who this alert affects (customers of that company, staff of that sector, people in that city), something they can do today, worded for this alert only. " +
+  "The last line is Johan's advice: one or two concrete things the people this alert affects can do today, worded for this alert only. For a company's customers: what scam messages to expect in that company's name and what never to share. For businesses: what to check with that supplier or on their own systems. Never tell people to read the article or to review their exposure in general. " +
   "Do not reuse stock phrases like 'ask your IT team' or 'stay vigilant'. " +
   'Answer as JSON: {"lines":[{"agent":"Thandi","text":"..."},...]}';
 
@@ -96,7 +101,7 @@ async function ask(key: string, prompt: string, retry: boolean): Promise<Line[]>
       body: JSON.stringify({ model: MODEL, temperature: retry ? 1 : 0.9, max_completion_tokens: 3000, reasoning_effort: "low", include_reasoning: false, response_format: { type: "json_object" }, messages: [{ role: "system", content: SYSTEM }, { role: "user", content: prompt }] }),
       signal: AbortSignal.timeout(45000),
     });
-    if (r.status === 429 && n < 2) { await new Promise((ok) => setTimeout(ok, 4000)); continue; }
+    if (r.status === 429 && n < 2) { await new Promise((ok) => setTimeout(ok, Math.min(20, Number(r.headers.get("retry-after")) || 8) * 1000)); continue; }
     if (!r.ok) throw new Error(`Groq ${r.status}`);
     const j = await r.json();
     const out = JSON.parse(String(j?.choices?.[0]?.message?.content ?? "{}"));
@@ -163,6 +168,8 @@ Deno.serve(async (req) => {
       } catch (e) { why = String(e).slice(0, 120); }
     }
     if (lines) others.push(...lines.map((l) => l.text));
+    // Groq's free tier counts tokens a minute: a short pause between alerts keeps under it.
+    await new Promise((ok) => setTimeout(ok, 2500));
     talks.push({ alert: s.anchor, city, case: kase?.id ?? null, cover: ROSTER[cover].name, lines, refused: lines ? null : why });
   }
   return Response.json({ model: MODEL, at: new Date().toISOString(), talks });
