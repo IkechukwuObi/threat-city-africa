@@ -66,6 +66,8 @@ function factsOf(s: Shot, kase: Any | null, city: string, ev: Any | null): strin
     if (kase.business) f.push(`For the business: ${kase.business}`);
     if (kase.recommended_action) f.push(`Case advice: ${kase.recommended_action}`);
   }
+  // Desk wording that means nothing to a listener (map pins, the news "slow lane") stays out of the facts.
+  for (let i = 0; i < f.length; i++) f[i] = f[i].split(/(?<=[.!?])\s+/).filter((x) => !/\bpin\b|slow lane|skeptic check|wakes anyone/i.test(x)).join(" ");
   // The same verbs in other tenses ("restores" in the facts, "restored" in a line), so the fact check
   // does not take a reported step for one the desk claims.
   const forms = new Set<string>();
@@ -128,6 +130,9 @@ function mandla(lines: Line[], facts: string, cover: string, others: string[]): 
   for (const l of lines) {
     // Greetings are added at play time for the hour in South Africa, so a line never says the wrong one.
     if (/\bgood (morning|afternoon|evening|night)\b|\btonight\b|you'?re fine|you are fine|nothing (else )?to (do|worry)/i.test(l.text)) return { ok: null, why: `${l.agent}: a greeting, a time of day or a promise of safety` };
+    // "A human analyst gives the final yes" means it still waits: never say the yes was given.
+    if (/\b(gave|given|signed off|approved)\b[^.]*\b(final yes|containment)\b|\banalyst (gave|approved|signed)/i.test(l.text) && !/\b(gave|approved|signed off)\b/i.test(facts)) return { ok: null, why: `${l.agent} says a human approval was given` };
+    if (/\bpin\b/i.test(l.text)) return { ok: null, why: `${l.agent} talks about the map pin` };
     // The desk reads public reports; it watches no one's network, its own included (Ike, 27 Dec).
     if (/\b(our|my|your own|the desk's) (own )?(network|systems?|operations|servers?|edge|firewall)\b/i.test(l.text)) return { ok: null, why: `${l.agent} talks as if the desk watches a network` };
     const c = check(l.text, facts, 220);
@@ -144,7 +149,9 @@ function mandla(lines: Line[], facts: string, cover: string, others: string[]): 
 // checks each against those facts, and the site plays one per tap after his opening line.
 const THEMBA_SYSTEM =
   "You are Themba, the technical guy on Threat City Africa, a live South African cyber news desk run by AI agents. " +
-  "You are cheeky, humble and practical, you talk like a friendly South African colleague, and you credit the other agents by name for what they did. " +
+  "You are cheeky, humble and practical, you talk like a friendly South African colleague having a quick word, never like a report, and you credit the other agents by name for what they did. " +
+  "Each line is one thing you noticed today, said with a bit of fun, for example how Thandi flagged a case, what Craig spotted, or how busy the desk was. " +
+  "'Pre-approved, a human analyst gives the final yes' means the case is still waiting for the human: never say the yes was given. " +
   "Use ONLY the facts given. Never add a number, name, company, cause or step that is not in the facts. Never say who is behind an attack. Never say a step was taken unless the facts say so. " +
   "Write every number as digits exactly as in the facts. Each line one or two short sentences, at most 25 words, no dashes, no lists, no links, no greetings. " +
   'Answer as JSON: {"lines":["...","..."]} with 5 lines, each about a different fact.';
@@ -175,6 +182,7 @@ async function thembaLines(key: string, facts: string): Promise<{ lines: string[
   for (const x of raw) {
     if (typeof x !== "string") continue;
     if (/\bgood (morning|afternoon|evening|night)\b|\btonight\b|\b(our|my) (network|systems?|servers?)\b/i.test(x)) { refused.push(`${x.slice(0, 50)}: greeting or network claim`); continue; }
+    if (/\b(gave|given|signed off|approved)\b[^.]*\b(final yes|containment)\b|\banalyst (gave|approved|signed)/i.test(x)) { refused.push(`${x.slice(0, 50)}: says a human approval was given`); continue; }
     const c = check(x, facts, 200);
     if (!c.text) { refused.push(`${x.slice(0, 50)}: ${c.why}`); continue; }
     if (lines.some((l) => similarity(l, c.text!) >= TOO_CLOSE)) { refused.push(`${x.slice(0, 50)}: too close to another line`); continue; }
@@ -210,11 +218,11 @@ Deno.serve(async (req) => {
   const th = hashOf(tf);
   const old = themba?.at ? Date.now() - Date.parse(themba.at) : Infinity;
   let thembaNote = "kept";
-  if (tf && (themba?.hash !== th || !themba?.lines?.length) && old > 3600_000) {
+  if (tf && (themba?.hash !== th || !themba?.lines?.length || themba?.v !== 2) && (old > 3600_000 || themba?.v !== 2)) {
     try {
       const got = await thembaLines(key, tf);
       if (got.lines.length >= 2) {
-        await writeFile("themba_talk.json", { at: new Date().toISOString(), hash: th, opening: "Don't mind me, I'm the technical guy.", lines: got.lines, refused: got.refused.slice(0, 5) });
+        await writeFile("themba_talk.json", { v: 2, at: new Date().toISOString(), hash: th, opening: "Don't mind me, I'm the technical guy.", lines: got.lines, refused: got.refused.slice(0, 5) });
         thembaNote = `wrote ${got.lines.length}, refused ${got.refused.length}`;
       } else thembaNote = `kept the last lines, Mandla refused ${got.refused.length}`;
     } catch (e) { thembaNote = String(e).slice(0, 80); }
