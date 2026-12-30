@@ -151,7 +151,10 @@ Deno.serve(async (req) => {
   const evById = new Map<string, Any>((evs as Any[]).map((e) => [e.id, e]));
   const named = picked.filter((p) => coverOf(p.s) === "lookout" && evById.get(p.s.eventId ?? "")?.organisation && !/information regulator/i.test(evById.get(p.s.eventId ?? "")?.organisation ?? ""));
   const chosen = [...named.slice(0, limit - 1), ...picked.filter((p) => coverOf(p.s) !== "lookout").slice(0, 1)].slice(0, limit);
-  const others: string[] = [];
+  // One alert a call keeps each call inside the function's time limit; earlier lines come back in.
+  const only = Number.isInteger(body?.only) ? Number(body.only) : null;
+  const others: string[] = Array.isArray(body?.avoid) ? body.avoid.filter((x: unknown) => typeof x === "string").slice(-30) : [];
+  if (only !== null) chosen.splice(0, chosen.length, ...chosen.slice(only, only + 1));
   const talks: Any[] = [];
   for (const { s, city } of chosen) {
     const kase = cases.find((c) => c.state !== "Closed" && s.eventId && (c.event_id === s.eventId || c.finding_id === s.eventId)) ?? null;
@@ -159,7 +162,7 @@ Deno.serve(async (req) => {
     const cover = coverOf(s);
     let why = "";
     let lines: Line[] | null = null;
-    for (let t = 0; t < 5 && !lines; t++) {
+    for (let t = 0; t < 4 && !lines; t++) {
       try {
         const got = await ask(key, promptFor(facts, cover, others, why || undefined), t > 0);
         const m = mandla(got, facts, cover, others);
