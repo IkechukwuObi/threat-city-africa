@@ -61,8 +61,9 @@ Deno.serve(async (req) => {
   const now = Date.now();
   const at = new Date(now).toISOString();
   const day = 864e5;
-  const [soc, closedFile, sources, registry, prevImp, history, news] = await Promise.all([
+  const [soc, closedFile, sources, registry, prevImp, history, news, desk, voice, events] = await Promise.all([
     file("soc.json"), file("closed_cases.json"), file("sources.json"), file("siza_registry.json"), file("improvements.json"), file("standup_history.json"), file("news.json"),
+    file("desk.json"), file("voice.json"), file("events.json"),
   ]);
   const open: Case[] = ((soc?.cases ?? []) as Case[]).filter((c) => c.state !== "Closed");
   const closed: Closed[] = (closedFile?.cases ?? []) as Closed[];
@@ -95,7 +96,10 @@ Deno.serve(async (req) => {
     // Planned sources are not connected yet, so they never count as answering (Ike, 23 Dec: the
     // standup said 27 answered when 24 are live).
     .filter((i) => i.status !== "planned");
-  const down = items.filter((i) => i.status === "failing" || i.status === "degraded");
+  // The same rule as the feed check on the Sources page: a source is down after 3 missed pulls in a
+  // row. One missed pull is normal (Ike, 30 Dec: the standup called two sources noisy that the feed
+  // check showed as answering).
+  const down = items.filter((i) => i.status === "failing");
   lines.push({ agent: "Tumelo", item: "Noisy sources", text: `${down.length ? `${down.map((d) => d.name).join(", ")} ${down.length === 1 ? "is" : "are"} not answering cleanly.` : `All ${n(items.length)} live sources answered.`} ${noisy ? `The noisiest kind this week is ${noisy[0].toLowerCase()}: ${plural(noisy[1], "case")} closed as noise.` : "No kind of case was closed as noise more than once this week."}` });
 
   // 4. Rule tweaks (Kagiso owns the scores): proposed only, each small and reversible.
@@ -137,6 +141,38 @@ Deno.serve(async (req) => {
     ? `${imp.text}, because ${imp.why}. ${imp.size === "small, reversible" ? "It is small and can be undone, so it goes on my list for this morning." : "It is bigger than a quick fix, so it goes to Ike as a pitch first."}`
     : `No platform change today: the agents' jobs logged no errors, nothing is slow, and ${n(saOutlets.size)} outlets carried South African stories this week.` });
 
+  // The case notes as they are now, read from the desk itself (Ike, 30 Dec: the standup quoted a stale
+  // finding that said they last ran 15 days ago, an hour after Groq wrote them).
+  const ai = (desk?.ai ?? null) as { at?: string; model?: string } | null;
+  const evalN = (desk?.ai_eval ?? null) as { tried?: number; passed?: number } | null;
+  const notesMin = ai?.at ? Math.round((now - Date.parse(ai.at)) / 6e4) : null;
+  const notesFresh = notesMin !== null && notesMin <= 6 * 60;
+  const notesAgo = notesMin === null ? "never" : notesMin < 90 ? `${plural(notesMin, "minute")} ago` : notesMin < 48 * 60 ? `${plural(Math.round(notesMin / 60), "hour")} ago` : `${plural(Math.round(notesMin / 1440), "day")} ago`;
+  lines.push({ agent: "Sarah", item: "Case notes", text: notesFresh
+    ? `The A I case notes last ran ${notesAgo}${ai?.model ? ` on ${ai.model.replace(/, open weights, on Groq$/, " on Groq")}` : ""}.${evalN?.tried ? ` Mandla passed ${n(evalN.passed ?? 0)} of the ${n(evalN.tried)} lines it checked; the rest stay on the checked template.` : ""}`
+    : `The A I case notes last ran ${notesAgo}, so every case is on its checked template wording until they run again.` });
+
+  // Positives and negatives, each measure counted toward 100 percent (Ike, 30 Dec: "a negative and a
+  // positive ... reaching 100% threshold"). Every number is read from a live check.
+  const pct = (a: number, b: number) => (b ? Math.round((100 * a) / b) : 100);
+  const liveUp = items.filter((i) => i.status !== "failing").length;
+  const evs = ((events?.events ?? []) as { checks?: { passed?: number; total?: number } }[]);
+  const ckP = evs.reduce((k, e) => k + (e.checks?.passed ?? 0), 0), ckT = evs.reduce((k, e) => k + (e.checks?.total ?? 0), 0);
+  const cons = (soc?.consistency ?? null) as { passed?: number; total?: number } | null;
+  const pre = (voice?.premade ?? null) as { ready?: number; total?: number } | null;
+  const inTime = open.filter((c) => (c as unknown as { sla?: { state?: string } }).sla?.state !== "breached").length;
+  const card: { name: string; have: number; of: number; pct: number; need: string }[] = [
+    { name: "Sources answering", have: liveUp, of: items.length, pct: pct(liveUp, items.length), need: `${plural(items.length - liveUp, "source")} to bring back: ${down.map((d) => d.name).join(", ")}` },
+    { name: "Fact checks passed (Mandla)", have: ckP, of: ckT, pct: pct(ckP, ckT), need: `${plural(ckT - ckP, "check")} held back: those findings need a second source or a named organisation` },
+    { name: "Desk read back against its sources (Sarah)", have: cons?.passed ?? 0, of: cons?.total ?? 0, pct: pct(cons?.passed ?? 0, cons?.total ?? 0), need: "the lines that disagree get rebuilt from their cases" },
+    { name: "Lines with a recorded voice", have: pre?.ready ?? 0, of: pre?.total ?? 0, pct: pct(pre?.ready ?? 0, pre?.total ?? 0), need: `${plural((pre?.total ?? 0) - (pre?.ready ?? 0), "line")} still to record, or phones skip them` },
+    { name: "A I case notes passing the fact check", have: evalN?.passed ?? 0, of: evalN?.tried ?? 0, pct: pct(evalN?.passed ?? 0, evalN?.tried ?? 0), need: "the notes that failed the check stay on the template until Groq writes them to the facts" },
+    { name: "Open cases inside their response time", have: inTime, of: open.length, pct: pct(inTime, open.length), need: `${plural(open.length - inTime, "case")} past response time to move first` },
+  ].filter((m) => m.of > 0);
+  const good = card.filter((m) => m.pct >= 100), short_ = card.filter((m) => m.pct < 100).sort((a, b) => a.pct - b.pct);
+  lines.push({ agent: "Sarah", item: "Positives", text: good.length ? `At 100 percent: ${good.map((m) => `${m.name.replace(/ \(.*\)$/, "")}, ${n(m.have)} of ${n(m.of)}`).join("; ")}.` : "Nothing is at 100 percent this morning." });
+  lines.push({ agent: "Sarah", item: "Negatives", text: short_.length ? `Below 100 percent: ${short_.map((m) => `${m.name.replace(/ \(.*\)$/, "")} at ${m.pct} percent, ${n(m.have)} of ${n(m.of)}`).join("; ")}. To reach 100: ${short_.slice(0, 3).map((m) => m.need).join("; ")}.` : "Every measure is at 100 percent." });
+
   // Yesterday's minutes come first, read by the chair before the agenda (Ike, 29 Dec: "before we even start
   // the meeting, the minutes must be read to us of yesterday's meeting"). They come from the last stored
   // standup: its numbers, what was proposed and where each proposal stands now. Before this the history kept
@@ -146,8 +182,17 @@ Deno.serve(async (req) => {
     const when = new Date(prev.at).toLocaleDateString("en-ZA", { timeZone: "Africa/Johannesburg", weekday: "long", day: "numeric", month: "long" });
     const pn = prev.numbers ?? {};
     const was = (prev.minutes?.proposals ?? ((prevImp?.log ?? []) as Improvement[]).filter((i) => Math.abs(Date.parse(i.at) - Date.parse(prev.at)) < 6 * 36e5)).slice(0, 3);
-    const stand = (t: string) => ((prevImp?.log ?? []) as Improvement[]).find((i) => i.text === t)?.status ?? "proposed";
-    const said = was.length ? ` We agreed to look at ${was.map((w) => `${w.text.replace(/\.$/, "").toLowerCase()} (${w.by}, now ${stand(w.text)})`).join("; ")}.` : " No proposals were raised.";
+    const openFindings = ((registry?.entries ?? []) as { finding: string; status: string }[]).filter((e) => e.status !== "clear, still watched").map((e) => e.finding.slice(0, 120));
+    // A proposal to fix a problem that has since cleared is read back as cleared, not as still proposed
+    // (Ike, 30 Dec: the minutes said the A I notes last ran 15 days ago an hour after they ran).
+    const stand = (t: string) => {
+      const m = /^Fix the cause of an open problem: (.*)$/s.exec(t);
+      if (m && /case notes last ran/i.test(m[1]) && notesFresh) return `cleared: the notes ran ${notesAgo}`;
+      if (m && !openFindings.some((f) => m[1].startsWith(f.slice(0, 60)) || f.startsWith(m[1].slice(0, 60)))) return "cleared";
+      return ((prevImp?.log ?? []) as Improvement[]).find((i) => i.text === t)?.status ?? "proposed";
+    };
+    const short = (t: string) => t.replace(/^Fix the cause of an open problem: /, "fix ").replace(/\s*\([^)]*\)/g, "").replace(/: every case is on its checked template wordi?n?g?$/, "").replace(/\.$/, "");
+    const said = was.length ? ` We agreed to look at ${was.map((w) => `${short(w.text).replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())} (${w.by}, now ${stand(w.text)})`).join("; ")}.` : " No proposals were raised.";
     lines.unshift({ agent: "Thandi", item: "Yesterday's minutes", text: `First, the minutes of ${when}. ${pn.open !== undefined ? `We had ${plural(Number(pn.open), "case")} open, ${n(Number(pn.last_24h?.opened ?? 0))} opened and ${n(Number(pn.last_24h?.closed ?? 0))} closed in the day before, with ${plural(Number(pn.waiting_on_human ?? 0), "case")} waiting on Martin.` : ""}${said}${prev.minutes?.focus ? ` Focus for the day: ${prev.minutes.focus}` : ""}` });
   }
 
@@ -165,7 +210,7 @@ Deno.serve(async (req) => {
     lines.splice(lines.length - 1, 0, { agent: "Sarah", item: "Weekly review", text: `This week we opened ${n(thisW.opened)} cases against ${n(lastW.opened)} last week, closed ${n(thisW.closed)} against ${n(lastW.closed)}, and ${n(thisW.noise)} closed as noise against ${n(lastW.noise)}. A case took about ${thisW.median_hours_to_close} hours to close, against ${lastW.median_hours_to_close}. ${done.length ? `${plural(done.length, "improvement was", "improvements were")} proposed this week; ${done.filter((d) => d.status === "shipped").length} shipped.` : "No improvements were logged this week."}` });
   }
 
-  const standup = { at, mission_version: MISSION_VERSION, by: "Thandi", schedule: "07:30 SAST daily; weekly review on Fridays", lines, proposals, weekly, numbers: { last_24h: last, open: open.length, waiting_on_human: waiting, past_response_time: past.length, not_moved_2_days: stuck.length } };
+  const standup = { at, mission_version: MISSION_VERSION, by: "Thandi", schedule: "07:30 SAST daily; weekly review on Fridays", lines, proposals, weekly, scorecard: card, numbers: { last_24h: last, open: open.length, waiting_on_human: waiting, past_response_time: past.length, not_moved_2_days: stuck.length } };
   const log = [...proposals, ...((prevImp?.log ?? []) as Improvement[])].slice(0, 200);
   // Today's minutes, kept for tomorrow's chair to read back.
   const minutes = { proposals: proposals.map((p) => ({ text: p.text, by: p.by })), focus: lines.find((l) => l.item === "Today's focus")?.text ?? null };

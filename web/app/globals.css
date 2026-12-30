@@ -1917,3 +1917,9 @@ body:has(.city .city-ticker) .tb-home { bottom: 58px; left: auto; right: 80px; }
 .cf-corro a{color:inherit;text-decoration:underline;text-underline-offset:2px}
 .cf-corro-k{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:1px 7px;border-radius:999px;background:rgba(255,255,255,.08);margin-right:4px}
 .cf-corro.primary .cf-corro-k{background:#2f6b4a;color:#eafff2}
+
+/* The standup's measures toward 100 percent (30 Dec). */
+.standup-score td{vertical-align:top;overflow-wrap:anywhere}
+.standup-score td span{color:var(--text-2);font-size:12px;margin-left:4px}
+.standup-score tr.good td b{color:#3fbf7f}
+.standup-score tr.short td b{color:#f5b02a}

@@ -13,6 +13,8 @@ type StandupFile = {
   lines: Line[];
   proposals: Improvement[];
   weekly: { this_week: Week; last_week: Week; improvements: Improvement[] } | null;
+  /** Each health measure counted toward 100 percent, from the live checks (Ike, 30 Dec). */
+  scorecard?: { name: string; have: number; of: number; pct: number; need: string }[];
 };
 type Week = { opened: number; closed: number; noise: number; median_hours_to_close: number };
 
@@ -65,6 +67,23 @@ export default function Standup() {
           </li>
         ))}
       </ol>
+      {s.scorecard && s.scorecard.length > 0 && (
+        <>
+          <h2>Toward 100 percent</h2>
+          <table className="standup-week standup-score">
+            <thead><tr><th>Measure</th><th>Now</th><th>To reach 100</th></tr></thead>
+            <tbody>
+              {s.scorecard.map((m) => (
+                <tr key={m.name} className={m.pct >= 100 ? 'good' : 'short'}>
+                  <td>{m.name}</td>
+                  <td><b>{m.pct}%</b> <span>{m.have} of {m.of}</span></td>
+                  <td>{m.pct >= 100 ? 'At 100' : m.need}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
       {s.weekly && (
         <>
           <h2>Weekly review</h2>
