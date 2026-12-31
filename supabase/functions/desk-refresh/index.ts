@@ -58,8 +58,8 @@ const FEEDS: Feed[] = [
   ["IOL", ["https://news.google.com/rss/search?q=site:iol.co.za+(cyber+OR+cyberattack+OR+hacked+OR+hackers+OR+ransomware+OR+phishing+OR+%22data+breach%22)&hl=en-ZA&gl=ZA&ceid=ZA:en", "https://www.iol.co.za/rss"], "local", true, 72],
   ["The Citizen", ["https://www.citizen.co.za/feed/", "https://news.google.com/rss/search?q=site:citizen.co.za+(cyber+OR+cyberattack+OR+hacked+OR+hackers+OR+ransomware+OR+phishing+OR+%22data+breach%22)&hl=en-ZA&gl=ZA&ceid=ZA:en"], "local", true, 72],
   ["eNCA", ["https://news.google.com/rss/search?q=site:enca.com+(cyber+OR+cyberattack+OR+hacked+OR+hackers+OR+ransomware+OR+phishing+OR+%22data+breach%22)&hl=en-ZA&gl=ZA&ceid=ZA:en", "https://www.enca.com/rss.xml"], "local", true, 72],
-  ["EWN", "https://news.google.com/rss/search?q=site:ewn.co.za+(cyber+OR+cyberattack+OR+hacked+OR+hackers+OR+ransomware+OR+phishing+OR+%22data+breach%22)&hl=en-ZA&gl=ZA&ceid=ZA:en", "local", true, 72],
-  ["SABC News", "https://news.google.com/rss/search?q=site:sabcnews.com+(cyber+OR+cyberattack+OR+hacked+OR+hackers+OR+ransomware+OR+phishing+OR+%22data+breach%22)&hl=en-ZA&gl=ZA&ceid=ZA:en", "local", true, 72],
+  ["EWN", ["https://news.google.com/rss/search?q=site:ewn.co.za+(cyber+OR+cyberattack+OR+hacked+OR+hackers+OR+ransomware+OR+phishing+OR+%22data+breach%22)&hl=en-ZA&gl=ZA&ceid=ZA:en", "https://www.bing.com/news/search?q=site%3aewn.co.za+(cyber+OR+cyberattack+OR+hack+OR+hacked+OR+breach+OR+ransomware+OR+fraud+OR+phishing)&format=rss"], "local", true, 72],
+  ["SABC News", ["https://news.google.com/rss/search?q=site:sabcnews.com+(cyber+OR+cyberattack+OR+hacked+OR+hackers+OR+ransomware+OR+phishing+OR+%22data+breach%22)&hl=en-ZA&gl=ZA&ceid=ZA:en", "https://www.bing.com/news/search?q=site%3asabcnews.com+(cyber+OR+cyberattack+OR+hack+OR+hacked+OR+breach+OR+ransomware+OR+fraud+OR+phishing)&format=rss"], "local", true, 72],
   // More South African outlets (Ike, 30 Dec: "I want all other things like TechCentral to be added there").
   // Each feed was checked from this runner first. IT News Africa and Engineering News were left out:
   // one answers with a bot check and the other has no feed. Daily Investor blocks the runner, so it comes through Google News.
@@ -688,8 +688,10 @@ function lindela(prev: any, status: any[], news: any, now: Date, attackAt: strin
     // Answering is not enough: a news outlet whose newest story of any kind is two days old is stale,
     // and stale is a fault Themba works on (Ike, 30 Dec: News24 looked fine while stuck on 16 Dec).
     const staleH = s.newest ? (+new Date(at) - +new Date(s.newest)) / 3600e3 : null;
-    s.stale = !!(f.ok && f.newest !== undefined && staleH !== null && staleH > 48 && f.outlet && !/Regulator|SABRIC|Government|SANReN|JSE|search/.test(f.outlet));
-    s.status = s.consecutive_failures >= 3 ? "failing" : s.consecutive_failures > 0 ? "degraded" : s.stale ? "stale" : (s.last_change && (+new Date(s.last_attempt) - +new Date(s.last_change)) / 3600e3 > (s.expect_hours ?? 72) ? "quiet" : "healthy");
+    const old = !!(f.ok && f.newest !== undefined && staleH !== null && staleH > 48 && f.outlet && !/Regulator|SABRIC|Government|SANReN|JSE|search/.test(f.outlet));
+    s.stale = old && !f.paused;
+    s.paused = old && !!f.paused;
+    s.status = s.consecutive_failures >= 3 ? "failing" : s.consecutive_failures > 0 ? "degraded" : s.stale ? "stale" : s.paused ? "not publishing" : (s.last_change && (+new Date(s.last_attempt) - +new Date(s.last_change)) / 3600e3 > (s.expect_hours ?? 72) ? "quiet" : "healthy");
     state[f.outlet] = s;
   }
   const seq: Record<string, number> = { ...(prev?.seq ?? {}) };
@@ -704,6 +706,7 @@ function lindela(prev: any, status: any[], news: any, now: Date, attackAt: strin
     if (s.status === "failing" && !open.has(key)) openCase(key, `${name} feed failing`, "medium", `Opened: no answer on ${s.consecutive_failures} refreshes in a row (${s.last_error ?? "no answer"}). The desk carries on without it.`);
     else if (s.status === "stale" && !open.has(key)) openCase(key, `${name} feed stale`, "medium", `Opened: it answers, but its newest story was published ${String(s.newest).slice(0, 16).replace("T", " ")} UTC, over 2 days ago, so nothing new gets through.`);
     else if (s.status === "healthy" && open.has(key) && status.some((f) => f.outlet === name)) closeCase(key, `${name} answered again at ${at.slice(11, 16)} UTC with fresh data`);
+    else if (s.status === "not publishing" && open.has(key)) closeCase(key, `${name}'s own feed answers; the outlet has published nothing since ${String(s.newest).slice(0, 10)}, so it is a break on their side, not a fault here`);
   }
   const ageH = attackAt ? (+now - +new Date(attackAt)) / 3600e3 : null;
   if (ageH !== null && ageH > 1 && !open.has("attack:paused")) openCase("attack:paused", "Attack feeds paused", "high", `Opened: the blocklists, DShield and CISA KEV last refreshed at ${attackAt!.slice(0, 16).replace("T", " ")} UTC. The attack-refresh job on Supabase has not finished since then. News, advisories and breach cases keep refreshing every 15 minutes.`);
@@ -711,7 +714,7 @@ function lindela(prev: any, status: any[], news: any, now: Date, attackAt: strin
   const groups = (prev?.groups ?? []).map((g: any) => ({ ...g, items: g.items.map((i: any) => {
     const s = state[i.name];
     if (!s || i.status === "planned") return i;
-    return { ...i, status: s.status, say: { healthy: "answering", quiet: "answering, nothing new for longer than usual", stale: "answering, but its newest story is over 2 days old", degraded: "missed the last refresh", failing: "failing" }[s.status as string] ?? s.status, newest: s.newest ?? null, count: s.count, last_ok: s.last_ok, last_new: s.last_change, fails: s.consecutive_failures, error: s.last_error, history: (s.history ?? "").slice(-12) };
+    return { ...i, status: s.status, say: { healthy: "answering", quiet: "answering, nothing new for longer than usual", stale: "answering, but its newest story is over 2 days old", "not publishing": "answering; the outlet itself has published nothing for over 2 days", degraded: "missed the last refresh", failing: "failing" }[s.status as string] ?? s.status, newest: s.newest ?? null, count: s.count, last_ok: s.last_ok, last_new: s.last_change, fails: s.consecutive_failures, error: s.last_error, history: (s.history ?? "").slice(-12) };
   }) }));
   // Sources added since the last Python run go in their group.
   const WORLD = "Foreign outlets, South African stories only";
@@ -731,7 +734,7 @@ function lindela(prev: any, status: any[], news: any, now: Date, attackAt: strin
   const openList = [...open.values()];
   return {
     generated_at: at, run_at: prev?.run_at ?? at, desk_refreshed_at: at, runner: "Supabase Edge Function",
-    agent: { name: "Tumelo", role: "Pipeline health analyst", action: `Checked ${Object.keys(state).length} sources: ${counts.healthy ?? 0} healthy, ${counts.quiet ?? 0} quiet, ${counts.stale ?? 0} stale, ${bad.length} failing${bad.length ? ` (${bad.join(", ")})` : ""}; ${openList.length} health case${openList.length === 1 ? "" : "s"} open.` },
+    agent: { name: "Tumelo", role: "Pipeline health analyst", action: `Checked ${Object.keys(state).length} sources: ${counts.healthy ?? 0} healthy, ${counts.quiet ?? 0} quiet, ${counts.stale ?? 0} stale, ${counts["not publishing"] ?? 0} not publishing, ${bad.length} failing${bad.length ? ` (${bad.join(", ")})` : ""}; ${openList.length} health case${openList.length === 1 ? "" : "s"} open.` },
     groups, counts, refresh: prev?.refresh ?? { previous: null, gap_minutes: null },
     cases: [...openList, ...closed.filter((c: any) => +now - +new Date(c.updated_at) <= 48 * 3600e3).slice(-10).reverse()],
     seq, state: { ...(prev?.state ?? {}), sources: state },
@@ -785,8 +788,14 @@ async function main(req: Request): Promise<Response> {
     const byKey = new Map<string, Item>();
     for (const t of okT) for (const g of t.got) { const k = g.title.toLowerCase().replace(/\W+/g, " ").trim(); if (!byKey.has(k)) byKey.set(k, g); }
     const newest = okT.map((t) => t.newest).filter(Boolean).sort().pop() ?? null;
+    // The outlet's own feed lists everything it publishes, so when that answered and its newest story
+    // is as old as every route's, the outlet itself has not published (a holiday break), and that is
+    // not a fault in the pipeline (31 Dec: htxt.africa and Gadget, quiet since 23 and 16 Dec).
+    const own = okT.filter((t) => !/news\.google\.com|bing\.com/.test(t.r));
+    const ownNewest = own.map((t) => t.newest).filter(Boolean).sort().pop() ?? null;
+    const paused = !!own.length && ownNewest !== null && ownNewest === newest;
     const failed = tries.filter((t) => !t.ok).map((t: any) => `${t.r.includes("google") ? "Google News" : t.r.includes("bing") ? "Bing News" : "own feed"}: ${t.error}`);
-    status.push({ outlet, ok: true, items: byKey.size, newest, routes: okT.length, ...(failed.length ? { route_errors: failed } : {}) });
+    status.push({ outlet, ok: true, items: byKey.size, newest, paused, routes: okT.length, ...(failed.length ? { route_errors: failed } : {}) });
     return [...byKey.values()];
   }));
   let pool = results.flat();

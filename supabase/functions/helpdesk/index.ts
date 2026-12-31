@@ -466,6 +466,61 @@ Deno.serve(async (req) => {
     log.push({ check_name: "predict", finding: "Could not read the run history for trends", action: "None", after_state: String(e).slice(0, 160), result: "not fixed" });
   }
 
+  // 10b. Everything else on the platform reports to Themba, so he tells Ike first (Ike, 30 Dec: "every
+  // single thing on this platform should feed into Themba... Themba should be the person to tell me").
+  // Fresh news: a source that answers but carries nothing new is a fault, unless the outlet itself is on a break.
+  try {
+    const src = (await rest("site_files?select=body&name=eq.sources.json"))[0]?.body;
+    const all = (src?.groups ?? []).flatMap((g: { items: { name: string; status: string; newest?: string | null }[] }) => g.items ?? []);
+    const stale = all.filter((i: { status: string }) => i.status === "stale");
+    const resting = all.filter((i: { status: string }) => i.status === "not publishing");
+    log.push(stale.length
+      ? { check_name: "freshness", finding: `${stale.length} source${stale.length === 1 ? "" : "s"} answer but carry nothing new for over 2 days: ${stale.map((i: { name: string; newest?: string | null }) => `${i.name} (newest ${String(i.newest ?? "unknown").slice(0, 10)})`).join(", ")}`, action: "Flagged for a backup route; Tumelo has a health case open for each", result: "escalated", escalated: true }
+      : { check_name: "freshness", finding: `Every answering source carries fresh news${resting.length ? `; ${resting.map((i: { name: string }) => i.name).join(", ")} ${resting.length === 1 ? "is" : "are"} on a break and publishing nothing` : ""}`, action: "None", result: "ok" });
+  } catch (e) {
+    log.push({ check_name: "freshness", finding: "Could not read the source freshness", action: "None", after_state: String(e).slice(0, 160), result: "not fixed" });
+  }
+  // The live site runs the newest code on main.
+  try {
+    const [ver, head] = await Promise.all([
+      fetch(`https://threat-city-africa.ikeobi31.workers.dev/version.json?x=${now()}`).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+      fetch("https://api.github.com/repos/IkechukwuObi/threat-city-africa/commits/main", { headers: { "User-Agent": "threat-city-helpdesk/0.1 (portfolio research project)", Accept: "application/vnd.github+json" } }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+    ]);
+    const build = String(ver?.build ?? ""), sha = String(head?.sha ?? ""), when = head?.commit?.committer?.date ? Date.parse(head.commit.committer.date) : NaN;
+    const behind = !!build && !!sha && !sha.startsWith(build.slice(0, 7)) && !/^t\d/.test(build) && Number.isFinite(when) && now() - when > 20 * 6e4;
+    log.push(!build || !sha
+      ? { check_name: "deploy", finding: `Could not compare the live build with main (${!build ? "site" : "GitHub"} did not answer)`, action: "None", result: "not fixed" }
+      : behind
+        ? { check_name: "deploy", finding: `The live site runs build ${build.slice(0, 7)}, but main is at ${sha.slice(0, 7)} since ${new Date(when).toISOString().slice(11, 16)} UTC`, action: "Escalated: the site has not rebuilt from the newest code", result: "escalated", escalated: true }
+        : { check_name: "deploy", finding: `The live site runs the newest code on main (${sha.slice(0, 7)})`, action: "None", result: "ok" });
+  } catch (e) {
+    log.push({ check_name: "deploy", finding: "Could not check the live build", action: "None", after_state: String(e).slice(0, 160), result: "not fixed" });
+  }
+  // South Africa only (Ike, 29 Dec): an open case about another country with no South African link is a fault.
+  try {
+    const soc = (await rest("site_files?select=body&name=eq.soc.json"))[0]?.body;
+    const SAy = /\b(south africa\w*|sa\b|mzansi|johannesburg|joburg|jozi|pretoria|tshwane|cape town|durban|ethekwini|gauteng|kwazulu|natal|limpopo|mpumalanga|free state|eastern cape|western cape|northern cape|north west|sars|sassa|transnet|eskom|absa|fnb|nedbank|capitec|standard bank|pepkor|pick n pay|shoprite|telkom|vodacom|mtn|rain|popia)\b/i;
+    const FAR = /\b(malta|ireland|italy|spain|germany|france|united states|usa|uk|britain|london|india|china|russia|australia|canada|japan|brazil|nigeria|kenya|ghana|egypt|dubai|uae|singapore|philippines|indonesia|turkey|mexico|poland|netherlands|sweden|norway)\b/i;
+    const off = ((soc?.cases ?? []) as { id: string; title: string; state: string; lane?: string }[]).filter((c) => c.state !== "Closed" && FAR.test(c.title) && !SAy.test(c.title));
+    log.push(off.length
+      ? { check_name: "sa-only", finding: `${off.length} open case${off.length === 1 ? "" : "s"} may not be South African: ${off.slice(0, 4).map((c) => `${c.id} "${c.title.slice(0, 70)}"`).join("; ")}`, action: "Escalated: the desk is South Africa only", result: "escalated", escalated: true }
+      : { check_name: "sa-only", finding: "Every open case is South African or names a South African link", action: "None", result: "ok" });
+  } catch (e) {
+    log.push({ check_name: "sa-only", finding: "Could not read the cases", action: "None", after_state: String(e).slice(0, 160), result: "not fixed" });
+  }
+  // The City view conversations Groq writes: how many alerts still wait, and whether the free tier is holding them back.
+  try {
+    const talk = (await rest("site_files?select=body&name=eq.city_talk.json"))[0]?.body;
+    const at = talk?.at ? Date.parse(talk.at) : NaN, hours = Number.isFinite(at) ? (now() - at) / 36e5 : null;
+    const st = talk?.stats ?? {};
+    const late = hours === null || hours > 2;
+    log.push(late
+      ? { check_name: "groq", finding: `The City conversations last ran ${hours === null ? "at an unknown time" : `${Math.round(hours)} hours ago`}`, action: "Escalated: city-talk should run every 15 minutes", result: "escalated", escalated: true }
+      : { check_name: "groq", finding: `Groq wrote City conversations ${Math.round(hours! * 60)} minutes ago: ${st.with_talk ?? 0} alerts have one, ${st.waiting ?? 0} wait${st.refused ? `, Mandla refused ${st.refused} line${st.refused === 1 ? "" : "s"}` : ""}`, action: "None", result: "ok" });
+  } catch (e) {
+    log.push({ check_name: "groq", finding: "Could not read the City conversations", action: "None", after_state: String(e).slice(0, 160), result: "not fixed" });
+  }
+
   // 11. Learning: every problem Themba finds becomes a permanent entry in his registry. Each run he
   // marks whether it came back, so a problem that was fixed once is still watched for good.
   let registry: { key: string; check: string; finding: string; first_seen: string; last_seen: string; times: number; status: string }[] = [];

@@ -100,7 +100,12 @@ Deno.serve(async (req) => {
   // row. One missed pull is normal (Ike, 30 Dec: the standup called two sources noisy that the feed
   // check showed as answering).
   const down = items.filter((i) => i.status === "failing");
-  lines.push({ agent: "Tumelo", item: "Noisy sources", text: `${down.length ? `${down.map((d) => d.name).join(", ")} ${down.length === 1 ? "is" : "are"} not answering cleanly.` : `All ${n(items.length)} live sources answered.`} ${noisy ? `The noisiest kind this week is ${noisy[0].toLowerCase()}: ${plural(noisy[1], "case")} closed as noise.` : "No kind of case was closed as noise more than once this week."}` });
+  // Answering is not the same as fresh (Ike, 30 Dec): a stale feed is named, and an outlet on a break is said as such.
+  const staleS = items.filter((i) => i.status === "stale").map((i) => i.name);
+  const resting = items.filter((i) => i.status === "not publishing").map((i) => i.name);
+  const and = (a: string[]) => a.length < 2 ? a.join("") : `${a.slice(0, -1).join(", ")} and ${a[a.length - 1]}`;
+  const fresh = `${staleS.length ? ` ${and(staleS)} ${staleS.length === 1 ? "answers" : "answer"} but ${staleS.length === 1 ? "has" : "have"} nothing new for over two days, so I'm working on ${staleS.length === 1 ? "it" : "them"}.` : ""}${resting.length ? ` ${and(resting)} ${resting.length === 1 ? "has" : "have"} not published anything for over two days, which is a break on their side.` : ""}`;
+  lines.push({ agent: "Tumelo", item: "Noisy sources", text: `${down.length ? `${down.map((d) => d.name).join(", ")} ${down.length === 1 ? "is" : "are"} not answering cleanly.` : `All ${n(items.length)} live sources answered.`}${fresh} ${noisy ? `The noisiest kind this week is ${noisy[0].toLowerCase()}: ${plural(noisy[1], "case")} closed as noise.` : "No kind of case was closed as noise more than once this week."}` });
 
   // 4. Rule tweaks (Kagiso owns the scores): proposed only, each small and reversible.
   if (noisy && noisy[1] >= 3) proposals.push({ at, by: "Kagiso", kind: "tweak", text: `Group ${noisy[0].toLowerCase()} into one background row instead of a case each time`, why: `${n(noisy[1])} of these closed as noise this week`, size: "small, reversible", status: "proposed" });
