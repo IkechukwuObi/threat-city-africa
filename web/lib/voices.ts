@@ -428,3 +428,17 @@ export function caseVoiceCoverage(soc: unknown, voiceFile: unknown): { cases: nu
   }
   return { cases: open.length, complete: open.length - missing.length, missing };
 }
+
+/** Themba's short lines while he fixes something (Ike, 30 Dec: varied, reassuring, never the same twice in a row). */
+export const THEMBA_QUIPS = [
+  "Don't worry, your data won't get lost.",
+  "Just tightening things up.",
+  "Won't be long, then it's sorted.",
+  "Keep reading, I've got this.",
+  "Almost there, hang tight.",
+  "This one's a quick fix.",
+  "Making sure the news keeps flowing.",
+  "Eish, who wired this? Sorting it now.",
+  "Fresh news coming right up.",
+  "Nothing broken that I can't fix.",
+];

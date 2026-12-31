@@ -466,6 +466,27 @@ Deno.serve(async (req) => {
     log.push({ check_name: "predict", finding: "Could not read the run history for trends", action: "None", after_state: String(e).slice(0, 160), result: "not fixed" });
   }
 
+  // 10a. Voice backlog (Ike, 31 Dec: 61 lines went unrecorded overnight, "make sure that it never happens
+  // again"). Every line without a recorded clip is a line a phone skips, so 10 or more waiting is a fault
+  // that reaches Ike by SMS, at most once every two hours like the other alerts.
+  try {
+    const v = (await rest("site_files?select=body&name=eq.voice.json"))[0]?.body;
+    const missing = Number(v?.premade?.missing ?? 0), total = Number(v?.premade?.total ?? 0);
+    const recorder = !!v?.recorder;
+    const LIMIT = 10;
+    if (missing >= LIMIT) {
+      log.push({ check_name: "voice-backlog", finding: `${missing} of ${total} spoken lines have no recording, so phones skip them`, action: recorder ? "The recorder is on; flagged in case it has stalled" : "Escalated: the automatic recorder is off, so new lines wait for a hand-made batch", result: "escalated", escalated: true });
+      const since2h = new Date(now() - 2 * 36e5).toISOString();
+      const recentSms = await rest(`helpdesk_log?select=at&check_name=eq.sms&result=eq.fixed&at=gte.${since2h}&limit=1`).catch(() => []);
+      if (!recentSms.length) {
+        const status = await sendSms(`Threat City: ${missing} spoken lines have no recording yet, so phones skip them. ${recorder ? "The recorder may have stalled." : "The automatic recorder is off."} threat-city-africa.ikeobi31.workers.dev/admin`).catch((e) => `failed: ${String(e).slice(0, 80)}`);
+        log.push({ check_name: "sms", finding: `Voice backlog: ${missing} lines unrecorded`, action: "Sent an alert to the on-call phone", after_state: status, result: status === "sent" ? "fixed" : "not fixed" });
+      }
+    } else log.push({ check_name: "voice-backlog", finding: `${missing} of ${total} spoken lines wait for a recording, under the limit of ${LIMIT}`, action: "None", result: "ok" });
+  } catch (e) {
+    log.push({ check_name: "voice-backlog", finding: "Could not read the voice file", action: "None", after_state: String(e).slice(0, 160), result: "not fixed" });
+  }
+
   // 10b. Everything else on the platform reports to Themba, so he tells Ike first (Ike, 30 Dec: "every
   // single thing on this platform should feed into Themba... Themba should be the person to tell me").
   // Fresh news: a source that answers but carries nothing new is a fault, unless the outlet itself is on a break.

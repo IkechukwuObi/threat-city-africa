@@ -14,7 +14,7 @@
 import { sendTrace } from "./tracing.ts";
 import { cityLines } from "./cityVoice.ts";
 import { beatsFor, PLAN } from "./agents.ts";
-import { AGENT_VOICES, ELEVEN_LIVE, ELEVEN_MODEL, ELEVEN_VOICE_IDS, ENGINE, LEXICON_IPA, NARRATOR, VOICE_PROVIDER, checkVoices, clipJobs, introStory, voiceLines, withPauses } from "./voices.ts";
+import { AGENT_VOICES, ELEVEN_LIVE, ELEVEN_MODEL, ELEVEN_VOICE_IDS, ENGINE, LEXICON_IPA, THEMBA_QUIPS, NARRATOR, VOICE_PROVIDER, checkVoices, clipJobs, introStory, voiceLines, withPauses } from "./voices.ts";
 
 const UA = "threat-city-pipeline/0.1 (portfolio research project)";
 const REPO = "IkechukwuObi/threat-city-africa";
@@ -191,7 +191,7 @@ Deno.serve(async (req) => {
   let city: { agent: string; text: string }[] = [];
   try { city = cityLines(latest, events, news, Date.now(), talk?.talks ?? null); } catch { city = []; }
   // Themba's tap-to-hear lines, in his own voice (city-talk writes them from the agents' real talk).
-  const thembaLines = [themba?.opening, ...((themba?.lines ?? []) as unknown[])].filter((t): t is string => typeof t === "string" && !!t.trim()).map((text) => ({ agent: "Themba", text }));
+  const thembaLines = [themba?.opening, ...((themba?.lines ?? []) as unknown[])].filter((t): t is string => typeof t === "string" && !!t.trim()).concat(THEMBA_QUIPS).map((text) => ({ agent: "Themba", text }));
   const jobs = clipJobs([...voiceLines(soc, guide, news ?? {}), ...standupLines, ...city, ...thembaLines]);
   // Today's top story for Thandi's intro: the site reads it from voice.json, so the words it plays are
   // exactly the words listed for a clip here.
