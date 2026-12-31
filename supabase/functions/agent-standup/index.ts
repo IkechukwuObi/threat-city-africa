@@ -192,7 +192,8 @@ Deno.serve(async (req) => {
       return ((prevImp?.log ?? []) as Improvement[]).find((i) => i.text === t)?.status ?? "proposed";
     };
     const short = (t: string) => t.replace(/^Fix the cause of an open problem: /, "fix ").replace(/\s*\([^)]*\)/g, "").replace(/: every case is on its checked template wordi?n?g?$/, "").replace(/\.$/, "");
-    const said = was.length ? ` We agreed to look at ${was.map((w) => `${short(w.text).replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())} (${w.by}, now ${stand(w.text)})`).join("; ")}.` : " No proposals were raised.";
+    // Read back as plain sentences, one per proposal (31 Dec: "We agreed to look at close a case" read badly).
+    const said = was.length ? ` ${was.length === 1 ? "One proposal was" : `${was.length} proposals were`} raised. ${was.map((w) => `${w.by} proposed to ${short(w.text).replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase()).replace(/^fix /, "fix this: ")}, and it is ${stand(w.text) === "proposed" ? "still open" : stand(w.text)}.`).join(" ")}` : " No proposals were raised.";
     lines.unshift({ agent: "Thandi", item: "Yesterday's minutes", text: `First, the minutes of ${when}. ${pn.open !== undefined ? `We had ${plural(Number(pn.open), "case")} open, ${n(Number(pn.last_24h?.opened ?? 0))} opened and ${n(Number(pn.last_24h?.closed ?? 0))} closed in the day before, with ${plural(Number(pn.waiting_on_human ?? 0), "case")} waiting on Martin.` : ""}${said}${prev.minutes?.focus ? ` Focus for the day: ${prev.minutes.focus}` : ""}` });
   }
 

@@ -311,7 +311,7 @@ export function checkScripts(soc: unknown): { check: string; ok: boolean; findin
     {
       check: "narration",
       ok: !near.length,
-      finding: near.length ? `${near.length} pairs of case scripts read almost the same: ${near.slice(0, 4).map((x) => `${x.a} and ${x.b} (${Math.round(x.score * 100)} percent alike)`).join("; ")}` : `Every case script reads differently (${cases.length} scripts, none over 60 percent alike)`,
+      finding: near.length ? `${near.length === 1 ? "1 pair" : `${near.length} pairs`} of case scripts read almost the same: ${near.slice(0, 4).map((x) => `${x.a} and ${x.b} (${Math.round(x.score * 100)} percent alike)`).join("; ")}` : `Every case script reads differently (${cases.length} scripts, none over 60 percent alike)`,
     },
   ];
 }
