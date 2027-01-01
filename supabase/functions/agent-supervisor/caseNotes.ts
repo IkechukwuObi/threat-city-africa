@@ -25,7 +25,9 @@
 type Any = any;
 
 export const MODEL = "openai/gpt-oss-120b";
-export const MODEL_LABEL = "gpt-oss-120b, open weights, on Groq";
+/** The smaller sibling, used when Groq says the bigger one has used its free allowance for now. */
+export const FALLBACK_MODEL = "openai/gpt-oss-20b";
+export const MODEL_LABEL = "gpt-oss (120b, or 20b when busy), open weights, on Groq";
 export const PROMPT_VERSION = "1";
 export const TOP = 6;
 export const MAX_LINE = 240;

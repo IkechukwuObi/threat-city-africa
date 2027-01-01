@@ -99,9 +99,9 @@ function promptFor(facts: string, cover: string, avoid: string[], fix?: string):
   ].filter(Boolean).join("\n\n");
 }
 
-// gpt-oss-120b first, as the case notes use; its smaller sibling (also open weights) when Groq's
-// free tier says the bigger one is busy, so the sample never waits on one model's minute limit.
-const MODELS = [MODEL, "openai/gpt-oss-20b"];
+// gpt-oss-20b first, so the bigger model's free daily allowance stays for the case notes (1 Jan: the
+// City conversations used it up and the notes stopped); the bigger one only when the smaller is busy.
+const MODELS = ["openai/gpt-oss-20b", MODEL];
 
 async function ask(key: string, prompt: string, retry: boolean): Promise<Line[]> {
   let last = "";

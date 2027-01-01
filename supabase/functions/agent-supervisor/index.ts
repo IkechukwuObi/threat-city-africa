@@ -7,7 +7,7 @@
 import { agentCases, supervise, PLAN, RENAMED, type Beat } from "./agents.ts";
 import { freshness, buildOps, buildQuality, buildSkeptic, buildDesk } from "./opsdata.ts";
 import { langfuseProject, recentTraces } from "./tracing.ts";
-import { apply as applyNotes, write as writeNotes, MODEL, type Ask, type Cache } from "./caseNotes.ts";
+import { apply as applyNotes, write as writeNotes, MODEL, FALLBACK_MODEL, type Ask, type Cache } from "./caseNotes.ts";
 
 const URL_ = Deno.env.get("SUPABASE_URL")!;
 const KEY = (() => {
@@ -32,22 +32,26 @@ async function readFile(name: string) {
   const rows = r.ok ? await r.json() : [];
   return rows[0]?.body ?? null;
 }
-/** One call to Groq's chat API, waiting out a rate limit twice at most. The key never leaves this function. */
+/** One call to Groq's chat API. gpt-oss-120b first; when Groq says its free allowance is used up for
+ * now (429), the same prompt goes to gpt-oss-20b, and every line still has to pass the fact check
+ * (1 Jan: the notes had stopped on a 429 because the City conversations used the 120b allowance).
+ * The key never leaves this function. */
 function groqAsk(key: string): Ask {
   return async (system, prompt, retry) => {
-    for (let tryN = 0; tryN < 3; tryN++) {
+    let last = "";
+    for (const model of [MODEL, FALLBACK_MODEL]) {
       const r = await fetch("https://api.groq.com/openai/v1/chat/completions", {
         method: "POST",
         headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", "User-Agent": "threat-city-pipeline/0.1 (portfolio research project)" },
-        body: JSON.stringify({ model: MODEL, temperature: retry ? 1 : 0.8, max_completion_tokens: 4000, reasoning_effort: "low", include_reasoning: false, response_format: { type: "json_object" }, messages: [{ role: "system", content: system }, { role: "user", content: prompt }] }),
+        body: JSON.stringify({ model, temperature: retry ? 1 : 0.8, max_completion_tokens: 4000, reasoning_effort: "low", include_reasoning: false, response_format: { type: "json_object" }, messages: [{ role: "system", content: system }, { role: "user", content: prompt }] }),
         signal: AbortSignal.timeout(45000),
       });
-      if (r.status === 429 && tryN < 2) { await new Promise((ok) => setTimeout(ok, Math.min(8, Number(r.headers.get("retry-after")) || 3) * 1000)); continue; }
+      if (r.status === 429) { last = `Groq 429 on ${model}`; continue; }
       if (!r.ok) throw new Error(`Groq ${r.status} ${(await r.text()).slice(0, 120)}`);
       const j = await r.json();
       return String(j?.choices?.[0]?.message?.content ?? "");
     }
-    throw new Error("Groq 429 rate limited");
+    throw new Error(`${last || "Groq 429"}: both models busy, keeping the last checked wording`);
   };
 }
 
