@@ -547,11 +547,11 @@ Deno.serve(async (req) => {
     // a Gucci owner's apology reached Thandi's City brief because its outlet was South African.
     const news = (await rest("site_files?select=body&name=eq.news.json"))[0]?.body;
     const voice = (await rest("site_files?select=body&name=eq.voice.json"))[0]?.body;
-    const CYBERY = /\b(cyber\w*|hack\w*|ransomware|malware|phishing|scam\w*|fraud\w*|breach\w*|data leak\w*|sim[- ]swap\w*|infostealer\w*|spyware|ddos|vulnerab\w*|zero[- ]day|exploit\w*|popia|information regulator|deepfake\w*|identity theft|stolen data|compromis\w*|exposed data|personal information|extortion)\b/i;
+    const CYBERY = /\b(cyber\w*|hack\w*|ransomware|malware|phishing|scam\w*|fraud\w*|breach\w*|data leak\w*|leak\w*|sim[- ]swap\w*|infostealer\w*|spyware|ddos|vulnerab\w*|zero[- ]day|exploit\w*|popia|information regulator|deepfake\w*|identity theft|stolen data|compromis\w*|exposed data|personal information|extortion)\b/i;
     const OFFPAGE = /\/(?:lifestyle|fashion(?:-and-beauty)?|entertainment|celebrity|celebs|showbiz|sport|sports|soccer|rugby|cricket|motoring|travel|food)\//i;
     const recent = ((news?.items ?? []) as { id: string; title: string; summary?: string; url?: string; sa?: boolean; published?: string }[])
       .filter((n) => n.sa && (minsSince(n.published, now()) ?? 1e9) < 48 * 60);
-    const offStories = recent.filter((n) => OFFPAGE.test(n.url ?? "") || !CYBERY.test(`${n.title} ${(n.summary ?? "").replace(/\bleak(?:ed|s)?\s+(?:\w+\s+)?(?:video|footage|audio|recording|clip|photo|memo)s?\b/gi, "")}`) || (FAR.test(n.title) && !SAy.test(`${n.title} ${n.summary ?? ""}`)));
+    const offStories = recent.filter((n) => OFFPAGE.test(n.url ?? "") || !CYBERY.test(`${n.title} ${n.summary ?? ""}`) || (FAR.test(n.title) && !SAy.test(`${n.title} ${n.summary ?? ""}`)));
     const lines = Object.keys((voice?.clips ?? {}) as Record<string, string>).map((k) => k.split("|").slice(2).join("|"));
     const offLines = lines.filter((t) => FAR.test(t) && !SAy.test(t) || offStories.some((n) => t.includes(n.title.slice(0, 40))));
     if (offStories.length || offLines.length) log.push({ check_name: "sa-only", finding: `${offStories.length} story${offStories.length === 1 ? "" : "ies"} on the public desk and ${offLines.length} narrated line${offLines.length === 1 ? "" : "s"} may not be South African cyber news: ${[...offStories.map((n) => `"${n.title.slice(0, 70)}"`), ...offLines.map((t) => `"${t.slice(0, 70)}"`)].slice(0, 4).join("; ")}`, action: "Escalated: the desk is South Africa only and cyber only", result: "escalated", escalated: true });
