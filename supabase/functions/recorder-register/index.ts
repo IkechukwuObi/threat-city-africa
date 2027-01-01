@@ -3,7 +3,7 @@
 // changes on every restart. The laptop calls this endpoint when the tunnel starts and every 5 minutes
 // after, so voice-render always knows where the recorder is, with no one copying an address by hand.
 //
-// POST { "url": "https://<name>.trycloudflare.com" } with header x-recorder-key.
+// POST { "url": "https://<name>.trycloudflare.com" } with header x-recorder-key (or x-tunnel-key).
 // - The key is checked against its SHA-256 in voice_config.register_key_sha256. Only the hash lives
 //   here; the key itself stays on the laptop. It can do one thing: point voice-render at a recorder.
 // - The address must be an https trycloudflare.com address that answers the recorder's health check.
@@ -36,7 +36,8 @@ const json = (body: unknown, status = 200) => Response.json(body, { status });
 
 Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ ok: false, error: "POST only" }, 405);
-  const given = req.headers.get("x-recorder-key") ?? "";
+  // The laptop's Windows task sends x-tunnel-key; the bash and PowerShell scripts here send x-recorder-key.
+  const given = req.headers.get("x-recorder-key") ?? req.headers.get("x-tunnel-key") ?? "";
   const cfgRes = await fetch(`${URL_}/rest/v1/voice_config?select=register_key_sha256,recorder_url&id=eq.1`, { headers: H });
   const cfg = cfgRes.ok ? ((await cfgRes.json()) as { register_key_sha256?: string | null; recorder_url?: string | null }[])[0] : null;
   const want = cfg?.register_key_sha256 ?? "";
