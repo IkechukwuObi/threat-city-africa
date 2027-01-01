@@ -720,6 +720,7 @@ const COVERS: Record<string, string> = {
   pull: 'The attack feeds and the news were pulled in the last 30 minutes',
   'voice-run': 'The voice run happened on time: every 15 minutes, and the moment a case or the standup is written',
   'voice-issues': 'Every open entry in the voice issue log',
+  recorder: 'The clip recorder answered its health check (alert after 30 minutes without an answer)',
   access: 'Admin files and tables refuse a visitor who is not signed in',
   data: 'Every data file the site reads is fresh (an hour, or a day for the standup)',
   duplicates: 'One case per story: no story open twice',

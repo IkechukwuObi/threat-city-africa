@@ -488,6 +488,26 @@ Deno.serve(async (req) => {
       const had = await rest(`voice_issues?select=id&issue_key=eq.${key13}&limit=1`).catch(() => []);
       if (!had.length) await rest("voice_issues", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ issue_key: key13, what_broke: `The voice run missed its schedule (${runAge} minutes since the last one)`, lines_affected: missing, cause: "The voice-render job did not run or did not finish", fix: "Themba re-ran it", status: "fixed", fixed_at: runAt }) }).catch(() => undefined);
     } else log.push({ check_name: "voice-run", finding: `The voice run last ran ${runAge} minutes ago (${v?.run?.reason ?? "sweep"})`, action: "None", result: "ok" });
+    // The recorder on Ike's laptop (1 Jan): ping it every run; unreachable for over 30 minutes is a fault.
+    const vc = (await rest("voice_config?select=recorder_url,recorder_seen_at,recorder_down_since&id=eq.1").catch(() => []))[0];
+    if (vc?.recorder_url) {
+      const up = await fetch(String(vc.recorder_url).replace(/\/$/, "") + "/", { signal: AbortSignal.timeout(12000) }).then((r) => (r.ok ? r.json() : null)).then((j) => !!j?.ok).catch(() => false);
+      if (up) {
+        await rest("voice_config?id=eq.1", { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ recorder_seen_at: runAt, recorder_down_since: null }) }).catch(() => undefined);
+        await rest("voice_issues?status=eq.open&issue_key=eq.recorder-unreachable", { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ status: "fixed", fixed_at: runAt, fix: "The recorder answered again" }) }).catch(() => undefined);
+        log.push({ check_name: "recorder", finding: "The recorder answered its health check", action: "None", result: "ok" });
+      } else {
+        const since = vc.recorder_down_since ?? runAt;
+        if (!vc.recorder_down_since) await rest("voice_config?id=eq.1", { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ recorder_down_since: runAt }) }).catch(() => undefined);
+        const downMin = minsSince(since, now()) ?? 0;
+        if (downMin >= 30) {
+          log.push({ check_name: "recorder", finding: `The recorder has not answered for ${downMin} minutes (the laptop may be off or asleep), so new lines are not being recorded`, action: "Escalated: switch the laptop on, or move the recorder to an always-on server", result: "escalated", escalated: true });
+          const had = await rest("voice_issues?select=id&status=eq.open&issue_key=eq.recorder-unreachable").catch(() => []);
+          if (had.length) await rest(`voice_issues?id=eq.${had[0].id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ last_seen: runAt, lines_affected: missing }) }).catch(() => undefined);
+          else await rest("voice_issues", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ issue_key: "recorder-unreachable", what_broke: `The recorder stopped answering ${downMin} minutes ago; new lines wait`, lines_affected: missing, cause: "The recorder runs on Ike's laptop behind a temporary tunnel; the laptop is off, asleep or offline" }) }).catch(() => undefined);
+        } else log.push({ check_name: "recorder", finding: `The recorder did not answer this run (down ${downMin} minutes, alert at 30)`, action: "None yet", result: "ok" });
+      }
+    }
     if (late > 0 || missing >= LIMIT) {
       log.push({ check_name: "voice-backlog", finding: `${missing} of ${total} spoken lines have no recording, so phones skip them${late ? `; ${late} have waited over 30 minutes (oldest ${oldest} minutes)` : ""}`, action: recorder ? "The recorder is on; flagged in case it has stalled" : "Escalated: the automatic recorder is off, so new lines wait for a hand-made batch", result: "escalated", escalated: true });
       const since2h = new Date(now() - 2 * 36e5).toISOString();
