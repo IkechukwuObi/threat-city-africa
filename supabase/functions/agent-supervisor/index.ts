@@ -7,7 +7,7 @@
 import { agentCases, supervise, PLAN, RENAMED, type Beat } from "./agents.ts";
 import { freshness, buildOps, buildQuality, buildSkeptic, buildDesk } from "./opsdata.ts";
 import { langfuseProject, recentTraces } from "./tracing.ts";
-import { apply as applyNotes, write as writeNotes, MODEL, FALLBACK_MODEL, type Ask, type Cache } from "./caseNotes.ts";
+import { apply as applyNotes, write as writeNotes, MODEL, FALLBACK_MODEL, SPARE_MODEL, type Ask, type Cache } from "./caseNotes.ts";
 
 const URL_ = Deno.env.get("SUPABASE_URL")!;
 const KEY = (() => {
@@ -39,11 +39,11 @@ async function readFile(name: string) {
 function groqAsk(key: string): Ask {
   return async (system, prompt, retry) => {
     let last = "";
-    for (const model of [MODEL, FALLBACK_MODEL]) {
+    for (const model of [MODEL, FALLBACK_MODEL, SPARE_MODEL]) {
       const r = await fetch("https://api.groq.com/openai/v1/chat/completions", {
         method: "POST",
         headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", "User-Agent": "threat-city-pipeline/0.1 (portfolio research project)" },
-        body: JSON.stringify({ model, temperature: retry ? 1 : 0.8, max_completion_tokens: 4000, reasoning_effort: "low", include_reasoning: false, response_format: { type: "json_object" }, messages: [{ role: "system", content: system }, { role: "user", content: prompt }] }),
+        body: JSON.stringify({ model, temperature: retry ? 1 : 0.8, max_completion_tokens: 4000, ...(model.startsWith("openai/gpt-oss") ? { reasoning_effort: "low", include_reasoning: false } : {}), response_format: { type: "json_object" }, messages: [{ role: "system", content: system }, { role: "user", content: prompt }] }),
         signal: AbortSignal.timeout(45000),
       });
       if (r.status === 429) { const why = ((await r.text()).match(/(tokens|requests) per (minute|day)[^.]*/i) ?? [""])[0]; last = `Groq 429 on ${model} (${why || "limit"}; retry after ${r.headers.get("retry-after") ?? "?"} s)`; continue; }
@@ -51,7 +51,7 @@ function groqAsk(key: string): Ask {
       const j = await r.json();
       return String(j?.choices?.[0]?.message?.content ?? "");
     }
-    throw new Error(`${last || "Groq 429"}: both models busy, keeping the last checked wording`);
+    throw new Error(`${last || "Groq 429"}: every model busy, keeping the last checked wording`);
   };
 }
 
