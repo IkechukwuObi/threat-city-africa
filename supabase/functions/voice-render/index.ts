@@ -29,7 +29,8 @@ const JOB_CAP = 600;
 // (recorder/README.md: a free Hugging Face Space; Mandla listens to every clip before it is stored).
 // Until then, ElevenLabs makes the clips of the voices Ike has picked, and a line with no clip is made
 // on the visitor's own device, with the model served by the site itself (public/kokoro, since 29 Dec).
-const RECORDER = Deno.env.get("CLIP_RECORDER_URL") ?? "";
+// Since 1 Jan the address can also be kept in voice_config.recorder_url, so it is set once, with no redeploy.
+let RECORDER = Deno.env.get("CLIP_RECORDER_URL") ?? "";
 const RECORDER_CALLS = 3;
 const PER_CALL = 8;
 const BUCKET = "clips";
@@ -114,6 +115,28 @@ async function dropClips(files: string[]) {
     await fetch(`${URL_}/storage/v1/object/${BUCKET}`, { method: "DELETE", headers: H, body: JSON.stringify({ prefixes: files.slice(i, i + 100) }) });
   }
 }
+// The voice issue log (Ike, 1 Jan: "track these issues"). One open entry per kind of fault; a fault that
+// keeps happening updates its entry, and the entry closes when the lines are recorded again.
+async function openIssue(key: string, what: string, lines: number, cause: string) {
+  const now = new Date().toISOString();
+  const r = await fetch(`${URL_}/rest/v1/voice_issues?select=id,lines_affected&status=eq.open&issue_key=eq.${encodeURIComponent(key)}`, { headers: H });
+  const rows = r.ok ? ((await r.json()) as { id: number; lines_affected: number }[]) : [];
+  if (rows[0]) {
+    await fetch(`${URL_}/rest/v1/voice_issues?id=eq.${rows[0].id}`, { method: "PATCH", headers: { ...H, Prefer: "return=minimal" }, body: JSON.stringify({ last_seen: now, what_broke: what, lines_affected: Math.max(rows[0].lines_affected, lines) }) });
+  } else {
+    await fetch(`${URL_}/rest/v1/voice_issues`, { method: "POST", headers: { ...H, Prefer: "return=minimal" }, body: JSON.stringify({ issue_key: key, what_broke: what, lines_affected: lines, cause }) });
+  }
+}
+async function closeIssues(keys: string[], fix: string) {
+  const now = new Date().toISOString();
+  await fetch(`${URL_}/rest/v1/voice_issues?status=eq.open&issue_key=in.(${keys.join(",")})`, { method: "PATCH", headers: { ...H, Prefer: "return=minimal" }, body: JSON.stringify({ status: "fixed", fixed_at: now, fix }) });
+}
+async function recorderFromConfig(): Promise<string> {
+  const r = await fetch(`${URL_}/rest/v1/voice_config?select=recorder_url&id=eq.1`, { headers: H }).catch(() => null);
+  const url = r && r.ok ? ((await r.json()) as { recorder_url?: string | null }[])[0]?.recorder_url ?? "" : "";
+  return /^https:\/\/[a-z0-9-]+\.hf\.space\/?$/i.test(url) ? url : "";
+}
+
 type Recorded = { made: string[]; failed: number; errors: string[] };
 // Ask the recorder for the most urgent missing clips, in a few calls at once, and keep what it makes.
 async function record(files: string[], deskKey: string): Promise<Recorded> {
@@ -179,6 +202,15 @@ async function elevenRecord(jobs: { file: string; text: string; eleven_id: strin
 Deno.serve(async (req) => {
   if (!(await keyOk(req))) return new Response("forbidden", { status: 403 });
   const at = new Date().toISOString();
+  // Why this run started: a file changed (the trigger on site_files, 1 Jan) or the 15 minute sweep.
+  const reason: string = await req.clone().json().then((b) => (typeof b?.reason === "string" ? b.reason.slice(0, 60) : "sweep")).catch(() => "sweep");
+  const sweep = reason === "sweep";
+  // A refresh writes several files in a few seconds: give it a moment so this run sees all of them.
+  if (!sweep) await new Promise((r) => setTimeout(r, 6000));
+  if (!RECORDER) RECORDER = await recorderFromConfig();
+  const prevJobs = await readFile("voice_jobs.json");
+  // When each missing line was first listed, so a line left waiting is caught (30 minutes, Ike 1 Jan).
+  const since = new Map<string, string>(((prevJobs?.needed ?? []) as { file?: string; since?: string }[]).filter((n) => n.file).map((n) => [n.file as string, n.since ?? (prevJobs?.generated_at as string) ?? at]));
   const [soc, prev, standup, news, latest, events, talk, themba] = await Promise.all([readFile("soc.json"), readFile("voice.json"), readFile("standup.json"), readFile("news.json"), readFile("latest.json"), readFile("events.json"), readFile("city_talk.json"), readFile("themba_talk.json")]);
   // Every clip the desk could play, and which exist on the site already.
   const guide = await fetch(GUIDE_URL, { headers: { "User-Agent": UA } }).then((r) => (r.ok ? r.text() : "")).then(guideCues).catch(() => [] as { agent: string; text: string }[]);
@@ -203,20 +235,20 @@ Deno.serve(async (req) => {
   const ref = manifest.ref === "site" || (manifest.ref && /^[a-f0-9]{40}$/.test(manifest.ref)) ? manifest.ref! : null;
   const stored = await storedClips();
   const clips: Record<string, string> = {};
-  const needed: (typeof jobs[number] & { file: string })[] = [];
+  const needed: (typeof jobs[number] & { file: string; since: string })[] = [];
   const live: string[] = [];
   for (const j of jobs) {
     const file = `${await sha16(j.key)}.mp3`;
     live.push(file);
     if ((ref && have.has(file)) || stored.has(file)) clips[j.key] = file;
-    else needed.push({ ...j, file });
+    else needed.push({ ...j, file, since: since.get(file) ?? at });
   }
   // The open source recorder makes the open source lines; ElevenLabs makes the four picked voices.
   const kokoroNeeded = needed.filter((n) => n.provider !== "elevenlabs");
   const elevenNeeded = needed.filter((n) => n.provider === "elevenlabs")
     .sort((a, b) => Number(b.agent === NARRATOR.agent) - Number(a.agent === NARRATOR.agent));
   // List first, so the recorder reads exactly these lines; then record the most urgent.
-  await writeFile("voice_jobs.json", { generated_at: at, provider: VOICE_PROVIDER, eleven_model: ELEVEN_MODEL, lexicon: LEXICON_IPA, needed: kokoroNeeded.slice(0, JOB_CAP), more: Math.max(0, kokoroNeeded.length - JOB_CAP), eleven_needed: elevenNeeded.length, live_files: live }, at);
+  await writeFile("voice_jobs.json", { generated_at: at, reason, provider: VOICE_PROVIDER, eleven_model: ELEVEN_MODEL, lexicon: LEXICON_IPA, needed: kokoroNeeded.slice(0, JOB_CAP), more: Math.max(0, kokoroNeeded.length - JOB_CAP), eleven_needed: elevenNeeded.length, live_files: live }, at);
   const deskKey = req.headers.get("x-desk-key") ?? "";
   const today = at.slice(0, 10);
   const pu = (prev?.eleven_usage ?? {}) as Partial<Usage>;
@@ -306,12 +338,28 @@ Deno.serve(async (req) => {
   // ElevenLabs failing outright is a problem; waiting for its allowance is the caps doing their job.
   if (elevenWaiting && ELEVEN_KEY && (eRec.errors.length || eRec.failed) && !eRec.made.length) checks.push({ ok: false, check: "ElevenLabs", finding: elevenStatus } as typeof checks[number]);
   else if (elevenWaiting) checks.push({ ok: true, check: "ElevenLabs", finding: elevenStatus } as typeof checks[number]);
+  // Lines left waiting, and the voice issue log.
+  const late = stillNeeded.filter((n) => n.provider !== "elevenlabs" && Date.parse(n.since) <= Date.parse(at) - 30 * 60000);
+  const oldestWaitMin = stillNeeded.length ? Math.round((Date.parse(at) - Math.min(...stillNeeded.map((n) => Date.parse(n.since)))) / 60000) : 0;
+  const caught = sweep ? recorded.made.filter((f) => { const n = needed.find((x) => x.file === f); return n && Date.parse(n.since) < Date.parse(at) - 5 * 60000; }) : [];
+  try {
+    if (kokoroMissing && !RECORDER) await openIssue("recorder-off", `${kokoroMissing} spoken lines wait for a recording; phones show them as captions only`, kokoroMissing, "The automatic recorder has no host yet (the site moved to Cloudflare on 28 Dec, which serves only files), so lines are recorded by hand in batches");
+    if (recorderBroken) await openIssue("recorder-failed", `The recorder made nothing this run; ${kokoroMissing} lines wait`, kokoroMissing, recorded.errors[0] ?? `${recorded.failed} clips failed Mandla's check or could not be saved`);
+    if (late.length) await openIssue("lines-late", `${late.length} spoken lines have waited over 30 minutes for a recording (oldest ${oldestWaitMin} minutes)`, late.length, RECORDER ? "The recorder is on but has not caught up" : "No automatic recorder host");
+    // Each catch by the sweep is its own entry: the sweep fixed it, but the instant path should have.
+    if (caught.length) await fetch(`${URL_}/rest/v1/voice_issues`, { method: "POST", headers: { ...H, Prefer: "return=minimal" }, body: JSON.stringify({ issue_key: `backstop-${at}`, what_broke: `The 15 minute sweep had to record ${caught.length} lines the instant path missed`, lines_affected: caught.length, cause: "The recording that starts when a case is written did not finish these lines", fix: "Recorded by the sweep", status: "fixed", fixed_at: at }) });
+    if (!kokoroMissing) await closeIssues(["recorder-off", "recorder-failed", "lines-late"], "Every spoken line has a recording again");
+    else if (RECORDER && recorded.made.length) await closeIssues(["recorder-failed"], "The recorder made clips again");
+  } catch { /* the log never stops a run */ }
+  if (late.length) checks.push({ ok: false, check: "lines waiting", finding: `${late.length} lines have waited over 30 minutes for a recording (oldest ${oldestWaitMin} minutes)` } as typeof checks[number]);
   const problems = checks.filter((c) => !c.ok);
-  await writeFile("voice.json", { ...body, checks }, at);
+  await writeFile("voice.json", { ...body, checks, run: { reason, at, oldest_wait_min: oldestWaitMin, late: late.length, caught_by_sweep: caught.length } }, at);
   const done_at = new Date().toISOString();
   const beats = beatsFor("voice-render", at, done_at, { Thandi: { items: Object.keys(clips).length, errors: problems.length, note: problems.length ? problems.map((p) => p.finding).join("; ").slice(0, 200) : `${Object.keys(clips).length} of ${jobs.length} lines pre-made; ${dispatch.status}; ${elevenStatus}`.slice(0, 300) } });
   await fetch(`${URL_}/rest/v1/agent_runs`, { method: "POST", headers: { ...H, Prefer: "return=minimal" }, body: JSON.stringify(beats) });
   const trace = await sendTrace((k) => Deno.env.get(k), "voice-render", at, done_at, beats,
     [{ name: "voice_checks", value: checks.length ? (checks.length - problems.length) / checks.length : 1, agent: "Thandi", comment: `${checks.length - problems.length} of ${checks.length} voice checks passed` }], []);
-  return Response.json({ ok: true, at, voices: AGENT_VOICES.length, premade: body.premade, dispatch, checks, langfuse: trace });
+  // A file that changed while this run worked gets one more run now.
+  await fetch(`${URL_}/rest/v1/rpc/voice_rerun_if_pending`, { method: "POST", headers: H, body: "{}" }).catch(() => undefined);
+  return Response.json({ ok: true, at, reason, voices: AGENT_VOICES.length, premade: body.premade, dispatch, checks, langfuse: trace });
 });

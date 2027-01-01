@@ -431,6 +431,26 @@ export default function AdminPanel({ onBack }: { onBack?: () => void } = {}) {
           {desk.handoff && (
             <p className="adm-sub">Handed to {desk.handoff.to} at {sast(desk.handoff.at)} SAST: {desk.handoff.items.join('; ')}. {desk.handoff.status}</p>
           )}
+          <h3>Voice issue log</h3>
+          <p className="adm-sub">Every voice fault, newest first. Themba reports an open entry until it is fixed, and an entry counts as verified only after Mandla&apos;s listening check passes on the live site.</p>
+          <div className="adm-scroll">
+          <table className="adm-table adm-work adm-voice-log">
+            <thead><tr><th>Date</th><th>What broke</th><th>Lines</th><th>Cause</th><th>Fix</th><th>Verified live</th></tr></thead>
+            <tbody>
+              {(desk.voice_issues ?? []).map((v) => (
+                <tr key={v.id}>
+                  <td>{sast(v.opened_at)}</td>
+                  <td>{v.what_broke}</td>
+                  <td>{v.lines_affected}</td>
+                  <td>{v.cause}</td>
+                  <td>{v.fix ?? 'Not fixed yet'}</td>
+                  <td className={v.status === 'verified' ? 'adm-ok' : v.status === 'open' ? 'adm-bad' : ''}>{v.status === 'verified' ? `${v.verified_by ?? 'Mandla'}, ${sast(v.verified_live_at ?? '')}` : v.status === 'open' ? 'open' : 'fixed, live check to come'}</td>
+                </tr>
+              ))}
+              {!(desk.voice_issues ?? []).length && <tr><td colSpan={6}>No voice issues logged.</td></tr>}
+            </tbody>
+          </table>
+          </div>
           <h3>This run, check by check</h3>
           <table className="adm-table adm-work">
             <thead><tr><th>Check</th><th>What it covers</th><th>What it found</th><th>What changed</th><th>Result</th></tr></thead>
@@ -690,12 +710,16 @@ type Helpdesk = {
   screens?: { taken_at: string; shots: { view: string; path: string; bytes: number; ok: boolean; note: string }[] } | null;
   checks?: { check_name: string; finding: string; action: string; before_state?: string | null; after_state?: string | null; result: string; escalated?: boolean }[];
   handoff?: { to: string; at: string; items: string[]; status: string } | null;
+  voice_issues?: VoiceIssue[];
 };
+type VoiceIssue = { id: number; issue_key: string; opened_at: string; last_seen: string; what_broke: string; lines_affected: number; cause: string; fix: string | null; status: 'open' | 'fixed' | 'verified'; fixed_at: string | null; verified_live_at: string | null; verified_by: string | null };
 
 /** What each of Themba's checks covers, in plain English. */
 const COVERS: Record<string, string> = {
   schedule: 'Every job ran on its timetable, and any late job was started again',
   pull: 'The attack feeds and the news were pulled in the last 30 minutes',
+  'voice-run': 'The voice run happened on time: every 15 minutes, and the moment a case or the standup is written',
+  'voice-issues': 'Every open entry in the voice issue log',
   access: 'Admin files and tables refuse a visitor who is not signed in',
   data: 'Every data file the site reads is fresh (an hour, or a day for the standup)',
   duplicates: 'One case per story: no story open twice',

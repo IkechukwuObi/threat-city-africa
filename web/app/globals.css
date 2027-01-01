@@ -1940,3 +1940,8 @@ body:has(.city .city-ticker) .tb-home { bottom: 58px; left: auto; right: 80px; }
 .cf-fresh li{margin:2px 0}
 .cf-fresh.fresh-new b{color:#1f7a3a}
 .cf-fresh.fresh-resurfaced b{color:#a06a00}
+
+/* Voice issue log in Admin: the table scrolls inside its card on a phone instead of widening the page. */
+.adm-scroll { max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.adm-voice-log { min-width: 640px; }
+.adm-voice-log td { vertical-align: top; }

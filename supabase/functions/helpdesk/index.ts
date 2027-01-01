@@ -466,6 +466,8 @@ Deno.serve(async (req) => {
     log.push({ check_name: "predict", finding: "Could not read the run history for trends", action: "None", after_state: String(e).slice(0, 160), result: "not fixed" });
   }
 
+  // deno-lint-ignore no-explicit-any
+  let voiceIssues: any[] = [];
   // 10a. Voice backlog (Ike, 31 Dec: 61 lines went unrecorded overnight, "make sure that it never happens
   // again"). Every line without a recorded clip is a line a phone skips, so 10 or more waiting is a fault
   // that reaches Ike by SMS, at most once every two hours like the other alerts.
@@ -474,15 +476,33 @@ Deno.serve(async (req) => {
     const missing = Number(v?.premade?.missing ?? 0), total = Number(v?.premade?.total ?? 0);
     const recorder = !!v?.recorder;
     const LIMIT = 10;
-    if (missing >= LIMIT) {
-      log.push({ check_name: "voice-backlog", finding: `${missing} of ${total} spoken lines have no recording, so phones skip them`, action: recorder ? "The recorder is on; flagged in case it has stalled" : "Escalated: the automatic recorder is off, so new lines wait for a hand-made batch", result: "escalated", escalated: true });
+    // Since 1 Jan (Ike: "it needs to be fixed in real time"): any line waiting over 30 minutes is a fault,
+    // and so is a voice run that did not happen (the schedule is every 15 minutes, plus a run the moment
+    // a case or the standup is written).
+    const oldest = Number(v?.run?.oldest_wait_min ?? 0), late = Number(v?.run?.late ?? 0);
+    const runAge = minsSince(v?.generated_at, now()) ?? 999;
+    if (runAge > 20) {
+      log.push({ check_name: "voice-run", finding: `The voice run has not run for ${runAge} minutes (it runs every 15 minutes and whenever a case is written)`, action: "Re-ran it and logged a voice issue", result: "escalated", escalated: true });
+      await rerun("voice-render", await deskKey()).catch(() => undefined);
+      const key13 = `missed-run-${runAt.slice(0, 13)}`;
+      const had = await rest(`voice_issues?select=id&issue_key=eq.${key13}&limit=1`).catch(() => []);
+      if (!had.length) await rest("voice_issues", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ issue_key: key13, what_broke: `The voice run missed its schedule (${runAge} minutes since the last one)`, lines_affected: missing, cause: "The voice-render job did not run or did not finish", fix: "Themba re-ran it", status: "fixed", fixed_at: runAt }) }).catch(() => undefined);
+    } else log.push({ check_name: "voice-run", finding: `The voice run last ran ${runAge} minutes ago (${v?.run?.reason ?? "sweep"})`, action: "None", result: "ok" });
+    if (late > 0 || missing >= LIMIT) {
+      log.push({ check_name: "voice-backlog", finding: `${missing} of ${total} spoken lines have no recording, so phones skip them${late ? `; ${late} have waited over 30 minutes (oldest ${oldest} minutes)` : ""}`, action: recorder ? "The recorder is on; flagged in case it has stalled" : "Escalated: the automatic recorder is off, so new lines wait for a hand-made batch", result: "escalated", escalated: true });
       const since2h = new Date(now() - 2 * 36e5).toISOString();
       const recentSms = await rest(`helpdesk_log?select=at&check_name=eq.sms&result=eq.fixed&at=gte.${since2h}&limit=1`).catch(() => []);
       if (!recentSms.length) {
-        const status = await sendSms(`Threat City: ${missing} spoken lines have no recording yet, so phones skip them. ${recorder ? "The recorder may have stalled." : "The automatic recorder is off."} threat-city-africa.ikeobi31.workers.dev/admin`).catch((e) => `failed: ${String(e).slice(0, 80)}`);
+        const status = await sendSms(`Threat City: ${missing} spoken lines have no recording yet${late ? `, ${late} of them for over 30 minutes` : ""}, so phones skip them. ${recorder ? "The recorder may have stalled." : "The automatic recorder is off."} threat-city-africa.ikeobi31.workers.dev/admin`).catch((e) => `failed: ${String(e).slice(0, 80)}`);
         log.push({ check_name: "sms", finding: `Voice backlog: ${missing} lines unrecorded`, action: "Sent an alert to the on-call phone", after_state: status, result: status === "sent" ? "fixed" : "not fixed" });
       }
-    } else log.push({ check_name: "voice-backlog", finding: `${missing} of ${total} spoken lines wait for a recording, under the limit of ${LIMIT}`, action: "None", result: "ok" });
+    } else log.push({ check_name: "voice-backlog", finding: missing ? `${missing} of ${total} spoken lines wait for a recording, none for over 30 minutes` : `Every one of ${total} spoken lines has a recording`, action: "None", result: "ok" });
+    // Themba reads the voice issue log: every open entry is reported until it is fixed.
+    voiceIssues = await rest("voice_issues?select=id,issue_key,opened_at,last_seen,what_broke,lines_affected,cause,fix,status,fixed_at,verified_live_at,verified_by&order=opened_at.desc&limit=30").catch(() => []);
+    const open = voiceIssues.filter((i: { status: string }) => i.status === "open");
+    log.push(open.length
+      ? { check_name: "voice-issues", finding: `${open.length} open voice issue${open.length > 1 ? "s" : ""}: ${open.map((i: { what_broke: string }) => i.what_broke).join("; ").slice(0, 300)}`, action: "Reported until fixed and checked live by Mandla", result: "escalated", escalated: true }
+      : { check_name: "voice-issues", finding: "No open voice issues", action: "None", result: "ok" });
   } catch (e) {
     log.push({ check_name: "voice-backlog", finding: "Could not read the voice file", action: "None", after_state: String(e).slice(0, 160), result: "not fixed" });
   }
@@ -597,7 +617,7 @@ Deno.serve(async (req) => {
   const fixed = log.filter((l) => l.result === "fixed").length, esc = log.filter((l) => l.escalated).length;
   const summary = esc ? `${fixed} fixed, ${esc} need${esc === 1 ? "s" : ""} you: ${log.filter((l) => l.escalated).map((l) => l.finding).join("; ")}` : fixed ? `${fixed} fixed, nothing needs you.` : "All checks passed, nothing to fix.";
   const finished = new Date().toISOString();
-  await rest("site_files?on_conflict=name", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify([{ name: "helpdesk.json", body: { agent: "Themba", role: "Technical help desk", schedule: "every 15 minutes, at 3, 18, 33 and 48 past", last_run: runAt, summary, fixed, escalated: esc, checks: log, recent, fixes, screens, briefing: { fixed: log.filter((l) => l.result === "fixed").map((l) => `${l.finding}: ${l.action}`), found: log.filter((l) => l.escalated && l.check_name !== "predict").map((l) => l.finding), predicted, needs_yes: log.filter((l) => l.escalated && /yes|Ike/.test(l.action)).map((l) => l.finding) }, handoff: esc ? { to: "Tumelo", at: finished, items: log.filter((l) => l.escalated && l.check_name !== "predict").map((l) => `${l.check_name}: ${l.finding}`.slice(0, 200)), status: "Tumelo owns each one as a health case on the desk until it clears." } : null, registry_size: registry.length, repeats, rules: "Repeat problems (seen 3 or more times) are fixed in code on Themba's morning run: tested, pushed, checked live, rolled back automatically if any check fails, and reported after; never secrets, access rules, paid services, design decisions or anything Ike decided. Each 15 minute run fixes only runtime issues: re-runs a late job or a stale pull, puts a job back on its schedule, retries failing feeds. Texts the on-call phone when a pull stays stale. Hunts for real defects every run (empty files, totals that do not add up, raw HTML, mis-filed stories, a city view without headlines, agent lines that name details their record does not hold, pages down, front end errors) and flags them; the 15 minute run itself does not change code. Never changes secrets or billing, never deletes data. Escalates the rest." }, generated_at: finished, updated_at: finished }]) });
+  await rest("site_files?on_conflict=name", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify([{ name: "helpdesk.json", body: { agent: "Themba", role: "Technical help desk", schedule: "every 15 minutes, at 3, 18, 33 and 48 past", last_run: runAt, summary, fixed, escalated: esc, checks: log, recent, fixes, screens, briefing: { fixed: log.filter((l) => l.result === "fixed").map((l) => `${l.finding}: ${l.action}`), found: log.filter((l) => l.escalated && l.check_name !== "predict").map((l) => l.finding), predicted, needs_yes: log.filter((l) => l.escalated && /yes|Ike/.test(l.action)).map((l) => l.finding) }, handoff: esc ? { to: "Tumelo", at: finished, items: log.filter((l) => l.escalated && l.check_name !== "predict").map((l) => `${l.check_name}: ${l.finding}`.slice(0, 200)), status: "Tumelo owns each one as a health case on the desk until it clears." } : null, registry_size: registry.length, repeats, voice_issues: voiceIssues, rules: "Repeat problems (seen 3 or more times) are fixed in code on Themba's morning run: tested, pushed, checked live, rolled back automatically if any check fails, and reported after; never secrets, access rules, paid services, design decisions or anything Ike decided. Each 15 minute run fixes only runtime issues: re-runs a late job or a stale pull, puts a job back on its schedule, retries failing feeds. Texts the on-call phone when a pull stays stale. Hunts for real defects every run (empty files, totals that do not add up, raw HTML, mis-filed stories, a city view without headlines, agent lines that name details their record does not hold, pages down, front end errors) and flags them; the 15 minute run itself does not change code. Never changes secrets or billing, never deletes data. Escalates the rest." }, generated_at: finished, updated_at: finished }]) });
   // A clip backlog waits on the next recording batch; it is not Themba failing, so it does not turn his
   // run into an error (that put the agents stage of the health strip in amber on 22 Dec).
   const runErrors = log.filter((l) => l.escalated && l.check_name !== "voices").length;
