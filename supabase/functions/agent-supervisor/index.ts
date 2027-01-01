@@ -46,7 +46,7 @@ function groqAsk(key: string): Ask {
         body: JSON.stringify({ model, temperature: retry ? 1 : 0.8, max_completion_tokens: 4000, reasoning_effort: "low", include_reasoning: false, response_format: { type: "json_object" }, messages: [{ role: "system", content: system }, { role: "user", content: prompt }] }),
         signal: AbortSignal.timeout(45000),
       });
-      if (r.status === 429) { last = `Groq 429 on ${model}`; continue; }
+      if (r.status === 429) { const why = ((await r.text()).match(/(tokens|requests) per (minute|day)[^.]*/i) ?? [""])[0]; last = `Groq 429 on ${model} (${why || "limit"}; retry after ${r.headers.get("retry-after") ?? "?"} s)`; continue; }
       if (!r.ok) throw new Error(`Groq ${r.status} ${(await r.text()).slice(0, 120)}`);
       const j = await r.json();
       return String(j?.choices?.[0]?.message?.content ?? "");
