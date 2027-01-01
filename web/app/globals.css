@@ -1417,7 +1417,8 @@ html[data-theme="day"] .boot { background: radial-gradient(circle at 50% 55%, #f
   .ip-label { font-size: 10px; visibility: hidden; }
   .ip-stage.now .ip-label { visibility: visible; }
   .intro .maplibregl-ctrl-group { display: none; }
-  .intro .maplibregl-ctrl-bottom-right { top: 6px; bottom: auto; }
+  /* Top left, clear of the menu button at top right (1 Jan: the map credit ran under it). */
+  .intro .maplibregl-ctrl-bottom-right { top: 6px; bottom: auto; right: auto; left: 6px; }
   .intro .maplibregl-ctrl-attrib { font-size: 10px; }
 }
 @media (max-width: 640px) and (max-height: 720px) {
@@ -1543,7 +1544,7 @@ html[data-theme="day"] .chip-btn { background: rgba(0, 0, 0, 0.04); }
 /* The text pages (alerts, explained, standup, privacy, voices) scroll normally; only the desk and the map hold the page still. */
 html:has(body > main.explain), html:has(main.explain) { height: auto; overflow: auto; }
 body:has(main.explain) { height: auto; min-height: 100%; overflow: visible; overflow-x: hidden; touch-action: pan-y; }
-.explain { max-width: 860px; margin: 0 auto; padding: 28px 20px 64px; color: var(--text); line-height: 1.6; font-size: 16px; }
+.explain { max-width: 860px; margin: 0 auto; padding: 28px 20px 104px; color: var(--text); line-height: 1.6; font-size: 16px; }
 .explain h1 { font-size: clamp(26px, 4vw, 36px); line-height: 1.2; margin: 6px 0 14px; }
 .explain h2 { font-size: 22px; margin: 36px 0 10px; }
 .explain h3 { font-size: 16px; margin: 0 0 6px; }
@@ -1621,8 +1622,9 @@ body:has(main.explain) { height: auto; min-height: 100%; overflow: visible; over
 @keyframes izwiTalk { 0% { box-shadow: 0 0 0 0 rgba(244, 185, 66, 0.55), 0 4px 14px rgba(0, 0, 0, 0.35); } 100% { box-shadow: 0 0 0 12px rgba(244, 185, 66, 0), 0 4px 14px rgba(0, 0, 0, 0.35); } }
 .izwi-hello .izwi-face { opacity: 1; animation: izwiTalk 1.6s ease-out 2; }
 .izwi-hint { position: absolute; right: 56px; top: 50%; transform: translate(6px, -50%); white-space: nowrap; font: 600 12px/26px var(--sans, system-ui); padding: 0 10px; border-radius: 999px; color: var(--text, #f5ead8); background: rgba(8, 11, 17, 0.6); border: 1px solid rgba(255, 255, 255, 0.12); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; }
-.izwi-hello .izwi-hint, .izwi:hover:not(.izwi-on) .izwi-hint { opacity: 1; transform: translate(0, -50%); }
-@media (hover: none) { .izwi:hover:not(.izwi-on):not(.izwi-hello) .izwi-hint { opacity: 0; } }
+/* The hint shows only while a mouse rests on Thandi: shown on its own it sat on top of the page's text
+   (Ike, 1 Jan: nothing may overlap anything). On a touch screen her pulsing face is the cue. */
+@media (hover: hover) { .izwi:hover:not(.izwi-on) .izwi-hint { opacity: 1; transform: translate(0, -50%); } }
 @media (prefers-reduced-motion: reduce) { .izwi-on .izwi-face, .izwi-hello .izwi-face { animation: none; box-shadow: 0 0 0 3px rgba(244, 185, 66, 0.6); } .izwi-on .guide-mouth { animation: none; } }
 html[data-theme="day"] .izwi-face { background: rgba(255, 255, 255, 0.55); border-color: rgba(110, 70, 38, 0.35); }
 html[data-theme="day"] .izwi-hint { background: rgba(251, 245, 234, 0.92); color: #3b2a1e; border-color: rgba(110, 70, 38, 0.25); }
@@ -1916,7 +1918,7 @@ body:has(.city .city-ticker) .tb-home { bottom: 58px; left: auto; right: 80px; }
 .tb-home { opacity: .32; transition: opacity .3s; }
 .tb-home.active, .tb-home.open { opacity: .9; }
 /* The last lines of the desk (the DB-IP credit) can scroll clear of Themba's home and Thandi. */
-.socdesk { padding-bottom: 72px; }
+.socdesk { padding-bottom: 96px; } /* the last line scrolls clear of Thandi's button */
 
 /* How a case is sourced: the organisation's own disclosure, confirmed by the news (30 Dec). */
 .cf-corro{margin:8px 0 4px;font-size:13px;line-height:1.4;color:var(--text-2,#e8d9c6);overflow-wrap:anywhere}
@@ -1945,3 +1947,24 @@ body:has(.city .city-ticker) .tb-home { bottom: 58px; left: auto; right: 80px; }
 .adm-scroll { max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
 .adm-voice-log { min-width: 640px; }
 .adm-voice-log td { vertical-align: top; }
+
+/* Gutters for the floating controls (Ike, 1 Jan: "nothing should overlap anything"). The SOC desk scrolls
+   between a top strip, where the menu button sits, and a bottom strip, where Thandi's button, the tour and
+   mute buttons and Themba's house sit, so none of them ever covers a line of the desk. */
+.stage-soc .socdesk { top: 64px; bottom: 76px; padding-bottom: 32px; }
+.izwi-mute { bottom: 20px; right: 78px; }
+@media (max-width: 640px) { .stage-soc .socdesk { top: 60px; bottom: 70px; } }
+/* The intro: the map's zoom buttons stay off, and its credit sits top left, clear of the menu button and
+   of the note about the marked towers at bottom right. */
+.intro .maplibregl-ctrl-group { display: none; }
+.intro .maplibregl-ctrl-bottom-right { top: 6px; bottom: auto; right: auto; left: 6px; }
+/* A folded section on a phone: its Show more button sits on a solid band, so no line of text shows
+   under the button (1 Jan). The fade above the band stays. */
+@media (max-width: 640px) {
+  .sd-grid > .fold:not(.unfolded)::after { height: 150px; background: linear-gradient(rgba(51, 32, 15, 0), var(--bg) 45%, var(--bg)); }
+  html[data-theme="day"] .sd-grid > .fold:not(.unfolded)::after { background: linear-gradient(rgba(246, 238, 225, 0), var(--bg) 45%, var(--bg)); }
+}
+/* Explainer pages (standup, voices, alerts, privacy): the page scrolls between the same top and bottom
+   strips as the desk, so the menu button and Thandi's button never sit on a line of text. */
+main.explain { position: fixed; top: 64px; bottom: 76px; left: 0; right: 0; max-width: none; overflow-y: auto; padding: 12px max(20px, calc((100% - 820px) / 2)) 32px; }
+@media (max-width: 640px) { main.explain { top: 60px; bottom: 70px; } }
