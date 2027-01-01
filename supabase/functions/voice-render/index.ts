@@ -134,7 +134,8 @@ async function closeIssues(keys: string[], fix: string) {
 async function recorderFromConfig(): Promise<string> {
   const r = await fetch(`${URL_}/rest/v1/voice_config?select=recorder_url&id=eq.1`, { headers: H }).catch(() => null);
   const url = r && r.ok ? ((await r.json()) as { recorder_url?: string | null }[])[0]?.recorder_url ?? "" : "";
-  return /^https:\/\/[a-z0-9-]+\.hf\.space\/?$/i.test(url) ? url : "";
+  // Only the service role writes this row. The address gets the desk key, so it must be https.
+  return /^https:\/\/[a-z0-9.-]+(:\d+)?\/?[a-z0-9/_-]*$/i.test(url) ? url : "";
 }
 
 type Recorded = { made: string[]; failed: number; errors: string[] };

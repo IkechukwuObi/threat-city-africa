@@ -92,3 +92,13 @@ select 'outage-2027-01-01', '2027-01-01T06:00:00Z',
   'The automatic recorder has been off since the site moved to Cloudflare on 28 Dec, because Cloudflare serves only files and cannot run the voice engine. New lines were recorded by hand in batches, so each new day''s cases and standup waited for the next batch.',
   'The 60 lines were recorded and checked by Mandla on 1 Jan. Recording now starts the moment a case or the standup is written, with a 15 minute sweep as backup; Themba alerts when a line waits over 30 minutes or a run is missed. Fully automatic once the free recorder host is up.'
 where not exists (select 1 from public.voice_issues where issue_key = 'outage-2027-01-01');
+
+-- Entry two: Zanele's name (Ike, 1 Jan: "Fix Zanele's voice").
+insert into public.voice_issues (issue_key, opened_at, what_broke, lines_affected, cause, fix, status, fixed_at)
+select 'zanele-2027-01-01', '2026-12-31T15:40:00Z',
+  'Johan''s line "Right, Zanele. My advice: not a cyber incident." failed Mandla''s check on 31 Dec and 1 Jan: the name was heard as "on Ella", so the line showed as a caption only.',
+  1,
+  'After a comma the voice ran the name into the word before it, and the sounds set for Zanele came out unclear in 5 of 7 test lines.',
+  'A longer pause before a name spoken straight after a comma, and clearer sounds for Zanele (now heard whole in 5 of 7 lines, against 2 of 7). The held line was re-recorded and Mandla heard "Right, Zanele". Mandla checks every Zanele line on each recording.',
+  'fixed', '2027-01-01T09:10:00Z'
+where not exists (select 1 from public.voice_issues where issue_key = 'zanele-2027-01-01');

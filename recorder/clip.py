@@ -95,6 +95,10 @@ def sounds(text: str, lang: str, lexicon: dict[str, str], tok) -> str | None:
             continue
         if p in lexicon:
             s = lexicon[p]
+            # A name spoken to someone straight after a comma ("Right, Zanele") ran into the word before it
+            # and was heard as "writes on Ella" (1 Jan): a longer pause keeps the name whole.
+            if out.endswith(","):
+                out = out[:-1] + "..."
         elif re.search(r"[A-Za-z0-9]", p):
             s = tok.phonemize(p, lang).strip()
         else:

@@ -164,7 +164,7 @@ export const SA_LEXICON: { word: string; say: string; ipa: string }[] = [
   { word: "Kagiso", say: "Ka-chee-so", ipa: "kɑxˈiːsɔ" },
   { word: "Bongani", say: "Bawn-gah-nee", ipa: "bɔnɡˈɑːni" },
   { word: "Johan", say: "Jo-hahn", ipa: "dʒoʊhˈɑn" },
-  { word: "Zanele", say: "Zah-neh-leh", ipa: "zɑnˈɛːlɛ" },
+  { word: "Zanele", say: "Zah-neh-leh", ipa: "zanˈeːle" }, // 1 Jan: heard whole 5 of 7 times, against 2 of 7 for zɑnˈɛːlɛ
   { word: "Mandla", say: "Mahnd-lah", ipa: "mˈandla" },
   { word: "Tumelo", say: "Too-meh-loh", ipa: "tuːmˈɛːlɔ" },
   { word: "Themba", say: "Tem-bah", ipa: "tˈɛmbɑ" },
