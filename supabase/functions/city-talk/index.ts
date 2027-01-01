@@ -210,6 +210,10 @@ async function writeFile(name: string, body: unknown) {
 // Writing stops after this long, so the run ends well inside the function's time limit; the rest
 // wait for the next run (every 15 minutes), most urgent first.
 const BUDGET_MS = 100_000;
+// Groq's free tier gives each gpt-oss model 100 requests a day, shared with the case notes. The City
+// conversations keep to 60 a day in all, so the notes always have room (1 Jan: the conversations had
+// used both models' allowance and the case notes stopped).
+const CITY_DAILY_CAP = 60;
 
 Deno.serve(async (req) => {
   if (!(await keyOk(req))) return new Response("forbidden", { status: 403 });
@@ -262,16 +266,20 @@ Deno.serve(async (req) => {
   }
   // Lines already kept for other alerts: a new conversation may not sound like any of them.
   const others: string[] = Object.values(talks).flatMap((t: Any) => (t.lines ?? []).map((l: Line) => l.text));
+  const day = new Date().toISOString().slice(0, 10);
+  const daily = { day, calls: prev?.daily?.day === day ? Number(prev.daily.calls) || 0 : 0 };
+  if (thembaNote !== "kept") daily.calls++;
   let written = 0, refused = 0, waiting = 0;
   const refusals: string[] = [];
   let busy = false;
   for (const t of todo) {
     // Groq's free tier allows so many words a minute: once it says busy, the rest wait for the next run.
-    if (busy || Date.now() - started > BUDGET_MS) { waiting++; continue; }
+    if (busy || daily.calls >= CITY_DAILY_CAP || Date.now() - started > BUDGET_MS) { waiting++; continue; }
     const cover = coverOf(t.s);
     let why = "";
     let lines: Line[] | null = null;
-    for (let n = 0; n < 3 && !lines && Date.now() - started < BUDGET_MS; n++) {
+    for (let n = 0; n < 3 && !lines && daily.calls < CITY_DAILY_CAP && Date.now() - started < BUDGET_MS; n++) {
+      daily.calls++;
       try {
         const got = await ask(key, promptFor(t.facts, cover, others, why || undefined), n > 0);
         const m = mandla(got, t.facts, cover, others);
@@ -296,6 +304,7 @@ Deno.serve(async (req) => {
     // What the City view plays: for each alert, by its anchor line, the agents' conversation. An alert
     // with no entry yet plays its checked template lines.
     talks,
+    daily,
     stats: { alerts: all.length, with_talk: Object.keys(talks).length, written, refused, waiting, refusals: refusals.slice(0, 6), themba: thembaNote },
   };
   await writeFile("city_talk.json", body);

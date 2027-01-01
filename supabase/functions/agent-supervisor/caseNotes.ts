@@ -27,10 +27,7 @@ type Any = any;
 export const MODEL = "openai/gpt-oss-120b";
 /** The smaller sibling, used when Groq says the bigger one has used its free allowance for now. */
 export const FALLBACK_MODEL = "openai/gpt-oss-20b";
-/** Third in line, with a much larger free daily allowance (1 Jan: both gpt-oss models had used their
- * 100 requests a day on the City conversations, so the notes stopped). Open weights too. */
-export const SPARE_MODEL = "llama-3.3-70b-versatile";
-export const MODEL_LABEL = "open weights models on Groq (gpt-oss-120b first)";
+export const MODEL_LABEL = "gpt-oss (120b, or 20b when busy), open weights, on Groq";
 export const PROMPT_VERSION = "1";
 export const TOP = 6;
 export const MAX_LINE = 240;

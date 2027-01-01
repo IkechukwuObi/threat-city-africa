@@ -7,7 +7,7 @@
 import { agentCases, supervise, PLAN, RENAMED, type Beat } from "./agents.ts";
 import { freshness, buildOps, buildQuality, buildSkeptic, buildDesk } from "./opsdata.ts";
 import { langfuseProject, recentTraces } from "./tracing.ts";
-import { apply as applyNotes, write as writeNotes, MODEL, FALLBACK_MODEL, SPARE_MODEL, type Ask, type Cache } from "./caseNotes.ts";
+import { apply as applyNotes, write as writeNotes, MODEL, FALLBACK_MODEL, type Ask, type Cache } from "./caseNotes.ts";
 
 const URL_ = Deno.env.get("SUPABASE_URL")!;
 const KEY = (() => {
@@ -39,7 +39,7 @@ async function readFile(name: string) {
 function groqAsk(key: string): Ask {
   return async (system, prompt, retry) => {
     let last = "";
-    for (const model of [MODEL, FALLBACK_MODEL, SPARE_MODEL]) {
+    for (const model of [MODEL, FALLBACK_MODEL]) {
       const r = await fetch("https://api.groq.com/openai/v1/chat/completions", {
         method: "POST",
         headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", "User-Agent": "threat-city-pipeline/0.1 (portfolio research project)" },
