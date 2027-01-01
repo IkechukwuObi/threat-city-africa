@@ -543,6 +543,18 @@ Deno.serve(async (req) => {
     const SAy = /\b(south africa\w*|sa\b|mzansi|johannesburg|joburg|jozi|pretoria|tshwane|cape town|durban|ethekwini|gauteng|kwazulu|natal|limpopo|mpumalanga|free state|eastern cape|western cape|northern cape|north west|sars|sassa|transnet|eskom|absa|fnb|nedbank|capitec|standard bank|pepkor|pick n pay|shoprite|telkom|vodacom|mtn|rain|popia)\b/i;
     const FAR = /\b(malta|ireland|italy|spain|germany|france|united states|usa|uk|britain|london|india|china|russia|australia|canada|japan|brazil|nigeria|kenya|ghana|egypt|dubai|uae|singapore|philippines|indonesia|turkey|mexico|poland|netherlands|sweden|norway)\b/i;
     const off = ((soc?.cases ?? []) as { id: string; title: string; state: string; lane?: string }[]).filter((c) => c.state !== "Closed" && FAR.test(c.title) && !SAy.test(c.title));
+    // Since 1 Jan the check also covers every narrated line and every story the City brief can read out:
+    // a Gucci owner's apology reached Thandi's City brief because its outlet was South African.
+    const news = (await rest("site_files?select=body&name=eq.news.json"))[0]?.body;
+    const voice = (await rest("site_files?select=body&name=eq.voice.json"))[0]?.body;
+    const CYBERY = /\b(cyber\w*|hack\w*|ransomware|malware|phishing|scam\w*|fraud\w*|breach\w*|data leak\w*|sim[- ]swap\w*|infostealer\w*|spyware|ddos|vulnerab\w*|zero[- ]day|exploit\w*|popia|information regulator|deepfake\w*|identity theft|stolen data|compromis\w*|exposed data|personal information|extortion)\b/i;
+    const OFFPAGE = /\/(?:lifestyle|fashion(?:-and-beauty)?|entertainment|celebrity|celebs|showbiz|sport|sports|soccer|rugby|cricket|motoring|travel|food)\//i;
+    const recent = ((news?.items ?? []) as { id: string; title: string; summary?: string; url?: string; sa?: boolean; published?: string }[])
+      .filter((n) => n.sa && (minsSince(n.published, now()) ?? 1e9) < 48 * 60);
+    const offStories = recent.filter((n) => OFFPAGE.test(n.url ?? "") || !CYBERY.test(`${n.title} ${(n.summary ?? "").replace(/\bleak(?:ed|s)?\s+(?:\w+\s+)?(?:video|footage|audio|recording|clip|photo|memo)s?\b/gi, "")}`) || (FAR.test(n.title) && !SAy.test(`${n.title} ${n.summary ?? ""}`)));
+    const lines = Object.keys((voice?.clips ?? {}) as Record<string, string>).map((k) => k.split("|").slice(2).join("|"));
+    const offLines = lines.filter((t) => FAR.test(t) && !SAy.test(t) || offStories.some((n) => t.includes(n.title.slice(0, 40))));
+    if (offStories.length || offLines.length) log.push({ check_name: "sa-only", finding: `${offStories.length} story${offStories.length === 1 ? "" : "ies"} on the public desk and ${offLines.length} narrated line${offLines.length === 1 ? "" : "s"} may not be South African cyber news: ${[...offStories.map((n) => `"${n.title.slice(0, 70)}"`), ...offLines.map((t) => `"${t.slice(0, 70)}"`)].slice(0, 4).join("; ")}`, action: "Escalated: the desk is South Africa only and cyber only", result: "escalated", escalated: true });
     log.push(off.length
       ? { check_name: "sa-only", finding: `${off.length} open case${off.length === 1 ? "" : "s"} may not be South African: ${off.slice(0, 4).map((c) => `${c.id} "${c.title.slice(0, 70)}"`).join("; ")}`, action: "Escalated: the desk is South Africa only", result: "escalated", escalated: true }
       : { check_name: "sa-only", finding: "Every open case is South African or names a South African link", action: "None", result: "ok" });

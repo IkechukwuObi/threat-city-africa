@@ -86,6 +86,8 @@ const FEEDS: Feed[] = [
 const STRICT_OUTLETS = new Set(["Mail & Guardian", "Business Day", "Fin24", "Brainstorm", "htxt.africa", "Bizcommunity", "TechFinancials", "Gadget", "Stuff", "The South African", "Daily Investor"]);
 const STRICT = /\b(cyber\w*|hack\w*|ransomware|malware|phishing|scam\w*|fraud\w*|breach\w*|data leak\w*|leak(?:ed|s)?|sim[- ]swap\w*|infostealer\w*|spyware|ddos|vulnerab\w*|zero[- ]day|exploit(?!ation)\w*|popia|information regulator|deepfake\w*|identity theft|stolen data)\b/i;
 const DROPPED = ["CISA advisories", "BleepingComputer", "The Hacker News", "SecurityWeek", "BBC News", "Have I Been Pwned"];
+export const NOT_A_DATA_LEAK = /\bleak(?:ed|s)?\s+(?:\w+\s+)?(?:video|footage|audio|recording|clip|voice ?note|photo|picture|image|memo|letter|e-?mail|chat|messages?|whatsapp)s?\b/gi;
+export const OFF_DESK_PAGES = /\/(?:lifestyle|fashion(?:-and-beauty)?|entertainment|celebrity|celebs|showbiz|sport|sports|soccer|rugby|cricket|motoring|travel|food)\//i;
 const SECURITY = /\b(cyber\w*|hack\w*|ransomware|malware|breach\w*|data leak\w*|leak\w*|phishing|scam\w*|fraud\w*|vulnerab\w*|exploit(?!ation)\w*|zero[- ]day|ddos|spyware|infostealer\w*|botnet\w*|popia|information regulator|csirt|cert|patch\w*|compromis\w*|stolen data|identity theft|sim swap\w*|extortion|hijack\w*|remote access|rat attacks?|banking app|one time pin|otp|privacy|paia|enforcement notice)\b/i;
 const SA = /\b(south afric\w*|mzansi|johannesburg|joburg|cape town|durban|pretoria|tshwane|gauteng|western cape|kwazulu|sars|sassa|eskom|transnet|telkom|vodacom|mtn|cell c|capitec|absa|fnb|standard bank|nedbank|discovery bank|discovery health|popia|information regulator|sabric|sarb|south african reserve bank|home affairs|ekurhuleni|nelson mandela bay|old mutual|sanlam|momentum (?:group|metropolitan|health|insure)|liberty (?:group|holdings|life)|santam|hollard|outsurance|rand mutual|mip holdings|african bank|tymebank|investec|shoprite|pick n pay|woolworths sa|takealot|mweb|afrihost|prasa|metrorail|gautrain|sita|csir|sabc|saps|npa|nhls|dirco|sahpra|city of (?:joburg|tshwane|ekurhuleni)|mangaung|buffalo city|polokwane|limpopo|mpumalanga|free state|north west province|eastern cape|northern cape|sasol|mr price|curro|dis-chem|clicks|multichoice|dstv|showmax|city power|rand water|joburg water|johannesburg water|netcare|life healthcare|mediclinic|stats sa|statistics south africa|iitpsa|nsfas|gems|government employees medical|dept of|department of (?:health|home affairs|justice|education|labour|employment)|co\.za)\b/i;
 const MAX_ITEMS = 14;
@@ -150,11 +152,14 @@ async function parse(xml: string, outlet: string, origin: string, filtered: bool
     let summary = text(tag(b, "description") ?? tag(b, "summary") ?? tag(b, "content"));
     // "A breach of contract" is not a cyber story, and opinion columns are not news (Themba caught a
     // rail opinion piece filed as cyber because its summary said "breach of contract").
-    const blob = `${title} ${summary}`.replace(/\bbreach(?:es)? of (?:contract|duty|trust|promise|the peace)\b/gi, "");
+    // A "leaked video" of a chief executive is gossip, not a data leak (1 Jan: a Gucci owner's apology
+    // reached the City brief as a data breach). Fashion, lifestyle and sport pages are never cyber news.
+    const blob = `${title} ${summary}`.replace(/\bbreach(?:es)? of (?:contract|duty|trust|promise|the peace)\b/gi, "").replace(NOT_A_DATA_LEAK, "");
     if (filtered && !SECURITY.test(blob)) continue;
     if (STRICT_OUTLETS.has(outlet) && !STRICT.test(title)) continue;
     if (/\bhack(?:ed|ing)? (?:\w+ )?to death\b|\bmurder\w*|\bkilled\b/i.test(title)) continue;
     if (/\/(?:opinionista|opinion|opinions|op-ed|columnists?)\//i.test(link)) continue;
+    if (OFF_DESK_PAGES.test(link)) continue;
     if (summary.length > 280) summary = summary.slice(0, 280).replace(/\s+\S*$/, "") + "...";
     // A foreign outlet's story is kept only when it names South Africa; everything else is dropped here.
     if (origin === "world" && !SA.test(blob.replace(/https?:\/\/\S+/g, " "))) continue;
@@ -812,7 +817,11 @@ async function main(req: Request): Promise<Response> {
 
   const seen = new Set<string>();
   const uniq = pool.sort((a, b) => b.published.localeCompare(a.published)).filter((x) => { const k = x.title.toLowerCase().replace(/\W+/g, " ").trim(); if (seen.has(k)) return false; seen.add(k); return true; });
-  const za = uniq.filter((x) => x.sa), world = uniq.filter((x) => !x.sa);
+  // Last gate before the public desk: a story reaches the site (and the City brief that reads it out)
+  // only when it is about security. Official sources always pass. 1 Jan: a royal funeral, a TV guide and
+  // a Gucci owner's apology had slipped through as South African cyber news.
+  const onDesk = (x: Item) => x.official || (!OFF_DESK_PAGES.test(x.url) && SECURITY.test(`${x.title} ${x.summary}`.replace(NOT_A_DATA_LEAK, "").replace(/\bhijack\w*\b(?![^.]*\b(?:account|whatsapp|sim|email|session|domain|website|number)s?\b)/gi, "")));
+  const za = uniq.filter((x) => x.sa && onDesk(x)), world = uniq.filter((x) => !x.sa);
   // South Africa first (Ike, 29 Dec): the headlines are South African stories only.
   const news = { fetched_at: at, items: za.slice(0, MAX_ITEMS).map(({ text: _t, ...rest }) => rest), world_left_out: world.length, feeds: status, runner: "Supabase Edge Function" };
 
