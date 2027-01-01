@@ -29,17 +29,39 @@ const ATTACK = /cyber ?-?attack|ransomware|malware|data breach|breached|hacked|h
 // Capitalised words that name places, outlets or generic things rather than an organisation.
 const NOT_ORG = new Set(["South", "Africa", "African", "Africans", "SA", "The", "A", "An", "Cyber", "Data", "Hackers", "Hacker", "Ransomware", "Malware", "Breach", "Attack", "Cyberattack", "New", "How", "Why", "What", "After", "Police", "Government", "Johannesburg", "Gauteng", "Durban", "Cape", "Town", "Pretoria", "December", "November", "January", "Major", "Massive", "Huge", "Big", "Another", "Second", "Critical", "State", "Owned", "Company", "Firm", "Group", "Bank", "Banks", "Department", "Minister", "Says", "Report", "Update", "Exclusive", "Breaking", "Live", "Week", "Day"]);
 
+// A headline about risk, a statistic or a roundup is not an attack (1 Jan: "Rand Water says cyber attacks
+// are a bigger risk than non-payment" opened two running incidents, one called "Water" and one "Rand").
+export const RISK_TALK = /\b(?:(?:bigger|biggest|greatest|growing|top|main|major) (?:risk|threat)s?|more scared of|scared of hackers|fears? hackers|risk than|every \d+ (?:seconds|minutes|hours)|unread|predictions?|linked to \d+\s?%|survey|study finds|report finds)\b/i;
+// One word on its own that is an ordinary noun, not a name ("Water" from "Rand Water").
+const GENERIC = new Set(["Water", "Power", "City", "Health", "Energy", "Fire", "Home", "Affairs", "Online", "Digital", "Tech", "Mobile", "Network", "Internet", "Money", "Customers", "Users"]);
+
+/** Names in a headline: a run of capitalised words is one name, so "Rand Water" stays whole. */
 function orgsIn(title: string): string[] {
-  const words = title.replace(/[’']s\b/g, "").match(/\b[A-Z][A-Za-z0-9&.-]{2,}\b/g) ?? [];
-  return [...new Set(words.filter((w) => !NOT_ORG.has(w)))];
+  const words = title.replace(/[’']s\b/g, "").match(/[A-Za-z0-9&.-]+/g) ?? [];
+  const runs: string[] = [];
+  let run: string[] = [];
+  const flush = () => {
+    if (run.length && !(run.length === 1 && GENERIC.has(run[0])) && run.join(" ").length >= 3) runs.push(run.join(" "));
+    run = [];
+  };
+  for (const w of words) {
+    if (/^[A-Z][A-Za-z0-9&.-]+$/.test(w) && !NOT_ORG.has(w)) run.push(w);
+    else flush();
+  }
+  flush();
+  return [...new Set(runs)];
 }
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const day = (iso: string) => iso.slice(0, 10).replace(/-/g, "");
 
 export function trackIncidents(prev: Incident[], items: NewsItem[], now: Date) {
   const at = now.toISOString();
-  const incidents: Incident[] = prev.map((i) => ({ ...i, updates: [...i.updates] }));
+  // An open incident whose every report is risk talk was never an attack: it leaves the list.
+  const incidents: Incident[] = prev
+    .filter((i) => !(i.state === "Open" && i.updates.length > 0 && i.updates.every((u) => RISK_TALK.test(u.title))))
+    .map((i) => ({ ...i, updates: [...i.updates] }));
   let added = 0, opened = 0, closed = 0;
+  const dropped = prev.length - incidents.length;
   const sorted = [...items].sort((a, b) => a.published.localeCompare(b.published));
   // New reports on each open incident.
   for (const inc of incidents.filter((i) => i.state === "Open")) {
@@ -55,7 +77,7 @@ export function trackIncidents(prev: Incident[], items: NewsItem[], now: Date) {
     inc.updates.sort((a, b) => b.at.localeCompare(a.at));
   }
   // A new incident: two or more outlets on an attack against the same South African organisation within three days.
-  const recent = sorted.filter((it) => it.sa && (it.sa_confidence === "certain" || it.sa_confidence === "high") && ATTACK.test(`${it.title} ${it.summary ?? ""}`) && +now - +new Date(it.published) <= 3 * 864e5);
+  const recent = sorted.filter((it) => it.sa && (it.sa_confidence === "certain" || it.sa_confidence === "high") && ATTACK.test(`${it.title} ${it.summary ?? ""}`) && !RISK_TALK.test(it.title) && +now - +new Date(it.published) <= 3 * 864e5);
   const byOrg = new Map<string, NewsItem[]>();
   for (const it of recent) for (const o of orgsIn(it.title)) byOrg.set(o, [...(byOrg.get(o) ?? []), it]);
   const seq = Math.max(0, ...incidents.filter((i) => i.id.startsWith(`RI-${day(at)}`)).map((i) => +i.id.slice(-3)));
@@ -83,5 +105,5 @@ export function trackIncidents(prev: Incident[], items: NewsItem[], now: Date) {
   }
   const open = incidents.filter((i) => i.state === "Open");
   const done = incidents.filter((i) => i.state === "Closed" && +now - +new Date(i.closed_at ?? at) <= 7 * 864e5);
-  return { incidents: [...open, ...done], added, opened, closed };
+  return { incidents: [...open, ...done], added, opened, closed, dropped };
 }

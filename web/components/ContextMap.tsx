@@ -122,9 +122,20 @@ export default function ContextMap({
           e.lat >= AFRICA.s &&
           e.lat <= AFRICA.n)),
   );
+  // Africa view: the African countries from the full list plus the extra African rows, most listed
+  // first (1 Jan: it showed only the extra rows, so "Zimbabwe 3" led while South Africa had 164).
   const top =
     view === "africa"
-      ? (data.africa ?? []).slice(0, 5)
+      ? [
+          ...new Map(
+            [
+              ...(data.countries ?? []).filter((c) => String((c as { continent?: string }).continent ?? "").trim() === "Africa"),
+              ...(data.africa ?? []),
+            ].map((c) => [c.iso2, c]),
+          ).values(),
+        ]
+          .sort((a, b) => (b.sources ?? 0) - (a.sources ?? 0))
+          .slice(0, 5)
       : (data.countries ?? []).slice(0, 5);
   const r = view === "world" ? 4 : 9;
 

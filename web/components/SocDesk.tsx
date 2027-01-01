@@ -215,8 +215,9 @@ const CASE_CSS = `
 .cf-badge.closed { background: var(--text-2); color: var(--bg); }
 .cf-fact { font-size: 13px; color: var(--text-2); }
 .cf-fact b { color: var(--text); font-weight: 600; }
-.cf-stages { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; list-style: none; margin: 0; padding: 0; }
-.cf-stages li { font-size: 11.5px; color: var(--muted); border-top: 3px solid var(--edge); padding-top: 4px; }
+.cf-stages { display: grid; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap: 4px; list-style: none; margin: 0; padding: 0; }
+.cf-stages li { font-size: 11.5px; color: var(--muted); border-top: 3px solid var(--edge); padding-top: 4px; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.stage .cf-stages li { overflow-wrap: normal; word-break: normal; white-space: nowrap; }
 .cf-stages li.done { color: var(--text-2); border-top-color: var(--text-2); }
 .cf-stages li.now { color: var(--text); font-weight: 700; border-top-color: var(--text); }
 .cf-resolution { border: 1px solid var(--text-2); border-radius: var(--r-sm); padding: 10px 12px; }
@@ -234,7 +235,7 @@ const CASE_CSS = `
 .cf-time li.change::before { background: var(--text); }
 .cf-time time { display: block; font-size: 12px; color: var(--muted); }
 .cf-time .tag { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; border: 1px solid var(--text-2); border-radius: 999px; padding: 0 7px; margin-left: 6px; }
-@media (max-width: 760px) { .cf-stages { grid-template-columns: repeat(3, 1fr); } }
+
 :root { --medium: #f4d35e; }
 .ticker { width: 100%; box-sizing: border-box; }
 .ticker .ticker-track { display: block; flex: 1 1 0; min-width: 0; padding-left: 0; gap: 0; animation: none; overflow: hidden; }
