@@ -1,7 +1,7 @@
 import type { Events, Severity, ThreatEvent } from "./types";
 
 export const SEVERITY_COLOR: Record<Severity, string> = {
-  critical: "#ff3b5c",
+  critical: "#ff3344",
   high: "#ffb020",
   medium: "#4fd8ff",
 };
@@ -11,7 +11,13 @@ export const KIND_LABEL: Record<ThreatEvent["kind"], string> = {
   home: "Local exposure",
   network: "Reconnaissance",
   exploited: "Known exploited vulnerability",
+  breach: "Reported breach",
 };
+
+/** The label for one event: a Fraud and corruption story is never called a breach (2 Jan). */
+export function kindLabel(e: Pick<ThreatEvent, "kind" | "lane">): string {
+  return e.kind === "breach" && e.lane === "fraud" ? "Fraud and corruption report" : KIND_LABEL[e.kind];
+}
 
 /** The headline events in order, skipping any id that is missing from the list. */
 export function headlineEvents(ev: Events | null): ThreatEvent[] {
@@ -19,10 +25,28 @@ export function headlineEvents(ev: Events | null): ThreatEvent[] {
   const byId = new Map(ev.events.map((e) => [e.id, e]));
   const rank = { critical: 0, high: 1, medium: 2 } as const;
   // Always open with the most critical finding, then by score.
-  return ev.headline
+  const picked = ev.headline
     .map((id) => byId.get(id))
-    .filter((e): e is ThreatEvent => !!e)
-    .sort((a, b) => rank[a.severity] - rank[b.severity] || b.score - a.score);
+    .filter((e): e is ThreatEvent => !!e);
+  // Each story once, and real news (exploited flaws, breaches) ahead of
+  // blocklist counts, which belong in the feed rather than the headlines.
+  const story = (e: ThreatEvent) => e.kind === "exploited" || (e.kind === "breach" && e.lane !== "fraud");
+  const extra = ev.events.filter((e) => story(e) && !picked.includes(e));
+  // Two flaws in one vendor's products read as the same story on a tile.
+  const key = (e: ThreatEvent) =>
+    e.kind === "exploited" && e.title ? e.title.split(" ")[0].toLowerCase() : (e.title ?? e.id);
+  const home = (e: ThreatEvent) => (e.country === "South Africa" || e.iso2 === "ZA" ? 1 : 0);
+  const seen = new Set<string>();
+  return [...picked, ...extra]
+    .filter((e) => (seen.has(key(e)) ? false : (seen.add(key(e)), true)))
+    .sort(
+      (a, b) =>
+        Number(story(b)) - Number(story(a)) ||
+        home(b) - home(a) ||
+        rank[a.severity] - rank[b.severity] ||
+        b.score - a.score,
+    )
+    .slice(0, Math.max(ev.headline.length, 3));
 }
 
 export function place(e: ThreatEvent): string {
@@ -85,6 +109,28 @@ const ALLOWED_HOSTS = [
   "isc.sans.edu",
   "nvd.nist.gov",
   "www.cisa.gov",
+  // News and breach reports behind breach cases.
+  "mybroadband.co.za",
+  "www.itweb.co.za",
+  "techcentral.co.za",
+  "businesstech.co.za",
+  "www.news24.com",
+  "news.google.com",
+  "www.dailymaverick.co.za",
+  "www.moneyweb.co.za",
+  "www.timeslive.co.za",
+  "databreaches.net",
+  "haveibeenpwned.com",
+  "www.bleepingcomputer.com",
+  "therecord.media",
+  "www.securityweek.com",
+  "thehackernews.com",
+  "inforegulator.org.za",
+  "www.sabric.co.za",
+  "csirt.sanren.ac.za",
+  "www.gov.za",
+  "www.bbc.co.uk",
+  "www.bbc.com",
 ];
 
 export function safeSourceUrl(url: string): string | null {

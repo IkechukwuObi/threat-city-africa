@@ -14,22 +14,22 @@ from __future__ import annotations
 LEVELS = ["observe", "recommend", "act"]
 
 AUTONOMY = {
-    "Indaba": ("observe", "Reads public news and advisories."),
-    "Vuna": ("observe", "Downloads open threat feeds."),
-    "Tolk": ("observe", "Maps records to OCSF."),
-    "Ndawo": ("observe", "Adds geolocation."),
-    "Dumo": ("observe", "Flags spikes against a baseline."),
-    "Lwazi": ("observe", "Measures behaviour across lists."),
-    "Khetha": ("recommend", "Proposes a risk score and rank."),
-    "Khaya": ("recommend", "Proposes where to widen the hunt."),
-    "Lungisa": (
+    "Lerato": ("observe", "Reads public news and advisories."),
+    "Sipho": ("observe", "Downloads open threat feeds."),
+    "Pieter": ("observe", "Maps records to OCSF."),
+    "Riaan": ("observe", "Adds geolocation."),
+    "Craig": ("observe", "Flags spikes against a baseline."),
+    "Michelle": ("observe", "Measures behaviour across lists."),
+    "Kagiso": ("recommend", "Proposes a risk score and rank."),
+    "Bongani": ("recommend", "Proposes where to widen the hunt."),
+    "Johan": (
         "recommend",
         "Proposes containment; the SOC Manager pre-approves and a human signs off the gated ones.",
     ),
-    "Gcina": ("act", "Opens, moves and closes cases inside the desk."),
-    "Buza": ("act", "Holds any finding it cannot prove from this refresh's records."),
-    "Qiniso": ("act", "Strikes any line it cannot trace before it airs."),
-    "Izwi": ("act", "SOC Manager: pre-approves containment and rules when agents disagree."),
+    "Zanele": ("act", "Opens, moves and closes cases inside the desk."),
+    "Mandla": ("act", "Holds any finding it cannot prove from this refresh's records."),
+    "Sarah": ("act", "Strikes any line it cannot trace before it airs."),
+    "Thandi": ("act", "SOC Manager: pre-approves containment and rules when agents disagree."),
 }
 
 BASE_CONFIDENCE = {"high": 0.85, "medium": 0.65, "low": 0.45}
@@ -57,7 +57,7 @@ def verdict(case: dict, event: dict | None) -> dict | None:
         factors.append(f"{round(100 * share)} percent of addresses sit on more than one attack list")
         score += 0.05 if share >= 0.5 else -0.05
     if anomaly.get("state") in ("spike", "rising"):
-        factors.append(f"Dumo sees a {anomaly['state']} against {anomaly.get('points', 0)} refreshes")
+        factors.append(f"Craig sees a {anomaly['state']} against {anomaly.get('points', 0)} refreshes")
         score += 0.05
     elif anomaly.get("points", 0) < 5:
         factors.append("Baseline still short, so trend calls are held back")
@@ -87,7 +87,9 @@ def verdict(case: dict, event: dict | None) -> dict | None:
 
 
 # Human in the loop. The agents do the work; a human analyst gives the final yes on these, and
-# the SOC Manager agent (Izwi) pre-approves everything first. Anything not listed, agents handle alone.
+# the SOC Manager agent (Thandi) pre-approves everything first. Anything not listed, agents handle alone.
+# The human yes is real: the owner records it on the private admin page (case_decisions table, only
+# their signed-in account can write it) and the next refresh applies it to the case.
 GATES = {
     "containment_sev1_sev2": True,  # containment on a Sev 1 or Sev 2 case
     "blocks_business_system": True,  # any step that isolates or takes down a business system
@@ -110,31 +112,46 @@ def gate(case: dict, steps: list[str], kind: str = "containment") -> list[str]:
 
 def approvals(cases: list[dict], events: dict[str, dict], at: str) -> list[dict]:
     """Every containment the desk proposed. The SOC Manager agent pre-approves each one; a human
-    analyst gives the final yes where a gate applies. Nobody here can press that yes on the public
-    site, so a gated item honestly stays waiting. False positive closes wait for a human too."""
+    analyst gives the final yes where a gate applies, from the private admin page; the public site
+    shows the decision once the next refresh applies it. False positive closes wait for a human too."""
     lane = []
     for c in cases:
         e = events.get(c["event_id"]) or {}
         steps = (c.get("playbook") or {}).get("steps") or []
-        if c["state"] != "Closed" and any(h["state"] == "Response recommended" for h in c["history"]):
+        appr = c.get("approval") or {}
+        if c["state"] == "Response recommended" or (appr and c["state"] != "Closed"):
             action = (e.get("analysis") or {}).get("action") or (steps[0] if steps else "")
             if not action:
                 continue
-            why = gate(c, steps)
+            why = appr.get("why") or gate(c, steps)
+            st = appr.get("status") or "waiting"
+            status = {
+                "waiting": "Pre-approved by the SOC Manager, waiting for the human analyst",
+                "approved": f"Approved by {appr.get('by') or 'the SOC Manager'}",
+                "sent back": "Sent back by the human analyst for more evidence",
+            }.get(st, st)
+            if not why and st == "waiting":
+                status = "Approved by the SOC Manager; no human needed under the rules"
             lane.append(
                 {
                     "case": c["id"],
                     "title": c["title"],
                     "severity": c["severity"],
-                    "agent": "Lungisa",
+                    "agent": "Johan",
                     "action": action,
-                    "pre_approved_by": "Izwi",
+                    "pre_approved_by": "Thandi",
                     "needs": "human" if why else "agents",
                     "why_human": why,
-                    "status": "Pre-approved by the SOC Manager, waiting for a human analyst"
-                    if why
-                    else "Approved by the SOC Manager; no human needed under the rules",
-                    "since": next(h["at"] for h in c["history"] if h["state"] == "Response recommended"),
+                    "decision": st,
+                    "decided_by": appr.get("by"),
+                    "decided_at": appr.get("at"),
+                    "decision_note": appr.get("note"),
+                    "status": status,
+                    "since": appr.get("since")
+                    or next(
+                        (h["at"] for h in c["history"] if h["state"] == "Response recommended"),
+                        c.get("opened_at"),
+                    ),
                 }
             )
         elif c["state"] == "Closed" and len(c.get("history", [])) <= 3:
@@ -143,9 +160,9 @@ def approvals(cases: list[dict], events: dict[str, dict], at: str) -> list[dict]
                     "case": c["id"],
                     "title": c["title"],
                     "severity": c["severity"],
-                    "agent": "Gcina",
+                    "agent": "Zanele",
                     "action": "Label the case a false positive: it left the feeds within two refreshes.",
-                    "pre_approved_by": "Izwi",
+                    "pre_approved_by": "Thandi",
                     "needs": "human",
                     "why_human": gate(c, [], "close_fp"),
                     "status": "Pre-approved by the SOC Manager, waiting for a human analyst",

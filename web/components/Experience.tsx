@@ -4,7 +4,12 @@ import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { headlineEvents } from "@/lib/events";
 import { getLive } from "@/lib/live";
+import Themba from "./Themba";
+import AdminPanel from "./AdminPanel";
+import IntroOverlay from "./IntroOverlay";
+import { cityOfTheDay } from "@/lib/city";
 import type {
+  Sources,
   Desk,
   Events,
   History,
@@ -18,6 +23,7 @@ import Hud from "./Hud";
 import SafeBoundary from "./SafeBoundary";
 import SocDesk from "./SocDesk";
 import { hasWebGL } from "@/lib/webgl";
+import { loadClips } from "@/lib/voice";
 
 const GlobeScene = dynamic(() => import("./GlobeScene"), { ssr: false });
 const DeepZoom = dynamic(() => import("./DeepZoom"), { ssr: false });
@@ -30,13 +36,15 @@ const CityView = dynamic(() => import("./CityView"), {
   ),
 });
 
+// The steps the pipeline runs every 15 minutes, in its order, each done by a named agent.
 const BOOT = [
-  "Ingesting threat intelligence feeds",
-  "Landing raw telemetry in bronze",
-  "Normalising to OCSF in silver",
-  "Enriching indicators with geolocation",
-  "Publishing the gold analytics layer",
-  "Running the SOC agents",
+  "Reading the latest cyber news",
+  "Checking which attacks touch South Africa",
+  "Finding where each attack comes from",
+  "Matching reports about the same attack",
+  "Putting the most serious stories first",
+  "Checking every story twice",
+  "Opening the newsroom",
 ];
 
 function Boot({ ready }: { ready: boolean }) {
@@ -73,7 +81,6 @@ function Boot({ ready }: { ready: boolean }) {
   );
 }
 
-const INTRO_MS = 10_000;
 
 /** Attach each open-model analyst note to the finding it was written for. */
 function withNotes(ev: Events, notes: Writeups | null): Events {
@@ -100,7 +107,10 @@ export default function Experience() {
   const [gl, setGl] = useState<boolean | null>(null);
   const [events, setEvents] = useState<Events | null>(null);
   const [soc, setSoc] = useState<Soc | null>(null);
+  const [sources, setSources] = useState<Sources | null>(null);
   const [desk, setDesk] = useState<Desk | null>(null);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const [news, setNews] = useState<any>(null);
   const [ops, setOps] = useState<Ops | null>(null);
   const stamp = useRef<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -108,9 +118,29 @@ export default function Experience() {
   const [zoomId, setZoomId] = useState<string | null>(null);
   const zoomTimer = useRef<number | null>(null);
   // The SOC desk is the main screen; the globe is one press away.
-  const [view, setView] = useState<"soc" | "city" | "globe">("soc");
+  const [view, setView] = useState<"soc" | "city" | "globe" | "admin">("soc");
+  // Fetch the city map's code and its street style while the desk is idle, so City view opens at
+  // once instead of loading from nothing when it is pressed (Ike, 28 Dec: the map was too slow).
+  useEffect(() => {
+    const warm = () => {
+      import("./CityView").catch(() => undefined);
+      fetch(`https://tiles.openfreemap.org/styles/${document.documentElement.dataset.theme === "day" ? "positron" : "dark"}`).catch(() => undefined);
+    };
+    const w = window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number };
+    const id = w.requestIdleCallback ? w.requestIdleCallback(warm, { timeout: 4000 }) : window.setTimeout(warm, 2500);
+    return () => { if (!w.requestIdleCallback) window.clearTimeout(id); };
+  }, []);
+  // A sign in link that lands on the home page still opens the admin section, which reads the session.
+  useEffect(() => {
+    if (/(^|[#&])(access_token|error_code)=/.test(window.location.hash)) setView("admin");
+  }, []);
   // A ten second city map intro, once per visit, skippable, never with reduced motion.
   const [intro, setIntro] = useState(false);
+
+  // Load the voice manifest as the page opens, so the first briefing does not wait for it.
+  useEffect(() => {
+    loadClips();
+  }, []);
 
   useEffect(() => {
     const ok = hasWebGL();
@@ -122,7 +152,14 @@ export default function Experience() {
     } catch {
       /* private mode: play it */
     }
-    if (ok && !calm && !seen) setIntro(true);
+    // ?intro=1 plays it on demand, even after it has been seen.
+    const q = new URLSearchParams(window.location.search).get("intro");
+    const asked = q === "1";
+    // ?intro=0 opens straight on the desk: Themba's screenshots use it.
+    // Every first visit gets the intro titles (Ike, 23 Dec: "I still don't get an intro"). A device
+    // with reduced motion or no 3D map gets the titles over the desk, without the flying city behind.
+    void calm;
+    if (q !== "0" && (asked || !seen)) setIntro(true);
   }, []);
   const endIntro = useCallback(() => {
     setIntro(false);
@@ -134,11 +171,9 @@ export default function Experience() {
   }, []);
   useEffect(() => {
     if (!intro || !data) return;
-    const t = window.setTimeout(endIntro, INTRO_MS);
     const key = (e: KeyboardEvent) => e.key === "Escape" && endIntro();
     window.addEventListener("keydown", key);
     return () => {
-      clearTimeout(t);
       window.removeEventListener("keydown", key);
     };
   }, [intro, data, endIntro]);
@@ -160,20 +195,23 @@ export default function Experience() {
           get("/data/history.json")
             .then(setHistory)
             .catch(() => setHistory(null));
-          Promise.all([
-            get("/data/events.json"),
-            get("/data/writeups.json").catch(() => null),
-          ])
-            .then(([ev, notes]: [Events, Writeups | null]) =>
-              setEvents(withNotes(ev, notes)),
-            )
+          // The old open model write-ups stopped with the laptop pipeline, so only live findings load.
+          get("/data/events.json")
+            .then((ev: Events) => setEvents(withNotes(ev, null)))
             .catch(() => setEvents(null));
           get("/data/soc.json")
             .then(setSoc)
             .catch(() => setSoc(null));
+          get("/data/sources.json")
+            .then(setSources)
+            .catch(() => setSources(null));
           get("/data/desk.json")
             .then(setDesk)
             .catch(() => setDesk(null));
+          // The news ticker reads the Supabase desk refresh, not the old pipeline's desk.json.
+          get("/data/news.json")
+            .then(setNews)
+            .catch(() => setNews(null));
           get("/data/ops.json")
             .then(setOps)
             .catch(() => setOps(null));
@@ -186,7 +224,23 @@ export default function Experience() {
       () => document.visibilityState === "visible" && loadAll(false),
       180_000,
     );
-    return () => clearInterval(id);
+    // A tab left in the background is paused by the browser, so it can show a refresh from hours
+    // ago. Pull the newest the moment the page is looked at again, or the connection comes back.
+    let lastPull = Date.now();
+    const fresh = () => {
+      if (document.visibilityState !== "visible" || Date.now() - lastPull < 20_000) return;
+      lastPull = Date.now();
+      loadAll(false);
+    };
+    document.addEventListener("visibilitychange", fresh);
+    window.addEventListener("focus", fresh);
+    window.addEventListener("online", fresh);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener("visibilitychange", fresh);
+      window.removeEventListener("focus", fresh);
+      window.removeEventListener("online", fresh);
+    };
   }, []);
 
   const headline = useMemo(() => headlineEvents(events), [events]);
@@ -232,6 +286,15 @@ export default function Experience() {
     );
   }
 
+  // Admin is a section of the same app, behind the owner's sign-in.
+  if (view === "admin") {
+    return (
+      <SafeBoundary label="Admin">
+        <AdminPanel onBack={() => setView("soc")} />
+      </SafeBoundary>
+    );
+  }
+
   if (data && view === "soc") {
     return (
       <main className="stage stage-soc">
@@ -242,13 +305,15 @@ export default function Experience() {
             headline={headline}
             soc={soc}
             desk={desk}
+            sources={sources}
+            news={news}
             onCity={gl ? () => setView("city") : undefined}
-            onReplayIntro={gl ? () => setIntro(true) : undefined}
+            onReplayIntro={() => setIntro(true)}
           />
         </SafeBoundary>
-        {intro && gl && (
-          <div className="intro" role="dialog" aria-label="City map intro">
-            <SafeBoundary label="The city map intro">
+        {intro && (
+          <div className={`intro ${gl ? "" : "intro-plain"}`} role="dialog" aria-label="City map intro">
+            {gl && <SafeBoundary label="The city map intro">
               <CityView
                 arcs={data.arcs}
                 events={events?.events ?? []}
@@ -258,17 +323,12 @@ export default function Experience() {
                 desk={desk}
                 withDesk
               />
-            </SafeBoundary>
-            <div className="intro-bar">
-              <p>Johannesburg, from the threat feeds. The SOC desk opens next.</p>
-              <button className="btn btn-primary" onClick={endIntro} autoFocus>
-                Skip to the SOC desk
-              </button>
-              <span className="intro-meter" aria-hidden />
-            </div>
+            </SafeBoundary>}
+            <IntroOverlay data={data} soc={soc} events={events?.events ?? []} news={news} onDone={endIntro} cityName={cityOfTheDay().name} />
           </div>
         )}
         <Boot ready={!!data} />
+        {!intro && <Themba view="soc" />}
       </main>
     );
   }
@@ -290,6 +350,7 @@ export default function Experience() {
             desk={desk}
           />
         </SafeBoundary>
+        <Themba view="city" onDesk={() => setView("soc")} />
       </main>
     );
   }

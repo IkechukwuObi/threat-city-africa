@@ -17,7 +17,7 @@ EVENT = {
         "confidence": "high",
         "behaviour": {"sources": 4247, "multi_vector": 4097},
         "anomaly": {"state": "steady", "points": 11, "value": 6396, "median": 6428},
-        "signals": [{"agent": "Khetha", "finding": "Scored 88 (critical)."}],
+        "signals": [{"agent": "Kagiso", "finding": "Scored 88 (critical)."}],
         "action": "Block the listed addresses.",
     },
 }
@@ -28,17 +28,17 @@ CASE = {
     "severity": "critical",
     "state": "Monitoring",
     "history": [
-        {"at": "t1", "state": "New", "agent": "Gcina", "note": "Opened."},
-        {"at": "t2", "state": "Response recommended", "agent": "Lungisa", "note": "Escalated."},
-        {"at": "t3", "state": "Monitoring", "agent": "Gcina", "note": "Watching."},
+        {"at": "t1", "state": "New", "agent": "Zanele", "note": "Opened."},
+        {"at": "t2", "state": "Response recommended", "agent": "Johan", "note": "Escalated."},
+        {"at": "t3", "state": "Monitoring", "agent": "Zanele", "note": "Watching."},
     ],
 }
 
 
 def test_autonomy_dial_keeps_containment_at_recommend():
-    assert governance.autonomy("Lungisa")["level"] == "recommend"
-    assert governance.autonomy("Indaba")["level"] == "observe"
-    assert governance.autonomy("Qiniso")["level"] == "act"
+    assert governance.autonomy("Johan")["level"] == "recommend"
+    assert governance.autonomy("Lerato")["level"] == "observe"
+    assert governance.autonomy("Sarah")["level"] == "act"
 
 
 def test_verdict_card_carries_evidence_confidence_and_steps():
@@ -50,9 +50,10 @@ def test_verdict_card_carries_evidence_confidence_and_steps():
 
 
 def test_containment_waits_in_the_approval_lane():
-    lane = governance.approvals([CASE], {EVENT["id"]: EVENT}, "now")
+    waiting = {**CASE, "state": "Response recommended"}
+    lane = governance.approvals([waiting], {EVENT["id"]: EVENT}, "now")
     # The SOC Manager agent pre-approves; a Sev 1 or 2 containment still waits for a human.
-    assert lane[0]["pre_approved_by"] == "Izwi"
+    assert lane[0]["pre_approved_by"] == "Thandi"
     if CASE["severity"] in ("critical", "high"):
         assert lane[0]["needs"] == "human" and lane[0]["why_human"]
     assert lane[0]["since"] == "t2"

@@ -1,4 +1,4 @@
-"""Buza the skeptic, the data quality tests, the freshness check and the warehouse writer."""
+"""Mandla the skeptic, the data quality tests, the freshness check and the warehouse writer."""
 
 import json
 from datetime import UTC, datetime, timedelta
@@ -137,7 +137,7 @@ def test_a_sample_run_passes_buza_and_the_quality_tests(tmp_path, monkeypatch):
     runner.run("sample", out_dir=out, lake_dir=tmp_path / "lake", now=NOW)
     events = json.loads((out / "events.json").read_text())
     assert events["held"] == []
-    assert all(e["checks"]["by"] == "Buza" for e in events["events"])
+    assert all(e["checks"]["by"] == "Mandla" for e in events["events"])
     report = json.loads((out / "skeptic.json").read_text())
     assert len(report["checklist"]) == 9 and report["counts"]["held"] == 0
     (out / "kev.json").write_text(json.dumps({"catalog_version": "2026.12.11"}))
@@ -151,7 +151,7 @@ def test_quality_fails_on_a_missing_link_a_duplicate_or_a_bad_coordinate(tmp_pat
     good = _wave(checks={"verdict": "pass"})
     evs = [good, dict(good), _wave(id="x", source_url="http://a", lat=200, checks={"verdict": "pass"})]
     (tmp_path / "events.json").write_text(json.dumps({"events": evs, "held": []}))
-    (tmp_path / "skeptic.json").write_text(json.dumps({"agent": "Buza"}))
+    (tmp_path / "skeptic.json").write_text(json.dumps({"agent": "Mandla"}))
     q = quality.run(tmp_path, now=NOW, cache=tmp_path)
     failed = {r["check"] for r in q["results"] if r["kind"] == "test" and not r["passed"]}
     assert failed == {"duplicates: findings", "geo: coordinates", "source link: https"} and not q["passed"]
@@ -249,4 +249,4 @@ def test_soc_runs_like_a_real_desk_tiers_states_sla_mitre_and_handover():
     assert (a["tier"], a["queue_state"], a["sla"]["state"]) == ("L1", "New", "breached")  # 30 min to triage
     assert (b["tier"], b["queue_state"], b["sla"]["state"]) == ("L3", "Escalated", "met")
     assert a["mitre"]["tactic"] == "Initial Access" and b["mitre"]["technique"] == "Brute Force"
-    assert h["shift"] == "Day shift" and h["tiers"] == {"L1": 1, "L2": 0, "L3": 1} and "A" in h["text"]
+    assert h["shift"] == "Morning shift" and h["tiers"] == {"L1": 1, "L2": 0, "L3": 1} and "A" in h["text"]

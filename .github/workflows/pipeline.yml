@@ -49,14 +49,18 @@ jobs:
         run: python -m threatcity.warehouse --pull ../web/public/data ../web/public/audio/manifest.json
       - name: Run pipeline on live feeds (DShield reused if under an hour old)
         working-directory: pipeline
+        env:
+          # Read only here: the human analyst's case decisions (case_decisions) for the evidence rules.
+          SUPABASE_URL: https://zrzcjwnqibgowgodeimx.supabase.co
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
         run: python -m threatcity.run --mode live
-      - name: Read corrections; only what Qiniso can trace reaches the open model
+      - name: Read corrections; only what Sarah can trace reaches the open model
         working-directory: pipeline
         continue-on-error: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python -m threatcity.feedback ../web/public/data
-      - name: Score Indaba against labelled headlines (once a day)
+      - name: Score Lerato against labelled headlines (once a day)
         working-directory: pipeline
         continue-on-error: true
         run: python -m threatcity.scoreboard ../web/public/data evals/sa_labels.jsonl
@@ -103,7 +107,7 @@ jobs:
           if [ "$WRITEUP_NEEDED" = "true" ]; then
             python -m threatcity.writeup web/public/data/events.json web/public/data/writeups.json
           fi
-      - name: Apply this refresh's checked desk lines, then run Qiniso again
+      - name: Apply this refresh's checked desk lines, then run Sarah again
         run: python -m threatcity.desk_ai --apply web/public/data/desk.json web/public/data/desk_ai.json
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
@@ -126,7 +130,6 @@ jobs:
         id: voice-plan
         env:
           AZURE_SPEECH_KEY: ${{ secrets.AZURE_SPEECH_KEY }}
-          ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
         run: python -m threatcity.voice --check web/public/audio/lines.json web/public/audio
       - name: Restore the narration voice model
         if: steps.voice-plan.outputs.needed == 'true'
@@ -149,7 +152,6 @@ jobs:
         env:
           AZURE_SPEECH_KEY: ${{ secrets.AZURE_SPEECH_KEY }}
           AZURE_SPEECH_REGION: ${{ vars.AZURE_SPEECH_REGION }}
-          ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
         run: |
           pip install -e 'pipeline[voice]'
           # Four minutes for new clips per refresh; the lead of the queue goes first and the rest
@@ -167,8 +169,6 @@ jobs:
           export GIT_INDEX_FILE="$RUNNER_TEMP/audio.index"
           rm -f "$GIT_INDEX_FILE"
           git --work-tree=. add -f -- ./*.mp3
-          # The ElevenLabs credit counter rides along so the monthly budget holds between runs.
-          if [ -f eleven_usage.json ]; then git --work-tree=. add -f -- ./eleven_usage.json; fi
           tree=$(git write-tree)
           if [ -n "$AUDIO_OLD" ] && [ "$tree" = "$(git rev-parse "$AUDIO_OLD^{tree}")" ]; then
             sha=$AUDIO_OLD

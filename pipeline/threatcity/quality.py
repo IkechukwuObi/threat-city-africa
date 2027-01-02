@@ -8,7 +8,7 @@ Tests (a failure stops the refresh publishing, so the site keeps the last good d
 - duplicates: no finding or story id twice
 - geo: coordinates inside the globe, and only on findings that have a place
 - source link: every finding and story links its source over https
-- skeptic: Buza ran, and nothing it held reached the board
+- skeptic: Mandla ran, and nothing it held reached the board
 
 Freshness (a stale feed is reported loudly as an error on the run and on the ops panel, but does
 not stop the other feeds publishing):
@@ -100,7 +100,7 @@ def tests(events: dict | None, news: dict | None, skeptic: dict | None) -> list[
     geo = [e.get("id") for e in evs if bad_geo(e)]
     out.append(_result("geo: coordinates", not geo, len(geo), ", ".join(map(str, geo[:5]))))
 
-    # CVE numbers come straight from CISA's catalogue (Buza re-checks each against it); this catches
+    # CVE numbers come straight from CISA's catalogue (Mandla re-checks each against it); this catches
     # a malformed one before it reaches the board.
     cves = [
         e.get("id")
@@ -114,7 +114,7 @@ def tests(events: dict | None, news: dict | None, skeptic: dict | None) -> list[
     out.append(_result("source link: https", not links, len(links), ", ".join(map(str, links[:5]))))
 
     if not skeptic:
-        out.append(_result("skeptic: ran", False, 1, "no skeptic.json from Buza"))
+        out.append(_result("skeptic: ran", False, 1, "no skeptic.json from Mandla"))
     else:
         held = {h["id"] for h in events.get("held", [])}
         leaked = [e["id"] for e in evs if e["id"] in held or (e.get("checks") or {}).get("verdict") == "held"]

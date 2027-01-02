@@ -24,9 +24,10 @@
   --red: #b8382a;
   --cyan: #7db8e8;
   --green: #3fb489;
-  --critical: #f06257;
-  --high: #f2994a;
-  --medium: #74c2bd;
+  --critical: #e8303a;
+  --high: #f5b02a;
+  --medium: #5cc8f0;
+  --low: #74c2bd;
   --r-sm: 6px;
   --r: 10px;
   --sans: 'Ubuntu', 'Barlow', system-ui, sans-serif;
@@ -704,6 +705,8 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--cyan); outline-
 .sev-chip { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12.5px; font-weight: 600; background: rgba(79, 216, 255, 0.14); color: var(--cyan); }
 .sev-chip.sev-critical { background: rgba(255, 59, 92, 0.18); color: var(--critical); }
 .sev-chip.sev-high { background: rgba(255, 176, 32, 0.18); color: var(--high); }
+.sev-chip.sev-medium { background: rgba(242, 201, 76, 0.16); color: var(--medium); }
+.sev-chip.sev-low { background: rgba(116, 194, 189, 0.16); color: var(--low); }
 .city-ticker { position: absolute; left: 0; right: 0; bottom: 0; height: 36px; overflow: hidden; background: rgba(5, 7, 11, 0.82); border-top: 1px solid var(--edge); display: flex; align-items: center; }
 .ticker-track { display: inline-flex; gap: 36px; white-space: nowrap; padding-left: 100%; animation: tc-ticker 90s linear infinite; font-size: 13px; color: var(--text-2); }
 .city-ticker:hover .ticker-track, .city-ticker.paused .ticker-track { animation-play-state: paused; }
@@ -711,6 +714,8 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--cyan); outline-
 .sev-dot { display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: var(--medium); vertical-align: 1px; }
 .sev-dot.sev-critical { background: var(--critical); }
 .sev-dot.sev-high { background: var(--high); }
+.sev-dot.sev-medium { background: var(--medium); }
+.sev-dot.sev-low { background: var(--low); }
 @keyframes tc-ticker { from { transform: translateX(0); } to { transform: translateX(-100%); } }
 @media (prefers-reduced-motion: reduce) {
   .ticker-track { animation: none; padding-left: 12px; }
@@ -785,18 +790,22 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--cyan); outline-
 .city-source:hover, .city-source:focus-visible { text-decoration: underline; }
 .city-why { margin: 0; font-size: 14px; line-height: 1.4; color: var(--text-2); }
 .city-brief { max-height: calc(100vh - 160px); overflow-y: auto; }
-.city-desk { position: absolute; top: 72px; left: 12px; width: min(380px, calc(100% - 24px)); display: grid; gap: 8px; }
+.city-desk { position: absolute; top: 72px; left: 12px; width: max-content; max-width: min(300px, calc(100% - 24px)); display: grid; justify-items: start; gap: 6px; }
+.city-desk.open { width: min(300px, calc(100% - 24px)); justify-items: stretch; }
 .city-desk-pill { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 12px; border-radius: var(--r-sm); background: var(--glass-strong); backdrop-filter: var(--blur); border: 1px solid var(--edge); color: var(--text); text-align: left; cursor: pointer; font: inherit; }
 .city-desk-pill b { display: block; font-size: 14px; }
-.city-desk-pill small { display: block; font-size: 12.5px; color: var(--text-2); }
+.city-desk-pill small { display: none; }
+.city-desk.open .city-desk-pill small { display: block; font-size: 12px; color: var(--text-2); }
 .city-desk-toggle { margin-left: auto; font-size: 13px; color: var(--cyan); }
-.city-desk-body { display: grid; gap: 8px; padding: 10px; border-radius: var(--r-sm); background: var(--glass-strong); backdrop-filter: var(--blur); border: 1px solid var(--edge); max-height: 46vh; overflow-y: auto; }
+.city-desk-body { display: grid; gap: 6px; padding: 8px; border-radius: var(--r-sm); background: var(--glass-strong); backdrop-filter: var(--blur); border: 1px solid var(--edge); max-height: 32vh; overflow-y: auto; }
 .city-desk-body .btn { min-height: 44px; justify-self: start; }
 @media (max-width: 720px) {
   .city-headline { left: 8px; right: 8px; width: auto; bottom: 40px; padding: 8px 10px; }
   .city-hl-text { font-size: 15px; }
-  .city-desk { top: 104px; left: 8px; width: calc(100% - 16px); }
-  .city-desk-pill small { display: none; }
+  .city-desk { top: 104px; left: 8px; max-width: calc(100% - 16px); }
+  .city-desk.open { width: min(280px, calc(100% - 16px)); }
+  .city-desk-body { max-height: 28vh; }
+  .city-desk.open .city-desk-pill small { display: none; }
 }
 
 /* Tone by severity: a critical finding gets a red edge that breathes; everything else stays calm. */
@@ -814,11 +823,13 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--cyan); outline-
 .city-top.with-desk .city-score { margin-left: 0; }
 .city-headline.with-desk { left: auto; right: 24px; bottom: auto; top: 200px; width: auto; max-width: min(460px, calc(100% - 48px)); padding: 6px; }
 .city-headline.with-desk .city-controls { margin: 0; }
-.city-desk.with-desk { left: auto; right: 24px; top: 262px; width: min(340px, calc(100% - 48px)); }
+.city-desk.with-desk { left: auto; right: 24px; top: 262px; width: max-content; justify-items: end; }
+.city-desk.with-desk.open { width: min(300px, calc(100% - 48px)); justify-items: stretch; }
 @media (max-width: 720px) {
   .city-top.with-desk { top: 150px; right: 8px; left: 8px; flex-wrap: wrap; }
   .city-headline.with-desk { top: 214px; right: 8px; max-width: calc(100% - 16px); }
-  .city-desk.with-desk { top: 274px; right: 8px; width: calc(100% - 16px); }
+  .city-desk.with-desk { top: 274px; right: 8px; width: auto; }
+  .city-desk.with-desk.open { width: min(280px, calc(100% - 16px)); }
 }
 
 /* The desk as a SOC runs it: tiers, the handover note, SLA clocks, the triage queue, playbooks, false positives. */
@@ -891,7 +902,13 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--cyan); outline-
 .sev-critical { --sev: var(--critical); }
 .sev-high { --sev: var(--high); }
 .sev-medium { --sev: var(--medium); }
-.sev-low { --sev: var(--muted); }
+.sev-low { --sev: var(--low); }
+.sev-fraud { --sev: #3fb6a8; }
+/* Fraud and corruption lane (Ike, 22 Dec): its own block under the triage queue, out of the cyber counts. */
+.sd-fraud { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--edge); }
+.sd-fraud h3 { margin: 0 0 4px; font-size: 15px; }
+.sd-fraud h3 .num { color: var(--muted); font-weight: 400; margin-left: 6px; }
+.lane-chip { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 11.5px; color: #3fb6a8; border: 1px solid rgba(63, 182, 168, 0.5); margin-right: 4px; }
 .sd-sev { display: inline-block; font-family: var(--cond); font-weight: 600; font-size: 15px; padding: 2px 10px; border-radius: 999px; color: #070b12; background: var(--sev, var(--muted)); }
 
 .sd-lead { margin-top: 12px; display: flex; align-items: center; gap: 12px 16px; flex-wrap: wrap; padding: 12px 16px; border-radius: var(--r); background: var(--solid); border: 1px solid var(--edge); border-left: 4px solid var(--sev); }
@@ -912,7 +929,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--cyan); outline-
 .sd-case:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
 .sd-bar { width: 6px; align-self: stretch; min-height: 36px; border-radius: 3px; background: var(--sev); flex: none; }
 .sd-case-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.sd-case-text b { font-size: 14px; font-weight: 600; line-height: 1.3; }
+.sd-case-text b { font-size: 14px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
 .sd-case-text small { color: var(--text-2); font-size: 12.5px; }
 .sd-sla { display: flex; flex-direction: column; align-items: flex-end; font-size: 12.5px; color: var(--text-2); white-space: nowrap; }
 .sd-sla small { color: var(--muted); font-size: 12px; }
@@ -955,11 +972,59 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--cyan); outline-
 
 /* ---------- the once-per-visit city map intro ---------- */
 .intro { position: fixed; inset: 0; z-index: 40; background: var(--bg); }
-.intro-bar { position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); width: min(560px, calc(100% - 32px)); display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px 16px; border-radius: var(--r); background: var(--glass-strong); border: 1px solid var(--edge); backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); overflow: hidden; }
+/* The ten second intro shows the map, one headline and the skip bar. The desk panels, city tabs and
+   alert list wait for the desk itself, so nothing stacks on top of anything else. */
+.city-intro .city-headline, .city-intro .city-top, .city-intro .city-desk, .city-intro .city-alerts-drawer, .city-intro .city-brief { display: none; }
+.city-intro .city-headline.with-desk { left: 50%; right: auto; top: 16px; bottom: auto; transform: translateX(-50%); width: min(560px, calc(100% - 32px)); max-width: none; padding: 10px 14px; }
+@media (max-width: 760px) { .city-intro .city-headline.with-desk { top: 8px; width: calc(100% - 16px); } }
+.intro-bar { position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); width: min(760px, calc(100% - 32px)); display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px 16px; border-radius: var(--r); background: var(--glass-strong); border: 1px solid var(--edge); backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); overflow: hidden; }
 .intro-bar p { margin: 0; flex: 1 1 220px; font-size: 14px; color: var(--text-2); }
 .intro-bar .btn { min-height: 44px; }
-.intro-meter { position: absolute; left: 0; bottom: 0; height: 3px; width: 100%; background: var(--amber); transform-origin: left; animation: intro-meter 10s linear forwards; }
-@keyframes intro-meter { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.intro-titles { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse 60% 55% at 0% 100%, rgba(6,10,17,0.7), rgba(6,10,17,0) 70%); transition: opacity 700ms ease, transform 700ms ease, filter 700ms ease; }
+.intro-titles.leaving { opacity: 0; transform: scale(1.04); filter: blur(6px); }
+/* The whole intro, map included, lifts away to reveal the SOC desk underneath. */
+@keyframes intro-out { to { opacity: 0; transform: scale(1.06); filter: blur(4px); } }
+.intro-titles .intro-bar { pointer-events: auto; }
+/* Lower left, see-through, so the middle of the map (where the alerts land) stays clear. */
+.intro-card { position: absolute; left: 32px; bottom: 212px; width: min(560px, calc(100% - 64px)); }
+.intro-kicker { margin: 0 0 6px; font-size: 13px; letter-spacing: 0.08em; color: var(--amber); font-weight: 700; text-shadow: 0 1px 2px #000, 0 0 14px rgba(0,0,0,0.9); }
+.intro-title { margin: 0; font-size: clamp(30px, 4.4vw, 52px); line-height: 1.05; font-weight: 800; color: #fff; text-shadow: 0 2px 4px rgba(0,0,0,0.9), 0 0 24px rgba(0,0,0,0.85), 0 0 48px rgba(6,10,17,0.7); }
+.intro-line { margin: 12px 0 0; max-width: 520px; font-size: clamp(15px, 1.7vw, 18px); line-height: 1.45; font-weight: 500; color: #fff; text-shadow: 0 1px 3px #000, 0 0 16px rgba(0,0,0,0.95); }
+.intro-list { margin: 10px 0 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.intro-list li { font-size: 14px; line-height: 1.35; color: #fff; padding: 2px 0 2px 10px; border-left: 3px solid var(--amber); text-shadow: 0 1px 3px #000, 0 0 14px rgba(0,0,0,0.95); }
+.iw { display: inline-block; white-space: pre; }
+@keyframes iw-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes ip-blink { 0%, 100% { opacity: 0.2; } 50% { opacity: 1; } }
+@keyframes intro-fade { to { opacity: 0; } }
+@keyframes iw-in { 0% { opacity: 0; transform: translateY(-18px); filter: blur(4px); } 70% { opacity: 1; transform: translateY(2px); filter: none; } 100% { opacity: 1; transform: none; } }
+/* The loader: a data pipeline that fills with water, stage by stage, in step with the titles. */
+.intro-pipe { display: flex; align-items: flex-start; flex: 1 1 100%; }
+.ip-stage { display: flex; align-items: flex-start; flex: 1; }
+.ip-end { flex: none; }
+.ip-node { display: flex; flex-direction: column; align-items: center; gap: 4px; flex: none; width: 46px; }
+.ip-tank { position: relative; width: 24px; height: 24px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.35); overflow: hidden; background: rgba(255,255,255,0.06); }
+.ip-water { position: absolute; left: -50%; width: 200%; height: 200%; top: 100%; border-radius: 38%; background: linear-gradient(#5fd3e6, #1b7fa8); transition: top 900ms ease; animation: ip-spin 3s linear infinite; }
+.ip-stage.now .ip-tank { border-color: #fff; box-shadow: 0 0 10px rgba(95,211,230,0.6); }
+.ip-stage.now .ip-water { top: 45%; }
+.ip-stage.done .ip-water { top: -10%; }
+.ip-label { font-size: 11px; color: var(--text-2); white-space: nowrap; }
+.ip-stage.now .ip-label, .ip-stage.done .ip-label { color: #fff; }
+.ip-pipe { position: relative; flex: 1; height: 10px; margin-top: 7px; border-radius: 5px; border: 1px solid rgba(255,255,255,0.25); background: rgba(255,255,255,0.05); overflow: hidden; }
+.ip-flow { position: absolute; inset: 0 auto 0 0; width: 0; background:
+  url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='10' viewBox='0 0 40 10'%3E%3Cpath d='M0 4 Q10 0 20 4 T40 4 V10 H0 Z' fill='%235fd3e6'/%3E%3C/svg%3E") repeat-x 0 0 / 40px 10px, linear-gradient(transparent 40%, #1b7fa8 40%); }
+.ip-stage.done .ip-flow { width: 100%; animation: ip-wave 1.6s linear infinite; }
+.ip-stage.now .ip-flow { animation: ip-fill linear forwards, ip-wave 1.6s linear infinite; }
+.intro-pipe.paused .ip-flow, .intro-pipe.paused .ip-water { animation-play-state: paused; }
+@keyframes ip-fill { from { width: 0; } to { width: 100%; } }
+@keyframes ip-wave { to { background-position: 40px 0, 0 0; } }
+@keyframes ip-spin { to { transform: rotate(360deg); } }
+.intro-loading { font-size: 13px; color: var(--text-2); flex: 1 1 160px; }
+.intro-water { display: block; width: 100%; height: 72px; }
+.intro-pipeline { flex: 1 1 100%; display: grid; gap: 2px; }
+.ipl-head { display: flex; align-items: baseline; gap: 10px; font-size: 12px; }
+.ipl-head b { font-size: 13px; color: var(--text); letter-spacing: 0.01em; }
+.ipl-head span { color: var(--muted); }
+@media (max-width: 760px) { .intro-card { left: 12px; right: 12px; width: auto; bottom: 200px; } }
 
 @media (max-width: 1180px) {
   .sd-grid { grid-template-columns: minmax(260px, 320px) minmax(0, 1fr); }
@@ -976,7 +1041,12 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--cyan); outline-
   .sd-brand h1 { font-size: 24px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .intro-meter { animation: none; transform: scaleX(1); }
+  .intro-card, .iw, .intro-kicker, .intro-list li { animation: none; }
+  .intro-titles { transition: opacity 600ms ease !important; }
+  .intro-titles.leaving { transform: none; filter: none; }
+  /* With reduced motion the intro keeps soft fades (opacity only), so it never cuts in hard. */
+  .intro .ip-stage.now .ip-flow { animation: ip-fill 4600ms linear forwards !important; }
+  .intro .ip-water { transition: top 900ms ease !important; }
 }
 
 /* ---------- desk round 2: stats, headlines, ticker, feed, agents ---------- */
@@ -1082,10 +1152,10 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--cyan); outline-
 
 /* ---------- Africa look (default). Classic is the earlier look: pick it from Izwi's panel. ---------- */
 html[data-skin="africa"] {
-  --bg: #150d09;
-  --glass: rgba(26, 16, 10, 0.8);
-  --glass-strong: rgba(20, 12, 8, 0.95);
-  --solid: #1a100a;
+  --bg: #33200f;
+  --glass: rgba(62, 38, 22, 0.82);
+  --glass-strong: rgba(52, 31, 18, 0.95);
+  --solid: #3d2615;
   --edge: rgba(250, 222, 170, 0.09);
   --edge-strong: rgba(250, 222, 170, 0.22);
   --sheen: inset 0 1px 0 rgba(255, 236, 200, 0.03);
@@ -1095,7 +1165,7 @@ html[data-skin="africa"] {
   --amber: #f4b942;
   --green: #2fb58a;
   --cyan: #6fc3d8;
-  --band: url("data:image/svg+xml,%3Csvg xmlns='http%3A//www.w3.org/2000/svg' width='64' height='12'%3E%3Crect width='64' height='12' fill='%23150d09'/%3E%3Crect width='16' height='4' fill='%23f4b942'/%3E%3Crect x='16' width='16' height='4' fill='%23c4452b'/%3E%3Crect x='32' width='16' height='4' fill='%232fb58a'/%3E%3Crect x='48' width='16' height='4' fill='%23fff4e2'/%3E%3Cpath d='M0 12 8 4 16 12ZM32 12 40 4 48 12Z' fill='%23c4452b'/%3E%3Cpath d='M16 12 24 4 32 12ZM48 12 56 4 64 12Z' fill='%23f4b942'/%3E%3C/svg%3E");
+  --band: url("data:image/svg+xml,%3Csvg xmlns='http%3A//www.w3.org/2000/svg' width='64' height='12'%3E%3Crect width='64' height='12' fill='%2333200f'/%3E%3Crect width='16' height='4' fill='%23f4b942'/%3E%3Crect x='16' width='16' height='4' fill='%23c4452b'/%3E%3Crect x='32' width='16' height='4' fill='%232fb58a'/%3E%3Crect x='48' width='16' height='4' fill='%23fff4e2'/%3E%3Cpath d='M0 12 8 4 16 12ZM32 12 40 4 48 12Z' fill='%23c4452b'/%3E%3Cpath d='M16 12 24 4 32 12ZM48 12 56 4 64 12Z' fill='%23f4b942'/%3E%3C/svg%3E");
 }
 html[data-skin="africa"] body::before {
   content: ""; position: fixed; inset: 0; z-index: 0; pointer-events: none; opacity: 0.035;
@@ -1110,20 +1180,801 @@ html[data-skin="africa"] .sd-queue, html[data-skin="africa"] .sd-feed, html[data
 html[data-skin="africa"] h1, html[data-skin="africa"] h2, html[data-skin="africa"] h3 { letter-spacing: 0.01em; }
 html[data-skin="africa"] .btn-primary, html[data-skin="africa"] .btn.primary { background: linear-gradient(180deg, #f7c85e, #e0a22c); color: #1b1006; }
 
+/* Night on the Africa skin: a deep, moody brown rather than near black. */
+html[data-skin="africa"]:not([data-theme="day"]) body { background: radial-gradient(1200px 620px at 12% -10%, rgba(196, 69, 43, 0.16), transparent 60%), radial-gradient(900px 520px at 100% 0%, rgba(244, 185, 66, 0.08), transparent 60%), linear-gradient(180deg, #3b2412 0%, #2e1c0e 100%); }
+html[data-skin="africa"]:not([data-theme="day"]) .city-headline, html[data-skin="africa"]:not([data-theme="day"]) .city-brief { background: rgba(46, 27, 15, 0.62); }
+html[data-skin="africa"]:not([data-theme="day"]) .city-desk-pill, html[data-skin="africa"]:not([data-theme="day"]) .city-desk-body { background: rgba(46, 27, 15, 0.55); }
+html[data-skin="africa"]:not([data-theme="day"]) .city-ticker, html[data-skin="africa"]:not([data-theme="day"]) .city-alerts-pill, html[data-skin="africa"]:not([data-theme="day"]) .city-alerts { background: rgba(42, 25, 14, 0.9); }
+html[data-skin="africa"]:not([data-theme="day"]) .boot { background: radial-gradient(circle at 50% 55%, #4a2e18, #2e1c0e 70%); }
+/* The intro's pipeline panel is see-through, so the map shows behind it. */
+.intro-bar { background: rgba(42, 25, 14, 0.5); backdrop-filter: blur(14px) saturate(130%); -webkit-backdrop-filter: blur(14px) saturate(130%); }
+html[data-theme="day"] .intro-bar { background: rgba(250, 245, 236, 0.5); }
+
+/* Night on the Africa skin, same care as day: stronger text, clearer edges, bolder status colours. */
+html[data-skin="africa"]:not([data-theme="day"]) {
+  --text: #fffaf0;
+  --text-2: #f6e8cf;
+  --muted: #dcc7a4;
+  --edge: rgba(255, 228, 184, 0.16);
+  --edge-strong: rgba(255, 228, 184, 0.34);
+  --amber: #ffbf2e;
+  --cyan: #3fc8ff;
+  --red: #e5321f;
+  --critical: #ff3344;
+  --high: #ffb21f;
+  --medium: #4fd8ff;
+  --low: #2fd6c6;
+  --green: #2ee08f;
+}
+html[data-skin="africa"]:not([data-theme="day"]) .sd-dot, html[data-skin="africa"]:not([data-theme="day"]) .sd-flow-dot { background: var(--green); }
+html[data-skin="africa"]:not([data-theme="day"]) .sd-flow-stage.bad .sd-flow-dot { background: var(--critical); }
+html[data-skin="africa"]:not([data-theme="day"]) .sd-feeds.bad, html[data-skin="africa"]:not([data-theme="day"]) .sd-flow-stage.bad b, html[data-skin="africa"]:not([data-theme="day"]) .sd-flow-stage.bad span:last-child { color: #ff7a6b; }
+html[data-skin="africa"]:not([data-theme="day"]) .adm-ok, html[data-skin="africa"]:not([data-theme="day"]) .soc-sla.sla-met { color: var(--green); }
+html[data-skin="africa"]:not([data-theme="day"]) .adm-quiet, html[data-skin="africa"]:not([data-theme="day"]) .sp-quiet .sp-label, html[data-skin="africa"]:not([data-theme="day"]) .stale-flag { color: var(--medium); }
+html[data-skin="africa"]:not([data-theme="day"]) .adm-agent { border-color: var(--edge-strong); border-left: 3px solid var(--green); }
+html[data-skin="africa"]:not([data-theme="day"]) .adm-bar i { background: linear-gradient(90deg, #1aa7e0, #3fc8ff); }
+html[data-skin="africa"]:not([data-theme="day"]) .sd-tiles > *, html[data-skin="africa"]:not([data-theme="day"]) .sd-tiles .tile { border-color: var(--edge-strong); }
+html[data-skin="africa"]:not([data-theme="day"]) .avatar, html[data-skin="africa"]:not([data-theme="day"]) .soc-sev, html[data-skin="africa"]:not([data-theme="day"]) .hud i { filter: saturate(1.5) brightness(1.08); }
+html[data-skin="africa"]:not([data-theme="day"]) a { color: #ffd27a; }
+
 /* City view panels: see-through, so the map and the alerts stay visible behind them. */
 .city-headline, .city-brief { background: rgba(14, 9, 6, 0.5); backdrop-filter: blur(3px); }
 .city-desk-pill, .city-desk-body { background: rgba(14, 9, 6, 0.42); backdrop-filter: blur(3px); }
 .city-times { margin: 0; display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--text-2); }
 .city-times span::before { content: ""; }
-.city-alerts { position: absolute; right: 64px; bottom: 48px; z-index: 3; list-style: none; margin: 0; padding: 6px; width: min(340px, 38vw); max-height: 36vh; overflow-y: auto; display: grid; gap: 2px; border-radius: var(--r-sm); background: rgba(14, 9, 6, 0.42); backdrop-filter: blur(3px); border: 1px solid var(--edge); }
-.city-alerts button { width: 100%; display: flex; align-items: center; gap: 8px; text-align: left; background: none; border: 0; color: var(--text-2); padding: 7px 8px; border-radius: 6px; cursor: pointer; font: inherit; font-size: 12.5px; }
+.city-alerts-drawer { position: absolute; right: 64px; bottom: 48px; z-index: 3; display: grid; gap: 6px; justify-items: end; width: min(340px, 38vw); }
+.city-alerts-pill { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px 12px; border-radius: 999px; background: rgba(8, 11, 17, 0.88); border: 1px solid var(--edge); color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }
+.city-alerts-pill .num { font-size: 13px; }
+.city-alerts { list-style: none; margin: 0; padding: 6px; width: 100%; max-height: 30vh; overflow-y: auto; display: grid; gap: 2px; border-radius: var(--r-sm); background: rgba(8, 11, 17, 0.92); border: 1px solid var(--edge); }
+.city-alerts button { width: 100%; min-height: 44px; display: flex; align-items: center; gap: 8px; text-align: left; background: none; border: 0; color: var(--text-2); padding: 7px 8px; border-radius: 6px; cursor: pointer; font: inherit; font-size: 12.5px; }
 .city-alerts button:hover, .city-alerts button.on { background: rgba(255, 255, 255, 0.12); color: var(--text); }
+/* The briefing and the SOC desk share one column on the right, so they stack and never overlap. */
+.city-side { position: absolute; top: 72px; left: 12px; width: min(380px, calc(100% - 24px)); display: flex; flex-direction: column; gap: 8px; z-index: 2; }
+.city-side.with-desk { left: auto; right: 24px; top: 200px; width: min(460px, calc(100% - 48px)); max-height: calc(100% - 270px); overflow-y: auto; }
+.city-side .city-desk, .city-side .city-desk.with-desk, .city-side .city-headline.with-desk { position: static; top: auto; right: auto; left: auto; bottom: auto; width: auto; max-width: none; }
 @media (max-width: 760px) {
   .city-desk-body { max-height: 24vh; }
   .city-brief { max-height: 40vh; }
   .city-headline { padding: 8px 10px; }
-  .city-alerts { left: 8px; right: 8px; width: auto; bottom: 8px; max-height: 18vh; }
+  .city-alerts-drawer { left: 8px; right: 8px; width: auto; bottom: 8px; }
+  .city-alerts { max-height: 22vh; }
+  .city-side { top: 104px; left: 8px; width: calc(100% - 16px); }
+  .city-side.with-desk { top: 214px; right: 8px; width: calc(100% - 16px); max-height: calc(100% - 300px); }
 }
 
 /* PM review: one-line intro under the title */
 .sd-intro { margin: 6px 0 0; max-width: 46ch; font-size: 13px; line-height: 1.45; opacity: .8; }
+/* In the intro the briefing sits alone at the top centre, outside the side column. */
+.city-intro .city-side.with-desk { position: static; overflow: visible; max-height: none; }
+.city-intro .city-side .city-headline.with-desk { position: absolute; left: 50%; right: auto; top: 16px; bottom: auto; transform: translateX(-50%); width: min(560px, calc(100% - 32px)); }
+@media (max-width: 760px) { .city-intro .city-side .city-headline.with-desk { top: 8px; width: calc(100% - 16px); } }
+.city-motion { min-height: 44px; font-size: 13px; }
+.city-motion.is-still { border-color: var(--high); color: var(--text); }
+.sd-held { color: var(--text); border-left: 3px solid var(--high); padding-left: 10px; }
+.sd-warn { margin: 12px 0 0; padding: 10px 12px; border-radius: var(--r-sm); border: 1px solid var(--high); background: rgba(242, 153, 74, 0.1); font-size: 13.5px; }
+.sd-warn ul { margin: 6px 0; padding-left: 18px; }
+.sd-warn small { color: var(--text-2); }
+
+/* The logo's Johannesburg pulse. */
+.tc-logo { flex: none; display: block; }
+.tc-logo-ring { transform-box: fill-box; transform-origin: center; animation: tc-logo-pulse 2.4s ease-out infinite; }
+@keyframes tc-logo-pulse { 0% { transform: scale(.6); opacity: .9; } 100% { transform: scale(1.9); opacity: 0; } }
+
+/* City view layout pass (Dec 2026): one column of panels on the left that never overlap, controls in one
+ * row along the top, alerts under the score on the right, and plain text on the map wherever a panel
+ * adds nothing. Panels stay only where text sits over a busy map: the briefing and the desk list. */
+.city:not(.city-intro) .city-top:not(.with-desk) { top: 14px; left: 16px; right: 16px; gap: 12px; align-items: flex-start; }
+.city:not(.city-intro) .city-title { background: none; border: 0; backdrop-filter: none; padding: 2px 0; text-shadow: 0 1px 2px rgba(0,0,0,.9), 0 0 12px rgba(0,0,0,.7); }
+.city:not(.city-intro) .city-title b { font-size: 17px; }
+.city:not(.city-intro) .city-title small { color: var(--text); opacity: .85; }
+.city:not(.city-intro) .city-score { background: none; border: 0; backdrop-filter: none; padding: 6px 2px; text-shadow: 0 1px 2px rgba(0,0,0,.9), 0 0 10px rgba(0,0,0,.7); color: var(--text); }
+.city:not(.city-intro) .city-side:not(.with-desk) { top: 84px; left: 16px; width: min(360px, calc(100% - 32px)); }
+.city:not(.city-intro) .city-side:not(.with-desk) .city-desk-body { max-height: max(120px, calc(100vh - 84px - 60px - 330px)); }
+.city:not(.city-intro) .city-headline:not(.with-desk), .city:not(.city-intro) .city-brief { left: 16px; bottom: 50px; width: min(520px, calc(100% - 420px)); min-width: 360px; }
+.city:not(.city-intro) .city-brief { max-height: calc(100vh - 84px - 60px - 70px); }
+/* alerts sit under the score, top right, opening downward, clear of the map's zoom buttons */
+.city:not(.city-intro) .city-alerts-drawer { top: 64px; right: 16px; bottom: auto; width: min(340px, 34vw); align-content: start; }
+.city:not(.city-intro) .city-alerts-pill { order: -1; }
+.city:not(.city-intro) .city-alerts { max-height: min(46vh, calc(100vh - 260px)); }
+/* the honesty note is plain text, bottom right, left of the zoom buttons */
+.city:not(.city-intro) .city-note { right: 60px; bottom: 46px; max-width: 280px; padding: 0; background: none; color: var(--text); opacity: .8; text-shadow: 0 1px 2px rgba(0,0,0,.95), 0 0 10px rgba(0,0,0,.8); text-align: right; }
+.city:not(.city-intro) .city-note a { color: var(--amber); }
+@media (max-width: 1100px) {
+  .city:not(.city-intro) .city-headline:not(.with-desk), .city:not(.city-intro) .city-brief { width: min(520px, calc(100% - 32px)); min-width: 0; }
+  .city:not(.city-intro) .city-note { display: none; }
+}
+@media (max-width: 760px) {
+  .city:not(.city-intro) .city-top:not(.with-desk) { top: 8px; left: 8px; right: 8px; gap: 6px; }
+  .city:not(.city-intro) .city-score { margin-left: auto; padding: 4px 0; }
+  .city:not(.city-intro) .city-side:not(.with-desk) { top: 112px; left: 8px; width: calc(100% - 130px); }
+  .city:not(.city-intro) .city-side:not(.with-desk) .city-desk-body { max-height: 26vh; }
+  .city:not(.city-intro) .city-alerts-drawer { top: 112px; right: 8px; left: auto; width: auto; }
+  .city:not(.city-intro) .city-alerts { position: absolute; top: 52px; right: 0; width: calc(100vw - 16px); max-height: 34vh; }
+  .city:not(.city-intro) .city-headline:not(.with-desk), .city:not(.city-intro) .city-brief { left: 8px; right: 8px; width: auto; bottom: 44px; }
+  .city:not(.city-intro) .city-brief { max-height: 42vh; }
+}
+/* With the briefing open, the desk folds to its one line; if it is opened again the briefing gives way. */
+.city:not(.city-intro).brief-open .city-brief { max-height: calc(100vh - 84px - 58px - 62px); }
+.city:not(.city-intro).brief-open.desk-open .city-brief { max-height: 32vh; }
+.city:not(.city-intro).brief-open.desk-open .city-side:not(.with-desk) .city-desk-body { max-height: calc(100vh - 84px - 60px - 32vh - 90px); }
+@media (max-width: 760px) { .city:not(.city-intro).brief-open .city-brief { max-height: calc(100vh - 180px); } }
+
+/* ---------- Day and night. Night is the original look. Day is light sand and soft brown,
+ * dark ink text (WCAG AA and better), gold kept to small accents, maps toned to a calm afternoon. ---------- */
+html[data-theme="day"] {
+  --bg: #e4d2b6;
+  --glass: rgba(248, 241, 229, 0.82);
+  --glass-strong: rgba(250, 245, 236, 0.96);
+  --solid: #f3e9d8;
+  --edge: rgba(60, 40, 24, 0.2);
+  --edge-strong: rgba(60, 40, 24, 0.36);
+  --sheen: inset 0 1px 0 rgba(255, 255, 255, 0.55);
+  --lift: 0 16px 36px rgba(90, 60, 30, 0.14);
+  --text: #140d07;
+  --text-2: #2a1f15;
+  --muted: #47362a;
+  --amber: #a35400;
+  --cyan: #0b6a8c;
+  --red: #c0150c;
+  --critical: #b3121b;
+  --high: #9a6200;
+  --medium: #0b6ea8;
+  --low: #00796b;
+  --green: #0d8a4a;
+}
+html[data-theme="day"] body { background: linear-gradient(180deg, #eadbc2 0%, #dcc6a4 100%); }
+html[data-theme="day"] .city-map canvas,
+html[data-theme="day"] .maplibregl-canvas,
+html[data-theme="day"] .globe canvas { filter: sepia(0.35) saturate(1.45) brightness(0.95) contrast(1.06) hue-rotate(-6deg); }
+html[data-theme="day"] a { color: #6e4219; }
+html[data-theme="day"] .btn-primary { background: #6e4626; color: #fbf5ea; border-color: #6e4626; }
+html[data-theme="day"] .btn-primary:hover { background: #5c3a1f; }
+html[data-theme="day"] .btn-ghost { background: rgba(250, 245, 236, 0.7); }
+html[data-theme="day"] .city-ticker { background: rgba(248, 241, 229, 0.96); }
+html[data-theme="day"] .sd-headline, html[data-theme="day"] .sd-tiles > * { background: rgba(250, 245, 236, 0.92); }
+/* Day: panels get a thin brown edge instead of the gold top lines, and every status colour runs deeper and stronger. */
+html[data-theme="day"] .sd-tiles > *, html[data-theme="day"][data-skin="africa"] .sd-tiles > *,
+html[data-theme="day"][data-skin="africa"] .sd-tiles > *:nth-child(2n), html[data-theme="day"][data-skin="africa"] .sd-tiles > *:nth-child(3n),
+html[data-theme="day"] .sd-tiles .tile { border: 1px solid var(--edge-strong); }
+html[data-theme="day"] .sd-za { border-top: 1px solid var(--edge-strong) !important; }
+html[data-theme="day"] .adm-card { border-top: 1px solid var(--edge-strong); }
+html[data-theme="day"] .adm-agent { border-color: var(--edge-strong); border-left: 3px solid var(--green); }
+html[data-theme="day"] .cf-approval, html[data-theme="day"] .sp-case, html[data-theme="day"] .sd-legend-za { border-left-color: #5c3a1f; }
+html[data-theme="day"] .sd-dot, html[data-theme="day"] .sd-flow-dot { background: var(--green); }
+html[data-theme="day"] .sd-flow-stage.bad .sd-flow-dot { background: var(--red); }
+html[data-theme="day"] .avatar, html[data-theme="day"] .soc-sev, html[data-theme="day"] .hud i { filter: saturate(1.6) brightness(0.82); }
+html[data-theme="day"] .sd-feeds.bad, html[data-theme="day"] .sd-flow-stage.bad b, html[data-theme="day"] .sd-flow-stage.bad span:last-child { color: var(--red); }
+html[data-theme="day"] .adm-ok, html[data-theme="day"] .soc-sla.sla-met { color: var(--green); }
+html[data-theme="day"] .adm-quiet, html[data-theme="day"] .sp-quiet .sp-dot, html[data-theme="day"] .sp-quiet .sp-label, html[data-theme="day"] .stale-flag { color: var(--medium); }
+html[data-theme="day"] .sp-planned .sp-label { color: var(--cyan); }
+html[data-theme="day"] .verdict a { color: #6e4219; }
+html[data-theme="day"] .credits, html[data-theme="day"] .credits a { color: #5a4430; }
+html[data-theme="day"] .lt-slab.lt-news { color: #2a1c11; background: rgba(250, 245, 236, 0.9); }
+html[data-theme="day"] .tag-home b { text-shadow: none; }
+html[data-theme="day"] .city-headline, html[data-theme="day"] .city-brief, html[data-theme="day"] .city-desk-pill,
+html[data-theme="day"] .city-desk-body, html[data-theme="day"] .city-alerts-pill { background: rgba(250, 245, 236, 0.9); border-color: rgba(92, 64, 40, 0.22); }
+html[data-theme="day"] .city:not(.city-intro) .city-title, html[data-theme="day"] .city:not(.city-intro) .city-score,
+html[data-theme="day"] .city:not(.city-intro) .city-note { text-shadow: 0 0 4px rgba(250, 245, 236, 0.95), 0 0 12px rgba(250, 245, 236, 0.85); }
+html[data-theme="day"] .adm { background: linear-gradient(180deg, #eadbc2, #dcc6a4); }
+html[data-theme="day"] .adm button { background: #6e4626; color: #fbf5ea; }
+html[data-theme="day"] .adm-bar i { background: linear-gradient(90deg, #0b6a8c, #1593bd); }
+html[data-theme="day"] .adm-table th { background: rgba(92, 64, 40, 0.08); }
+/* Day: no gold rings or outlines on the sand; active and focus states use deep brown. */
+html[data-theme="day"] .tool.on, html[data-theme="day"] .chip.on, html[data-theme="day"] .soc-tabs button.on,
+html[data-theme="day"] .rail-chip.is-owner, html[data-theme="day"] .owner-tag { border-color: #6e4626; color: #6e4626; }
+html[data-theme="day"] .city-desk-body .chip.on, html[data-theme="day"] .city-desk-body .is-owner { background: rgba(110, 70, 38, 0.1); }
+html[data-theme="day"] .sd-case.on { background: rgba(110, 70, 38, 0.08); box-shadow: inset 0 0 0 1px rgba(110, 70, 38, 0.45); }
+html[data-theme="day"] .africa-callout { border-color: var(--edge-strong); background: rgba(110, 70, 38, 0.06); }
+html[data-theme="day"] .logo { border-color: #6e4626; box-shadow: none; }
+html[data-theme="day"] .thread li.t-ir { border-left-color: var(--high); }
+html[data-theme="day"] .guide-face { animation-name: guideGlowDay; }
+@keyframes guideGlowDay { 0%, 100% { box-shadow: 0 0 0 2px rgba(110, 70, 38, 0.35), 0 4px 12px rgba(60, 40, 24, 0.25); } 50% { box-shadow: 0 0 0 3px rgba(110, 70, 38, 0.55), 0 6px 18px rgba(60, 40, 24, 0.3); } }
+html[data-theme="day"] .guide-hl { outline: 2px solid #6e4626; }
+html[data-theme="day"] .guide-ring { stroke: #6e4626; fill: #3b2a1e; }
+html[data-theme="day"] .guide-replay span { background: #fbf5ea; border-color: #6e4626; color: #6e4626; }
+html[data-theme="day"] .guide-replay:hover span, html[data-theme="day"] .guide-replay:focus-visible span { background: #6e4626; color: #fbf5ea; }
+html[data-theme="day"] :focus-visible { outline-color: #6e4626; }
+html[data-theme="day"] .theme-toggle { color: var(--text); }
+/* Day intro: dark text on the light map, brown loader instead of gold. */
+html[data-theme="day"] .intro-titles { background: radial-gradient(ellipse 60% 55% at 0% 100%, rgba(246, 238, 225, 0.85), rgba(246, 238, 225, 0) 70%); }
+html[data-theme="day"] .intro-kicker { color: #6e4626; text-shadow: 0 0 8px rgba(250, 245, 236, 0.9); }
+html[data-theme="day"] .intro-title, html[data-theme="day"] .intro-line, html[data-theme="day"] .intro-list li { color: #140d07; text-shadow: 0 0 6px rgba(250, 245, 236, 0.95), 0 0 18px rgba(250, 245, 236, 0.85); }
+html[data-theme="day"] .intro-list li { border-left-color: #6e4626; }
+html[data-theme="day"] .intro-loading, html[data-theme="day"] .ip-label { color: var(--text-2); }
+html[data-theme="day"] .ip-stage.now .ip-label, html[data-theme="day"] .ip-stage.done .ip-label { color: #140d07; }
+html[data-theme="day"] .ip-tank { border-color: rgba(60, 40, 24, 0.35); background: rgba(60, 40, 24, 0.06); }
+html[data-theme="day"] .ip-stage.now .ip-tank { border-color: #3b220f; box-shadow: 0 0 8px rgba(110, 70, 38, 0.45); }
+html[data-theme="day"] .ip-water { background: linear-gradient(#8a5a2b, #4a2a12); }
+html[data-theme="day"] .ip-pipe { border-color: rgba(60, 40, 24, 0.3); background: rgba(60, 40, 24, 0.05); }
+html[data-theme="day"] .boot ul, html[data-theme="day"] .boot li { color: var(--text-2); }
+html[data-theme="day"] .boot li.done { color: var(--text); }
+html[data-theme="day"] .boot li.now .boot-mark { border-color: #6e4626; }
+html[data-theme="day"] .ip-flow { filter: sepia(1) saturate(1.6) hue-rotate(-18deg) brightness(0.5); }
+html[data-theme="day"] .boot { background: radial-gradient(circle at 50% 55%, #f3e9d8, #dcc6a4 70%); }
+.theme-toggle { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; min-width: 44px; padding: 0 10px; }
+.theme-mode { font-size: 11px; font-weight: 500; color: var(--muted); padding: 1px 6px; border: 1px solid var(--edge-strong); border-radius: 999px; }
+.theme-ico { width: 16px; height: 16px; border-radius: 50%; display: inline-block; }
+.theme-sun { flex: none; overflow: visible; }
+.theme-sun-rays { transform-origin: 12px 12px; animation: tc-sun-turn 24s linear infinite; }
+.theme-sun-core { transform-origin: 12px 12px; animation: tc-sun-glow 3.2s ease-in-out infinite; }
+@keyframes tc-sun-turn { to { transform: rotate(360deg); } }
+@keyframes tc-sun-glow { 0%, 100% { transform: scale(1); filter: drop-shadow(0 0 1px rgba(217, 115, 13, 0.35)); } 50% { transform: scale(1.08); filter: drop-shadow(0 0 3px rgba(217, 115, 13, 0.6)); } }
+@media (prefers-reduced-motion: reduce) { .theme-sun-rays, .theme-sun-core { animation: none; } }
+.theme-ico.night { background: #f3efe6; box-shadow: inset -5px -2px 0 0 #1a120c; }
+
+/* Phones: the intro titles sit at the top and the pipeline panel at the bottom, so nothing overlaps.
+   The map's zoom buttons are hidden while the intro plays, and its credits move to the top. */
+@media (max-width: 640px) {
+  .intro-card { top: calc(env(safe-area-inset-top, 0px) + 64px); bottom: auto; left: 16px; right: 16px; width: auto; }
+  .intro-title { font-size: clamp(26px, 8vw, 34px); }
+  .intro-line { font-size: 15px; margin-top: 8px; }
+  .intro-bar { bottom: calc(env(safe-area-inset-bottom, 0px) + 12px); padding: 10px 12px; gap: 8px; }
+  .intro-bar p, .intro-loading { flex-basis: 100%; }
+  .intro-bar .btn { flex: 1 1 auto; }
+  .ipl-head { flex-wrap: wrap; gap: 0 8px; }
+  .ipl-head b { white-space: nowrap; }
+  .ip-node { width: 30px; }
+  .ip-label { font-size: 10px; visibility: hidden; }
+  .ip-stage.now .ip-label { visibility: visible; }
+  .intro .maplibregl-ctrl-group { display: none; }
+  /* Top left, clear of the menu button at top right (1 Jan: the map credit ran under it). */
+  .intro .maplibregl-ctrl-bottom-right { top: 6px; bottom: auto; right: auto; left: 6px; }
+  .intro .maplibregl-ctrl-attrib { font-size: 10px; }
+}
+@media (max-width: 640px) and (max-height: 720px) {
+  .intro-list { display: none; }
+  .intro-line { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+}
+
+/* Narrow screens: the open case comes first, then the triage queue, then the live context. */
+@media (max-width: 1180px) {
+  .sd-grid > .sd-thread { order: 1; }
+  .sd-grid > .sd-queue { order: 2; }
+  .sd-grid > .sd-context { order: 3; }
+}
+
+/* City view on phones: the desk pill and the alerts sit side by side under the top bar (its height is
+   measured), the map's zoom buttons give way to pinch zoom, and the briefing buttons scroll in one row. */
+@media (max-width: 640px) {
+  .city:not(.city-intro) .city-side:not(.with-desk) { top: calc(var(--city-top-h, 112px) + 8px); left: 8px; width: calc(50% - 12px); }
+  .city:not(.city-intro) .city-alerts-drawer { top: calc(var(--city-top-h, 112px) + 8px); right: 8px; left: auto; width: calc(50% - 12px); justify-items: stretch; }
+  .city:not(.city-intro) .city-alerts { top: 52px; right: 0; width: calc(100vw - 16px); }
+  .city:not(.city-intro) .city-desk-pill, .city:not(.city-intro) .city-alerts-drawer > button { width: 100%; }
+  .city:not(.city-intro) .city-side:not(.with-desk) .city-desk-body { width: calc(100vw - 16px); max-height: 34vh; }
+  .city .maplibregl-ctrl-group { display: none; }
+  .city .maplibregl-ctrl-attrib { font-size: 10px; }
+  .city-controls { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+  .city-controls::-webkit-scrollbar { display: none; }
+  .city-controls > * { flex: none; }
+  .city:not(.city-intro) .city-headline:not(.with-desk), .city:not(.city-intro) .city-brief { bottom: 36px; }
+}
+
+/* No sideways scrolling on any screen. */
+html, body { max-width: 100%; overflow-x: clip; }
+
+/* Phones: long desk sections show their first screen and a Show more button. */
+.fold-more { display: none; }
+@media (max-width: 640px) {
+  .sd-grid > .fold { position: relative; }
+  .sd-grid > .fold:not(.unfolded) { max-height: 68vh; overflow: hidden; }
+  .sd-grid > .fold:not(.unfolded)::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 120px; pointer-events: none; background: linear-gradient(rgba(51, 32, 15, 0), var(--bg) 85%); border-radius: inherit; }
+  html[data-theme="day"] .sd-grid > .fold:not(.unfolded)::after { background: linear-gradient(rgba(246, 238, 225, 0), var(--bg) 85%); }
+  .fold-more { display: flex; justify-content: center; width: 100%; min-height: 44px; margin-top: 10px; }
+  .sd-grid > .fold:not(.unfolded) > .fold-more { position: absolute; z-index: 2; left: 16px; right: 16px; width: auto; bottom: 12px; margin: 0; background: var(--solid); }
+  .sd-context.fold > .fold-more { grid-column: 1 / -1; }
+}
+
+/* City view: the map is the page. The view switch with a see-through row of cities under it at the
+   top left, small icon tools at the top right, and one slim bar at the bottom that opens on a tap. */
+.city-nav { display: grid; gap: 6px; justify-items: start; }
+.city-picker { display: flex; gap: 2px; padding: 3px; border-radius: 999px; background: rgba(8, 10, 14, 0.28); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); border: 1px solid rgba(255, 255, 255, 0.10); max-width: calc(100vw - 24px); overflow-x: auto; scrollbar-width: none; }
+.city-picker::-webkit-scrollbar { display: none; }
+.city-pick { flex: none; min-height: 44px; padding: 0 12px; border: 0; border-radius: 999px; background: transparent; color: var(--text); opacity: .72; font: inherit; font-size: 13px; cursor: pointer; text-shadow: 0 1px 2px rgba(0, 0, 0, .8); }
+.city-pick.on { opacity: 1; background: rgba(255, 255, 255, 0.16); font-weight: 600; }
+.city-pick:focus-visible { outline: 2px solid var(--cyan); outline-offset: 1px; }
+html[data-theme="day"] .city-picker { background: rgba(250, 245, 236, 0.35); border-color: rgba(0, 0, 0, 0.08); }
+html[data-theme="day"] .city-pick { text-shadow: none; }
+html[data-theme="day"] .city-pick.on { background: rgba(0, 0, 0, 0.08); }
+.icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; flex: none; padding: 0; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.10); background: rgba(8, 10, 14, 0.30); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); color: var(--text); cursor: pointer; }
+.icon-btn:hover { background: rgba(255, 255, 255, 0.14); }
+.icon-btn:disabled { opacity: .4; cursor: default; }
+.icon-btn.on, .icon-btn[aria-pressed="true"] { border-color: var(--cyan); color: var(--cyan); }
+.icon-btn:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+html[data-theme="day"] .icon-btn { background: rgba(250, 245, 236, 0.5); border-color: rgba(0, 0, 0, 0.1); }
+.city-motion.is-still { border-color: var(--high); }
+.city:not(.city-intro) .city-top:not(.with-desk) .theme-toggle { width: 44px; padding: 0; justify-content: center; }
+.city:not(.city-intro) .city-side:not(.with-desk) { top: 128px; }
+
+.city-bar { position: absolute; left: 16px; bottom: 16px; z-index: 3; width: min(520px, calc(100% - 32px)); padding: 4px 4px 4px 12px; border-radius: 26px; background: rgba(10, 8, 6, 0.42); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); border: 1px solid rgba(255, 255, 255, 0.10); border-left: 3px solid var(--cyan); }
+.city-bar.through { border-left-color: var(--critical); }
+.city-bar.breaking { border-color: var(--critical); }
+.city-bar.open { border-radius: 18px; padding-bottom: 10px; }
+.city-bar-row { display: flex; align-items: center; gap: 4px; }
+.city-bar-text { flex: 1; min-width: 0; min-height: 44px; display: flex; align-items: center; gap: 8px; padding: 0; border: 0; background: none; color: var(--text); font: inherit; font-size: 14px; font-weight: 600; text-align: left; cursor: pointer; }
+.city-bar-cap { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.city-bar.open .city-bar-cap { white-space: normal; }
+.city-bar-text .bar-ico { flex: none; opacity: .7; }
+.city-bar-icons { display: flex; gap: 2px; flex: none; }
+.city-bar-icons .icon-btn { border-color: transparent; background: transparent; backdrop-filter: none; }
+.city-bar-icons .icon-btn:hover { background: rgba(255, 255, 255, 0.12); }
+.city-bar-more { display: grid; gap: 6px; padding: 6px 8px 0 0; }
+.city-bar-more .cfo-line { margin: 0; font-size: 13.5px; }
+.city-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.city-chips-label { font-size: 12.5px; color: var(--text-2); margin-right: 2px; }
+.chip-btn { min-height: 44px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--edge); background: rgba(255, 255, 255, 0.06); color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }
+.chip-btn.primary { border-color: var(--cyan); color: var(--cyan); }
+.chip-btn.on, .chip-btn[aria-pressed="true"] { background: rgba(255, 255, 255, 0.16); font-weight: 600; }
+html[data-theme="day"] .city-bar { background: rgba(250, 245, 236, 0.62); border-color: rgba(0, 0, 0, 0.1); }
+html[data-theme="day"] .chip-btn { background: rgba(0, 0, 0, 0.04); }
+.city-alerts-drawer { bottom: 16px; }
+@media (max-width: 640px) {
+  .city:not(.city-intro) .city-top .city-title { display: none; }
+  .city:not(.city-intro) .city-top:not(.with-desk) .city-score { display: none; }
+  .city:not(.city-intro) .city-side:not(.with-desk) { display: none; }
+  .city:not(.city-intro) .city-top:not(.with-desk) { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: start; }
+  .city:not(.city-intro) .city-top:not(.with-desk) .city-nav { min-width: 0; }
+  .city:not(.city-intro) .maplibregl-ctrl-bottom-right { bottom: 64px; }
+  .city-bar { left: 8px; right: 8px; bottom: 8px; width: auto; }
+  .city-bar.open { max-height: 60vh; overflow-y: auto; }
+  .city-alerts-drawer { left: auto; right: 8px; bottom: 64px; width: min(320px, calc(100% - 16px)); }
+  .city-bar.open ~ .city-alerts-drawer { display: none; }
+}
+.socdesk { overflow-x: hidden; }
+
+/* Closed cases: the permanent record under the desk. */
+.sd-closed { margin-top: 16px; background: var(--solid); border: 1px solid var(--edge); border-radius: var(--r); padding: 16px; }
+.sd-closed h2 { margin: 0 0 4px; font-family: var(--cond); font-weight: 700; font-size: 22px; }
+.sd-closed h2 .num { font-family: var(--sans); font-size: 13px; font-weight: 400; color: var(--muted); margin-left: 8px; }
+.sd-closed-list { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 0; }
+.sd-closed-list > li + li { border-top: 1px solid var(--edge); }
+.sd-closed-list summary { cursor: pointer; display: grid; gap: 4px; padding: 10px 0; min-height: 44px; list-style: none; }
+.sd-closed-list summary::-webkit-details-marker { display: none; }
+.sd-closed-list summary .sd-sev { justify-self: start; }
+.sd-closed-list summary small { color: var(--text-2); font-size: 13px; line-height: 1.4; }
+.sd-closed-steps { margin: 0 0 8px; padding-left: 18px; display: grid; gap: 4px; font-size: 13px; color: var(--text-2); }
+.sd-closed-steps time { color: var(--muted); margin-right: 4px; }
+.sd-closed-id { margin: 0 0 10px; font-size: 12px; color: var(--muted); }
+.sd-closed-more { min-height: 44px; margin-top: 8px; }
+
+/* Headline lane: the breaking news label and the kind tag on each alert. */
+.city-ticker-label { flex: none; position: relative; z-index: 1; height: 100%; display: flex; align-items: center; padding: 0 12px; font-size: 12px; font-weight: 700; letter-spacing: 0.04em; color: #fff; background: var(--critical, #d64545); }
+.city-alert-tag { flex: none; font-size: 11px; font-weight: 600; opacity: 0.75; margin-right: 6px; }
+
+/* The executive explainer page. */
+/* The text pages (alerts, explained, standup, privacy, voices) scroll normally; only the desk and the map hold the page still. */
+html:has(body > main.explain), html:has(main.explain) { height: auto; overflow: auto; }
+body:has(main.explain) { height: auto; min-height: 100%; overflow: visible; overflow-x: hidden; touch-action: pan-y; }
+.explain { max-width: 860px; margin: 0 auto; padding: 28px 20px 104px; color: var(--text); line-height: 1.6; font-size: 16px; }
+.explain h1 { font-size: clamp(26px, 4vw, 36px); line-height: 1.2; margin: 6px 0 14px; }
+.explain h2 { font-size: 22px; margin: 36px 0 10px; }
+.explain h3 { font-size: 16px; margin: 0 0 6px; }
+.explain p { margin: 0 0 12px; color: var(--text-2, var(--text)); }
+.explain-kicker { text-transform: none; font-weight: 600; color: var(--accent, var(--cyan)); margin: 18px 0 0; }
+.explain-lead { font-size: 18px; }
+.explain-back, .explain-foot a { color: var(--accent, var(--cyan)); display: inline-flex; align-items: center; min-height: 44px; }
+.explain-points { padding-left: 20px; margin: 0 0 12px; }
+.explain-points li { margin: 0 0 8px; }
+.explain-points.cols { columns: 2 260px; }
+.explain-steps { padding-left: 22px; }
+.explain-steps li { margin: 0 0 10px; }
+.explain-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+.explain-grid > div { border: 1px solid var(--edge); border-radius: 10px; padding: 14px; background: var(--panel, transparent); }
+.explain-table { border: 1px solid var(--edge); border-radius: 10px; overflow: hidden; margin: 8px 0 14px; }
+.explain-row { display: grid; grid-template-columns: 1fr 2fr 0.9fr; gap: 12px; padding: 10px 14px; border-top: 1px solid var(--edge); }
+.explain-row.head { border-top: 0; font-weight: 700; }
+@media (max-width: 640px) { .explain-row { grid-template-columns: 1fr; gap: 2px; } .explain-row.head { display: none; } .explain-row span:first-child { font-weight: 700; } }
+.explain-foot { margin-top: 40px; border-top: 1px solid var(--edge); padding-top: 14px; }
+
+/* The business line above the technical detail, and sector lenses. */
+.cfo-line { margin: 6px 0 8px; font-size: 14.5px; line-height: 1.45; color: var(--text); }
+.cfo-line b { font-weight: 700; }
+.sd-lead p.cfo-line { flex: 1 1 100%; order: 3; margin: 0; }
+.sd-lead .btn { order: 4; }
+.city-lens-note { margin: 0 0 6px; padding: 8px 10px; font-size: 12.5px; line-height: 1.4; color: var(--text-2); border-bottom: 1px solid var(--edge); max-width: 340px; }
+/* The top bar can wrap to two rows once the lens buttons are in it; the desk panel sits below it. */
+@media (min-width: 641px) {
+  .city:not(.city-intro) .city-desk { top: calc(var(--city-top-h, 60px) + 10px); }
+}
+/* The intro map fades up from dark as the camera swoops down. */
+@keyframes introMapIn { from { opacity: 0; filter: brightness(0.4) blur(3px); } to { opacity: 1; filter: none; } }
+.intro .city-map { animation: introMapIn 2.4s cubic-bezier(.16,1,.3,1) both; }
+@media (prefers-reduced-motion: reduce) { .intro .city-map { animation: none; } }
+/* Siza's screenshots on the admin page. */
+.adm-screens-row { display: flex; flex-wrap: wrap; gap: 12px; margin: 6px 0 12px; }
+.adm-screens figure { margin: 0; display: grid; gap: 4px; }
+.adm-screens img { display: block; max-height: 260px; width: auto; border: 1px solid var(--edge); border-radius: 8px; }
+.adm-screens figcaption { font-size: 12.5px; }
+
+/* The agents on a case, in their own words */
+.sd-convo{margin-top:12px;border:1px solid var(--edge);border-radius:10px;padding:0 12px}
+.sd-convo summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:600}
+.sd-convo-note{font-size:12px;color:var(--muted);margin:0 0 8px}
+.sd-convo ol{list-style:none;margin:0 0 12px;padding:0;display:grid;gap:8px}
+.sd-convo li{border-left:3px solid;padding:2px 0 2px 10px}
+.sd-convo li p{margin:2px 0 0;font-size:14px;line-height:1.5}
+.sd-convo-role{font-size:12px;color:var(--muted)}
+
+/* The agents' standup page */
+.standup { display: grid; gap: 14px; }
+.standup-meta { color: var(--muted); font-size: 13px; margin: 0; }
+.standup .btn { justify-self: start; min-height: 44px; }
+.standup-lines, .standup-log { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.standup-lines li { border-left: 3px solid; padding: 4px 0 4px 12px; }
+.standup-lines li.on { background: rgba(255, 255, 255, 0.04); }
+.standup-lines li span, .standup-log li span { color: var(--muted); font-size: 12px; display: block; }
+.standup-lines li p { margin: 4px 0 0; line-height: 1.55; }
+.standup-week { border-collapse: collapse; font-size: 14px; }
+.standup-week th, .standup-week td { padding: 6px 12px; border-bottom: 1px solid var(--edge); text-align: left; }
+.standup-log li { padding: 8px 0; border-bottom: 1px solid var(--edge); }
+
+/* Izwi: one small face in the same corner of every page. Tap her to hear what is on the page.
+   She only speaks: no caption covers the page. A ring pulses while she talks. */
+.izwi { position: fixed; right: 16px; bottom: 16px; z-index: 70; width: 52px; height: 52px; padding: 0; border: 0; background: none; cursor: pointer; display: grid; place-items: center; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+.izwi-face { width: 42px; height: 42px; border-radius: 50%; display: block; overflow: hidden; background: rgba(12, 9, 6, 0.35); border: 1px solid rgba(244, 185, 66, 0.45); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35); opacity: 0.82; transition: opacity .2s, transform .2s, box-shadow .2s; }
+.izwi-face svg { width: 100%; height: 100%; display: block; }
+.izwi:hover .izwi-face, .izwi:focus-visible .izwi-face { opacity: 1; transform: scale(1.06); }
+.izwi:focus-visible { outline: none; }
+.izwi:focus-visible .izwi-face { box-shadow: 0 0 0 3px var(--cyan, #4fd1ff); }
+.izwi-on .izwi-face { opacity: 1; animation: izwiTalk 1.1s ease-out infinite; }
+.izwi .guide-mouth { transform-origin: 28px 31.4px; }
+.izwi-on .guide-mouth { animation: guideTalk .28s ease-in-out infinite alternate; }
+@keyframes guideTalk { from { transform: scaleY(0.4); } to { transform: scaleY(1.4); } }
+@keyframes izwiTalk { 0% { box-shadow: 0 0 0 0 rgba(244, 185, 66, 0.55), 0 4px 14px rgba(0, 0, 0, 0.35); } 100% { box-shadow: 0 0 0 12px rgba(244, 185, 66, 0), 0 4px 14px rgba(0, 0, 0, 0.35); } }
+.izwi-hello .izwi-face { opacity: 1; animation: izwiTalk 1.6s ease-out 2; }
+.izwi-hint { position: absolute; right: 56px; top: 50%; transform: translate(6px, -50%); white-space: nowrap; font: 600 12px/26px var(--sans, system-ui); padding: 0 10px; border-radius: 999px; color: var(--text, #f5ead8); background: rgba(8, 11, 17, 0.6); border: 1px solid rgba(255, 255, 255, 0.12); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; }
+/* The hint shows only while a mouse rests on Thandi: shown on its own it sat on top of the page's text
+   (Ike, 1 Jan: nothing may overlap anything). On a touch screen her pulsing face is the cue. */
+@media (hover: hover) { .izwi:hover:not(.izwi-on) .izwi-hint { opacity: 1; transform: translate(0, -50%); } }
+@media (prefers-reduced-motion: reduce) { .izwi-on .izwi-face, .izwi-hello .izwi-face { animation: none; box-shadow: 0 0 0 3px rgba(244, 185, 66, 0.6); } .izwi-on .guide-mouth { animation: none; } }
+html[data-theme="day"] .izwi-face { background: rgba(255, 255, 255, 0.55); border-color: rgba(110, 70, 38, 0.35); }
+html[data-theme="day"] .izwi-hint { background: rgba(251, 245, 234, 0.92); color: #3b2a1e; border-color: rgba(110, 70, 38, 0.25); }
+.guide-hl { outline: 2px dashed rgba(255, 184, 77, .85); outline-offset: 3px; border-radius: 6px; }
+/* She steps aside while the intro plays, and keeps the city view's own controls clear. */
+body:has(.intro-titles) .izwi { display: none; }
+.city .maplibregl-ctrl-bottom-right { bottom: 60px; }
+@media (max-width: 640px) {
+  .izwi { right: 8px; bottom: 9px; }
+  .city-bar { right: 64px !important; }
+  .city .maplibregl-ctrl-bottom-right { bottom: 66px; }
+}
+@media (min-width: 641px) { .city:not(.city-intro) .city-note { right: 76px; bottom: 132px; } }
+.sd-convo li.sd-chat { background: rgba(255, 255, 255, 0.035); border-radius: 0 10px 10px 0; padding: 6px 10px; max-width: 92%; }
+.sd-convo li.sd-chat.alt { margin-left: 8%; }
+html[data-theme="day"] .sd-convo li.sd-chat { background: rgba(0, 0, 0, 0.035); }
+.city-where { margin: 0; font-size: 13px; color: var(--text-2); }
+
+/* The settings menu: top right on every page. Day or night, motion, the intro, and every page. */
+.site-menu { position: fixed; top: 10px; right: 10px; z-index: 75; }
+.site-menu-btn { width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.12); background: rgba(10, 8, 6, 0.42); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); color: var(--text); cursor: pointer; }
+.site-menu-btn:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+html[data-theme="day"] .site-menu-btn { background: rgba(250, 245, 236, 0.7); border-color: rgba(0, 0, 0, 0.1); }
+.site-menu-sheet { position: absolute; top: 52px; right: 0; width: min(280px, calc(100vw - 20px)); display: grid; gap: 2px; padding: 8px; border-radius: 14px; background: var(--solid, #1a120c); border: 1px solid var(--edge); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35); }
+.site-menu-label { margin: 6px 8px 2px; font-size: 11.5px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.site-menu-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 8px; min-height: 48px; font-size: 14px; }
+.site-menu-item { display: flex; align-items: center; min-height: 44px; padding: 0 10px; border: 0; border-radius: 10px; background: none; color: var(--text); font: inherit; font-size: 14px; text-align: left; text-decoration: none; cursor: pointer; }
+.site-menu-item:hover, .site-menu-item:focus-visible { background: rgba(255, 255, 255, 0.08); outline: none; }
+.site-menu-item.on { font-weight: 600; }
+html[data-theme="day"] .site-menu-item:hover { background: rgba(0, 0, 0, 0.05); }
+.city:not(.city-intro) .city-top:not(.with-desk) { padding-right: 56px; }
+.socdesk .sd-head, .explain-top { padding-right: 56px; }
+/* Briefing panel on phones: scrolls inside, and keeps the map's credits and Izwi clear. */
+@media (max-width: 640px) {
+  .city:not(.city-intro) .city-brief { bottom: 64px !important; max-height: calc(100% - 200px); overflow-y: auto; }
+  .city.brief-open .maplibregl-ctrl-bottom-right { bottom: 8px; right: 64px; }
+}
+.sd-closed-times { display: inline-block; margin-left: 8px; font-size: 12px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--edge); color: var(--text-2); }
+/* "Mute this part": shows only while Izwi talks about one section, and mutes that section alone. */
+.izwi-mute { position: fixed; right: 16px; bottom: 76px; z-index: 61; min-height: 44px; padding: 0 16px; border-radius: 999px; font: 600 13px/1 var(--sans, system-ui); color: var(--text, #f5ead8); background: rgba(8, 11, 17, 0.72); border: 1px solid rgba(255, 255, 255, 0.16); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); cursor: pointer; }
+.izwi-mute:focus-visible { outline: 2px solid #f4b942; outline-offset: 2px; }
+html[data-theme="day"] .izwi-mute { background: rgba(251, 245, 234, 0.95); color: #3b2a1e; border-color: rgba(110, 70, 38, 0.3); }
+@media (max-width: 640px) { .izwi-mute { right: 8px; bottom: 66px; } }
+body:has(.intro-titles) .izwi-mute { display: none; }
+.sd-noise-more { width: 100%; min-height: 44px; margin-top: 8px; }
+/* Phones: nothing in a case may be wider than the screen (a long button label and a long headline
+   pushed the case 250px past the edge once "Show more" was open, 21 Dec). Grid children may shrink,
+   long words wrap, and buttons wrap their label instead of growing. */
+.sd-grid > * { min-width: 0; }
+.sd-thread, .sd-thread * { overflow-wrap: anywhere; }
+@media (max-width: 760px) {
+  .socdesk .btn, .adm .btn, .adm button { white-space: normal; max-width: 100%; height: auto; min-height: 44px; text-align: center; }
+  .sd-thread-head { min-width: 0; }
+}
+
+.site-menu-hint { margin: 4px 12px 8px; font-size: 13px; color: var(--muted); max-width: 30ch; }
+
+/* Phones (Ike, 22 Dec): one place for navigation. Explained, Get alerts, Standup and Admin live in the
+   menu at the top right, so the desk header keeps only City view, and the header is centred clear of
+   the menu button. The intro titles are centred too. */
+@media (max-width: 760px) {
+  .sd-actions a.btn-ghost { display: none; }
+  .sd-actions { margin-left: 0; width: 100%; }
+  .sd-actions .btn-primary { flex: 1 1 100%; width: 100%; }
+  /* Left aligned (Ike, 23 Dec: "move it to the left, merge it nicely with the hamburger"): the title
+     sits on the menu button's row, starting at the page edge, and stops short of the button. */
+  .socdesk .sd-head { justify-content: flex-start; text-align: left; padding-right: 0; }
+  .sd-brand { width: 100%; }
+  .sd-brand h1.sd-title { padding: 0 56px 0 0; min-height: 44px; margin-top: 0; }
+  .sd-brand > p:first-of-type { padding: 0 56px 0 0; }
+  .sd-brand h1.sd-title { display: flex; justify-content: flex-start; align-items: center; gap: 8px; font-size: 23px; white-space: nowrap; }
+  .sd-live { justify-content: flex-start; }
+  .intro-card { text-align: left; }
+  .intro-list li { border-left: 0; padding-left: 0; }
+}
+@media (max-width: 380px) {
+  .sd-brand h1.sd-title { font-size: 20px; gap: 6px; }
+  .sd-brand h1.sd-title svg { width: 32px; height: 32px; }
+}
+
+/* The guided tour's outline (Ike, 22 Dec): a solid, glowing amber edge on the part Thandi is talking about. */
+.guide-tour { outline: 3px solid #ffb84d !important; outline-offset: 4px; border-radius: 8px; box-shadow: 0 0 0 8px rgba(255, 184, 77, .16), 0 0 28px rgba(255, 184, 77, .35); transition: box-shadow .3s ease, outline-color .3s ease; animation: guide-tour-pulse 1.8s ease-in-out infinite; }
+@keyframes guide-tour-pulse { 50% { box-shadow: 0 0 0 12px rgba(255, 184, 77, .08), 0 0 36px rgba(255, 184, 77, .45); } }
+@media (prefers-reduced-motion: reduce) { .guide-tour { animation: none; } }
+html[data-theme="day"] .guide-tour { outline-color: #8a5a1f !important; }
+
+/* SOC desk on a laptop (Ike, 22 Dec): the three columns stay in proportion. The case log shows its newest
+   steps with the earlier ones a press away, the agents' conversation scrolls inside its own panel, and the
+   triage queue keeps to the screen's height with its own scroll, so open, fraud and closed cases sit in
+   one tidy column beside the case instead of running far below it. */
+.sd-log-more { margin: 12px 0 0; min-height: 40px; }
+.sd-log .sd-log-less { border-left: 0; padding-left: 0; }
+@media (min-width: 1181px) {
+  .sd-queue { position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+  .sd-queue > h2 { position: sticky; top: -16px; z-index: 1; background: var(--solid); padding: 16px 0 6px; margin-top: -16px; }
+  .sd-convo > ol { max-height: 460px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding-right: 6px; }
+}
+
+/* First visit (Ike, 23 Dec): browsers stay silent until a tap, so a clear button invites it. */
+.izwi-start { position: fixed; right: 78px; bottom: 22px; z-index: 70; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 18px; border-radius: 999px; border: 1px solid rgba(244, 185, 66, .7); background: #2a1a0c; color: #ffd27a; font-weight: 600; font-size: 15px; cursor: pointer; box-shadow: 0 6px 20px rgba(0, 0, 0, .35); animation: izwi-start-pulse 1.8s ease-in-out infinite; }
+html[data-theme="day"] .izwi-start { background: #fff4e2; color: #6e4626; border-color: #8a5a1f; }
+@keyframes izwi-start-pulse { 50% { box-shadow: 0 0 0 8px rgba(244, 185, 66, .15), 0 6px 20px rgba(0, 0, 0, .35); } }
+@media (prefers-reduced-motion: reduce) { .izwi-start { animation: none; } }
+
+/* The intro without the 3D city (reduced motion or no 3D graphics): the titles over a dark wash. */
+.intro-plain { background: radial-gradient(ellipse at 30% 40%, #3a2412 0%, #120b06 70%); }
+
+/* City view alerts in day mode (Ike, 23 Dec: "a dark black tab, I can't see anything"): the list sat on
+   a near black panel while day mode turns the text dark. */
+html[data-theme="day"] .city-alerts { background: rgba(250, 245, 236, 0.97); border-color: rgba(92, 64, 40, 0.22); }
+html[data-theme="day"] .city-alerts button { color: #3b2a1c; }
+html[data-theme="day"] .city-alerts button:hover, html[data-theme="day"] .city-alerts button.on { background: rgba(92, 64, 40, 0.1); color: #1f150c; }
+html[data-theme="day"] .city-lens-note { color: #3b2a1c; }
+
+/* After a case is read, Thandi asks before reading the next one (Ike, 23 Dec). */
+.sd-ask-next { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0 0; font-size: 14px; }
+.sd-ask-next span { font-weight: 600; margin-right: 4px; }
+.city-ask-next { position: absolute; left: 50%; bottom: 96px; transform: translateX(-50%); z-index: 30; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; padding: 10px 14px; border-radius: 12px; background: rgba(8, 11, 17, .92); color: #f4efe6; font-size: 14px; max-width: calc(100% - 24px); }
+.city-ask-next span { font-weight: 600; }
+html[data-theme="day"] .city-ask-next { background: rgba(250, 245, 236, .97); color: #1f150c; }
+.city-ask-next { position: absolute; left: 50%; bottom: 96px; transform: translateX(-50%); z-index: 30; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; padding: 10px 14px; border-radius: 12px; background: rgba(8, 11, 17, .92); color: #f4efe6; font-size: 14px; max-width: calc(100% - 24px); }
+.city-ask-next span { font-weight: 600; }
+html[data-theme="day"] .city-ask-next { background: rgba(250, 245, 236, .97); color: #1f150c; }
+
+/* Breaking news first (Ike, 23 Dec: the headline was cut off behind the speaker, pause and next buttons).
+   The headline gets the bar's full width, up to two lines, and the buttons sit on their own row below it. */
+.city-bar { border-radius: 18px; padding: 8px 8px 6px 12px; }
+.city-bar-row { flex-wrap: wrap; row-gap: 2px; }
+.city-bar-text { flex: 1 1 100%; min-height: 36px; }
+.city-bar-cap { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.3; }
+.city-bar.open .city-bar-cap { -webkit-line-clamp: unset; }
+.city-bar-icons { margin-left: auto; }
+@media (max-width: 760px) { .city-bar { width: calc(100% - 92px); left: 12px; bottom: 12px; } }
+@media (max-width: 760px) {
+  .city-bar-cap { -webkit-line-clamp: 3; }
+  /* The map credit sits above the taller headline bar, not on top of it. */
+  .city:not(.city-intro) .maplibregl-ctrl-bottom-right { bottom: 128px; }
+}
+@media (min-width: 761px) { .city:not(.city-intro) .maplibregl-ctrl-bottom-right { bottom: 104px; } }
+/* The tap that lets phones play sound: the first thing a visitor sees on the map intro. */
+.intro-bar .intro-start { font-size: 16px; padding: 0 20px; min-height: 52px; }
+@media (max-width: 760px) { .intro-bar .intro-start { flex: 1 1 100%; } }
+
+/* No text leaves its box (Ike, 29 Dec: a long link pushed the SOC Lead line past its card on phones).
+   Long words and links break only when they would otherwise overflow. */
+.stage p, .stage li, .stage dd, .stage td, .stage blockquote, .stage figcaption, .stage small { overflow-wrap: anywhere; }
+.sd-lead, .sd-lead * { min-width: 0; }
+
+/* Themba, the technical guy (Ike, 29 Dec): an overlay that never takes a tap. */
+@keyframes tabpulse{50%{box-shadow:0 0 0 6px #e8893a33,0 0 14px #e8893a88}}
+.tb-follow{position:absolute;left:50%;top:calc(100% + 6px);transform:translateX(-50%);white-space:nowrap;font-style:normal;font-size:10px;padding:2px 7px;border-radius:999px;background:#2a1a10;border:1px solid #e8893a;color:#ffd9b0;opacity:0;pointer-events:none;transition:opacity .3s;z-index:3}
+.tb-follow.on{opacity:1}
+.tb-home{position:fixed;left:10px;bottom:10px;width:30px;z-index:49;pointer-events:none;opacity:.9}
+/* Tap his house to hear Themba: a pulsing ring says it can be tapped (Ike prefers that to an i icon). */
+.tb-talk{position:fixed;left:6px;bottom:6px;width:38px;height:34px;z-index:51;border:0;background:transparent;border-radius:10px;cursor:pointer;padding:0}
+.tb-talk::after{content:"";position:absolute;inset:2px;border-radius:9px;border:1.5px solid #e8893a;opacity:.0;animation:tbRing 2.6s ease-out infinite}
+.tb-talk.on::after{opacity:.9;animation:none}
+@keyframes tbRing{0%{opacity:.75;transform:scale(.85)}70%{opacity:0;transform:scale(1.25)}100%{opacity:0}}
+@media (prefers-reduced-motion:reduce){.tb-talk::after{animation:none;opacity:.5}}
+.tb-home svg{display:block;width:100%}
+.tb-home .door{transform-origin:11px 20px;transition:transform .35s ease}
+.tb-home.open .door{transform:scaleX(.12)}
+.tb{position:fixed;left:-60px;top:0;width:26px;z-index:50;pointer-events:none;opacity:0;transition:opacity .25s}
+.tb.on{opacity:.82}
+.tb svg{display:block;width:100%;height:auto;overflow:visible}
+.tb.left svg{transform:scaleX(-1)}
+.tb g{transform-box:view-box}
+.tb .torso{transform-origin:20px 36px}
+.tb .head{transform-origin:20px 15px}
+.tb .thighF{transform-origin:21px 36px}
+.tb .thighB{transform-origin:19px 36px}
+.tb .shinF{transform-origin:21px 46px}
+.tb .shinB{transform-origin:19px 46px}
+.tb .armF{transform-origin:24px 20px}
+.tb .armB{transform-origin:16px 20px}
+.tb .foreF{transform-origin:26px 28px}
+.tb .foreB{transform-origin:14px 28px}
+.tb.walk .torso{animation:bob .45s ease-in-out infinite}
+@keyframes bob{0%,100%{transform:translateY(0) rotate(4deg)}50%{transform:translateY(-1.3px) rotate(4deg)}}
+.tb.walk .thighF{animation:thigh .9s ease-in-out infinite}
+.tb.walk .thighB{animation:thigh .9s ease-in-out infinite reverse}
+@keyframes thigh{0%,100%{transform:rotate(-24deg)}50%{transform:rotate(22deg)}}
+.tb.walk .shinF{animation:shin .9s ease-in-out infinite}
+.tb.walk .shinB{animation:shin .9s ease-in-out -.45s infinite}
+@keyframes shin{0%,30%{transform:rotate(0)}60%{transform:rotate(-38deg)}100%{transform:rotate(0)}}
+.tb.walk .armF{animation:arm .9s ease-in-out infinite reverse}
+.tb.walk .armB{animation:arm .9s ease-in-out infinite}
+@keyframes arm{0%,100%{transform:rotate(-20deg)}50%{transform:rotate(20deg)}}
+.tb.walk .foreF,.tb.walk .foreB{transform:rotate(-18deg)}
+.tb.idle .torso{animation:breathe 2.4s ease-in-out infinite}
+@keyframes breathe{50%{transform:translateY(-.5px)}}
+.tb.glance .head{animation:glance 1.4s ease-in-out}
+@keyframes glance{0%,100%{transform:rotate(0)}30%,60%{transform:rotate(-14deg)}}
+.tb.climb .armF{animation:reachA .5s ease-in-out infinite alternate}
+.tb.climb .armB{animation:reachA .5s ease-in-out -.25s infinite alternate}
+@keyframes reachA{from{transform:rotate(-150deg)}to{transform:rotate(-115deg)}}
+.tb.climb .thighF{animation:thigh .5s ease-in-out infinite}
+.tb.climb .thighB{animation:thigh .5s ease-in-out infinite reverse}
+.tb.work .torso{transform:translateY(3px) rotate(10deg)}
+.tb.work .thighF{transform:rotate(-55deg)}
+.tb.work .shinF{transform:rotate(75deg)}
+.tb.work .thighB{transform:rotate(35deg)}
+.tb.work .shinB{transform:rotate(-5deg)}
+.tb.work .armB{transform:rotate(-55deg)}
+.tb.work .foreB{transform:rotate(-30deg)}
+.tb.work .armF{animation:hit .34s ease-in-out infinite alternate}
+@keyframes hit{from{transform:rotate(-110deg)}to{transform:rotate(-40deg)}}
+.tb.work[data-tool=drill] .armF{animation:buzz .07s linear infinite alternate;transform:rotate(-70deg)}
+@keyframes buzz{from{transform:rotate(-70deg) translateX(0)}to{transform:rotate(-68deg) translateX(.5px)}}
+.tb .spark{opacity:0}
+.tb.work .spark{animation:spk .34s steps(1) infinite}
+@keyframes spk{50%{opacity:1}}
+.tb .drill{display:none}
+.tb[data-tool=drill] .drill{display:inline}
+.tb[data-tool=drill] .hammer{display:none}
+.tb.chin .armF{transform:rotate(-35deg)}
+.tb.chin .foreF{transform:rotate(-125deg)}
+.tb.chin .head{transform:rotate(8deg)}
+.tb.nod .head{animation:nod .5s ease-in-out 2}
+@keyframes nod{50%{transform:rotate(14deg)}}
+.tb.thumb .armF{transform:rotate(-150deg)}
+.tb.thumb .thumbup{opacity:1}
+.tb .thumbup{opacity:0}
+.tb-cap{position:fixed;z-index:51;pointer-events:none;font-size:10px;line-height:1.3;max-width:170px;padding:3px 7px;border-radius:8px;background:rgba(255,246,238,.72);color:#1a0f08;opacity:0;transition:opacity .35s;backdrop-filter:blur(2px)}
+.tb-cap.on{opacity:1}
+.tb-cap span{display:block;color:#4a3424}
+@media (max-width:640px){.tb{width:19px}.tb-home{width:24px}.tb-cap{max-width:140px;font-size:9.5px}}
+.tb .tool{display:none}
+.tb[data-tool=tester] .tester,.tb[data-tool=crimper] .crimper,.tb[data-tool=laptop] .laptop{display:inline}
+.tb .spark{display:none}
+.tb .blink{animation:blinkg .6s steps(1) infinite}
+@keyframes blinkg{50%{opacity:.15}}
+.tb.work[data-tool=tester] .armF{animation:none;transform:rotate(-75deg)}
+.tb.work[data-tool=crimper] .armF{animation:crimp .4s ease-in-out infinite alternate}
+@keyframes crimp{from{transform:rotate(-80deg)}to{transform:rotate(-62deg)}}
+.tb.work[data-tool=laptop] .armF{animation:type .16s ease-in-out infinite alternate;transform:rotate(-45deg)}
+@keyframes type{from{transform:rotate(-48deg)}to{transform:rotate(-40deg)}}
+.tb.work[data-tool=laptop] .armB{animation:type .16s ease-in-out -.08s infinite alternate}
+.tb.work[data-tool=laptop] .screen{animation:glow 1.2s ease-in-out infinite}
+@keyframes glow{50%{opacity:.55}}
+.tb-cap{font-size:9px!important;max-width:150px!important;padding:2px 6px!important;background:rgba(255,246,238,.30)!important;color:#fff7ee!important;text-shadow:0 1px 2px #000a;backdrop-filter:none!important;border-radius:6px}
+.tb-cap span{color:#f4dcc4!important}
+@media (max-width:640px){.tb-cap{font-size:8.5px!important;max-width:120px!important}}
+.tb .tool{display:none}.tb[data-tool=tester] .tester,.tb[data-tool=crimper] .crimper,.tb[data-tool=laptop] .laptop{display:inline}
+.tb .blink{animation:blinkg .6s steps(1) infinite}@keyframes blinkg{50%{opacity:.15}}
+.tb.work[data-tool=tester] .armF{animation:none;transform:rotate(-75deg)}
+.tb.work[data-tool=crimper] .armF{animation:crimp .4s ease-in-out infinite alternate}@keyframes crimp{from{transform:rotate(-80deg)}to{transform:rotate(-62deg)}}
+.tb.work[data-tool=laptop] .armF{animation:type .16s ease-in-out infinite alternate;transform:rotate(-45deg)}@keyframes type{from{transform:rotate(-48deg)}to{transform:rotate(-40deg)}}
+.tb.work[data-tool=laptop] .armB{animation:type .16s ease-in-out -.08s infinite alternate}
+.tb.work[data-tool=laptop] .screen{animation:glow 1.2s ease-in-out infinite}@keyframes glow{50%{opacity:.55}}
+.tb-cap{position:fixed;z-index:51;pointer-events:none;font-size:9px;line-height:1.3;max-width:150px;padding:2px 6px;border-radius:6px;background:rgba(255,246,238,.22);color:#fff7ee;text-shadow:0 1px 2px #000a;opacity:0;transition:opacity .35s}
+.tb-cap.on{opacity:1}.tb-cap span{display:block;color:#f4dcc4}
+.tb-follow-chip{position:fixed;z-index:52;font-size:10px;padding:2px 8px;border-radius:999px;background:#2a1a10;border:1px solid #e8893a;color:#ffd9b0;opacity:0;pointer-events:none;transition:opacity .3s}
+.tb-follow-chip.on{opacity:1;pointer-events:auto;cursor:pointer}
+.tb-pulse{animation:tabpulse .9s ease-in-out infinite}@keyframes tabpulse{50%{box-shadow:0 0 0 6px #e8893a33,0 0 14px #e8893a88}}
+.tb-target{text-decoration:underline wavy #e05a4a;text-underline-offset:3px}
+@media (max-width:640px){.tb-cap{font-size:8.5px;max-width:120px}}
+@media (prefers-reduced-motion:reduce){.tb *{animation:none!important}}
+.tb-cap{text-align:center;max-width:180px}@media (max-width:640px){.tb-cap{max-width:150px}}
+/* Themba lives in the desk's scrolled content: the layer moves with the scroll, he sits inside it. */
+.tb-layer{position:fixed;left:0;top:0;width:0;height:0;overflow:visible;z-index:50;pointer-events:none;will-change:transform}
+.tb-layer .tb,.tb-layer .tb-cap{position:absolute}
+/* The City view's strip: the desk's own news strip shares the .ticker-track name and its rule (flex,
+   hidden overflow, a mask) hid every headline here, leaving only the label (Ike, 29 Dec). */
+.city-ticker .ticker-track { flex: none; overflow: visible; mask-image: none; -webkit-mask-image: none; display: inline-flex; width: max-content; padding-left: 16px; gap: 36px; animation: ticker 70s linear infinite; }
+.city-ticker.paused .ticker-track, .city-ticker:hover .ticker-track { animation-play-state: paused; }
+.city-ticker:not(.has-breaking) .city-ticker-label { background: var(--solid, #1d2430); color: var(--text, #fff); border-right: 1px solid var(--edge); }
+@media (prefers-reduced-motion: reduce) { .city-ticker .ticker-track { animation: none; padding-left: 12px; } .city-ticker { overflow-x: auto; } }
+/* The headline strip now runs all the time on the City view, so what sat at the very bottom moves up
+   above it: the headline bar, the map credit, Thandi, Themba's home and the brief panel's corner. */
+.city:has(.city-ticker) .city-bar { bottom: 50px; }
+.city:has(.city-ticker) .maplibregl-ctrl-bottom-right { bottom: 104px; }
+@media (max-width: 1100px) { .city:has(.city-ticker) .maplibregl-ctrl-bottom-right { bottom: 160px; } }
+@media (max-width: 640px) { .city:has(.city-ticker) .maplibregl-ctrl-bottom-right { bottom: 190px; } }
+body:has(.city .city-ticker) .izwi { bottom: 46px; }
+body:has(.city .city-ticker) .izwi-start { bottom: 52px; }
+body:has(.city .city-ticker) .tb-home { bottom: 58px; left: auto; right: 80px; }
+@media (max-width: 640px) { body:has(.city .city-ticker) .tb-home { bottom: 140px; right: 27px; } }
+/* Tablet portrait: the Alerts button sat on top of the city picker's last name (Durban), so below
+   1000px wide it drops under the picker. */
+@media (min-width: 641px) and (max-width: 1000px) { .city:not(.city-intro) .city-alerts-drawer { top: 184px; } }
+/* Themba's work log in Admin: one card per problem. */
+.tb-log { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 10px; }
+.tb-log li { border: 1px solid rgba(255,255,255,.10); border-radius: 12px; padding: 10px 12px; display: grid; gap: 6px; }
+.tb-log-top { display: flex; flex-wrap: wrap; gap: 6px 12px; font-size: 13px; color: var(--text-2, #cbb); }
+.tb-log-top span:first-child { font-weight: 700; }
+.tb-log p { margin: 0; font-size: 14px; line-height: 1.4; overflow-wrap: anywhere; }
+.tb-log button { justify-self: start; min-height: 40px; }
+.sd-said { display: block; margin-top: 4px; font-size: 12px; color: var(--muted, #b9a); }
+/* Themba's home: faint while he is in, full while he has work. */
+.tb-home { opacity: .32; transition: opacity .3s; }
+.tb-home.active, .tb-home.open { opacity: .9; }
+/* The last lines of the desk (the DB-IP credit) can scroll clear of Themba's home and Thandi. */
+.socdesk { padding-bottom: 96px; } /* the last line scrolls clear of Thandi's button */
+
+/* How a case is sourced: the organisation's own disclosure, confirmed by the news (30 Dec). */
+.cf-corro{margin:8px 0 4px;font-size:13px;line-height:1.4;color:var(--text-2,#e8d9c6);overflow-wrap:anywhere}
+.cf-corro a{color:inherit;text-decoration:underline;text-underline-offset:2px}
+.cf-corro-k{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:1px 7px;border-radius:999px;background:rgba(255,255,255,.08);margin-right:4px}
+.cf-corro.primary .cf-corro-k{background:#2f6b4a;color:#eafff2}
+
+/* The standup's measures toward 100 percent (30 Dec). */
+.standup-score td{vertical-align:top;overflow-wrap:anywhere}
+.standup-score td span{color:var(--text-2);font-size:12px;margin-left:4px}
+.standup-score tr.good td b{color:#3fbf7f}
+.standup-score tr.short td b{color:#f5b02a}
+
+/* New today / Resurfaced (Ike, 30 Dec): a chip on the queue row and the reasons on the case file. */
+.fresh-chip{display:inline-block;margin-left:6px;padding:0 6px;border-radius:999px;font-size:10.5px;font-weight:700;line-height:1.6;vertical-align:1px}
+.fresh-chip.fresh-new{background:#1f7a3a;color:#fff}
+.fresh-chip.fresh-resurfaced{background:#8a5a00;color:#fff}
+.cf-fresh{margin:6px 0 8px;font-size:12.5px;line-height:1.45;overflow-wrap:anywhere}
+.cf-fresh p{margin:2px 0}
+.conf-chip{display:inline-block;margin-left:6px;padding:0 6px;border-radius:999px;font-size:10.5px;font-weight:700;line-height:1.6;vertical-align:1px;white-space:nowrap}
+.cf-prov .conf-chip{margin-left:0;margin-right:4px}
+.conf-chip.conf-confirmed{background:#1d5fa8;color:#fff}
+.conf-chip.conf-likely{background:#5b4a8a;color:#fff}
+.conf-chip.conf-unverified{background:#5a5a5a;color:#fff}
+.cf-prov{margin:6px 0 8px;font-size:12.5px;line-height:1.45;overflow-wrap:anywhere}
+.cf-prov p{margin:2px 0}
+.cf-corrections summary{cursor:pointer;font-weight:700;margin-top:2px}
+.cf-corrections ol{margin:4px 0 0;padding-left:18px}
+.cf-corrections li{margin:2px 0}
+.cf-fresh ol{margin:4px 0 0 18px;padding:0}
+.cf-fresh li{margin:2px 0}
+.cf-fresh.fresh-new b{color:#1f7a3a}
+.cf-fresh.fresh-resurfaced b{color:#a06a00}
+
+/* Voice issue log in Admin: the table scrolls inside its card on a phone instead of widening the page. */
+.adm-scroll { max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.adm-voice-log { min-width: 640px; }
+.adm-voice-log td { vertical-align: top; }
+
+/* Gutters for the floating controls (Ike, 1 Jan: "nothing should overlap anything"). The SOC desk scrolls
+   between a top strip, where the menu button sits, and a bottom strip, where Thandi's button, the tour and
+   mute buttons and Themba's house sit, so none of them ever covers a line of the desk. */
+.stage-soc .socdesk { top: 64px; bottom: 76px; padding-bottom: 32px; }
+.izwi-mute { bottom: 20px; right: 78px; }
+@media (max-width: 640px) { .stage-soc .socdesk { top: 60px; bottom: 70px; } }
+/* The intro: the map's zoom buttons stay off, and its credit sits top left, clear of the menu button and
+   of the note about the marked towers at bottom right. */
+.intro .maplibregl-ctrl-group { display: none; }
+.intro .maplibregl-ctrl-bottom-right { top: 6px; bottom: auto; right: auto; left: 6px; }
+/* A folded section on a phone: its Show more button sits on a solid band, so no line of text shows
+   under the button (1 Jan). The fade above the band stays. */
+@media (max-width: 640px) {
+  .sd-grid > .fold:not(.unfolded)::after { height: 150px; background: linear-gradient(rgba(51, 32, 15, 0), var(--bg) 45%, var(--bg)); }
+  html[data-theme="day"] .sd-grid > .fold:not(.unfolded)::after { background: linear-gradient(rgba(246, 238, 225, 0), var(--bg) 45%, var(--bg)); }
+}
+/* Explainer pages (standup, voices, alerts, privacy): the page scrolls between the same top and bottom
+   strips as the desk, so the menu button and Thandi's button never sit on a line of text. */
+main.explain { position: fixed; top: 64px; bottom: 76px; left: 0; right: 0; max-width: none; overflow-y: auto; padding: 12px max(20px, calc((100% - 820px) / 2)) 32px; }
+@media (max-width: 640px) { main.explain { top: 60px; bottom: 70px; } }

@@ -1,6 +1,6 @@
-"""Buza: the skeptic. Challenges every finding before it publishes, against a written checklist.
+"""Mandla: the skeptic. Challenges every finding before it publishes, against a written checklist.
 
-Buza never writes a finding and never adds a fact. It only re-derives each claim from the records
+Mandla never writes a finding and never adds a fact. It only re-derives each claim from the records
 this refresh fetched and lets the finding through when the record proves it. What fails is held
 back (listed with its reasons, never shown as fact); a critical finding with one source behind it
 is capped at high and marked single source.
@@ -29,7 +29,7 @@ import polars as pl
 
 from .gold import DSHIELD_BLOCK, _severity
 
-NAME = "Buza"
+NAME = "Mandla"
 
 CHECKLIST = [
     ("source_link", "Links its public source over https"),
@@ -50,7 +50,7 @@ AI_WORDS = re.compile(
     r"large language model|generative AI|GenAI)\b",
     re.I,
 )
-# The kind of evidence each finding rests on, shown with Buza's verdict.
+# The kind of evidence each finding rests on, shown with Mandla's verdict.
 EVIDENCE = {
     "wave": "Threat feed (public blocklist)",
     "home": "Threat feed (public blocklist)",
@@ -238,7 +238,7 @@ def review(
     probe: Probe | None = None,
 ) -> dict:
     """Challenge every finding in place: held findings leave the board, single source criticals are
-    capped at high. Returns Buza's report."""
+    capped at high. Returns Mandla's report."""
     verdicts = []
     kept, held = [], []
     for e in events["events"]:

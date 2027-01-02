@@ -2,9 +2,9 @@
 logs what it did, and hands off to the next agent. Cases persist between refreshes in soc.json and
 move through states as the evidence changes.
 
-Indaba (news and advisories) > Vuna (ingestion) > Tolk (normalisation) > Ndawo
-(enrichment) > Dumo (anomaly) > Lwazi (behaviour) > Khetha (triage) > Gcina (cases) >
-Khaya (hunt) > Lungisa (response) > Izwi (briefing). Call signs and roles are in roster.py.
+Lerato (news and advisories) > Sipho (ingestion) > Pieter (normalisation) > Riaan
+(enrichment) > Craig (anomaly) > Michelle (behaviour) > Kagiso (triage) > Zanele (cases) >
+Bongani (hunt) > Johan (response) > Thandi (briefing). Call signs and roles are in roster.py.
 
 All of it is deterministic: rules, statistics and the analyst agents in analyst.py. The log says
 exactly what each agent did with this refresh's data.
@@ -27,27 +27,40 @@ STAGES = [*STATES, "Closed"]
 
 # Who is accountable for a case in each state, and what happens next.
 OWNER = {
-    "New": "Gcina",
-    "Triaged": "Khetha",
-    "Investigating": "Khaya",
-    "Response recommended": "Lungisa",
-    "Monitoring": "Gcina",
-    "Closed": "Gcina",
+    "New": "Zanele",
+    "Triaged": "Kagiso",
+    "Investigating": "Bongani",
+    "Response recommended": "Johan",
+    "Monitoring": "Zanele",
+    "Closed": "Zanele",
 }
 NEXT = {
-    "New": ("Khetha", "Score and rank the finding."),
-    "Triaged": ("Khaya", "Widen the hunt to related sources if it is still on the feeds next refresh."),
-    "Investigating": (
-        "Lungisa",
-        "Issue a containment recommendation if it is still on the feeds next refresh.",
+    "New": ("Kagiso", "Score and rank the finding."),
+    "Triaged": (
+        "Bongani",
+        "Investigate only when new evidence arrives: a severity or score rise, a growing count, "
+        "a spike, or a second source that touches South Africa.",
     ),
-    "Response recommended": ("Gcina", "Move to monitoring and watch for change."),
+    "Investigating": (
+        "Johan",
+        "Recommend a response only when it is high or critical, has more than one source, and the "
+        "evidence holds (a spike, addresses on several lists, or exploitation confirmed by CISA).",
+    ),
+    "Response recommended": (
+        "Thandi",
+        "The SOC Manager pre-approves; a human gives the final yes on Sev 1 and Sev 2 before it moves on.",
+    ),
     "Monitoring": (
-        "Gcina",
-        "Close after two refreshes off the feeds; reopen as a new case if it returns.",
+        "Zanele",
+        "Close once it is off every feed for two refreshes; a human can also close it with a reason.",
     ),
     "Closed": (None, "No further action."),
 }
+
+# Version of the rules a case was last checked under. Cases moved by the old refresh counter are
+# re-checked once under these rules, and the note says so.
+RULES = "evidence-1"
+HUMAN = "Martin"
 
 
 def _why(c: dict, e: dict, now: datetime) -> str:
@@ -84,12 +97,178 @@ def accountable(c: dict) -> dict:
     """Add the owning agent, the next step, how far along the case is, and the hand-off count."""
     nxt_agent, nxt = NEXT.get(c["state"], (None, ""))
     agents = [h["agent"] for h in c["history"]]
-    c["owner"] = OWNER.get(c["state"], "Gcina")
+    c["owner"] = OWNER.get(c["state"], "Zanele")
     c["next_agent"] = nxt_agent
     c["next_step"] = nxt
     c["stage"] = STAGES.index(c["state"]) if c["state"] in STAGES else 0
     c["handoffs"] = sum(1 for a, b in zip(agents, agents[1:], strict=False) if a != b)
     return c
+
+
+def evidence(c: dict, e: dict) -> list[str]:
+    """New evidence this refresh, in plain words. Persistence alone is not evidence."""
+    rank = ["low", "medium", "high", "critical"]
+    out = []
+    was = c.get("severity")
+    if was in rank and e.get("severity") in rank and rank.index(e["severity"]) > rank.index(was):
+        out.append(f"severity rose from {was} to {e['severity']}")
+    s0, s1 = c.get("score"), round(float(e.get("score") or 0))
+    if isinstance(s0, (int, float)) and s1 - s0 >= 10:
+        out.append(f"its score rose from {s0} to {s1}")
+    m0, m1 = c.get("metric"), e.get("metric")
+    if e.get("kind") == "breach":
+        if isinstance(m0, (int, float)) and isinstance(m1, (int, float)) and m1 > m0:
+            out.append(f"{m1:.0f} outlets now report it, up from {m0:.0f}")
+    elif isinstance(m0, (int, float)) and isinstance(m1, (int, float)) and m0 > 0 and m1 >= 1.25 * m0:
+        out.append(f"the count grew from {m0:,.0f} to {m1:,.0f}")
+    a = e.get("analysis") or {}
+    if (a.get("anomaly") or {}).get("state") in ("spike", "rising"):
+        out.append(f"Craig sees a {(a.get('anomaly') or {})['state']} against the baseline")
+    return out
+
+
+def _corroborated(e: dict) -> list[str]:
+    """Why the finding stands on more than one leg, or an empty list."""
+    a = e.get("analysis") or {}
+    beh = a.get("behaviour") or {}
+    out = []
+    if e.get("kind") == "exploited":
+        out.append("CISA lists it as exploited in the wild")
+    if e.get("kind") == "breach" and ((e.get("metric") or 0) >= 2 or e.get("evidence") == "Official notice"):
+        out.append(
+            f"{e.get('metric')} outlets report it"
+            if e.get("evidence") != "Official notice"
+            else "an official notice confirms it"
+        )
+    if (beh.get("sources") or 0) and (beh.get("multi_vector") or 0) / beh["sources"] >= 0.5:
+        out.append("most of its addresses sit on more than one attack list")
+    if (a.get("anomaly") or {}).get("state") in ("spike", "rising"):
+        out.append("it is a spike against the baseline")
+    return out
+
+
+def _touches_za(e: dict) -> bool:
+    return e.get("country") in ("South Africa", "ZA") or bool(e.get("region"))
+
+
+def _step(c: dict, state: str, agent: str, note: str, at: str, why: list[str] | None = None) -> None:
+    c["state"] = state
+    entry = {"at": at, "state": state, "agent": agent, "note": note}
+    if why:
+        entry["evidence"] = why
+    c["history"].append(entry)
+
+
+def advance(c: dict, e: dict, at: str, decision: dict | None) -> bool:
+    """Move a case one state, only on evidence or a decision. Returns True when it moved."""
+    from .governance import gate
+
+    state = c["state"]
+    new = evidence(c, e)
+    if state == "Triaged":
+        reasons = new + (
+            ["a second source confirms it and it touches South Africa"]
+            if not e.get("single_source") and _touches_za(e)
+            else []
+        )
+        if reasons:
+            _step(c, "Investigating", "Bongani", f"Moved to investigating: {'; '.join(reasons)}.", at, reasons)
+            return True
+    elif state == "Investigating":
+        legs = _corroborated(e)
+        if e.get("severity") in ("critical", "high") and not e.get("single_source") and legs:
+            _step(
+                c,
+                "Response recommended",
+                "Johan",
+                f"Response recommended: it is {e['severity']}, has more than one source, and {'; '.join(legs)}.",
+                at,
+                legs,
+            )
+            return True
+        if decision and decision["decision"] == "close":
+            return _human_close(c, decision, at)
+    elif state == "Response recommended":
+        steps = (c.get("playbook") or {}).get("steps") or []
+        why = gate(c, steps)
+        appr = c.setdefault("approval", {})
+        if not why:
+            appr.update(needs="agents", status="approved", by="Thandi", at=at)
+            _step(
+                c,
+                "Monitoring",
+                "Thandi",
+                "Approved by the SOC Manager: no human gate applies at this severity. Watching for change.",
+                at,
+            )
+            return True
+        appr.update(
+            needs="human", why=why, status=appr.get("status") or "waiting", since=appr.get("since") or at
+        )
+        if decision:
+            d, note = decision["decision"], (decision.get("note") or "").strip()
+            appr.update(by=HUMAN, at=decision["at"], note=note)
+            if d == "approve":
+                appr["status"] = "approved"
+                _step(
+                    c,
+                    "Monitoring",
+                    HUMAN,
+                    "Approved by the human analyst"
+                    + (f": {note}" if note else ".")
+                    + " Watching for change.",
+                    at,
+                )
+                return True
+            if d == "send_back":
+                appr["status"] = "sent back"
+                _step(
+                    c,
+                    "Investigating",
+                    HUMAN,
+                    "Sent back by the human analyst"
+                    + (f": {note}" if note else ".")
+                    + " More evidence needed.",
+                    at,
+                )
+                return True
+            if d == "close":
+                return _human_close(c, decision, at)
+    elif state == "Monitoring" and decision and decision["decision"] == "close":
+        return _human_close(c, decision, at)
+    return False
+
+
+def _human_close(c: dict, decision: dict, at: str) -> bool:
+    note = (decision.get("note") or "").strip() or "no reason given"
+    c["close_reason"] = f"Closed by the human analyst: {note}"
+    _step(c, "Closed", HUMAN, c["close_reason"] + ".", at)
+    return True
+
+
+def recheck(c: dict, e: dict, at: str) -> None:
+    """One pass for cases moved by the old refresh counter: keep the state only if the evidence holds."""
+    if c.get("rules") == RULES:
+        return
+    c["rules"] = RULES
+    st = c.get("state")
+    if st not in ("Investigating", "Response recommended", "Monitoring"):
+        return
+    legs = _corroborated(e)
+    holds = (
+        bool(legs) or (not e.get("single_source") and _touches_za(e))
+        if st == "Investigating"
+        else e.get("severity") in ("critical", "high") and not e.get("single_source") and bool(legs)
+    )
+    if not holds:
+        _step(
+            c,
+            "Triaged",
+            "Zanele",
+            f"Re-checked under the evidence rules: it reached {st.lower()} because it stayed on the feeds, "
+            "not because new evidence came in. Back to triaged until it does.",
+            at,
+        )
 
 
 CLOSE_AFTER_MISSES = 2
@@ -118,8 +297,13 @@ def _case_id(seq: dict, now: datetime) -> str:
     return f"TC-{day}-{seq[day]:03d}"
 
 
-def update_cases(prev: dict, events: list[dict], now: datetime) -> tuple[list[dict], dict, dict]:
-    """Open, advance and close cases. Returns (cases, seq, tally)."""
+def update_cases(
+    prev: dict, events: list[dict], now: datetime, decisions: dict[str, dict] | None = None
+) -> tuple[list[dict], dict, dict]:
+    """Open, advance and close cases on evidence and decisions. Returns (cases, seq, tally).
+
+    decisions maps a case id to the newest human decision on it that has not been applied yet."""
+    decisions = decisions or {}
     at = now.isoformat()
     seq = {k: v for k, v in prev.get("seq", {}).items() if k >= (now - timedelta(days=2)).strftime("%Y%m%d")}
     cases = {c["event_id"]: c for c in prev.get("cases", [])}
@@ -128,7 +312,7 @@ def update_cases(prev: dict, events: list[dict], now: datetime) -> tuple[list[di
 
     for eid, e in live.items():
         c = cases.get(eid)
-        # QA: Qiniso re-checks closed Sev 1 and Sev 2 cases. One that closed within a day and whose
+        # QA: Sarah re-checks closed Sev 1 and Sev 2 cases. One that closed within a day and whose
         # finding is back on the feeds was closed too early, so QA reopens it rather than starting
         # a new case. A sample of half the cases, chosen by case number, stands for a random draw.
         if (
@@ -145,7 +329,7 @@ def update_cases(prev: dict, events: list[dict], now: datetime) -> tuple[list[di
                 {
                     "at": at,
                     "state": "Investigating",
-                    "agent": "Qiniso",
+                    "agent": "Sarah",
                     "note": "Reopened by QA: the finding came back on the feeds within a day of closing, "
                     "so the close was early. Back to Tier 2 to hunt.",
                 }
@@ -160,11 +344,12 @@ def update_cases(prev: dict, events: list[dict], now: datetime) -> tuple[list[di
                 "place": e.get("region") or e.get("country") or "Global",
                 "opened_at": at,
                 "missed": 0,
+                "rules": RULES,
                 "history": [
                     {
                         "at": at,
                         "state": "New",
-                        "agent": "Gcina",
+                        "agent": "Zanele",
                         "note": "Case opened from a new finding.",
                     }
                 ],
@@ -176,7 +361,7 @@ def update_cases(prev: dict, events: list[dict], now: datetime) -> tuple[list[di
                 {
                     "at": at,
                     "state": "Triaged",
-                    "agent": "Khetha",
+                    "agent": "Kagiso",
                     "note": f"Scored {e['score']:.0f}, {e['severity']}.",
                 }
             )
@@ -186,34 +371,26 @@ def update_cases(prev: dict, events: list[dict], now: datetime) -> tuple[list[di
                     {
                         "at": at,
                         "state": "Response recommended",
-                        "agent": "Lungisa",
-                        "note": "Critical, so escalated straight to response.",
+                        "agent": "Johan",
+                        "note": "Critical on arrival, so escalated straight to response.",
                     }
                 )
         else:
             c["missed"] = 0
-            i = STATES.index(c["state"]) if c["state"] in STATES else 1
-            if i < len(STATES) - 1:
-                nxt = STATES[i + 1]
-                agent = {
-                    "Investigating": "Khaya",
-                    "Response recommended": "Lungisa",
-                    "Monitoring": "Gcina",
-                }[nxt]
-                note = {
-                    "Investigating": "Still on the feeds; widened the hunt to related sources.",
-                    "Response recommended": "Recommended action issued.",
-                    "Monitoring": "Recommendation sent to the approval lane; watching for change.",
-                }[nxt]
-                c["state"] = nxt
-                c["history"].append({"at": at, "state": nxt, "agent": agent, "note": note})
+            recheck(c, e, at)
+            d = decisions.get(c["id"])
+            if d and d.get("at") and d["at"] <= (c.get("decided_at") or ""):
+                d = None
+            if d:
+                c["decided_at"] = d["at"]
+            if advance(c, e, at, d):
                 tally["advanced"] += 1
             if c["severity"] != e["severity"]:
                 c["history"].append(
                     {
                         "at": at,
                         "state": c["state"],
-                        "agent": "Khetha",
+                        "agent": "Kagiso",
                         "note": f"Severity changed from {c['severity']} to {e['severity']}.",
                         "why": _why(c, e, now),
                     }
@@ -241,10 +418,11 @@ def update_cases(prev: dict, events: list[dict], now: datetime) -> tuple[list[di
                 {
                     "at": at,
                     "state": "Closed",
-                    "agent": "Gcina",
-                    "note": "Off the feeds for two refreshes, so closed.",
+                    "agent": "Zanele",
+                    "note": "Closed: off every feed for two refreshes in a row. It reopens as a new case if it returns.",
                 }
             )
+            c["close_reason"] = "Off every feed for two refreshes in a row"
             tally["closed"] += 1
 
     keep = [
@@ -260,6 +438,32 @@ def update_cases(prev: dict, events: list[dict], now: datetime) -> tuple[list[di
     return keep[:MAX_CASES], seq, tally
 
 
+def load_decisions() -> dict[str, dict]:
+    """Newest human decision per case from the private case_decisions table, or {} without secrets."""
+    import os
+
+    url, key = os.environ.get("SUPABASE_URL"), os.environ.get("SUPABASE_SERVICE_KEY")
+    if not (url and key):
+        return {}
+    from .warehouse import Rest
+
+    try:
+        rows = Rest(url, key)._go(
+            "GET",
+            "case_decisions",
+            params={"select": "case_id,decision,note,decided_at", "order": "decided_at.desc", "limit": "200"},
+        )
+    except Exception as exc:  # noqa: BLE001 - decisions are optional; the cases still update
+        print(f"soc: decisions skipped ({type(exc).__name__})")
+        return {}
+    out: dict[str, dict] = {}
+    for r in rows:
+        out.setdefault(
+            r["case_id"], {"decision": r["decision"], "note": r.get("note"), "at": r["decided_at"]}
+        )
+    return out
+
+
 def build(
     path: Path,
     events: dict,
@@ -269,13 +473,14 @@ def build(
     latest: dict,
     now: datetime,
     news: list[dict] | None = None,
+    decisions: dict[str, dict] | None = None,
 ) -> dict:
     prev = _load(path)
     news = news or []
     za_news = sum(1 for n in news if n.get("sa"))
     outlets = len({n.get("outlet") for n in news})
     evs = events["events"]
-    cases, seq, tally = update_cases(prev, evs, now)
+    cases, seq, tally = update_cases(prev, evs, now, decisions)
     at = now.isoformat()
 
     feeds = (
@@ -322,7 +527,7 @@ def build(
     )
     agents = [
         agent(
-            "Indaba",
+            "Lerato",
             "Scouts the news and advisories, South Africa first",
             (
                 f"Read {len(news)} recent cyber stories and advisories from {outlets} public outlet"
@@ -330,66 +535,66 @@ def build(
                 if news
                 else "No public news feed answered this refresh."
             ),
-            "Vuna",
+            "Sipho",
         ),
         agent(
-            "Vuna",
+            "Sipho",
             "Collects threat intelligence",
             f"Pulled {net.height:,} indicators from {len(feeds) or 'the'} open feed{'' if len(feeds) == 1 else 's'} and {vulns.height:,} CISA KEV entries.",
-            "Tolk",
+            "Pieter",
         ),
         agent(
-            "Tolk",
+            "Pieter",
             "Maps data to OCSF",
             f"Wrote {net.height:,} Network Activity and {vulns.height:,} Vulnerability Finding records to the silver layer.",
-            "Ndawo",
+            "Riaan",
         ),
         agent(
-            "Ndawo",
+            "Riaan",
             "Adds geolocation and context",
             f"Geolocated {round(100 * located / max(net.height, 1))} percent of sources with DB-IP; {city} home findings pinned to a province; foreign findings stay at country level.",
-            "Dumo",
+            "Craig",
         ),
         agent(
-            "Dumo",
+            "Craig",
             "Statistical spike detection",
             baseline + (f": spikes in {', '.join(spikes[:4])}." if spikes else "."),
-            "Lwazi",
+            "Michelle",
         ),
         agent(
-            "Lwazi",
+            "Michelle",
             "Behavioural analytics",
             f"Found {multi:,} addresses on more than one attack list this refresh.",
-            "Khetha",
+            "Kagiso",
         ),
         agent(
-            "Khetha",
+            "Kagiso",
             "Scores and ranks risk",
             f"Scored {len(evs)} findings: {sev['critical']} critical, {sev['high']} high, {sev['medium']} medium.",
-            "Gcina",
+            "Zanele",
         ),
         agent(
-            "Gcina",
+            "Zanele",
             "Opens and tracks cases",
             f"Opened {tally['opened']}, advanced {tally['advanced']}, closed {tally['closed']}; {open_cases} cases open.",
-            "Khaya",
+            "Bongani",
         ),
         agent(
-            "Khaya",
+            "Bongani",
             "Hunts South African address space",
             f"Swept every feed for South African addresses: {za.height:,} listed, {za_multi:,} on more than one list.",
-            "Lungisa",
+            "Johan",
         ),
         agent(
-            "Lungisa",
+            "Johan",
             "Recommends containment",
             f"Issued {actions} response recommendations, critical cases first.",
-            "Izwi",
+            "Thandi",
         ),
         agent(
-            "Izwi",
+            "Thandi",
             "Writes the briefing",
-            f"Built the priority queue of {len(events['headline'])} findings, most critical first, for Izwi and the desk.",
+            f"Built the priority queue of {len(events['headline'])} findings, most critical first, for Thandi and the desk.",
             None,
         ),
     ]
@@ -403,7 +608,7 @@ def build(
     capped = sum(1 for e in evs if e.get("single_source"))
     agents.append(
         agent(
-            "Buza",
+            "Mandla",
             "Challenges every finding before it publishes",
             f"Checked {len(evs) + len(held)} findings against a nine point checklist: "
             f"{len(evs) - capped} passed, {capped} capped at high on a single source, {len(held)} held back.",
@@ -412,7 +617,7 @@ def build(
     )
     agents.append(
         agent(
-            "Qiniso",
+            "Sarah",
             "Verifies every line against the fetched sources before it is spoken",
             "Checks every briefing line against this refresh's fetched records before it airs.",
             None,

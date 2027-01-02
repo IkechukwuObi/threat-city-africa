@@ -1,0 +1,48 @@
+# CodeRabbit review settings for Threat City. CodeRabbit reads this file once its GitHub app is
+# installed on this repository (an owner's step on coderabbit.ai). It reviews every pull request.
+language: en-ZA
+tone_instructions: "Plain English, short. Lead with security and data accuracy problems, then bugs. Skip style nits."
+reviews:
+  profile: assertive
+  request_changes_workflow: false
+  high_level_summary: true
+  poem: false
+  review_status: true
+  auto_review:
+    enabled: true
+    drafts: false
+    base_branches: ["main"]
+  path_filters:
+    - "!web/public/kokoro/**"
+    - "!web/public/vendor/**"
+    - "!web/public/clips/**"
+    - "!**/*.mp3"
+    - "!**/*.onnx*"
+    - "!**/package-lock.json"
+  path_instructions:
+    - path: "supabase/functions/**"
+      instructions: >-
+        Deno edge functions with the service key. Check: every handler checks the x-desk-key before work;
+        no secret is logged, returned or put in a URL; outside calls send the plain user agent
+        "threat-city-pipeline/0.1 (portfolio research project)"; ElevenLabs stays inside its caps;
+        nothing claims a fact the source does not give.
+    - path: "web/**"
+      instructions: >-
+        Static Next.js site on Cloudflare. Check: no secret or service key in client code; text is plain
+        words for ordinary readers and kids; layout works on phone, tablet and laptop; never call the site
+        a demo or simulated.
+    - path: ".github/workflows/**"
+      instructions: "Flag any expression from the event or branch name pasted into a run script, and any curl piped into a shell."
+  tools:
+    semgrep:
+      enabled: true
+    gitleaks:
+      enabled: true
+    eslint:
+      enabled: true
+    ruff:
+      enabled: true
+    actionlint:
+      enabled: true
+chat:
+  auto_reply: true

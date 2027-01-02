@@ -11,6 +11,7 @@ import {
 } from "react";
 import {
   KIND_LABEL,
+  kindLabel,
   SEVERITY_COLOR,
   SEVERITY_LABEL,
   place,
@@ -157,7 +158,7 @@ function buildQueue(
   }));
 }
 
-/** How sure Indaba is that a story is South African, in plain words. */
+/** How sure Lerato is that a story is South African, in plain words. */
 const SA_TAG: Record<string, string> = {
   certain: "South African authority",
   high: "Names South Africa",
@@ -349,7 +350,7 @@ function Rundown({
                 <small>
                   {seg.kind === "news"
                     ? newsLine(seg)
-                    : `${event ? KIND_LABEL[event.kind] : "Finding"}, ${seg.place}`}
+                    : `${event ? kindLabel(event) : "Finding"}, ${seg.place}`}
                 </small>
               </span>
               <span
@@ -491,7 +492,7 @@ export default function Broadcast({
           const stamp = deskRef.current?.generated_at ?? null;
           const fresh = stamp !== playedStamp.current;
           playedStamp.current = stamp;
-          // Qiniso reports what it checked before air, then the anchor goes round again.
+          // Sarah reports what it checked before air, then the anchor goes round again.
           const audit = deskRef.current?.audit?.line;
           const tally: DeskCue[] = audit
             ? [
@@ -544,7 +545,7 @@ export default function Broadcast({
     setPlaying(true);
   }, []);
 
-  // When the visitor picks something themselves while the desk is on, Khetha reads its card,
+  // When the visitor picks something themselves while the desk is on, Kagiso reads its card,
   // then the desk carries on from where it was.
   useEffect(() => {
     if (!selected) return;
@@ -558,7 +559,7 @@ export default function Broadcast({
     const cues: DeskCue[] = cardScript(selected, at).map((text) => ({
       text,
       voice: "sentinel",
-      agent: "Khetha",
+      agent: "Kagiso",
       cite: url ? { label: selected.source_name, url } : undefined,
     }));
     say(cues, () => {
@@ -742,7 +743,7 @@ export default function Broadcast({
               {event?.new && <em className="lt-new">New</em>}
               {news
                 ? newsLine(seg)
-                : `${event ? KIND_LABEL[event.kind] : "Finding"}, ${seg.place}`}
+                : `${event ? kindLabel(event) : "Finding"}, ${seg.place}`}
             </span>
             {kase && (
               <span className="lt-case">

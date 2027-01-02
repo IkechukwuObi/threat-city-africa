@@ -217,7 +217,7 @@ def _spoken(e: dict, a: dict | None, b: dict | None) -> list[str]:
         pct = _pct(a["value"], a["median"])
         if a["state"] in ("spike", "rising"):
             lines.append(
-                f"My anomaly agent has {where} running about {abs(round(pct, -1)) or abs(pct)} percent above its "
+                f"My anomaly agent has {where} running {abs(round(pct))} percent above its "
                 f"recent baseline, which it scores as {'a genuine spike' if a['state'] == 'spike' else 'a rising trend'}."
             )
         elif a["state"] == "falling":
@@ -260,12 +260,12 @@ def speaker(line: str) -> str:
     """The SOC agent accountable for one spoken analysis line, shown on screen while it plays."""
     low = line.lower()
     if low.startswith("my recommendation"):
-        return "Lungisa"
+        return "Johan"
     if "behaviour agent" in low:
-        return "Lwazi"
+        return "Michelle"
     if "anomaly agent" in low or "baseline" in low:
-        return "Dumo"
-    return "Khetha"
+        return "Craig"
+    return "Kagiso"
 
 
 def analyse(events: dict, net: pl.DataFrame, history: dict | None, now: datetime) -> dict:
@@ -277,12 +277,12 @@ def analyse(events: dict, net: pl.DataFrame, history: dict | None, now: datetime
         iso = e.get("iso2")
         a = robust_z(series[iso]) if iso and iso in series and e["kind"] != "exploited" else None
         b = None if e["kind"] == "exploited" else _behaviour(net, iso, e.get("category"))
-        signals = [{"agent": "Khetha", "finding": _triage(e, rank[e["id"]], len(ranked), now)}]
+        signals = [{"agent": "Kagiso", "finding": _triage(e, rank[e["id"]], len(ranked), now)}]
         if e["kind"] != "exploited":
-            signals.append({"agent": "Dumo", "finding": _anomaly_text(a, e.get("country") or "Worldwide")})
+            signals.append({"agent": "Craig", "finding": _anomaly_text(a, e.get("country") or "Worldwide")})
         bt = _behaviour_text(b, e)
         if bt:
-            signals.append({"agent": "Lwazi", "finding": bt})
+            signals.append({"agent": "Michelle", "finding": bt})
         e["analysis"] = {
             "za_sources": _za(net, e),
             "anomaly": a,

@@ -1,5 +1,6 @@
 'use client';
 
+import Logo from "./Logo";
 import { hasEsri } from './DeepZoom';
 import SearchBox from './SearchBox';
 import { useEffect, useMemo, useState } from 'react';
@@ -10,7 +11,7 @@ import SocPanel from './SocPanel';
 import OpsPanel from './OpsPanel';
 import { CHAPTERS, type Chapter } from '@/lib/chapters';
 import { ago, compact, flag, pct } from '@/lib/format';
-import { KIND_LABEL, SEVERITY_COLOR, SEVERITY_LABEL, categoryColor, categoryLabel, place, precisionNote, safeSourceUrl } from '@/lib/events';
+import { KIND_LABEL, kindLabel, SEVERITY_COLOR, SEVERITY_LABEL, categoryColor, categoryLabel, place, precisionNote, safeSourceUrl } from '@/lib/events';
 import type { Desk, Events, History, Kev, Latest, Ops, Soc, SocCase, ThreatEvent } from '@/lib/types';
 import { CaseOwner, CaseStepper } from './CaseProgress';
 
@@ -282,7 +283,7 @@ function EventCard({
     <aside className="event-card" style={{ ['--sev' as string]: SEVERITY_COLOR[e.severity] }} aria-label={e.title}>
       <div className="event-top">
         <SeverityTag e={e} />
-        <span className="muted">{rank ? `Priority ${rank}, ` : ''}{rank ? KIND_LABEL[e.kind].toLowerCase() : KIND_LABEL[e.kind]}</span>
+        <span className="muted">{rank ? `Priority ${rank}, ` : ''}{rank ? kindLabel(e).toLowerCase() : kindLabel(e)}</span>
         <button className="x" onClick={onClose} aria-label="Close event">
           ×
         </button>
@@ -426,14 +427,12 @@ export default function Hud({
     <div className={`hud ${city ? 'hud-city' : ''} ${(socOpen && soc) || (opsOpen && ops) ? 'has-panel' : ''} ${zoomed ? 'is-zoomed' : ''}`}>
       <header className="topbar">
         <div className="brand">
-          <div className="logo" aria-hidden>
-            <span />
-          </div>
+          <Logo size={40} />
           <div>
             <h1>
               Threat City Africa
             </h1>
-            <p>A simulated security operations centre for South Africa, run by rule based agents and one open model on public threat feeds. Engineered in Johannesburg by Martin Obi</p>
+            <p>A live security operations centre for South Africa, run by AI agents on real public threat intelligence. Engineered in Johannesburg by Martin Obi</p>
             <p className="proves">
               <span>What this proves:</span>
               <button type="button" onClick={() => { setDrawer(true); setOpsOpen(false); setSocOpen(false); }}>a medallion pipeline</button>

@@ -13,7 +13,7 @@ from pathlib import Path
 
 import polars as pl
 
-from . import analyst, changes, desk, gold, skeptic, soc, verify
+from . import analyst, breaches, changes, desk, gold, lindela, skeptic, soc, verify
 from .config import CACHE_DIR, DSHIELD_MIN_AGE_MINUTES, LAKE_DIR, REFRESH_MINUTES, WEB_DATA_DIR
 from .feeds import blocklists, dshield, geocity, geoip, kev, news, sample
 from .lake import Lake
@@ -71,7 +71,7 @@ def _read_events(path: Path) -> list[dict]:
 
 
 def _news(mode: str, out: Path, now: datetime) -> dict:
-    """Indaba's stories. When no feed answers, keep the last set rather than go blank."""
+    """Lerato's stories. When no feed answers, keep the last set rather than go blank."""
     prev = {"fetched_at": None, "items": [], "feeds": []}
     try:
         prev = json.loads(out.read_text())
@@ -147,7 +147,7 @@ def run(
     # City level only for live data: sample IPs are synthetic, so a city would mean nothing.
     locator = geocity.open_locator() if mode == "live" else None
     events = gold.build_events(net, feed, vulns, real, locator.locate if locator else None, prior=prior)
-    # Buza challenges every finding before anything is built on it: held findings leave the board.
+    # Mandla challenges every finding before anything is built on it: held findings leave the board.
     probe = skeptic.http_probe() if mode == "live" else None
     doubts = skeptic.review(events, net, feed, vulns, real, probe)
     # The SOC desk: analyst agents write an analysis per event, then the agent chain logs its
@@ -156,9 +156,19 @@ def run(
     stories = _news(mode, out_dir / "news.json", real)
     story_doubts = skeptic.review_news(stories, real, news.KEEP_HOURS)
     skeptic.write(out_dir / "skeptic.json", doubts, story_doubts)
+    # Breach headlines become findings, so a reported breach opens a case, not only a ticker line.
+    pool = stories.pop("pool", None) or stories["items"]
+    found = breaches.build(pool, real)
+    events["events"] = [e for e in events["events"] if e.get("kind") != "breach"] + found
+    events["events"].sort(key=lambda e: e["score"], reverse=True)
+    lead = [e["id"] for e in found if e.get("iso2") == "ZA"][:2]
+    events["headline"] = lead + [i for i in events.get("headline", []) if i not in lead]
+    print(f"Lerato: {len(found)} breach findings from {len(pool)} stories")
     c = doubts["counts"]
-    print(f"Buza: {c['passed']} passed, {c['capped']} capped at high, {c['held']} held")
-    soc_out = soc.build(out_dir / "soc.json", events, net, vulns, hist, latest, real, stories["items"])
+    print(f"Mandla: {c['passed']} passed, {c['capped']} capped at high, {c['held']} held")
+    soc_out = soc.build(
+        out_dir / "soc.json", events, net, vulns, hist, latest, real, stories["items"], soc.load_decisions()
+    )
     # The 24/7 desk: the running order the site loops, with every line tied to its evidence.
     on_air = desk.build(events, stories["items"], soc_out, real)
     verify.run(on_air, events, stories["items"], soc_out, real)
@@ -167,6 +177,8 @@ def run(
     (out_dir / "events.json").write_text(json.dumps(events, separators=(",", ":"), default=str))
     (out_dir / "history.json").write_text(json.dumps(hist, separators=(",", ":")))
     changes.update(out_dir / "changes.json", before_events, events["events"], real.isoformat())
+    # Tumelo, the pipeline health analyst: every source and the refresh itself, after the files land.
+    lindela.run(out_dir, real)
     return latest
 
 

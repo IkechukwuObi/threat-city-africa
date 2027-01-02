@@ -189,7 +189,7 @@ export default function SocPanel({
       ) : tab === 'fp' ? (
         <div className="soc-approvals">
           <p className="soc-filter">
-            What Buza held back or capped, and cases closed as noise.
+            What Mandla held back or capped, and cases closed as noise.
             {soc.false_positives
               ? ` This refresh: ${soc.false_positives.this_refresh.held_or_capped} of ${soc.false_positives.this_refresh.checked} findings held or capped.`
               : ''}
@@ -299,7 +299,7 @@ export default function SocPanel({
                     )}
                     {k.playbook && (
                       <div className="soc-playbook">
-                        <b>Playbook {k.playbook.name}</b>
+                        <b>{/^Advisory/.test(k.playbook.name) ? k.playbook.name : `Playbook ${k.playbook.name}`}</b>
                         <ol>
                           {k.playbook.steps.map((st) => (
                             <li key={st}>{st}</li>

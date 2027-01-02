@@ -1,6 +1,6 @@
 """The 24/7 desk: a running order of segments that the site plays on a loop.
 
-Each segment is one critical or high finding, or one news story Indaba found, and each line in
+Each segment is one critical or high finding, or one news story Lerato found, and each line in
 it is spoken by one agent and carries the evidence behind it (a link to the source). When there are
 too few critical and high findings, medium ones join the queue. South Africa comes first.
 
@@ -138,6 +138,8 @@ def finding_lines(e: dict, case: dict | None, cycle: int, lead: bool, now: datet
     salt = e["id"]
     src, url = e.get("source_name") or "Source", e.get("source_url")
     title, place = e["title"], _place(e)
+    if e.get("kind") == "breach":
+        return _breach_lines(e, sev, src, url, cycle, salt)
     # "Mail abuse surge from China, China" says the place twice.
     at = "" if place == "worldwide" or _where(e.get("country")).lower() in title.lower() else f", {place}"
     if e.get("global"):
@@ -147,7 +149,7 @@ def finding_lines(e: dict, case: dict | None, cycle: int, lead: bool, now: datet
     lines: list[dict] = []
 
     # Three beats, and never more than the source says.
-    # 1. Izwi, the SOC Lead, speaks only on Sev 1 (critical) and Sev 2 (high). Below that the
+    # 1. Thandi, the SOC Lead, speaks only on Sev 1 (critical) and Sev 2 (high). Below that the
     #    Tier 1 analyst opens the case without a lead in, the way a quiet queue works.
     risk = AT_RISK.get(e.get("category") or "", "organisations with systems on the internet")
     if e["kind"] == "exploited":
@@ -167,7 +169,7 @@ def finding_lines(e: dict, case: dict | None, cycle: int, lead: bool, now: datet
         )
         lines.append(_line("anchor", head, src, url))
 
-    # 2. Khetha, the analyst read: technique, confidence and source, in one line.
+    # 2. Kagiso, the analyst read: technique, confidence and source, in one line.
     technique = TECHNIQUE_NAME.get(e.get("technique") or "", "")
     conf = a.get("confidence") or "high"
     if e["kind"] == "exploited":
@@ -206,7 +208,7 @@ def finding_lines(e: dict, case: dict | None, cycle: int, lead: bool, now: datet
         read = f"{title}{at}. " + read
     lines.append(_line("sentinel", read, src, url))
 
-    # 3. Lungisa, the action: one line for a person or a business.
+    # 3. Johan, the action: one line for a person or a business.
     if e["kind"] == "exploited":
         product = title.replace(" under active exploitation", "")
         act = (
@@ -228,6 +230,43 @@ def finding_lines(e: dict, case: dict | None, cycle: int, lead: bool, now: datet
             )
         )
     return [x for x in lines if x["text"].strip()]
+
+
+def _breach_lines(e: dict, sev: str, src: str, url: str | None, cycle: int, salt: str) -> list[dict]:
+    """A reported breach: what the outlets say, how many say it, and what a reader should do."""
+    outlets = e.get("outlets") or [src]
+    n = len(outlets)
+    lines = []
+    sevn = {"critical": 1, "high": 2}.get(sev)
+    if sevn:
+        lines.append(_line("anchor", f"Sev {sevn} on the board. {e['title']}.", src, url))
+    who = outlets[0] if n == 1 else f"{n} outlets, {', '.join(outlets[:3])}"
+    lines.append(
+        _line(
+            "sentinel",
+            pick(
+                [
+                    f"{'' if sevn else e['title'] + '. '}Reported by {who}. Rated {sev}; one report alone stays capped until a second source confirms it.",
+                    f"{'' if sevn else e['title'] + '. '}My read: rated {sev}, on reports from {who}.",
+                ],
+                cycle,
+                salt,
+            )
+            if n == 1
+            else f"{'' if sevn else e['title'] + '. '}Reported by {who}. Rated {sev}.",
+            src,
+            url,
+        )
+    )
+    lines.append(
+        _line(
+            "marshal",
+            "What to do: if you deal with the organisation named, change your password there and watch for phishing that uses the leak.",
+            src,
+            url,
+        )
+    )
+    return lines
 
 
 def news_lines(n: dict, cycle: int, now: datetime) -> list[dict]:
