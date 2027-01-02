@@ -30,7 +30,8 @@ const JOB_CAP = 600;
 // Until then, ElevenLabs makes the clips of the voices Ike has picked, and a line with no clip is made
 // on the visitor's own device, with the model served by the site itself (public/kokoro, since 29 Dec).
 // Since 1 Jan the address can also be kept in voice_config.recorder_url, so it is set once, with no redeploy.
-let RECORDER = Deno.env.get("CLIP_RECORDER_URL") ?? "";
+const RECORDER_ENV = Deno.env.get("CLIP_RECORDER_URL") ?? "";
+let RECORDER = RECORDER_ENV;
 const RECORDER_CALLS = 3;
 const PER_CALL = 8;
 const BUCKET = "clips";
@@ -208,7 +209,9 @@ Deno.serve(async (req) => {
   const sweep = reason === "sweep";
   // A refresh writes several files in a few seconds: give it a moment so this run sees all of them.
   if (!sweep) await new Promise((r) => setTimeout(r, 6000));
-  if (!RECORDER) RECORDER = await recorderFromConfig();
+  // Read the address fresh on every run: a warm instance kept the 1 Jan address after the laptop sent
+  // a new one on 2 Jan, so the new tunnel was never used (2 Jan 13:40).
+  RECORDER = RECORDER_ENV || (await recorderFromConfig());
   const prevJobs = await readFile("voice_jobs.json");
   // When each missing line was first listed, so a line left waiting is caught (30 minutes, Ike 1 Jan).
   const since = new Map<string, string>(((prevJobs?.needed ?? []) as { file?: string; since?: string }[]).filter((n) => n.file).map((n) => [n.file as string, n.since ?? (prevJobs?.generated_at as string) ?? at]));
