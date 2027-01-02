@@ -211,17 +211,41 @@ function digits(k: Kind, combo: number): number[] {
 export function assignCombos(cases: ScriptCase[]): Map<string, number> {
   const used: Record<Kind, Set<number>> = { exploited: new Set(), news: new Set(), wave: new Set() };
   const out = new Map<string, number>();
+  const settled: string[] = [];
   for (const c of [...cases].sort((a, b) => a.id.localeCompare(b.id))) {
     const k = kindOf(c);
     const t = total(k);
     let combo = h32(c.id) % t;
     // Step by a large prime so the next free combination differs in every slot, not just the first.
     for (let i = 0; i < t && used[k].has(combo); i++) combo = (combo + 7919) % t;
+    // Themba's repair (2 Jan: two cases read 67 percent alike and it waited for a person). If this
+    // script reads too close to one already settled, try other free combinations and keep the one
+    // that reads least like the rest. Only a case that clashes changes, so recorded lines stay put.
+    const clash = (x: number) => {
+      const txt = scriptText(caseScript(c, x));
+      let worst = 0;
+      for (const other of settled) worst = Math.max(worst, similarity(txt, other));
+      return worst;
+    };
+    let worst = settled.length ? clash(combo) : 0;
+    if (worst >= REPAIR_AT) {
+      let cand = combo;
+      for (let i = 0; i < Math.min(t, 240) && worst >= REPAIR_AT; i++) {
+        cand = (cand + 7919) % t;
+        if (used[k].has(cand)) continue;
+        const w = clash(cand);
+        if (w < worst) { worst = w; combo = cand; }
+      }
+    }
     used[k].add(combo);
     out.set(c.id, combo);
+    settled.push(scriptText(caseScript(c, combo)));
   }
   return out;
 }
+/** Scripts are repaired below this, under the 60 percent Themba flags, so only a real clash changes a recorded script. */
+const REPAIR_AT = 0.55;
+const scriptText = (cues: Cue[]) => cues.map((x) => x.text).join(" ");
 
 /** The case's spoken story, each line in the voice of the agent who would say it. */
 export function caseScript(c: ScriptCase, combo?: number): Cue[] {

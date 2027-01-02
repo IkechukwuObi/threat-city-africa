@@ -145,7 +145,7 @@ export function buzaTally(events: Any[]) {
  * CVE, a link, a date or a specific setting, and it does not lean on vague or internal wording.
  */
 const VAGUE = /\b(asset inventory|as (needed|appropriate)|where (appropriate|applicable)|if applicable|widen the hunt|best practices?|monitor (the situation|closely)|stay vigilant|be aware|review (the )?logs?\.?$|take (appropriate|necessary) (action|steps)|our (environment|network|systems))\b/i;
-const ANCHOR = /(\d|https:\/\/|CVE-\d{4}-\d+|sshd_config|PasswordAuthentication|SMTP AUTH|multi factor|OWASP|Core Rule Set|DNS|firewall|backups?|abuse desk|Cybersecurity Hub)/i;
+const ANCHOR = /(\d|https:\/\/|CVE-\d{4}-\d+|sshd_config|PasswordAuthentication|SMTP AUTH|multi factor|OWASP|Core Rule Set|DNS|firewall|backups?|abuse desk|Cybersecurity Hub|SAPS|Hawks)/i;
 export function vagueStep(step: string): string | null {
   const s = String(step ?? "").trim();
   if (s.length < 25) return "too short to act on";

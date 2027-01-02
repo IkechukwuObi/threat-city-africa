@@ -100,7 +100,8 @@ export function checkText(files: Files): Finding[] {
   for (const t of [...events.map((e) => e.title), ...news.map((n) => n.title)])
     if (typeof t === "string" && HTMLISH.test(t)) out.push({ check: "text", ok: false, finding: `A title shows raw HTML: "${t.slice(0, 80)}"` });
   for (const e of events)
-    if (e.kind === "breach" && !isSecurity(e.title, e.detail ?? ""))
+    // The Fraud and corruption lane is not about security by design (2 Jan: a KZN bribery story was flagged).
+    if (e.kind === "breach" && e.lane !== "fraud" && !isSecurity(e.title, e.detail ?? ""))
       out.push({ check: "tagging", ok: false, finding: `"${e.title.slice(0, 70)}" is filed as a data breach but is not about security` });
   if (!out.length) out.push({ check: "text", ok: true, finding: "Titles are clean and every breach story is about security" });
   return out;

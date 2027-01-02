@@ -11,7 +11,7 @@ import SocPanel from './SocPanel';
 import OpsPanel from './OpsPanel';
 import { CHAPTERS, type Chapter } from '@/lib/chapters';
 import { ago, compact, flag, pct } from '@/lib/format';
-import { KIND_LABEL, SEVERITY_COLOR, SEVERITY_LABEL, categoryColor, categoryLabel, place, precisionNote, safeSourceUrl } from '@/lib/events';
+import { KIND_LABEL, kindLabel, SEVERITY_COLOR, SEVERITY_LABEL, categoryColor, categoryLabel, place, precisionNote, safeSourceUrl } from '@/lib/events';
 import type { Desk, Events, History, Kev, Latest, Ops, Soc, SocCase, ThreatEvent } from '@/lib/types';
 import { CaseOwner, CaseStepper } from './CaseProgress';
 
@@ -283,7 +283,7 @@ function EventCard({
     <aside className="event-card" style={{ ['--sev' as string]: SEVERITY_COLOR[e.severity] }} aria-label={e.title}>
       <div className="event-top">
         <SeverityTag e={e} />
-        <span className="muted">{rank ? `Priority ${rank}, ` : ''}{rank ? KIND_LABEL[e.kind].toLowerCase() : KIND_LABEL[e.kind]}</span>
+        <span className="muted">{rank ? `Priority ${rank}, ` : ''}{rank ? kindLabel(e).toLowerCase() : kindLabel(e)}</span>
         <button className="x" onClick={onClose} aria-label="Close event">
           ×
         </button>

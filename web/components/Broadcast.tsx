@@ -11,6 +11,7 @@ import {
 } from "react";
 import {
   KIND_LABEL,
+  kindLabel,
   SEVERITY_COLOR,
   SEVERITY_LABEL,
   place,
@@ -349,7 +350,7 @@ function Rundown({
                 <small>
                   {seg.kind === "news"
                     ? newsLine(seg)
-                    : `${event ? KIND_LABEL[event.kind] : "Finding"}, ${seg.place}`}
+                    : `${event ? kindLabel(event) : "Finding"}, ${seg.place}`}
                 </small>
               </span>
               <span
@@ -742,7 +743,7 @@ export default function Broadcast({
               {event?.new && <em className="lt-new">New</em>}
               {news
                 ? newsLine(seg)
-                : `${event ? KIND_LABEL[event.kind] : "Finding"}, ${seg.place}`}
+                : `${event ? kindLabel(event) : "Finding"}, ${seg.place}`}
             </span>
             {kase && (
               <span className="lt-case">

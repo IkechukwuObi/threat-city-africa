@@ -31,6 +31,7 @@ cp web/lib/archive.ts supabase/functions/helpdesk/archive.ts
 mkdir -p supabase/functions/helpdesk
 cp web/lib/agents.ts supabase/functions/helpdesk/agents.ts
 cp web/lib/opsdata.ts supabase/functions/helpdesk/opsdata.ts
+cp web/lib/groqHealth.ts supabase/functions/helpdesk/groqHealth.ts
 for fn in attack-refresh desk-refresh voice-render agent-supervisor; do
   cp web/lib/tracing.ts "supabase/functions/$fn/tracing.ts"
 done

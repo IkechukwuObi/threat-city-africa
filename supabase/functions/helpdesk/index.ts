@@ -24,6 +24,7 @@
 
 import { PLAN, RENAMED, LATE_MIN } from "./agents.ts";
 import { WRITER, RETIRED, FRESH_LIMIT_MIN, freshLimit } from "./opsdata.ts";
+import { groqWatch, type GroqState } from "./groqHealth.ts";
 import { bugHunt } from "./bughunt.ts";
 import { caseVoiceCoverage, checkVoices } from "./voices.ts";
 import { checkScripts } from "./narrate.ts";
@@ -68,6 +69,26 @@ async function lastBeats(): Promise<Record<string, string | null>> {
 }
 /** The on-call alert: a Telegram message when the bot settings are in the secrets (free), and an SMS
  * through Twilio when its settings are. Numbers and tokens live in secrets, never in the code or the log. */
+/**
+ * The live site as Themba's own 15 minute run saw it (2 Jan: the morning report's network could not
+ * open the site, so pages and phone layout went unchecked). The help desk runs on Supabase, which can
+ * reach the site, so the morning report reads this block instead of opening the site itself.
+ */
+function liveSite(log: { check_name: string; finding: string; result: string }[], screens: { taken_at: string; shots: { view: string; ok: boolean; note: string; bytes: number }[] } | null, at: string) {
+  const pages = log.filter((l) => l.check_name === "pages").map((l) => ({ ok: l.result === "ok", finding: l.finding }));
+  const deploy = log.find((l) => l.check_name === "deploy");
+  const shots = (screens?.shots ?? []).map((s) => ({ view: s.view, ok: s.ok, note: s.note, kb: Math.round(s.bytes / 1024) }));
+  const ok = pages.length > 0 && pages.every((p) => p.ok) && shots.every((s) => s.ok) && deploy?.result !== "escalated";
+  return {
+    checked_at: at,
+    checked_from: "Supabase, where the help desk runs every 15 minutes",
+    ok,
+    pages,
+    screenshots: { taken_at: screens?.taken_at ?? null, shots, note: "Desktop 1280 by 800 and phone 390 by 844, rendered every two hours; the pictures are on the admin page" },
+    deploy: deploy ? { ok: deploy.result !== "escalated", finding: deploy.finding } : null,
+  };
+}
+
 async function sendSms(text: string): Promise<string> {
   const out: string[] = [];
   const tg = Deno.env.get("TELEGRAM_BOT_TOKEN"), chat = Deno.env.get("TELEGRAM_CHAT_ID");
@@ -308,6 +329,32 @@ Deno.serve(async (req) => {
     log.push({ check_name: "ai-notes", finding: "Could not read when the A I notes last ran", action: "None", after_state: String(e).slice(0, 160), result: "escalated", escalated: true });
   }
 
+  // 5c. The Groq writers, every run (Ike, 2 Jan: "if he's supposed to check the platform every 15
+  // minutes, the Groq agents should have been picked up 5 hours ago"). Each writer's own record of its
+  // last run says up or down; a change either way is flagged in this run and texted once.
+  let groq: GroqState | null = null;
+  try {
+    const rows: { name: string; body: Record<string, unknown> }[] = await rest(`site_files?select=name,body&name=in.(case_notes.json,city_talk.json,helpdesk.json)`);
+    const get = (n: string) => rows.find((r) => r.name === n)?.body as Record<string, unknown> | undefined;
+    const w = groqWatch(get("case_notes.json"), get("city_talk.json"), get("helpdesk.json")?.groq as GroqState | undefined, new Date(now()));
+    groq = w.state;
+    for (const f of w.findings) {
+      const down = f.state.state === "down";
+      let action = down ? "Escalated: the model is refusing or failing; the desk keeps the last checked wording until it answers" : "None";
+      if (f.changed === "down" || (f.changed === "up" && f.minutesDown >= 30)) {
+        const text = f.changed === "down"
+          ? `Threat City: ${f.agent} on Groq went down at ${f.state.since.slice(11, 16)} UTC (${f.state.reason.slice(0, 80)}). Themba will text again when it recovers.`
+          : `Threat City: ${f.agent} on Groq recovered after ${f.minutesDown} minutes.`;
+        const status = await sendSms(text).catch((e) => `failed: ${String(e).slice(0, 80)}`);
+        log.push({ check_name: "sms", finding: `Groq ${f.changed === "down" ? "outage" : "recovery"}: ${f.agent}`, action: "Sent an alert to the on-call phone", after_state: status, result: status === "sent" ? "fixed" : "not fixed" });
+        if (down) action += "; texted the on-call phone";
+      }
+      log.push({ check_name: "groq", finding: f.finding, action, result: down ? "escalated" : "ok", escalated: down });
+    }
+  } catch (e) {
+    log.push({ check_name: "groq", finding: "Could not read the Groq writers' last runs", action: "None", after_state: String(e).slice(0, 160), result: "escalated", escalated: true });
+  }
+
   // 6. The bug hunt. Reads every live file once and checks what a visitor would actually see.
   try {
     const rows: { name: string; body: unknown; updated_at: string }[] = await rest("site_files?select=name,body,updated_at");
@@ -341,7 +388,7 @@ Deno.serve(async (req) => {
   }
 
   // 7. The pages themselves, and errors visitors' browsers reported.
-  for (const path of ["/", "/admin"]) {
+  for (const path of ["/", "/admin", "/alerts"]) {
     try {
       const r = await fetch(`${SITE}${path}`, { redirect: "manual", headers: { "User-Agent": "threat-city-helpdesk/0.1 (portfolio research project)" } });
       const html = r.status === 200 ? await r.text() : "";
@@ -649,7 +696,7 @@ Deno.serve(async (req) => {
   const fixed = log.filter((l) => l.result === "fixed").length, esc = log.filter((l) => l.escalated).length;
   const summary = esc ? `${fixed} fixed, ${esc} need${esc === 1 ? "s" : ""} you: ${log.filter((l) => l.escalated).map((l) => l.finding).join("; ")}` : fixed ? `${fixed} fixed, nothing needs you.` : "All checks passed, nothing to fix.";
   const finished = new Date().toISOString();
-  await rest("site_files?on_conflict=name", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify([{ name: "helpdesk.json", body: { agent: "Themba", role: "Technical help desk", schedule: "every 15 minutes, at 3, 18, 33 and 48 past", last_run: runAt, summary, fixed, escalated: esc, checks: log, recent, fixes, screens, briefing: { fixed: log.filter((l) => l.result === "fixed").map((l) => `${l.finding}: ${l.action}`), found: log.filter((l) => l.escalated && l.check_name !== "predict").map((l) => l.finding), predicted, needs_yes: log.filter((l) => l.escalated && /yes|Ike/.test(l.action)).map((l) => l.finding) }, handoff: esc ? { to: "Tumelo", at: finished, items: log.filter((l) => l.escalated && l.check_name !== "predict").map((l) => `${l.check_name}: ${l.finding}`.slice(0, 200)), status: "Tumelo owns each one as a health case on the desk until it clears." } : null, registry_size: registry.length, repeats, voice_issues: voiceIssues, rules: "Repeat problems (seen 3 or more times) are fixed in code on Themba's morning run: tested, pushed, checked live, rolled back automatically if any check fails, and reported after; never secrets, access rules, paid services, design decisions or anything Ike decided. Each 15 minute run fixes only runtime issues: re-runs a late job or a stale pull, puts a job back on its schedule, retries failing feeds. Texts the on-call phone when a pull stays stale. Hunts for real defects every run (empty files, totals that do not add up, raw HTML, mis-filed stories, a city view without headlines, agent lines that name details their record does not hold, pages down, front end errors) and flags them; the 15 minute run itself does not change code. Never changes secrets or billing, never deletes data. Escalates the rest." }, generated_at: finished, updated_at: finished }]) });
+  await rest("site_files?on_conflict=name", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify([{ name: "helpdesk.json", body: { agent: "Themba", role: "Technical help desk", schedule: "every 15 minutes, at 3, 18, 33 and 48 past", last_run: runAt, summary, fixed, escalated: esc, checks: log, recent, fixes, screens, briefing: { fixed: log.filter((l) => l.result === "fixed").map((l) => `${l.finding}: ${l.action}`), found: log.filter((l) => l.escalated && l.check_name !== "predict").map((l) => l.finding), predicted, needs_yes: log.filter((l) => l.escalated && /yes|Ike/.test(l.action)).map((l) => l.finding) }, handoff: esc ? { to: "Tumelo", at: finished, items: log.filter((l) => l.escalated && l.check_name !== "predict").map((l) => `${l.check_name}: ${l.finding}`.slice(0, 200)), status: "Tumelo owns each one as a health case on the desk until it clears." } : null, registry_size: registry.length, repeats, voice_issues: voiceIssues, groq, live_site: liveSite(log, screens, finished), rules: "Repeat problems (seen 3 or more times) are fixed in code on Themba's morning run: tested, pushed, checked live, rolled back automatically if any check fails, and reported after; never secrets, access rules, paid services, design decisions or anything Ike decided. Each 15 minute run fixes only runtime issues: re-runs a late job or a stale pull, puts a job back on its schedule, retries failing feeds. Texts the on-call phone when a pull stays stale. Hunts for real defects every run (empty files, totals that do not add up, raw HTML, mis-filed stories, a city view without headlines, agent lines that name details their record does not hold, pages down, front end errors) and flags them; the 15 minute run itself does not change code. Never changes secrets or billing, never deletes data. Escalates the rest." }, generated_at: finished, updated_at: finished }]) });
   // A clip backlog waits on the next recording batch; it is not Themba failing, so it does not turn his
   // run into an error (that put the agents stage of the health strip in amber on 22 Dec).
   const runErrors = log.filter((l) => l.escalated && l.check_name !== "voices").length;

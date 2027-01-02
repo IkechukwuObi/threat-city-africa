@@ -263,7 +263,7 @@ async function sanren(now: Date): Promise<Item[]> {
 
 // ---------- breaches.py ----------
 const BREACH = /\b(hackers? (?:steal|stole|force|hit|breach|target)\w*|steal(?:s|ing)?|stole|data breach|breach(?:ed|es)?|data leak|leak(?:ed|s)?|ransomware|cyber ?-?attack(?:s|ed)?|hacked|compromised|exposed (?:data|records|customer)|stolen data|extortion|cyber incident|security incident|breached accounts|systems? (?:down|offline))\b/i;
-const NOT_INCIDENT = /\b(how to|tips|what is|explained|webinar|podcast|breach of contract|opinion|guide to|lessons from|sponsored|partner content|is your|denies|denied|warn(?:s|ed)? (?:of|about|against)|meet the|weakness(?:es)?|red light|breaches (?:top|accelerate|surge|rise)|as breaches|roundup|underscores|limits of|hacked to death|hack(?:ed|ing)? (?:him|her|them) to death|(?:bigger|biggest|greatest|growing|top|main|major) (?:risk|threat)s?|more scared of|scared of hackers|fears? hackers|risk than|every \d+ (?:seconds|minutes|hours)|unread|predictions?|linked to \d+\s?%)\b|\?/i;
+const NOT_INCIDENT = /\b(how to|tips|what is|explained|webinar|podcast|breach of contract|opinion|guide to|lessons from|sponsored|partner content|is your|denies|denied|warn(?:s|ed)? (?:of|about|against)|meet the|weakness(?:es)?|red light|breaches (?:top|accelerate|surge|rise)|as breaches|roundup|underscores|limits of|hacked to death|hack(?:ed|ing)? (?:him|her|them) to death|(?:bigger|biggest|greatest|growing|top|main|major) (?:risk|threat)s?|more scared of|scared of hackers|fears? hackers|risk than|every \d+ (?:seconds|minutes|hours)|unread|predictions?|linked to \d+\s?%|not (?:a response to|caused by|due to|linked to|related to) (?:an? )?cyber\w*|(?:one|two|three|four|five|six|seven|eight|nine|\d+) in (?:10|ten|every|five|\d+) (?:sa |south african )?(?:organisations|organizations|companies|businesses|firms|people)|\d+(?:\.\d+)? (?:million|billion) (?:cyber ?-?attacks|attacks|threats|attempts)|surveys?|study (?:finds|shows))\b|\?/i;
 const OFFICIAL = new Set(["JSE SENS", "Information Regulator", "SABRIC", "SANReN CSIRT", "SA Government"]);
 const STOP = new Set(`id one your major top worst biggest largest cyberattacks a an the and or of in on at to for from with by after as into over amid via new news south africa african sa global world report reports reported says said confirms confirmed hit hits hackers hacker breach breaches data leak leaks ransomware attack attacks cyber cyberattack incident security millions million thousands customers users accounts records exposed stolen alleged probe police government department minister city hospital bank banks company group firm us uk eu china russia north korea iran chinese russian microsoft windows google apple linux android ios chrome monday tuesday wednesday thursday friday saturday sunday january february march april may june july august september october november december top big major largest biggest`.split(/\s+/));
 const LEAK = /\b(data breach|breach(?:ed|es)?|data leak|leak(?:ed|s)?|ransomware|stolen data|exposed (?:data|records|customer)|extortion|breached accounts|customer data|personal (?:data|information))\b/i;
@@ -500,8 +500,15 @@ const PLAYBOOK = { name: "Advisory: reported breach", steps: [
   "Under POPIA section 22, a confirmed compromise of personal data must be reported to the Information Regulator and to the people affected.",
 ] };
 // Advice for organisations, built from the breach finding itself: who is named, where it was reported.
-function breachAdvisory(e: any) {
+// Fraud and corruption stories get their own advice (2 Jan: a KZN bribery case carried the breach
+// advice to reset passwords, which means nothing for a bribe).
+const FRAUD_PLAYBOOK = { name: "Advisory: fraud and corruption report", steps: [
+  "Report any approach for a bribe, a kickback or a fake invoice to SAPS or the Hawks, and keep the records; there is no system to patch or password to reset.",
+  "If the organisation named is your supplier or partner, check your recent dealings with it against the report, and take any irregular payment to the Hawks.",
+] };
+function breachAdvisory(e: any, lane?: string) {
   const org = e?.organisation ?? null;
+  if ((e?.lane ?? lane) === "fraud") return { name: `${FRAUD_PLAYBOOK.name}${org ? ` about ${org}` : ""}`, steps: FRAUD_PLAYBOOK.steps };
   const steps: string[] = [];
   if (org && e?.source_url?.startsWith("https://")) steps.push(`If ${org} holds your data or is your supplier, ask ${org} what of yours was exposed. ${e.source_name ?? "The report"} has the details.`);
   if ((e?.outlets ?? []).includes("Have I Been Pwned")) steps.push("Check your organisation's email domain against the breach at https://haveibeenpwned.com/DomainSearch.");
@@ -534,12 +541,12 @@ function finishCase(c: Case, e: any) {
   const [na, ns] = NEXT[c.state] ?? [null, ""];
   c.owner = OWNER[c.state] ?? "Zanele"; c.next_agent = na; c.next_step = ns;
   c.stage = Math.max(0, STAGES.indexOf(c.state)); c.queue_state = QUEUE[c.state] ?? c.state;
-  c.tier = c.state === "Closed" ? null : TIER[c.state] ?? null; c.playbook = breachAdvisory(e);
+  c.tier = c.state === "Closed" ? null : TIER[c.state] ?? null; c.playbook = breachAdvisory(e, c.lane);
   c.history = c.history.slice(-8); c.thread = (c.thread ?? []).slice(-12);
   const agents = c.history.map((h: any) => h.agent);
   c.handoffs = agents.filter((a: string, i: number) => i && a !== agents[i - 1]).length;
   if (e?.corroboration) c.corroboration = e.corroboration;
-  if (e) c.verdict = { call: e.corroboration?.primary ? (e.corroboration.confirmed_by.length ? "Disclosed by the organisation, confirmed by the news" : "Disclosed by the organisation, no news confirmation yet") : e.single_source ? "Reported breach, one source so far" : "Reported breach, confirmed by more than one source", confidence: e.single_source ? 0.6 : 0.8, factors: [`Reported by ${e.metric} outlet${e.metric === 1 ? "" : "s"}: ${e.outlets.join(", ")}`], evidence: e.reports.map((r: any) => ({ label: r.outlet, url: r.url })), findings: [], steps: c.history, action: e.analysis.action };
+  if (e) c.verdict = { call: (e.lane ?? c.lane) === "fraud" ? (e.single_source ? "Fraud and corruption report, one source so far" : "Fraud and corruption report, confirmed by more than one source") : e.corroboration?.primary ? (e.corroboration.confirmed_by.length ? "Disclosed by the organisation, confirmed by the news" : "Disclosed by the organisation, no news confirmation yet") : e.single_source ? "Reported breach, one source so far" : "Reported breach, confirmed by more than one source", confidence: e.single_source ? 0.6 : 0.8, factors: [`Reported by ${e.metric} outlet${e.metric === 1 ? "" : "s"}: ${e.outlets.join(", ")}`], evidence: e.reports.map((r: any) => ({ label: r.outlet, url: r.url })), findings: [], steps: c.history, action: e.analysis.action };
 }
 
 /** A headline reduced to its words, so the same story from two outlets matches. */
@@ -596,7 +603,10 @@ function breachCases(prev: Case[], seqIn: Record<string, number>, found: any[], 
     step(c, "Closed", "Zanele", "Closed: no South African link. Threat City covers South Africa, so this one leaves the public desk.", at);
     c.updated_at = at; tally.closed++;
   }
-  const findCase = (e: any) => byEvent.get(e.id) ?? (orgKey(e.organisation).length > 2 ? byOrg.get(orgKey(e.organisation)) : undefined) ?? byHead.get(storyHead(e.title));
+  // A fraud story and a cyber story about the same organisation are two stories (2 Jan: an Absa outage
+  // case flipped in and out of the fraud lane 12 times because an Absa fraud story matched it by name).
+  const sameLane = (c: Case | undefined, e: any) => (c && !!c.lane === !!e.lane ? c : undefined);
+  const findCase = (e: any) => byEvent.get(e.id) ?? (orgKey(e.organisation).length > 2 ? sameLane(byOrg.get(orgKey(e.organisation)), e) : undefined) ?? byHead.get(storyHead(e.title));
   const live = new Map(found.map((e) => [e.id, e]));
   for (const e of found) {
     let c = findCase(e);
@@ -623,6 +633,8 @@ function breachCases(prev: Case[], seqIn: Record<string, number>, found: any[], 
       c.missed = 0;
       if (e.lane && c.lane !== "fraud") {
         c.lane = "fraud";
+        // Said once per case, never again on a later refresh.
+        if (!(c.thread ?? []).some((t: any) => /^Moved to the Fraud and corruption lane/.test(t.text ?? "")))
         step(c, c.state, "Zanele", "Moved to the Fraud and corruption lane: this is a bribery, extortion or corruption story, not a cyber attack, so it stays out of the cyber counts and is tracked there instead of closed.", at);
       } else if (!e.lane && c.lane) delete c.lane;
       // Matched by organisation or headline under a new finding id: follow the new id, so the case

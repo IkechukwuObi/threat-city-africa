@@ -97,6 +97,7 @@ function byDue(a: SocCase, b: SocCase) {
 
 /** Where a finding's listed addresses sit, never finer than the data allows. */
 function placeOf(e: ThreatEvent): string {
+  if (e.kind === "breach" && e.lane === "fraud") return e.iso2 === "ZA" ? "Fraud and corruption, South Africa" : "Fraud and corruption";
   if (e.kind === "breach") return e.iso2 === "ZA" ? "Reported breach, South Africa" : "Reported breach";
   if (e.kind === "exploited") return "Exploited flaw, worldwide";
   if (e.global) return "Worldwide";

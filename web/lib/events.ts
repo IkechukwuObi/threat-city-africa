@@ -14,6 +14,11 @@ export const KIND_LABEL: Record<ThreatEvent["kind"], string> = {
   breach: "Reported breach",
 };
 
+/** The label for one event: a Fraud and corruption story is never called a breach (2 Jan). */
+export function kindLabel(e: Pick<ThreatEvent, "kind" | "lane">): string {
+  return e.kind === "breach" && e.lane === "fraud" ? "Fraud and corruption report" : KIND_LABEL[e.kind];
+}
+
 /** The headline events in order, skipping any id that is missing from the list. */
 export function headlineEvents(ev: Events | null): ThreatEvent[] {
   if (!ev) return [];

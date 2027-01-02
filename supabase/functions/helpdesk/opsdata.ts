@@ -16,14 +16,18 @@ export const WRITER: Record<string, string> = {
   "advisories.json": "attack-refresh", "kev.json": "attack-refresh", "sources.json": "attack-refresh",
   "news.json": "desk-refresh", "incidents.json": "desk-refresh", "scoreboard.json": "desk-refresh", "closed_cases.json": "desk-refresh",
   "agents.json": "agent-supervisor", "ops.json": "agent-supervisor", "quality.json": "agent-supervisor", "skeptic.json": "agent-supervisor", "desk.json": "agent-supervisor", "case_notes.json": "agent-supervisor",
+  "city_talk.json": "city-talk", "themba_talk.json": "city-talk",
   "voice.json": "voice-render", "voice_jobs.json": "voice-render", "helpdesk.json": "helpdesk", "screens.json": "helpdesk",
 };
 /** Files only the old laptop pipeline wrote. The site no longer reads them, so they are listed, not flagged. */
-export const RETIRED = new Set(["writeups.json", "feedback.json", "changes.json", "audio_manifest.json", "desk_ai.json"]);
+// city_talk_sample.json is the first hand-made sample of City talk; nothing writes it and the site does not read it.
+export const RETIRED = new Set(["writeups.json", "feedback.json", "changes.json", "audio_manifest.json", "desk_ai.json", "city_talk_sample.json"]);
 /** Files written less often than every 15 minutes, with their own limit in minutes. */
 /** Files written once a day (the agents' standup) are fresh for a day, not an hour. */
 export const LIMIT: Record<string, number> = {
   "helpdesk.json": 40, "screens.json": 140,
+  // Themba's own lines are rewritten only when the desk's facts change, at most once an hour.
+  "themba_talk.json": 360,
   "standup.json": 1500, "standup_history.json": 1500, "improvements.json": 1500,
 };
 /** How many minutes old a file may be before it counts as stale. */
