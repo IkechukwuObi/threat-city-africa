@@ -368,3 +368,104 @@ export function sizaHandoff(sources: Any, helpdesk: Any, now: Date) {
   }
   return { ...sources, seq, cases: cs };
 }
+
+// ---------- Provenance: confidence, observation times and corrections on every case ----------
+// Asked for on 2 Jan after a comment on the AI Lounge post: publish a confidence label, when each
+// finding was first seen and last confirmed, and a history of every correction, so anyone reading
+// or pulling the data can tell a fresh, confirmed signal from a stale or unconfirmed one.
+
+export type Confidence = { label: "Confirmed" | "Likely" | "Unverified"; reason: string };
+export type Correction = { at: string; what: "severity" | "lane" | "headline" | "organisation" | "closed"; from?: string | null; to?: string | null; text: string; times?: number };
+
+const dayOfSast = (iso: string) => new Date(+new Date(iso) + 2 * 3600e3).toISOString().slice(0, 10);
+const dateSast = (iso: string) => new Date(iso).toLocaleDateString("en-ZA", { timeZone: "Africa/Johannesburg", day: "numeric", month: "short", year: "numeric" });
+const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
+
+/** The confidence label, from the sources actually behind the case; never from the score alone. */
+export function confidenceOf(c: Any): Confidence {
+  const id = String(c.event_id ?? "");
+  const prim = c.corroboration?.primary;
+  if (prim?.source) return { label: "Confirmed", reason: `${prim.source} published it${prim.at ? ` on ${dateSast(prim.at)}` : ""}: the organisation's own notice or an official South African source${(c.corroboration.confirmed_by ?? []).length ? `, and ${plural(c.corroboration.confirmed_by.length, "outlet")} confirm it` : ""}.` };
+  if (id.startsWith("kev-") || /under active exploitation/i.test(String(c.title ?? ""))) return { label: "Confirmed", reason: "CISA's Known Exploited Vulnerabilities catalogue lists it as exploited in the wild." };
+  if (id.startsWith("breach-")) {
+    const outlets = Math.max(Number(c.metric ?? 0), 1 + (c.corroboration?.confirmed_by ?? []).length);
+    const kind = c.lane === "fraud" ? "news report" : "reported breach";
+    return outlets >= 2
+      ? { label: "Likely", reason: `${outlets} separate outlets report it. No notice from the organisation or an official source yet, so it is a ${kind}, not a confirmed one.` }
+      : { label: "Unverified", reason: `One outlet so far${(c.verdict?.factors?.[0] ?? "").match(/: (.+)$/)?.[1] ? ` (${(c.verdict.factors[0].match(/: (.+)$/) as RegExpMatchArray)[1]})` : ""}. It waits for a second source or an official notice.` };
+  }
+  // Feed cases are counted directly from public blocklists and sensors: observed data, not a claim.
+  const call = String(c.verdict?.call ?? "");
+  if (/confirmed/i.test(call)) return { label: "Confirmed", reason: "Counted directly on public threat feeds, and a second list or check agrees. This is observed data, not a news claim." };
+  return { label: "Likely", reason: "Counted directly on one public threat feed. No second list has confirmed it yet." };
+}
+
+/** What a correction says, in plain words. */
+function correctionText(what: Correction["what"], from: string | null, to: string | null, c: Any, prevMetric?: number): string {
+  if (what === "severity") {
+    const m = Number(c.metric ?? 0);
+    const why = prevMetric != null && m !== prevMetric && String(c.event_id ?? "").startsWith("breach-") ? `, because ${plural(m, "outlet")} now report it, not ${prevMetric}` : ", as the latest data moved its score";
+    return `Severity changed from ${from} to ${to}${why}.`;
+  }
+  if (what === "lane") return to === "fraud" ? "Moved to the Fraud and corruption lane: a bribery, fraud or corruption story, not a cyber attack." : "Moved back to the cyber queue: the latest report names a cyber attack.";
+  if (what === "headline") return `Headline updated to the newest report. It read: "${from}".`;
+  if (what === "organisation") return from ? `Named organisation changed from ${from} to ${to ?? "no name"}.` : `Organisation named as ${to}, once a report named it.`;
+  return `Closed as a correction: ${String(to ?? "").replace(/\.$/, "")}.`;
+}
+
+/** Earlier changes already in a case's record, for cases opened before corrections were kept. */
+function backfill(c: Any): Correction[] {
+  const out: Correction[] = [];
+  for (const h of [...(c.history ?? []), ...(c.thread ?? []).map((t: Any) => ({ at: t.at, note: t.text }))]) {
+    const note = String(h.note ?? "");
+    const sev = note.match(/^Severity changed from (\w+) to (\w+)/) ?? note.match(/^I (?:lowered|raised) it from (\w+) to (\w+)/);
+    if (sev && h.at) out.push({ at: h.at, what: "severity", from: sev[1], to: sev[2], text: `Severity changed from ${sev[1]} to ${sev[2]}.` });
+    else if (/^Moved to the Fraud and corruption lane/.test(note) && h.at && !out.some((x) => x.what === "lane")) out.push({ at: h.at, what: "lane", from: null, to: "fraud", text: correctionText("lane", null, "fraud", c) });
+    else if (/^Closed: the headline is commentary|^Merged into /.test(note) && h.at) out.push({ at: h.at, what: "closed", from: null, to: note, text: `Closed as a correction: ${note.replace(/^Closed: /, "").replace(/\.$/, "")}.` });
+  }
+  return out.sort((a, b) => a.at.localeCompare(b.at));
+}
+
+const CORRECTING_CLOSE = /^(Not an incident|Merged into|No South African link|Outside South Africa)/i;
+
+/**
+ * Stamps every case with its confidence, its observation times and its correction history. Run by
+ * each refresh on the cases it owns just before it writes soc.json. "owns" marks the cases this
+ * refresh matched against its sources this run, so only those get a new last confirmed time.
+ */
+export function stampProvenance(cases: Any[], at: string, owns: (c: Any) => boolean): void {
+  for (const c of cases) {
+    const mine = owns(c);
+    const prev = c.prov ?? null;
+    let corr: Correction[] = Array.isArray(c.corrections) ? c.corrections : backfill(c);
+    const add = (what: Correction["what"], from: string | null, to: string | null) => {
+      const last = corr[corr.length - 1];
+      // Back and forth on one day is one entry with a count, so a swinging score does not bury the log.
+      if (last && last.what === what && (what === "severity" || what === "headline") && dayOfSast(last.at) === dayOfSast(at)) {
+        last.to = to; last.at = at; last.times = (last.times ?? 1) + 1;
+        last.text = what === "severity"
+          ? (last.from === to ? `Severity moved between ${last.from} and ${from} ${last.times} times today as outlets picked the story up and dropped it; it is ${to} again.` : `Severity changed from ${last.from} to ${to}, ${last.times} changes today as outlets picked the story up and dropped it.`)
+          : correctionText("headline", last.from ?? null, to, c);
+        return;
+      }
+      corr.push({ at, what, from, to, text: correctionText(what, from, to, c, prev?.metric) });
+    };
+    if (prev && mine) {
+      if (prev.severity && c.severity && prev.severity !== c.severity) add("severity", prev.severity, c.severity);
+      if ((prev.lane ?? null) !== (c.lane ?? null)) add("lane", prev.lane ?? "cyber", c.lane ?? "cyber");
+      if (prev.title && c.title && prev.title !== c.title) add("headline", prev.title, c.title);
+      if ((prev.organisation ?? null) !== (c.organisation ?? null) && (c.organisation || prev.organisation)) add("organisation", prev.organisation ?? null, c.organisation ?? null);
+      if (prev.state !== "Closed" && c.state === "Closed" && CORRECTING_CLOSE.test(String(c.close_reason ?? ""))) add("closed", prev.state, String(c.close_reason));
+    }
+    c.corrections = corr.slice(-20);
+    const first = c.observed?.first_seen ?? c.first_opened ?? c.opened_at ?? at;
+    const stillCarried = mine && c.state !== "Closed" && Number(c.missed ?? 0) === 0;
+    c.observed = {
+      first_seen: first,
+      last_confirmed: stillCarried ? at : c.observed?.last_confirmed ?? c.updated_at ?? first,
+      note: "Times are UTC in the data and shown in SAST on the site. Last confirmed is the last refresh that found the story still on its sources.",
+    };
+    c.confidence = confidenceOf(c);
+    if (mine) c.prov = { severity: c.severity ?? null, lane: c.lane ?? null, title: c.title ?? null, organisation: c.organisation ?? null, state: c.state ?? null, metric: Number(c.metric ?? 0) };
+  }
+}

@@ -30,7 +30,7 @@ import { lowRisk, RULE } from "./autonomy.ts";
 import { sendTrace } from "./tracing.ts";
 import { archiveClosed, cleanCases } from "./archive.ts";
 import { newsIntel, type NewsItem } from "./intel.ts";
-import { capNoise, finishDesk, healthCases } from "./consistency.ts";
+import { capNoise, finishDesk, healthCases, stampProvenance } from "./consistency.ts";
 import { beatsFor, type Beat } from "./agents.ts";
 import { caseScope, eventScope, SCOPE_REASON, type SaNews } from "./scope.ts";
 
@@ -973,6 +973,8 @@ async function main(req: Request): Promise<Response> {
   };
   // Every agent line (SOC Lead, handover, case briefs, Mandla's tally) is written from the cases and
   // findings, then read back against them. A line that still disagrees is held back.
+  // Confidence, first seen and last confirmed, and the correction history, on every case (2 Jan).
+  stampProvenance(cases, at, (c: any) => !String(c.event_id ?? "").startsWith("breach-"));
   const consistency = finishDesk(socOut, eventsOut, latest, { "Attack data": at, "Cases and news": s0.desk_refreshed_at ?? null }, now);
 
   // Tumelo: the attack sources' health.

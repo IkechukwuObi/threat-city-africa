@@ -363,6 +363,34 @@ function CaseFile({ kase, today }: { kase: SocCase; today: string }) {
           </div>
         );
       })()}
+      {(() => {
+        // Confidence, observation times and corrections (2 Jan, from a reader on the AI Lounge post):
+        // so a visitor can tell a fresh, confirmed finding from a stale or unconfirmed one.
+        const k = kase as SocCase;
+        const when = (iso: string) => new Date(iso).toLocaleString("en-ZA", { timeZone: "Africa/Johannesburg", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false });
+        const fixes = k.corrections ?? [];
+        if (!k.confidence && !k.observed && !fixes.length) return null;
+        return (
+          <div className="cf-prov">
+            {k.confidence && (
+              <p>
+                <span className={`conf-chip conf-${k.confidence.label.toLowerCase()}`}>{k.confidence.label}</span> {k.confidence.reason}
+              </p>
+            )}
+            {k.observed && (
+              <p className="num">
+                First seen <b>{when(k.observed.first_seen)} SAST</b>. Last confirmed <b>{when(k.observed.last_confirmed)} SAST</b>.
+              </p>
+            )}
+            {fixes.length > 0 && (
+              <details className="cf-corrections">
+                <summary>Corrections ({fixes.length})</summary>
+                <ol>{[...fixes].reverse().map((x, i) => <li key={i}><span className="num">{when(x.at)}</span> {x.text}</li>)}</ol>
+              </details>
+            )}
+          </div>
+        );
+      })()}
       <ol className="cf-stages" aria-label="Case stage" key={kase.id}>
         {STAGES.map((n, i) => (
           <li
@@ -1458,6 +1486,7 @@ export default function SocDesk({
                       {c.tier ? `, ${c.tier}` : ""}
                       <span className="stage-chip">{c.state}</span>
                       {(() => { const f = freshness(c); return f.tag ? <span className={`fresh-chip fresh-${f.tag}`}>{f.tag === "new" ? "New" : "Resurfaced"}</span> : null; })()}
+                      {c.confidence && <span className={`conf-chip conf-${c.confidence.label.toLowerCase()}`}>{c.confidence.label}</span>}
                     </small>
                     <small className="num">
                       {dayOf(c.opened_at) === today

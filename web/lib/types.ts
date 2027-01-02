@@ -276,6 +276,12 @@ export interface SocCase {
   playbook?: { name: string; steps: string[] };
   /** The case as its analysts worked it, oldest first. */
   thread?: ThreadEntry[];
+  /** How sure the desk is, from the real sources behind the case (2 Jan). */
+  confidence?: { label: "Confirmed" | "Likely" | "Unverified"; reason: string };
+  /** When the story was first seen and last found still on its sources (UTC; shown in SAST). */
+  observed?: { first_seen: string; last_confirmed: string; note?: string };
+  /** Every change to the case after it opened, in plain words. */
+  corrections?: { at: string; what: string; from?: string | null; to?: string | null; text: string; times?: number }[];
 }
 
 export interface ThreadEntry {

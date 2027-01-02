@@ -12,7 +12,7 @@
 const UA = "threat-city-pipeline/0.1 (portfolio research project)";
 import { sendTrace } from "./tracing.ts";
 import { archiveClosed, cleanCases } from "./archive.ts";
-import { capNoise, finishDesk, healthCases, sizaHandoff } from "./consistency.ts";
+import { capNoise, finishDesk, healthCases, sizaHandoff, stampProvenance } from "./consistency.ts";
 import { beatsFor, type Beat } from "./agents.ts";
 import { trackIncidents, type Incident } from "./incidents.ts";
 import { LABELS, LABELLED_BY } from "./labels.ts";
@@ -893,6 +893,8 @@ async function main(req: Request): Promise<Response> {
   const prevSources = sources ?? await fetch(`${SITE}/data/sources.json`, { headers: { "User-Agent": UA } }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
   // The same consistency check as the attack refresh: every agent line rebuilt from the cases, then
   // read back against them, and Tumelo opens a health case for any line that still disagrees.
+  // Confidence, first seen and last confirmed, and the correction history, on every case (2 Jan).
+  stampProvenance(cases, at, (c: any) => String(c.event_id ?? "").startsWith("breach-"));
   const consistency = finishDesk(socOut, ev, latest, { "Cases and news": at, "Attack data": latest?.generated_at ?? null }, now);
   // Themba hands Tumelo what he could not fix; Tumelo owns it as a health case until it clears.
   const src = sizaHandoff(healthCases(lindela(prevSources, status, news, now, latest?.generated_at ?? null), consistency, now), help, now);

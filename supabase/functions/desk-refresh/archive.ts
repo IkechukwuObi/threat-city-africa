@@ -21,6 +21,10 @@ export type ClosedCase = {
   /** How many times this story was closed, and when it was first opened. */
   times?: number;
   first_opened?: string;
+  /** Provenance kept with the closed case (2 Jan): its confidence, when it was seen, and its corrections. */
+  confidence?: { label: string; reason: string };
+  observed?: { first_seen: string; last_confirmed: string };
+  corrections?: { at: string; what: string; text: string }[];
 };
 export type Archive = { generated_at: string; rule: string; total: number; cases: ClosedCase[]; stories?: number; closings?: number };
 
@@ -76,6 +80,9 @@ export function toClosed(c: AnyCase): ClosedCase | null {
     minutes_open: Number.isFinite(mins) ? mins : 0,
     steps: hist.slice(-12).map((h) => ({ at: h.at, agent: h.agent, state: h.state, note: cleanText(h.note) })),
     story: storyOf(c),
+    ...(c.confidence ? { confidence: { label: String(c.confidence.label), reason: cleanText(c.confidence.reason) } } : {}),
+    ...(c.observed?.first_seen ? { observed: { first_seen: c.observed.first_seen, last_confirmed: c.observed.last_confirmed ?? c.observed.first_seen } } : {}),
+    ...(Array.isArray(c.corrections) && c.corrections.length ? { corrections: c.corrections.slice(-20).map((x: AnyCase) => ({ at: x.at, what: x.what, text: cleanText(x.text) })) } : {}),
   };
 }
 

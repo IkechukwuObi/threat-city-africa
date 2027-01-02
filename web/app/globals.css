@@ -1938,6 +1938,16 @@ body:has(.city .city-ticker) .tb-home { bottom: 58px; left: auto; right: 80px; }
 .fresh-chip.fresh-resurfaced{background:#8a5a00;color:#fff}
 .cf-fresh{margin:6px 0 8px;font-size:12.5px;line-height:1.45;overflow-wrap:anywhere}
 .cf-fresh p{margin:2px 0}
+.conf-chip{display:inline-block;margin-left:6px;padding:0 6px;border-radius:999px;font-size:10.5px;font-weight:700;line-height:1.6;vertical-align:1px;white-space:nowrap}
+.cf-prov .conf-chip{margin-left:0;margin-right:4px}
+.conf-chip.conf-confirmed{background:#1d5fa8;color:#fff}
+.conf-chip.conf-likely{background:#5b4a8a;color:#fff}
+.conf-chip.conf-unverified{background:#5a5a5a;color:#fff}
+.cf-prov{margin:6px 0 8px;font-size:12.5px;line-height:1.45;overflow-wrap:anywhere}
+.cf-prov p{margin:2px 0}
+.cf-corrections summary{cursor:pointer;font-weight:700;margin-top:2px}
+.cf-corrections ol{margin:4px 0 0;padding-left:18px}
+.cf-corrections li{margin:2px 0}
 .cf-fresh ol{margin:4px 0 0 18px;padding:0}
 .cf-fresh li{margin:2px 0}
 .cf-fresh.fresh-new b{color:#1f7a3a}
