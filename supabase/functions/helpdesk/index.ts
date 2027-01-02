@@ -26,7 +26,7 @@ import { PLAN, RENAMED, LATE_MIN } from "./agents.ts";
 import { WRITER, RETIRED, FRESH_LIMIT_MIN, freshLimit } from "./opsdata.ts";
 import { groqWatch, type GroqState } from "./groqHealth.ts";
 import { bugHunt } from "./bughunt.ts";
-import { caseVoiceCoverage, checkVoices } from "./voices.ts";
+import { caseVoiceCoverage, checkVoices, narrationPlan } from "./voices.ts";
 import { checkScripts } from "./narrate.ts";
 import { storyOf } from "./archive.ts";
 
@@ -353,6 +353,46 @@ Deno.serve(async (req) => {
     }
   } catch (e) {
     log.push({ check_name: "groq", finding: "Could not read the Groq writers' last runs", action: "None", after_state: String(e).slice(0, 160), result: "escalated", escalated: true });
+  }
+
+  // 5d. The play-through (2 Jan). Every clip of the intro's top story and of every open case is fetched
+  // in the order a visitor hears it. A line with no clip, a clip that will not load, or a clip too
+  // short for its words is where playback would stop, and it is flagged this run.
+  try {
+    const rows: { name: string; body: unknown }[] = await rest(`site_files?select=name,body&name=in.(soc.json,voice.json)`);
+    const get = (n: string) => rows.find((r) => r.name === n)?.body;
+    const vf = (get("voice.json") ?? {}) as { stored?: string[]; stored_base?: string };
+    const stored = new Set(vf.stored ?? []);
+    const runs = narrationPlan(get("soc.json"), get("voice.json"));
+    const urlOf = (f: string) => (stored.has(f) && vf.stored_base ? `${vf.stored_base}${f}` : `${SITE}/clips/${f}`);
+    const sizes = new Map<string, number>();
+    const files = [...new Set(runs.flat().map((j) => j.file).filter((f): f is string => !!f))];
+    for (let i = 0; i < files.length; i += 10)
+      await Promise.all(files.slice(i, i + 10).map(async (f) => {
+        try {
+          const r = await fetch(urlOf(f), { method: "HEAD", headers: { "User-Agent": "threat-city-helpdesk/0.1 (portfolio research project)" } });
+          sizes.set(f, r.ok ? Number(r.headers.get("content-length") ?? 0) || 1 : 0);
+        } catch { sizes.set(f, 0); }
+      }));
+    const stops: string[] = [];
+    let full = 0;
+    runs.forEach((run, ri) => {
+      const where = ri === 0 && runs.length && run[0]?.agent === "Narrator" ? "the intro" : `case ${run[0]?.part.match(/case (\S+?)\.?$/)?.[1] ?? ri}`;
+      const at = run.findIndex((j) => !j.file || !sizes.get(j.file) || (sizes.get(j.file)! > 1 && sizes.get(j.file)! < j.words * 900));
+      if (at < 0) { full++; return; }
+      const j = run[at];
+      const why = !j.file ? "has no recording" : !sizes.get(j.file) ? "will not load" : "is too short for its words";
+      stops.push(`${where} stops at line ${at + 1} of ${run.length} (${j.agent}: "${j.part.slice(0, 50)}" ${why})`);
+    });
+    log.push({
+      check_name: "voice-play",
+      finding: stops.length ? `Played through ${runs.length} narrations: ${full} play to the end, ${stops.length} stop early: ${stops.slice(0, 4).join("; ")}` : `Played through ${runs.length} narrations (the intro and every open case): all ${files.length} clips load and every one plays to the end`,
+      action: stops.length ? "Escalated: a narration that stops early needs its missing clips recorded; the recorder records them when it answers" : "None",
+      result: stops.length ? "escalated" : "ok",
+      escalated: stops.length > 0,
+    });
+  } catch (e) {
+    log.push({ check_name: "voice-play", finding: "Could not play through the narration", action: "None", after_state: String(e).slice(0, 160), result: "escalated", escalated: true });
   }
 
   // 6. The bug hunt. Reads every live file once and checks what a visitor would actually see.

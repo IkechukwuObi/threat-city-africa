@@ -244,6 +244,19 @@ Deno.serve(async (req) => {
     if ((ref && have.has(file)) || stored.has(file)) clips[j.key] = file;
     else needed.push({ ...j, file, since: since.get(file) ?? at });
   }
+  // The intro never goes quiet halfway (Ike, 2 Jan: "the intro stopped halfway"). Until today's top
+  // story has its recording, the intro keeps the last top story that has one; the new one is still
+  // listed above for the recorder and takes over the moment its clip exists.
+  let introSpoken = introLine;
+  {
+    const keysOf = (line: string) => clipJobs([{ agent: NARRATOR.agent, text: line }]).filter((j) => j.provider !== "elevenlabs").map((j) => j.key);
+    const ready = (line: string, map: Record<string, string>) => !!line && keysOf(line).every((k) => map[k] && ((ref && have.has(map[k])) || stored.has(map[k])));
+    const before = typeof prev?.intro_story === "string" ? prev.intro_story : "";
+    if (!ready(introLine, clips) && before && before !== introLine && ready(before, prev?.clips ?? {})) {
+      introSpoken = before;
+      for (const k of keysOf(before)) clips[k] = prev.clips[k];
+    }
+  }
   // The open source recorder makes the open source lines; ElevenLabs makes the four picked voices.
   const kokoroNeeded = needed.filter((n) => n.provider !== "elevenlabs");
   const elevenNeeded = needed.filter((n) => n.provider === "elevenlabs")
@@ -321,7 +334,8 @@ Deno.serve(async (req) => {
     // pronunciation) is what plays (Ike, 29 Dec: Thandi still heard as "Tondi" from a stored copy).
     stored: [...stored].filter((f) => liveSet.has(f) && !(ref === "site" && have.has(f))).sort(),
     stored_base: `${URL_}/storage/v1/object/public/${BUCKET}/`,
-    intro_story: introLine,
+    intro_story: introSpoken,
+    intro_story_next: introSpoken === introLine ? null : introLine,
     dispatch,
     recorder: RECORDER,
     eleven_live: Object.keys(ELEVEN_LIVE),

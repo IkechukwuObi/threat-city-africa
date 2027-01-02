@@ -423,7 +423,9 @@ function backfill(c: Any): Correction[] {
     else if (/^Moved to the Fraud and corruption lane/.test(note) && h.at && !out.some((x) => x.what === "lane")) out.push({ at: h.at, what: "lane", from: null, to: "fraud", text: correctionText("lane", null, "fraud", c) });
     else if (/^Closed: the headline is commentary|^Merged into /.test(note) && h.at) out.push({ at: h.at, what: "closed", from: null, to: note, text: `Closed as a correction: ${note.replace(/^Closed: /, "").replace(/\.$/, "")}.` });
   }
-  return out.sort((a, b) => a.at.localeCompare(b.at));
+  // A case's history and its timeline both carry the same step: keep each change once.
+  const seen = new Set<string>();
+  return out.filter((x) => (seen.has(`${x.what}|${x.at}`) ? false : (seen.add(`${x.what}|${x.at}`), true))).sort((a, b) => a.at.localeCompare(b.at));
 }
 
 const CORRECTING_CLOSE = /^(Not an incident|Merged into|No South African link|Outside South Africa)/i;

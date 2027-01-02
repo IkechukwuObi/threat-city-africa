@@ -121,6 +121,8 @@ const LEXICON: [RegExp, string | ((...m: string[]) => string)][] = [
   [/\s*\(?(?:as published )?(?:at )?https?:\/\/\S+?\)?(?=[.,;]?(?:\s|$))/g, ""],
   [/\s+and(?=[.,;]|$)/g, ""],
   [/\bATT&CK\b/g, "attack"],
+  // "A I" or "a i" spelled apart is still AI, said as letters (Ike, 29 Dec; the standup wrote "a i written").
+  [/\b[Aa] [Ii](?=[\s-])/g, "AI"],
   [/\bDB-IP\b/g, "D B I P"],
   [/\bDShield\b/g, "D Shield"],
   [/\bPAN-OS\b/g, "Pan O S"],
@@ -162,7 +164,7 @@ export const SA_LEXICON: { word: string; say: string; ipa: string }[] = [
   { word: "Kagiso", say: "Ka-chee-so", ipa: "kɑxˈiːsɔ" },
   { word: "Bongani", say: "Bawn-gah-nee", ipa: "bɔnɡˈɑːni" },
   { word: "Johan", say: "Jo-hahn", ipa: "dʒoʊhˈɑn" },
-  { word: "Zanele", say: "Zah-neh-leh", ipa: "zanˈɛːlɛ" },
+  { word: "Zanele", say: "Zah-neh-leh", ipa: "zanˈeːle" }, // 1 Jan: heard whole 5 of 7 times, against 2 of 7 for zɑnˈɛːlɛ
   { word: "Mandla", say: "Mahnd-lah", ipa: "mˈandla" },
   { word: "Tumelo", say: "Too-meh-loh", ipa: "tuːmˈɛːlɔ" },
   { word: "Themba", say: "Tem-bah", ipa: "tˈɛmbɑ" },
@@ -346,7 +348,8 @@ export function introStory(soc: unknown, news: unknown, now = Date.now()): strin
   if (critical) return `Right now, the biggest story is ${plain(critical.title)}.`;
   const items = ((news as { items?: NewsItem[] } | null)?.items ?? [])
     // Only a cyber story can be the top story: a murder trial that mentions fraud led the intro on 23 Dec.
-    .filter((x) => x.title && x.published && now - +new Date(x.published) < 864e5 && CYBER_TOP.test(x.title) && !CRIME.test(x.title))
+    // South African stories only (Ike, 29 Dec: SA only; on 30 Dec a Malta bank led the intro).
+    .filter((x) => x.title && x.published && x.sa && now - +new Date(x.published) < 864e5 && CYBER_TOP.test(x.title) && !CRIME.test(x.title))
     .sort((a, b) => Number(!!b.sa) - Number(!!a.sa) || Number(INCIDENT.test(b.title!)) - Number(INCIDENT.test(a.title!)) || +new Date(b.published!) - +new Date(a.published!));
   const top = items[0];
   // News search titles end in " - outlet" or " - outlet.co.za": the outlet is said already.
@@ -425,3 +428,34 @@ export function caseVoiceCoverage(soc: unknown, voiceFile: unknown): { cases: nu
   }
   return { cases: open.length, complete: open.length - missing.length, missing };
 }
+
+/**
+ * Themba's play-through (2 Jan: the intro stopped halfway and cases went quiet on Ike's phone while
+ * 51 lines waited for a recording). The narration in the order a visitor hears it: the intro's top
+ * story, then each open case from its opening line to its last. Each line carries its clip file if
+ * one is recorded, so the help desk can fetch every clip and say where playback would stop.
+ */
+export function narrationPlan(soc: unknown, voiceFile: unknown): { part: string; agent: string; key: string; file: string | null; words: number }[][] {
+  const v = (voiceFile ?? {}) as { clips?: Record<string, string>; intro_story?: string };
+  const clips = v.clips ?? {};
+  const open = (((soc ?? {}) as { cases?: Case[] }).cases ?? []).filter((c) => c.state !== "Closed");
+  const scripts = caseScripts(open as never);
+  const runs: { agent: string; text: string }[][] = [];
+  if (v.intro_story) runs.push([{ agent: "Narrator", text: v.intro_story }]);
+  for (const c of open) runs.push([{ agent: "Thandi", text: `Next, case ${c.id}.` }, ...(scripts.get(c.id) ?? []).map((t) => ({ agent: t.agent, text: t.text }))]);
+  return runs.map((lines) => clipJobs(lines).filter((j) => j.provider !== "elevenlabs").map((j) => ({ part: j.text, agent: j.agent, key: j.key, file: clips[j.key] ?? null, words: j.text.split(/\s+/).length })));
+}
+
+/** Themba's short lines while he fixes something (Ike, 30 Dec: varied, reassuring, never the same twice in a row). */
+export const THEMBA_QUIPS = [
+  "Don't worry, your data won't get lost.",
+  "Just tightening things up.",
+  "Won't be long, then it's sorted.",
+  "Keep reading, I've got this.",
+  "Almost there, hang tight.",
+  "This one's a quick fix.",
+  "Making sure the news keeps flowing.",
+  "Eish, who wired this? Sorting it now.",
+  "Fresh news coming right up.",
+  "Nothing broken that I can't fix.",
+];

@@ -429,6 +429,23 @@ export function caseVoiceCoverage(soc: unknown, voiceFile: unknown): { cases: nu
   return { cases: open.length, complete: open.length - missing.length, missing };
 }
 
+/**
+ * Themba's play-through (2 Jan: the intro stopped halfway and cases went quiet on Ike's phone while
+ * 51 lines waited for a recording). The narration in the order a visitor hears it: the intro's top
+ * story, then each open case from its opening line to its last. Each line carries its clip file if
+ * one is recorded, so the help desk can fetch every clip and say where playback would stop.
+ */
+export function narrationPlan(soc: unknown, voiceFile: unknown): { part: string; agent: string; key: string; file: string | null; words: number }[][] {
+  const v = (voiceFile ?? {}) as { clips?: Record<string, string>; intro_story?: string };
+  const clips = v.clips ?? {};
+  const open = (((soc ?? {}) as { cases?: Case[] }).cases ?? []).filter((c) => c.state !== "Closed");
+  const scripts = caseScripts(open as never);
+  const runs: { agent: string; text: string }[][] = [];
+  if (v.intro_story) runs.push([{ agent: "Narrator", text: v.intro_story }]);
+  for (const c of open) runs.push([{ agent: "Thandi", text: `Next, case ${c.id}.` }, ...(scripts.get(c.id) ?? []).map((t) => ({ agent: t.agent, text: t.text }))]);
+  return runs.map((lines) => clipJobs(lines).filter((j) => j.provider !== "elevenlabs").map((j) => ({ part: j.text, agent: j.agent, key: j.key, file: clips[j.key] ?? null, words: j.text.split(/\s+/).length })));
+}
+
 /** Themba's short lines while he fixes something (Ike, 30 Dec: varied, reassuring, never the same twice in a row). */
 export const THEMBA_QUIPS = [
   "Don't worry, your data won't get lost.",
