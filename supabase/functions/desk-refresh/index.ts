@@ -832,10 +832,16 @@ async function main(req: Request): Promise<Response> {
   // Last gate before the public desk: a story reaches the site (and the City brief that reads it out)
   // only when it is about security. Official sources always pass. 1 Jan: a royal funeral, a TV guide and
   // a Gucci owner's apology had slipped through as South African cyber news.
-  const onDesk = (x: Item) => x.official || (!OFF_DESK_PAGES.test(x.url) && SECURITY.test(`${x.title} ${x.summary}`.replace(/\bhijack\w*\b(?![^.]*\b(?:account|whatsapp|sim|email|session|domain|website|number)s?\b)/gi, "")));
+  // Leaking pipes are not a data leak, and a year roundup or a markets outlook that only mentions
+  // cyber attacks in passing is not cyber news (2 Jan: Gauteng water outages, investor fears for
+  // 2027 and KZN court cases of 2026 sat in the cyber news).
+  const NOT_CYBER_NEWS = /\b(?:water outages?|load ?shedding|that defined \d{4}|fear most|investors? fear|predictions?|year in review|things to watch|what to expect in \d{4})\b/i;
+  const clean = (t: string) => t.replace(/\bhijack\w*\b(?![^.]*\b(?:account|whatsapp|sim|email|session|domain|website|number)s?\b)/gi, "").replace(/\bleak\w*\s+(?:pipes?|water|taps?|roofs?)\b|\b(?:water|pipe)\s+leak\w*|\bleaking\b/gi, "");
+  const onDesk = (x: Item) => x.official || (!OFF_DESK_PAGES.test(x.url) && !NOT_CYBER_NEWS.test(x.title) && SECURITY.test(clean(`${x.title} ${x.summary}`)));
   // Fraud with no cyber side (a car finance scam on fake payslips) belongs in the Fraud and corruption
   // lane, not the cyber news (Ike, 29 Dec: cyber only).
-  const za = uniq.filter((x) => x.sa && onDesk(x) && !laneOf(x.title, x.summary)), world = uniq.filter((x) => !x.sa);
+  const fraudOnly = (x: Item) => !!laneOf(x.title, x.summary) || (FRAUD.test(`${x.title} ${x.summary}`) && !CYBER.test(`${x.title} ${x.summary}`) && !STRICT.test(x.title.replace(FRAUD, "")));
+  const za = uniq.filter((x) => x.sa && onDesk(x) && !fraudOnly(x)), world = uniq.filter((x) => !x.sa);
   // South Africa first (Ike, 29 Dec): the headlines are South African stories only.
   const news = { fetched_at: at, items: za.slice(0, MAX_ITEMS).map(({ text: _t, ...rest }) => rest), world_left_out: world.length, feeds: status, runner: "Supabase Edge Function" };
 

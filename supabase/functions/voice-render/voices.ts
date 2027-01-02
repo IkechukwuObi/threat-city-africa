@@ -123,6 +123,9 @@ const LEXICON: [RegExp, string | ((...m: string[]) => string)][] = [
   [/\bATT&CK\b/g, "attack"],
   // "A I" or "a i" spelled apart is still AI, said as letters (Ike, 29 Dec; the standup wrote "a i written").
   [/\b[Aa] [Ii](?=[\s-])/g, "AI"],
+  // A data file is said as what it is, never as its file name (2 Jan: "city underscore talk sample dot json" was read aloud).
+  [/\b([a-z]+(?:_[a-z]+)*)\.json\b/g, (_m: string, n: string) => `the ${n.replace(/_/g, " ")} file`],
+  [/\b(\d+) min old\b/g, "$1 minutes old"],
   [/\bDB-IP\b/g, "D B I P"],
   [/\bDShield\b/g, "D Shield"],
   [/\bPAN-OS\b/g, "Pan O S"],
